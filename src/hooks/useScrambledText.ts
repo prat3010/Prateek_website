@@ -65,11 +65,11 @@ function getScrambleChar(
     return getRandomChar();
   }
 
-  /* Phase 3 (80–100%): settle into target */
-  const p = (progress - 0.8) / 0.2;
-  if (r < 0.75 + p * 0.22) return targetChar;
-  if (r < 0.88) return getLeet(targetChar) ?? targetChar;
-  return getRandomChar();
+  /* Phase 3 (80–100%): settle cleanly into target without late random flickers */
+  if (progress >= 0.88) return targetChar;
+  const p = (progress - 0.8) / 0.08;
+  if (r < 0.75 + p * 0.25) return targetChar;
+  return getLeet(targetChar) ?? targetChar;
 }
 
 export interface ScrambledCharData {

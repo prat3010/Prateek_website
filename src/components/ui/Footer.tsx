@@ -94,11 +94,29 @@ export default function Footer({ socials, profile, className }: FooterProps) {
   ], [audience]);
 
   const isVisibleRef = useRef(true);
+  const footerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const handler = () => { isVisibleRef.current = !document.hidden; };
     document.addEventListener('visibilitychange', handler);
     return () => document.removeEventListener('visibilitychange', handler);
+  }, []);
+
+  // Fade out fixed bottom docks while the footer is in view so links remain unobstructed
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        document.documentElement.classList.toggle('footer-in-view', entry.isIntersecting);
+      },
+      { threshold: 0.08 }
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      document.documentElement.classList.remove('footer-in-view');
+    };
   }, []);
 
   const socialLinks = useMemo(() => {
@@ -138,7 +156,7 @@ export default function Footer({ socials, profile, className }: FooterProps) {
   }, [theme]);
 
   return (
-    <footer className={`${styles.footer} ${className ?? ''}`}>
+    <footer ref={footerRef} className={`${styles.footer} ${className ?? ''}`}>
       
       {/* ────────────────────────────────────────────────────────────
          COMIC BOOK / AZURE THEME VIEW (RENDERED ONLY WHEN ACTIVE)

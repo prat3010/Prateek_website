@@ -14,10 +14,10 @@ interface VariantConfig {
 }
 
 const VARIANT_CONFIG: Record<ScramblerVariant, VariantConfig> = {
-  headline: { duration: 1000, stagger: 35 },
-  'section-title': { duration: 700, stagger: 30 },
-  badge: { duration: 600, stagger: 25 },
-  'nav-label': { duration: 400, stagger: 15 },
+  headline: { duration: 550, stagger: 20 },
+  'section-title': { duration: 450, stagger: 18 },
+  badge: { duration: 400, stagger: 15 },
+  'nav-label': { duration: 300, stagger: 12 },
 };
 
 type TextMap = Record<Audience, Record<Theme, string>>;
@@ -67,16 +67,25 @@ export default function Scrambler({
     };
   }, []);
 
+  const prevSeed = useRef(modeTransitionSeed);
+  const activeSeedRef = useRef(modeTransitionSeed);
+
+  useEffect(() => {
+    activeSeedRef.current = modeTransitionSeed;
+  }, [modeTransitionSeed]);
+
   const { chars } = useScrambledText({
     sourceText,
     targetText,
     duration: duration ?? VARIANT_CONFIG[variant].duration,
     staggerPerChar: staggerPerChar ?? VARIANT_CONFIG[variant].stagger,
     triggerSeed: modeTransitionSeed,
-    onDone: () => setShowScramble(false),
+    onDone: () => {
+      if (activeSeedRef.current === prevSeed.current) {
+        setShowScramble(false);
+      }
+    },
   });
-
-  const prevSeed = useRef(modeTransitionSeed);
 
   useEffect(() => {
     if (modeTransitionSeed > 0 && modeTransitionSeed !== prevSeed.current) {

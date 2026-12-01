@@ -21,14 +21,22 @@
   user-select: none;
   -webkit-user-select: none;
   z-index: var(--z-fixed, 300);
+  opacity: 0.88;
   transition: 
     opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1),
     visibility 0.4s;
 }
 
-/* ── Zen Mode Support (Hide Pager with UI Chrome) ──────────── */
+.bannerWrapper:hover,
+.bannerWrapper:focus-within,
+.bannerWrapperExpanded {
+  opacity: 1;
+}
+
+/* ── Zen Mode & Footer Clearance Support (Hide Pager) ──────── */
 .hidden,
-:global(.ui-details-hidden) .bannerWrapper {
+:global(.ui-details-hidden) .bannerWrapper,
+:global(.footer-in-view) .bannerWrapper {
   opacity: 0 !important;
   pointer-events: none !important;
   visibility: hidden !important;

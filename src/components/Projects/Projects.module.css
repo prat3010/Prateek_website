@@ -252,10 +252,10 @@
 .panel:focus-within .panelOverlay {
   background: linear-gradient(
     to top,
-    rgba(43, 43, 54, 0.98) 0%,
-    rgba(43, 43, 54, 0.82) 55%,
-    rgba(43, 43, 54, 0.35) 85%,
-    transparent 100%
+    rgba(24, 24, 34, 0.98) 0%,
+    rgba(24, 24, 34, 0.9) 55%,
+    rgba(24, 24, 34, 0.6) 85%,
+    rgba(24, 24, 34, 0.22) 100%
   );
 }
 
@@ -281,10 +281,10 @@
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(43, 43, 54, 0.94) 0%,
-    rgba(43, 43, 54, 0.7) 45%,
-    rgba(43, 43, 54, 0.25) 75%,
-    transparent 100%
+    rgba(24, 24, 34, 0.96) 0%,
+    rgba(24, 24, 34, 0.86) 50%,
+    rgba(24, 24, 34, 0.52) 80%,
+    rgba(24, 24, 34, 0.12) 100%
   );
   display: flex;
   flex-direction: column;
@@ -305,7 +305,8 @@
 
 .panelDesc {
   font-size: 0.88rem;
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
   line-height: 1.4;
   max-height: 0;
   opacity: 0;
