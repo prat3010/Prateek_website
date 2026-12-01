@@ -4,6 +4,7 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { copilotQuerySchema } from '@/lib/clientOrder';
 import { RetrieverClient } from '@/lib/rag-client';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
+import { stripEmojis } from '@/lib/text';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -233,7 +234,7 @@ export async function POST(req: NextRequest) {
         `• **Architecture Engine:** ${engineTitle}`,
         `• **Features:** ${featuresList}`,
         `• **Timeline:** ${timeline} (${stageLabel})`,
-        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: 50/50 Deposit & Completion • Deposit: ${activeScope.deposit_paid ? '✅ Confirmed (50%)' : '⏳ Pending'}`,
+        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: 50/50 Deposit & Completion • Deposit: ${activeScope.deposit_paid ? 'Confirmed (50%)' : 'Pending'}`,
         `• **Warranty & Maintenance:** ${maintenance}`,
         changeOrderSummary,
         sowHash ? `• **SOW Cryptographic Baseline:** \`${sowHash.slice(0, 16)}...\` (Locked)` : '',
@@ -243,7 +244,7 @@ export async function POST(req: NextRequest) {
     }
 
     const res = NextResponse.json({
-      answer: answerText.trim(),
+      answer: stripEmojis(answerText),
       scope_code: activeScope.scope_code,
       company_name: activeScope.company_name,
       delivery_stage: deliveryStage,

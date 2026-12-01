@@ -125,7 +125,7 @@ describe("VectorVisualizerPanel Component", () => {
 
     render(<VectorVisualizerPanel client={mockClient} />);
 
-    const tableToggleBtn = screen.getByText(/📋 Table View/i);
+    const tableToggleBtn = screen.getByText(/Table View/i);
     fireEvent.click(tableToggleBtn);
 
     await waitFor(() => {

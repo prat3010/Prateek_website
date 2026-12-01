@@ -243,6 +243,11 @@ CREATE TABLE IF NOT EXISTS client_scopes (
   status TEXT DEFAULT 'Draft Proposal',
   delivery_stage TEXT DEFAULT 'architecture',
   deposit_paid BOOLEAN DEFAULT false,
+  beta_paid BOOLEAN DEFAULT false,
+  beta_amount_inr NUMERIC DEFAULT 0,
+  beta_amount_usd NUMERIC DEFAULT 0,
+  beta_paid_at TIMESTAMPTZ,
+  beta_payment_id TEXT DEFAULT '',
   balance_paid BOOLEAN DEFAULT false,
   is_fully_paid BOOLEAN DEFAULT false,
   balance_amount_inr NUMERIC DEFAULT 0,
@@ -264,6 +269,11 @@ CREATE TABLE IF NOT EXISTS client_scopes (
   updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS beta_paid BOOLEAN DEFAULT false;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS beta_amount_inr NUMERIC DEFAULT 0;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS beta_amount_usd NUMERIC DEFAULT 0;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS beta_paid_at TIMESTAMPTZ;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS beta_payment_id TEXT DEFAULT '';
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS balance_paid BOOLEAN DEFAULT false;
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS is_fully_paid BOOLEAN DEFAULT false;
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS balance_amount_inr NUMERIC DEFAULT 0;

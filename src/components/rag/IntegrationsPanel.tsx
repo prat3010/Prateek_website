@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { FileText, FolderSync, Globe, MessageSquare, Plug } from "lucide-react";
 import styles from "./ragStyles";
 
 interface IntegrationsPanelProps {
@@ -51,7 +52,7 @@ export function IntegrationsPanel({ hidden, tenantId }: IntegrationsPanelProps) 
         <div className={styles.featureCard}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "20px" }}>💬</span>
+              <MessageSquare size={18} aria-hidden="true" />
               <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>Slack Workspace Bot</h3>
             </div>
             <span className={styles.badgeSuccess}>Webhook Endpoint</span>
@@ -105,7 +106,7 @@ export function IntegrationsPanel({ hidden, tenantId }: IntegrationsPanelProps) 
         <div className={styles.featureCard}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "20px" }}>🌐</span>
+              <Globe size={18} aria-hidden="true" />
               <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>1-Click Chrome Extension</h3>
             </div>
             <span className={styles.badgeNeutral}>Manifest V3</span>
@@ -130,7 +131,7 @@ export function IntegrationsPanel({ hidden, tenantId }: IntegrationsPanelProps) 
               className={styles.primaryButton}
               style={{ width: "100%", justifyContent: "center", padding: "8px 14px", fontSize: "12px" }}
             >
-              ⚡ Download Chrome Extension (.zip)
+              Download Chrome Extension (.zip)
             </button>
           </a>
         </div>
@@ -139,7 +140,7 @@ export function IntegrationsPanel({ hidden, tenantId }: IntegrationsPanelProps) 
         <div className={styles.featureCard}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "20px" }}>📁</span>
+              <FolderSync size={18} aria-hidden="true" />
               <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>Google Drive 2-Way Sync</h3>
             </div>
             <span className={styles.badgeSuccess}>REST v3</span>
@@ -160,7 +161,7 @@ export function IntegrationsPanel({ hidden, tenantId }: IntegrationsPanelProps) 
         <div className={styles.featureCard}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "20px" }}>📝</span>
+              <FileText size={18} aria-hidden="true" />
               <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>Notion Workspace Connector</h3>
             </div>
             <span className={styles.badgeSuccess}>v1 API</span>
@@ -181,7 +182,7 @@ export function IntegrationsPanel({ hidden, tenantId }: IntegrationsPanelProps) 
         <div className={styles.featureCard}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "20px" }}>🔌</span>
+              <Plug size={18} aria-hidden="true" />
               <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700 }}>Universal MCP Server</h3>
             </div>
             <span className={styles.badgeSuccess}>MCP 2024-11-05</span>

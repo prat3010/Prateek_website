@@ -163,7 +163,7 @@ export function TeamPanel({
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeaderGroup}>
-        <h2 className={styles.panelTitle}>👥 Team Multi-Tenancy & Compliance Audit</h2>
+        <h2 className={styles.panelTitle}>Team Multi-Tenancy & Compliance Audit</h2>
         <p className={styles.panelDesc}>
           Manage workspace team members, assign granular permissions, inspect subscription billing, and export tamper-evident SHA-256 compliance logs.
         </p>
@@ -171,7 +171,7 @@ export function TeamPanel({
 
       {/* Invite Member Form */}
       <div style={{ background: "var(--surface-card, rgba(255, 255, 255, 0.03))", border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1.25rem", marginBottom: "1.5rem" }}>
-        <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>✉️ Invite Team Member</h3>
+        <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>Invite Team Member</h3>
         <form onSubmit={handleInvite} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           <input
             type="email"
@@ -211,14 +211,14 @@ export function TeamPanel({
       {/* Team Member List */}
       <div style={{ marginBottom: "1.5rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-          <h3 style={{ fontSize: "1rem", margin: 0 }}>📋 Workspace Members</h3>
+          <h3 style={{ fontSize: "1rem", margin: 0 }}>Workspace Members</h3>
           <button
             onClick={handleExportAudit}
             className="comic-btn comic-btn-outline"
             style={{ fontSize: "0.75rem", padding: "0.3rem 0.6rem" }}
             title="Export compliance record with member permissions"
           >
-            📥 Export Audit Record
+            Export Audit Record
           </button>
         </div>
         <div style={{ border: "1px solid var(--color-border, #333)", borderRadius: "8px", overflow: "hidden" }}>
@@ -264,10 +264,10 @@ export function TeamPanel({
               }}
             >
               {isExpired
-                ? "🔒 Subscription Expired / Locked"
+                ? "Subscription Expired / Locked"
                 : isPaidSubscription
-                ? `⚡ Active Paid Subscription — ${planTier.toUpperCase()}`
-                : `⏱️ ${trialDaysRemaining}-Day Starter Free Trial`}
+                ? `Active Paid Subscription — ${planTier.toUpperCase()}`
+                : `${trialDaysRemaining}-Day Starter Free Trial`}
             </div>
           </div>
           <span style={{ fontSize: "0.8rem", color: isExpired ? "#ef4444" : "#00E676" }}>
@@ -346,13 +346,13 @@ export function TeamPanel({
       {/* Compliance Audit Section */}
       <div style={{ background: "rgba(90, 142, 182, 0.08)", border: "1px solid rgba(90, 142, 182, 0.2)", borderRadius: "8px", padding: "1.25rem" }}>
         <h3 style={{ fontSize: "1rem", margin: "0 0 0.5rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          📜 Cryptographic Compliance Audit Vault
+          Cryptographic Compliance Audit Vault
         </h3>
         <p style={{ fontSize: "0.85rem", margin: "0 0 1rem", opacity: 0.8 }}>
           Download verifiable, tamper-evident SHA-256 audit logs of all queries, document uploads, and configuration mutations for HIPAA/GDPR regulatory audits.
         </p>
         <button onClick={handleExportAudit} className="comic-btn comic-btn-blue">
-          ⬇️ Export SHA-256 Audit Log (.JSON)
+          Export SHA-256 Audit Log (.JSON)
         </button>
       </div>
     </div>

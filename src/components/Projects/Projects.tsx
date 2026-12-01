@@ -361,7 +361,7 @@ function Projects({ projects }: ProjectsProps) {
                         <span className={styles.sshPrompt}>$</span>
                         <code>{project.sshCommand}</code>
                         <span className={styles.sshCopyStatus}>
-                          {copiedCommand === project.id ? '✓ COPIED' : '📋 COPY'}
+                          {copiedCommand === project.id ? '✓ COPIED' : 'COPY'}
                         </span>
                       </div>
                     )}

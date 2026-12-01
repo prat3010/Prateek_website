@@ -151,7 +151,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.25rem" }}>
             <h2 style={{ margin: 0, fontSize: "1.35rem", fontWeight: 700, color: "var(--color-text)" }}>
-              🛡️ Programmable Rule & Colang-Style Guardrails
+              Programmable Rule & Colang-Style Guardrails
             </h2>
             <span
               style={{
@@ -219,7 +219,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
             fontSize: "0.875rem",
           }}
         >
-          ⚠️ {errorMessage}
+          {errorMessage}
         </div>
       )}
 
@@ -322,7 +322,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
             <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 600, color: "var(--color-text)" }}>
-              📝 Colang (.co) Dialogue Flows
+              Colang (.co) Dialogue Flows
             </h3>
             <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
               {config?.active_flows?.length || 0} Flows Loaded
@@ -423,7 +423,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
             }}
           >
             <h3 style={{ margin: "0 0 0.75rem 0", fontSize: "1rem", fontWeight: 600, color: "var(--color-text)" }}>
-              ⚙️ Safety & Boundary Constraints
+              Safety & Boundary Constraints
             </h3>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
@@ -491,7 +491,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
             }}
           >
             <h3 style={{ margin: "0 0 0.5rem 0", fontSize: "1rem", fontWeight: 600, color: "var(--color-text)" }}>
-              🧪 Safety Sandbox Simulator
+              Safety Sandbox Simulator
             </h3>
             <p style={{ margin: "0 0 0.75rem 0", fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
               Test candidate prompts against your active Colang flows and fast-path injection scanner.
@@ -564,7 +564,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
                           : "var(--pop-green, #22c55e)",
                     }}
                   >
-                    {testResult.action === "block" ? "⛔ Action: BLOCKED" : testResult.action === "steer" ? "⚠️ Action: STEERED" : "✅ Action: ALLOWED"}
+                    {testResult.action === "block" ? "Action: BLOCKED" : testResult.action === "steer" ? "Action: STEERED" : "Action: ALLOWED"}
                   </span>
                   <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
                     Latency: {testResult.latency_ms}ms
@@ -598,7 +598,7 @@ export function GuardrailsPanel({ client, hidden }: GuardrailsPanelProps) {
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
           <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 600, color: "var(--color-text)" }}>
-            🛡️ Recent Safety & Scope Audit Events
+            Recent Safety & Scope Audit Events
           </h3>
           <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
             Live Audit Stream

@@ -83,7 +83,9 @@
 }
 
 .cardIcon {
-  font-size: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-link);
   line-height: 1;
 }
 

@@ -78,7 +78,7 @@ cd retriever
   return (
     <section className={styles.devApiSection} id="developer-api">
       <div className={styles.devApiHeader}>
-        <span className={styles.devApiBadge}>⚡ Developer RAG Platform</span>
+        <span className={styles.devApiBadge}>Developer RAG Platform</span>
         <h2 className={styles.devApiTitle}>Build Custom RAG Apps via REST API &amp; SDK</h2>
         <p className={styles.devApiSubtitle}>
           Integrate vector search, custom system prompts, and streaming inference into your existing applications in minutes.
@@ -138,7 +138,7 @@ cd retriever
                   transition={{ type: "spring", stiffness: 400, damping: 32 }}
                 />
               )}
-              🐳 Docker Quickstart
+              Docker Quickstart
             </button>
           </div>
 

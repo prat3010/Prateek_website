@@ -41,7 +41,7 @@ export function TcoCalculator() {
       {/* Header */}
       <div className={styles.tcoHeader}>
         <div className={styles.tcoBadge}>
-          💰 Infrastructure Economics • 100% Transparent Math
+          Infrastructure Economics • 100% Transparent Math
         </div>
         <h2 className={styles.tcoTitle}>
           Calculate Your Annual AI Infrastructure Savings

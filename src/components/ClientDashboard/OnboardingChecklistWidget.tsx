@@ -218,12 +218,12 @@ export function OnboardingChecklistWidget({
             {cat === 'all'
               ? 'All Items'
               : cat === 'financial'
-              ? '💳 Financial'
+              ? 'Financial'
               : cat === 'technical'
-              ? '⚡ Technical & APIs'
+              ? 'Technical & APIs'
               : cat === 'design'
-              ? '🎨 Design & Assets'
-              : '⚖️ Governance'}
+              ? 'Design & Assets'
+              : 'Governance'}
           </button>
         ))}
       </div>

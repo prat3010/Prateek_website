@@ -378,7 +378,7 @@ export default function TerminalSnakeGame({ onClose, onAchievementUnlocked }: Te
           ✕ Exit [ESC]
         </button>
         <span className={styles.recordBadge}>
-          🏆 RECORD: {globalRecord.score} pts (@{globalRecord.player_name})
+          RECORD: {globalRecord.score} pts (@{globalRecord.player_name})
         </span>
         <span className={styles.playerBadge}>PLAYER: @{playerName || 'ANONYMOUS'}</span>
         <span className={styles.scoreBadge}>SCORE: {score}</span>
@@ -423,7 +423,7 @@ export default function TerminalSnakeGame({ onClose, onAchievementUnlocked }: Te
               {isGameOver ? (
                 <>
                   <h3 className={styles.gameOverText}>GAME OVER</h3>
-                  {isNewRecord && <div className={styles.newRecordBanner}>👑 NEW GLOBAL RECORD! 👑</div>}
+                  {isNewRecord && <div className={styles.newRecordBanner}>NEW GLOBAL RECORD!</div>}
                   <div>Final Score: {score} pts</div>
 
                   {leaderboard.length > 0 && (
@@ -475,7 +475,7 @@ export default function TerminalSnakeGame({ onClose, onAchievementUnlocked }: Te
                 onClick={() => handleDpad('LEFT')}
                 aria-label="Move Left"
               >
-                ◀
+                ◄
               </button>
               <button
                 type="button"
@@ -483,7 +483,7 @@ export default function TerminalSnakeGame({ onClose, onAchievementUnlocked }: Te
                 onClick={() => setIsPaused((prev) => !prev)}
                 aria-label={isPaused ? 'Resume game' : 'Pause game'}
               >
-                {isPaused ? '▶' : '❚❚'}
+                {isPaused ? '►' : '❚❚'}
               </button>
               <button
                 type="button"
@@ -491,7 +491,7 @@ export default function TerminalSnakeGame({ onClose, onAchievementUnlocked }: Te
                 onClick={() => handleDpad('RIGHT')}
                 aria-label="Move Right"
               >
-                ▶
+                ►
               </button>
             </div>
             <div className={styles.dpadRow}>

@@ -73,11 +73,11 @@ export default function RagLandingPage() {
         <section className={styles.heroSection} id="home">
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "center", marginBottom: "1rem" }}>
             <div className={styles.heroBadge}>
-              ⚡ Production-Grade Multi-Tenant RAG • PostgreSQL + pgvector
+              Production-Grade Multi-Tenant RAG • PostgreSQL + pgvector
             </div>
             <Link href="/rag/benchmarks" style={{ textDecoration: "none" }}>
               <div className={styles.heroBadge} style={{ cursor: "pointer", borderColor: "var(--color-link)" }}>
-                📊 Production Telemetry & Benchmarks →
+                Production Telemetry & Benchmarks →
               </div>
             </Link>
           </div>
@@ -94,7 +94,7 @@ export default function RagLandingPage() {
           <div className={styles.heroCtas}>
             <MagneticButton strength={0.25}>
               <Link href={ctaHref} className="comic-btn comic-btn-blue">
-                🚀 Start Free Sandbox (No Credit Card)
+                Start Free Sandbox (No Credit Card)
               </Link>
             </MagneticButton>
             <MagneticButton strength={0.25}>
@@ -103,20 +103,20 @@ export default function RagLandingPage() {
                 onClick={(e) => handleAnchorClick(e, "sandbox-demo")}
                 className="comic-btn comic-btn-outline"
               >
-                💬 Test Live Dogfooding Sandbox
+                Test Live Dogfooding Sandbox
               </a>
             </MagneticButton>
           </div>
 
           {/* Hero Micro-Stats Strip */}
           <div className={styles.heroStatsStrip}>
-            <span className={styles.heroStatItem}>⚡ ~272ms Edge / ~2.20s DB p50</span>
+            <span className={styles.heroStatItem}>~272ms Edge / ~2.20s DB p50</span>
             <span className={styles.heroStatDivider}>•</span>
-            <span className={styles.heroStatItem}>🔒 PostgreSQL RLS Multi-Tenancy</span>
+            <span className={styles.heroStatItem}>PostgreSQL RLS Multi-Tenancy</span>
             <span className={styles.heroStatDivider}>•</span>
-            <span className={styles.heroStatItem}>💰 $0 Local Embedding Cost</span>
+            <span className={styles.heroStatItem}>$0 Local Embedding Cost</span>
             <span className={styles.heroStatDivider}>•</span>
-            <span className={styles.heroStatItem}>📦 1-Line Drop-In Script</span>
+            <span className={styles.heroStatItem}>1-Line Drop-In Script</span>
           </div>
 
           {/* Live Interactive Cognitive Sandbox directly in Hero */}
@@ -180,7 +180,7 @@ export default function RagLandingPage() {
           </p>
           <MagneticButton strength={0.25}>
             <Link href="/scoping?engine=saas&goal=ai_rag_app" className="comic-btn comic-btn-blue">
-              🛠️ Build Custom Scope in Scoping Lab →
+              Build Custom Scope in Scoping Lab →
             </Link>
           </MagneticButton>
         </div>

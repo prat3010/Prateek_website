@@ -324,8 +324,8 @@ export async function handleTerminalScopeCommand(
     if (sub === 'open' || sub === 'visual') {
       return {
         lines: [
-          { text: '🌐 Launching Visual Architecture Scoping Lab...', type: 'success' },
-          { text: '🔗 Opening /scoping with active terminal cart loaded.', type: 'link', href: '/scoping' },
+          { text: 'Launching Visual Architecture Scoping Lab...', type: 'success' },
+          { text: 'Opening /scoping with active terminal cart loaded.', type: 'link', href: '/scoping' },
         ],
         nextSession: session,
         triggerOpenVisualScoping: true,
@@ -432,7 +432,7 @@ export async function handleTerminalScopeCommand(
 
     return {
       lines: [
-        { text: `✔ Initialized new architecture blueprint with engine: [${found.title}]`, type: 'success' },
+        { text: `✓ Initialized new architecture blueprint with engine: [${found.title}]`, type: 'success' },
         { text: `Type 'cart' to view the updated bill of materials.`, type: 'output' },
       ],
       nextSession: updatedSession,
@@ -451,7 +451,7 @@ export async function handleTerminalScopeCommand(
 
     const updatedSession = { ...session, currency: newCurr };
     return {
-      lines: [{ text: `✔ Switched active currency to ${newCurr}`, type: 'success' }],
+      lines: [{ text: `✓ Switched active currency to ${newCurr}`, type: 'success' }],
       nextSession: updatedSession,
     };
   }
@@ -486,13 +486,13 @@ export async function handleTerminalScopeCommand(
     };
 
     const lines: Array<{ text: string; type: 'success' | 'output' }> = [
-      { text: `✔ Added module: ${targetFeat.label}`, type: 'success' },
+      { text: `✓ Added module: ${targetFeat.label}`, type: 'success' },
     ];
 
     if (newlyAdded.length > 1) {
       const prereqs = newlyAdded.filter((id) => id !== featureId);
       lines.push({
-        text: `  ℹ Auto-resolved prerequisites: ${prereqs.join(', ')}`,
+        text: `  - Auto-resolved prerequisites: ${prereqs.join(', ')}`,
         type: 'output',
       });
     }
@@ -529,7 +529,7 @@ export async function handleTerminalScopeCommand(
       return {
         lines: [
           {
-            text: `⚠️ DEPENDENCY WARNING: Removing '${targetFeat?.label || featureId}' breaks active modules:`,
+            text: `DEPENDENCY WARNING: Removing '${targetFeat?.label || featureId}' breaks active modules:`,
             type: 'error',
           },
           ...dependents.map((d) => ({
@@ -556,7 +556,7 @@ export async function handleTerminalScopeCommand(
     return {
       lines: [
         {
-          text: `✔ Removed '${targetFeat?.label || featureId}'${dependents.length > 0 ? ` and ${dependents.length} connected module(s)` : ''}`,
+          text: `✓ Removed '${targetFeat?.label || featureId}'${dependents.length > 0 ? ` and ${dependents.length} connected module(s)` : ''}`,
           type: 'success',
         },
       ],
@@ -576,7 +576,7 @@ export async function handleTerminalScopeCommand(
 
     if (promoCode === 'CLEAR' || promoCode === 'REMOVE') {
       return {
-        lines: [{ text: "✔ Removed applied promo discount.", type: 'success' }],
+        lines: [{ text: "✓ Removed applied promo discount.", type: 'success' }],
         nextSession: { ...session, appliedPromo: null },
       };
     }
@@ -632,7 +632,7 @@ export async function handleTerminalScopeCommand(
 
       return {
         lines: [
-          { text: `✔ Promo code [${data.code}] applied! Discount: -${discountStr}`, type: 'success' },
+          { text: `✓ Promo code [${data.code}] applied! Discount: -${discountStr}`, type: 'success' },
           { text: `Type 'cart' to inspect updated ledger.`, type: 'output' },
         ],
         nextSession: updatedSession,
@@ -697,7 +697,7 @@ export async function handleTerminalScopeCommand(
 
       return {
         lines: [
-          { text: `🧠 RETRIEVER AI COGNITIVE SCOPING ANALYSIS:`, type: 'success' },
+          { text: `RETRIEVER AI COGNITIVE SCOPING ANALYSIS:`, type: 'success' },
           { text: `   Confidence Score: ${(data.confidence * 100).toFixed(0)}%`, type: 'output' },
           { text: `   Suggested Engine: [${suggestedEngineId}]`, type: 'output' },
           { text: `   Detected Modules (${mergedFeatures.length}): ${mergedFeatures.join(', ')}`, type: 'output' },
@@ -718,7 +718,7 @@ export async function handleTerminalScopeCommand(
   if (sub === 'export') {
     return {
       lines: [
-        { text: "✔ Generating digital Scoping Proposal PDF...", type: 'success' },
+        { text: "✓ Generating digital Scoping Proposal PDF...", type: 'success' },
         { text: "Proposal download started in browser.", type: 'output' },
       ],
       nextSession: session,
@@ -744,8 +744,8 @@ export async function handleTerminalScopeCommand(
   if (sub === 'open' || sub === 'visual') {
     return {
       lines: [
-        { text: '🌐 Launching Visual Architecture Scoping Lab...', type: 'success' },
-        { text: '🔗 Opening /scoping with active terminal cart loaded.', type: 'link', href: '/scoping' },
+        { text: 'Launching Visual Architecture Scoping Lab...', type: 'success' },
+        { text: 'Opening /scoping with active terminal cart loaded.', type: 'link', href: '/scoping' },
       ],
       nextSession: session,
       triggerOpenVisualScoping: true,
@@ -757,7 +757,7 @@ export async function handleTerminalScopeCommand(
     const freshSession = createInitialTerminalScopeSession(session.currency);
     return {
       lines: [
-        { text: '🔄 Terminal cart reset to factory defaults (Landing Page + Auth, Email).', type: 'success' },
+        { text: 'Terminal cart reset to factory defaults (Landing Page + Auth, Email).', type: 'success' },
         { text: `Type 'cart' to view the updated bill of materials.`, type: 'output' },
       ],
       nextSession: freshSession,
@@ -808,8 +808,8 @@ function handleCheckout(
       { text: '========================================================================', type: 'output' },
       { text: ` Deposit Due (${depositPercent}%): ${session.currency === 'INR' ? `₹${depositAmount.toLocaleString('en-IN')}` : `$${depositAmount.toLocaleString('en-US')}`}`, type: 'success' },
       { text: ' ', type: 'output' },
-      { text: ' 📱 Scan QR Code or click Fast-Pass link to complete deposit:', type: 'output' },
-      { text: ` 🔗 Fast-Pass: ${fastPassUrl}`, type: 'link', href: fastPassUrl },
+      { text: ' Scan QR Code or click Fast-Pass link to complete deposit:', type: 'output' },
+      { text: ` Fast-Pass: ${fastPassUrl}`, type: 'link', href: fastPassUrl },
       { text: '========================================================================', type: 'output' },
     ],
     nextSession: session,

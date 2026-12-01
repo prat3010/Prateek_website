@@ -32,6 +32,7 @@ export function FloatingChatWidget({
     script.setAttribute("data-color", "#2563eb");
     script.setAttribute("data-title", "Retriever Concierge");
     script.setAttribute("data-position", "bottom-right");
+    script.setAttribute("data-strip-emojis", "true");
 
     document.body.appendChild(script);
 

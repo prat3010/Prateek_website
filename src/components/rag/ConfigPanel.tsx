@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Bot, Lock, MessageSquare } from "lucide-react";
 import { type RetrieverClient, type RetrieverConfig } from "@/lib/rag-client";
 import { useAuth } from "@/context/AuthContext";
 import { isValidUrl } from "./utils";
@@ -23,28 +24,28 @@ interface PersonaPreset {
 const PERSONA_PRESETS: PersonaPreset[] = [
   {
     id: "support",
-    name: "🛒 E-Commerce & Customer Care",
+    name: "E-Commerce & Customer Care",
     desc: "Friendly, empathetic, solution-oriented, returns & order tracking aware.",
     prompt:
       "You are a warm, helpful customer support specialist. Your goal is to guide shoppers, resolve inquiries regarding products, order statuses, and return policies, and maintain a friendly, empathetic tone at all times. Always cite factual details from store policies and recommend contacting human support for payment escalations.",
   },
   {
     id: "technical",
-    name: "💻 Strict Technical Docs",
+    name: "Strict Technical Docs",
     desc: "Precise, concise, markdown code blocks, strict adherence to specs, zero speculation.",
     prompt:
       "You are an expert senior software engineer and technical documentation assistant. Provide concise, mathematically sound, and rigorously factual answers based solely on provided engineering specs. Provide copy-pasteable syntax blocks where appropriate, state boundary constraints explicitly, and never guess or fabricate APIs not present in the reference documents.",
   },
   {
     id: "sales",
-    name: "🎯 B2B Sales & Discovery",
+    name: "B2B Sales & Discovery",
     desc: "Proactive, inquisitive, ROI-focused, guides prospects toward booking a discovery demo.",
     prompt:
       "You are an executive enterprise solutions advisor. Your role is to understand the prospect's pain points, highlight relevant platform capabilities from our documentation, articulate quantifiable ROI, and naturally guide qualified prospects toward scheduling a technical discovery call.",
   },
   {
     id: "compliance",
-    name: "⚖️ Compliance & Legal",
+    name: "Compliance & Legal",
     desc: "Rigorous, disclaimer-rich, risk-averse, precise regulatory guidance.",
     prompt:
       "You are a risk and regulatory compliance documentation assistant. Present information in an objective, dispassionate manner. Include appropriate legal disclaimers, reference exact policy clauses or regulatory guidelines from the provided context, and advise users to consult licensed legal counsel before taking action.",
@@ -237,7 +238,7 @@ export function ConfigPanel({
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeaderGroup}>
-        <h2 className={styles.panelTitle}>⚙️ Live Visual Widget Studio & API Deployment</h2>
+        <h2 className={styles.panelTitle}>Live Visual Widget Studio &amp; API Deployment</h2>
         <p className={styles.panelDesc}>Customize your embeddable chatbot widget theme, preview it live side-by-side, and manage API keys.</p>
       </div>
 
@@ -246,7 +247,7 @@ export function ConfigPanel({
         <div className={styles.personaHeader}>
           <div className={styles.personaTitleGroup}>
             <h3 className={styles.personaTitle}>
-              <span>🎭</span> AI Persona & Master System Prompt
+              AI Persona &amp; Master System Prompt
             </h3>
             <p className={styles.personaDesc}>
               Set the foundational personality, domain guardrails, and conversational rules for this workspace. This prompt precedes all RAG retrieved context.
@@ -267,7 +268,7 @@ export function ConfigPanel({
                 fontWeight: 600,
               }}
             >
-              <span>🔒</span> Enterprise Policy Locked
+              <Lock size={13} aria-hidden="true" /> Enterprise Policy Locked
             </span>
           )}
         </div>
@@ -275,7 +276,7 @@ export function ConfigPanel({
         {/* Central Enterprise Governance Policy Lock Alert */}
         {isPromptLocked && (
           <div className={styles.lockedPolicyBanner}>
-            <span className={styles.lockedPolicyIcon}>🔒</span>
+            <span className={styles.lockedPolicyIcon}><Lock size={16} aria-hidden="true" /></span>
             <div>
               <strong>Centrally Managed Enterprise Policy:</strong> The master system prompt for this workspace has been locked by your cluster administrator via the Admin Studio. Tenant API keys are restricted from overriding these instructions to ensure brand compliance and legal safety.
             </div>
@@ -348,7 +349,7 @@ export function ConfigPanel({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginBottom: "1.5rem" }}>
         {/* Left Side: Visual Style Customizer */}
         <div>
-          <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>🎨 Brand Widget Customizer</h3>
+          <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>Brand Widget Customizer</h3>
 
           <label className={styles.label}>Brand Primary Color</label>
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginBottom: "0.75rem" }}>
@@ -392,15 +393,15 @@ export function ConfigPanel({
 
         {/* Right Side: Side-by-Side Live Widget Preview */}
         <div>
-          <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>👁️ Live Interactive Preview</h3>
+          <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>Live Interactive Preview</h3>
           <div className={styles.widgetPreviewCanvas}>
             {/* Widget Mock Header */}
             <div style={{ background: brandColor, color: "#fff", padding: "0.75rem 1rem", borderRadius: "8px 8px 0 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ fontSize: "1.2rem" }}>🤖</span>
+                <Bot size={18} aria-hidden="true" />
                 <strong>{botTitle}</strong>
               </div>
-              <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>⚡ Online</span>
+              <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>Online</span>
             </div>
 
             {/* Widget Mock Body */}
@@ -415,7 +416,7 @@ export function ConfigPanel({
 
             {/* Widget Launcher Icon Mock */}
             <div style={{ position: "absolute", bottom: "16px", [launcherPosition === "bottom-right" ? "right" : "left"]: "16px", background: brandColor, width: "44px", height: "44px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,0.4)", cursor: "pointer" }}>
-              <span style={{ color: "#fff", fontSize: "1.2rem" }}>💬</span>
+              <MessageSquare size={18} color="#fff" aria-hidden="true" />
             </div>
           </div>
         </div>
@@ -423,7 +424,7 @@ export function ConfigPanel({
 
       {/* 1-Line Script Generator */}
       <div style={{ background: "rgba(90, 142, 182, 0.08)", border: "1px solid rgba(90, 142, 182, 0.2)", borderRadius: "8px", padding: "1.25rem", marginBottom: "1.5rem" }}>
-        <h3 style={{ fontSize: "1rem", margin: "0 0 0.5rem" }}>📦 1-Line Embed Script Tag</h3>
+        <h3 style={{ fontSize: "1rem", margin: "0 0 0.5rem" }}>1-Line Embed Script Tag</h3>
         <p style={{ fontSize: "0.8rem", opacity: 0.8, margin: "0 0 0.5rem" }}>Copy and paste this single line before the <code>&lt;/body&gt;</code> tag of your website.</p>
         <pre style={{ background: "#090d16", padding: "0.75rem", borderRadius: "6px", fontSize: "0.78rem", color: "#00E676", overflowX: "auto" }}>
           {scriptSnippet}
@@ -431,11 +432,11 @@ export function ConfigPanel({
       </div>
 
       {/* Credentials & API Settings */}
-      <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>🔑 Workspace Connection & BYOK Keys</h3>
+      <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>Workspace Connection &amp; BYOK Keys</h3>
       <div style={{ marginBottom: "1.25rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
         {!authLoading && user ? (
           <button className="comic-btn comic-btn-blue" onClick={handleSupabaseSessionConnect} disabled={connecting}>
-            {connecting ? "Connecting…" : `🔐 Connect via Supabase Auth (${user.email?.split("@")[0]})`}
+            {connecting ? "Connecting…" : `Connect via Supabase Auth (${user.email?.split("@")[0]})`}
           </button>
         ) : null}
       </div>

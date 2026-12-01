@@ -279,7 +279,7 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
           className={styles.secondaryBtn}
           style={{ padding: "0.5rem 1rem", fontSize: "0.8125rem" }}
         >
-          {probing ? "Probing..." : "⚡ Ping Upstream Providers"}
+          {probing ? "Probing..." : "Ping Upstream Providers"}
         </button>
       </div>
 
@@ -294,7 +294,7 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
           fontSize: "0.8125rem",
           marginBottom: "1rem",
         }}>
-          ⚠️ {error}
+          {error}
         </div>
       )}
 
@@ -651,7 +651,7 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
                     fontSize: "0.75rem",
                   }}
                 >
-                  {complexityResult.tier_assigned === "frontier" ? "⚡ Frontier Model" : "✓ Mid-Tier Model"}
+                  {complexityResult.tier_assigned === "frontier" ? "Frontier Model" : "✓ Mid-Tier Model"}
                 </span>
                 <span style={{ color: "var(--color-text-muted)" }}>
                   Score: <strong>{complexityResult.score.toFixed(2)}</strong> (Est. {complexityResult.estimated_steps} {complexityResult.estimated_steps === 1 ? "step" : "steps"})
@@ -771,7 +771,7 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
             className={styles.secondaryBtn}
             style={{ padding: "0.5rem 1rem", fontSize: "0.8125rem" }}
           >
-            {serverlessProbing ? "Probing Container..." : "⚡ Probe Warm-Boot Latency"}
+            {serverlessProbing ? "Probing Container..." : "Probe Warm-Boot Latency"}
           </button>
         </div>
 
@@ -796,7 +796,7 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
               {serverlessStatus?.active_containers ?? 0} Active Container{(serverlessStatus?.active_containers ?? 0) === 1 ? "" : "s"}
             </div>
             <div style={{ fontSize: "0.75rem", color: (serverlessStatus?.active_containers ?? 0) > 0 ? "var(--pop-green, #22c55e)" : "var(--pop-blue, #00f0ff)" }}>
-              {(serverlessStatus?.active_containers ?? 0) > 0 ? "🔥 Warm Container Active" : "❄️ Scaled to Zero (Standby)"}
+              {(serverlessStatus?.active_containers ?? 0) > 0 ? "Warm Container Active" : "Scaled to Zero (Standby)"}
             </div>
             <div style={{ fontSize: "0.6875rem", color: "var(--color-text-muted)", marginTop: "0.4rem" }}>
               Tier: {serverlessStatus?.gpu_tier || "A10G"} &bull; Timeout: {serverlessStatus?.scaledown_window_seconds || 300}s
@@ -924,7 +924,7 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
                       ? "Swapping..."
                       : adapter.is_active
                       ? "Deactivate"
-                      : "⚡ Hot-Activate"}
+                      : "Hot-Activate"}
                   </button>
                 </div>
               ))}
@@ -1026,13 +1026,13 @@ export function GatewayPanel({ client, hidden }: GatewayPanelProps) {
             <span style={{ padding: "0.2rem 0.5rem", background: "var(--color-primary)", color: "#000", borderRadius: "4px", fontWeight: 600 }}>
               {primaryModel}
             </span>
-            <span>➔</span>
+            <span>→</span>
             {fallbackModels.split(",").map((fb, idx) => (
               <React.Fragment key={idx}>
                 <span style={{ padding: "0.2rem 0.5rem", background: "var(--surface-card)", border: "1px solid var(--color-border)", borderRadius: "4px" }}>
                   {fb.trim()}
                 </span>
-                {idx < fallbackModels.split(",").length - 1 && <span>➔</span>}
+                {idx < fallbackModels.split(",").length - 1 && <span>→</span>}
               </React.Fragment>
             ))}
           </div>

@@ -480,14 +480,18 @@
 }
 
 .feedbackBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: none;
   cursor: pointer;
-  opacity: 0.5;
+  color: var(--color-text-muted);
+  opacity: 0.6;
   font-size: 0.85rem;
-  padding: 0.1rem 0.25rem;
+  padding: 0.15rem 0.25rem;
   border-radius: 4px;
-  transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+  transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .feedbackBtn:hover {
@@ -709,7 +713,9 @@
 }
 
 .visualBadgeIcon {
-  font-size: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-link);
   line-height: 1;
 }
 

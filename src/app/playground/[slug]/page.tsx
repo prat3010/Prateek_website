@@ -139,7 +139,7 @@ export default async function PlaygroundItemPage({ params }: PlaygroundSlugPageP
     />
   );
 
-  // ─── 🎮 1. INTERACTIVE TOYS & ARCADE GAMES ───
+  // ─── 1. INTERACTIVE TOYS & ARCADE GAMES ───
   if (item.kind === 'interactive-toy') {
     const toy = item as InteractiveToyPlaygroundItem;
     return (
@@ -163,7 +163,7 @@ export default async function PlaygroundItemPage({ params }: PlaygroundSlugPageP
     );
   }
 
-  // ─── 🧠 2. COGNITIVE AI & RETRIEVER TOOLS ───
+  // ─── 2. COGNITIVE AI & RETRIEVER TOOLS ───
   if (item.kind === 'cognitive-tool') {
     const cog = item as CognitiveToolPlaygroundItem;
     return (
@@ -207,7 +207,7 @@ export default async function PlaygroundItemPage({ params }: PlaygroundSlugPageP
     );
   }
 
-  // ─── 🎨 3. GENERATIVE MEDIA & PROMPT ENGINEERING ───
+  // ─── 3. GENERATIVE MEDIA & PROMPT ENGINEERING ───
   if (item.kind === 'generative-media') {
     const media = item as GenerativeMediaPlaygroundItem;
     return (
@@ -310,7 +310,7 @@ export default async function PlaygroundItemPage({ params }: PlaygroundSlugPageP
     );
   }
 
-  // ─── 🚀 4. MICRO-SAAS PRODUCTS (FREE SHOWCASE / ECOSYSTEM) ───
+  // ─── 4. MICRO-SAAS PRODUCTS (FREE SHOWCASE / ECOSYSTEM) ───
   if (item.kind === 'saas') {
     const saas = item as SaasPlaygroundItem;
     return (
@@ -472,7 +472,7 @@ export default async function PlaygroundItemPage({ params }: PlaygroundSlugPageP
     );
   }
 
-  // ─── ⚡ 5. EXPERIMENTS & WEB LABS ───
+  // ─── 5. EXPERIMENTS & WEB LABS ───
   const exp = item as ExperimentPlaygroundItem;
   return (
     <div className={styles.container}>

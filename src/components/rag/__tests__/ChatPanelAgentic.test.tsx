@@ -163,11 +163,21 @@ describe('ChatPanel ReAct Agentic Mode & Trace Visualizer', () => {
     });
 
     // Verify trace accordion elements
-    expect(screen.getByText(/⚡ ReAct Trace/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/🩹 Self-Healed/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/🛡️ Circuit Breaker/i)).toBeInTheDocument();
+    expect(screen.getByText(/ReAct Trace/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Self-Healed/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Circuit Breaker/i)).toBeInTheDocument();
     expect(screen.getByText('I need to check system telemetry.')).toBeInTheDocument();
     expect(screen.getByText('vector_search')).toBeInTheDocument();
     expect(screen.getByText(/Prevented loop on vector_search/i)).toBeInTheDocument();
+
+    // Verify feedback icon buttons use SVG icons cleanly without emoji glyphs
+    const helpfulBtns = screen.getAllByRole('button', { name: 'Helpful response' });
+    const unhelpfulBtns = screen.getAllByRole('button', { name: 'Unhelpful response' });
+    expect(helpfulBtns.length).toBeGreaterThan(0);
+    expect(unhelpfulBtns.length).toBeGreaterThan(0);
+    for (const btn of [...helpfulBtns, ...unhelpfulBtns]) {
+      expect(btn.querySelector('svg')).not.toBeNull();
+      expect(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(btn.textContent || '')).toBe(false);
+    }
   });
 });

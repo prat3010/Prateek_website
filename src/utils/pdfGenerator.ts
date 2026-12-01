@@ -2,12 +2,13 @@ import React from 'react';
 import { pdf, type DocumentProps } from '@react-pdf/renderer';
 import type { ResumeData } from '../data/resume';
 import type { Persona } from '../lib/skills';
-import type { Currency } from '@/lib/pricing';
+import type { Currency, PaymentStructure } from '@/lib/pricing';
 import { ScopingBriefPDF } from '@/components/pdf/ScopingBriefPDF';
 import { ProposalExecutiveBriefPDF } from '@/components/pdf/ProposalExecutiveBriefPDF';
 import { DeveloperResumePDF } from '@/components/pdf/DeveloperResumePDF';
 import { ServicesAndPricingPDF } from '@/components/pdf/ServicesAndPricingPDF';
 import { InvoicePDF } from '@/components/pdf/InvoicePDF';
+import type { PdfThemePreset } from '@/components/pdf/pdfTheme';
 import type { InvoiceEntity } from '@/lib/clientOrder';
 import { registerPdfFontsClient } from '@/components/pdf/pdfFontsClient';
 
@@ -40,6 +41,7 @@ export interface QuestionnaireData {
   maintenancePlan?: string;
   maintenanceCostINR?: number;
   maintenanceCostUSD?: number;
+  paymentStructure?: PaymentStructure | string;
   totalBuildCostINR?: number;
   totalBuildCostUSD?: number;
   additionalNotes?: string;
@@ -144,9 +146,17 @@ export async function generateServicesAndPricingPDF(resumeData?: ResumeData | nu
   await renderAndOpenPDF(element, fileName);
 }
 
-export async function generateInvoicePDF(invoice: InvoiceEntity, isNoir = false) {
+export async function generateInvoicePDF(
+  invoice: InvoiceEntity,
+  isNoir = false,
+  themePreset?: PdfThemePreset
+) {
   ensurePdfFonts();
-  const fileName = `Invoice_${invoice.invoice_number}.pdf`;
-  const element = React.createElement(InvoicePDF, { invoice, isNoir }) as unknown as React.ReactElement<DocumentProps>;
+  const fileName = `Invoice_${invoice.invoice_number}${themePreset === 'corporate' ? '_Print' : ''}.pdf`;
+  const element = React.createElement(InvoicePDF, {
+    invoice,
+    isNoir,
+    themePreset,
+  }) as unknown as React.ReactElement<DocumentProps>;
   await renderAndOpenPDF(element, fileName);
 }

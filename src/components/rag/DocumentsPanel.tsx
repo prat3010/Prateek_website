@@ -184,7 +184,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeaderGroup}>
-        <h2 className={styles.panelTitle}>📄 Knowledge Base, GraphRAG & Connectors</h2>
+        <h2 className={styles.panelTitle}>Knowledge Base, GraphRAG & Connectors</h2>
         <p className={styles.panelDesc}>Ingest files, visualize GraphRAG triples, extract structured JSON schemas, and sync cloud data sources.</p>
       </div>
 
@@ -194,25 +194,25 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
           onClick={() => setSubTab("library")}
           className={`${styles.subTabBtn} ${subTab === "library" ? styles.subTabBtnActive : ""}`}
         >
-          📁 File Library
+          File Library
         </button>
         <button
           onClick={() => setSubTab("graph")}
           className={`${styles.subTabBtn} ${subTab === "graph" ? styles.subTabBtnActive : ""}`}
         >
-          🕸️ GraphRAG Triples
+          GraphRAG Triples
         </button>
         <button
           onClick={() => setSubTab("schema")}
           className={`${styles.subTabBtn} ${subTab === "schema" ? styles.subTabBtnActive : ""}`}
         >
-          📋 Doc-to-JSON Extractor
+          Doc-to-JSON Extractor
         </button>
         <button
           onClick={() => setSubTab("connectors")}
           className={`${styles.subTabBtn} ${subTab === "connectors" ? styles.subTabBtnActive : ""}`}
         >
-          🔌 Cloud Connectors
+          Cloud Connectors
         </button>
       </div>
 
@@ -225,7 +225,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
             </button>
             {isExpired ? (
               <button className="comic-btn comic-btn-outline" style={{ opacity: 0.5, cursor: "not-allowed" }} disabled title="Trial Expired — Please upgrade to upload new documents">
-                🔒 Upload Disabled (Trial Expired)
+                Upload Disabled (Trial Expired)
               </button>
             ) : (
               <label className="comic-btn comic-btn-outline" style={{ cursor: uploading ? "wait" : "pointer" }}>
@@ -271,7 +271,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
                         }}
                         title="Vision OCR model page descriptors active for diagram & scanned page indexing"
                       >
-                        👁️ Multi-Modal OCR
+                        Multi-Modal OCR
                       </span>
                     )}
                   </div>
@@ -298,10 +298,10 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
           {graphSummary && (
             <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.8rem", background: "var(--surface-elevated, #16161a)", padding: "0.75rem 1rem", borderRadius: "8px", border: "1px solid var(--color-border, #333)" }}>
-              <span>🗄️ Engine: <strong>{graphSummary.storage_engine.toUpperCase()}</strong></span>
-              <span>🔗 Total Triples: <strong>{graphSummary.total_triples}</strong></span>
-              <span>🏷️ Unique Entities: <strong>{graphSummary.unique_entities}</strong></span>
-              {graphSummary.neo4j_status && <span>⚡ Neo4j: <strong>{graphSummary.neo4j_status}</strong></span>}
+              <span>Engine: <strong>{graphSummary.storage_engine.toUpperCase()}</strong></span>
+              <span>Total Triples: <strong>{graphSummary.total_triples}</strong></span>
+              <span>Unique Entities: <strong>{graphSummary.unique_entities}</strong></span>
+              {graphSummary.neo4j_status && <span>Neo4j: <strong>{graphSummary.neo4j_status}</strong></span>}
             </div>
           )}
 
@@ -331,7 +331,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
               className="comic-btn comic-btn-blue"
               disabled={!graphEntity.trim() || graphLoading || !client}
             >
-              {graphLoading ? "Traversing..." : "🔍 Traverse Entity Graph"}
+              {graphLoading ? "Traversing..." : "Traverse Entity Graph"}
             </button>
           </form>
 
@@ -466,7 +466,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
                 disabled={extracting || !selectedDocId || !client}
                 className="comic-btn comic-btn-blue"
               >
-                {extracting ? "⚡ Extracting via LLM..." : "⚡ Extract Structured JSON"}
+                {extracting ? "Extracting via LLM..." : "Extract Structured JSON"}
               </button>
             </div>
 
@@ -488,14 +488,14 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
       {subTab === "connectors" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
           <div style={{ background: "var(--surface-card, rgba(255, 255, 255, 0.02))", border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1.25rem" }}>
-            <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.95rem" }}>🌐 Managed Ingestion Connectors</h4>
+            <h4 style={{ margin: "0 0 0.5rem", fontSize: "0.95rem" }}>Managed Ingestion Connectors</h4>
             <p style={{ fontSize: "0.8rem", color: "var(--color-text-muted, #888)", margin: "0 0 1rem", lineHeight: 1.5 }}>
               Enterprise data sources sync automatically via scheduled background workers on your dedicated Retriever container instance.
             </p>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1rem" }}>
               <div style={{ border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1rem", background: "var(--surface-elevated, #16161a)" }}>
-                <h4 style={{ margin: "0 0 0.25rem" }}>🌐 Web Crawler Pipeline</h4>
+                <h4 style={{ margin: "0 0 0.25rem" }}>Web Crawler Pipeline</h4>
                 <p style={{ fontSize: "0.75rem", opacity: 0.75, margin: "0 0 0.75rem" }}>
                   Trafilatura + Playwright crawler indexing external documentation into pgvector with cron-based delta updates.
                 </p>
@@ -503,7 +503,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
               </div>
 
               <div style={{ border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1rem", background: "var(--surface-elevated, #16161a)" }}>
-                <h4 style={{ margin: "0 0 0.25rem" }}>📁 Google Drive Integration</h4>
+                <h4 style={{ margin: "0 0 0.25rem" }}>Google Drive Integration</h4>
                 <p style={{ fontSize: "0.75rem", opacity: 0.75, margin: "0 0 0.75rem" }}>
                   Bidirectional webhook listener for shared drive folders, indexing PDFs, Sheets, and Docx files automatically.
                 </p>
@@ -511,7 +511,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
               </div>
 
               <div style={{ border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1rem", background: "var(--surface-elevated, #16161a)" }}>
-                <h4 style={{ margin: "0 0 0.25rem" }}>📝 Notion Knowledge Workspace</h4>
+                <h4 style={{ margin: "0 0 0.25rem" }}>Notion Knowledge Workspace</h4>
                 <p style={{ fontSize: "0.75rem", opacity: 0.75, margin: "0 0 0.75rem" }}>
                   Syncs company wikis and internal databases directly into multi-tenant collections with permission preservation.
                 </p>
@@ -528,7 +528,7 @@ export function DocumentsPanel({ client, hidden, isExpired }: { client: Retrieve
                 className="comic-btn comic-btn-blue"
                 style={{ fontSize: "0.75rem", padding: "0.4rem 0.8rem", textDecoration: "none" }}
               >
-                🛠️ Scope Enterprise Connector
+                Scope Enterprise Connector
               </a>
             </div>
           </div>

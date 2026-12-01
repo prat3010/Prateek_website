@@ -307,7 +307,7 @@
   transition: background-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-/* Illuminated Backlight Flash (When 💡 is clicked) */
+/* Illuminated Backlight Flash */
 .lcdScreen.lcdBacklightOn {
   background-color: #A4C58C;
   box-shadow: 

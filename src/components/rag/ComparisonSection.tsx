@@ -81,7 +81,7 @@ export function ComparisonSection() {
   return (
     <section className={styles.comparisonSection} id="comparison">
       <div className={styles.comparisonHeader}>
-        <span className={styles.comparisonBadge}>⚖️ Why Retriever AI Outperforms</span>
+        <span className={styles.comparisonBadge}>Why Retriever AI Outperforms</span>
         <h2 className={styles.comparisonTitle}>Engineered Beyond Basic ChatGPT Wrappers</h2>
         <p className={styles.comparisonSubtitle}>
           Built for businesses that cannot afford hallucinations or slow customer service response times.
@@ -93,7 +93,7 @@ export function ComparisonSection() {
           <thead>
             <tr>
               <th>Feature / Capability</th>
-              <th className={styles.colRetriever}>🚀 Retriever AI</th>
+              <th className={styles.colRetriever}>Retriever AI</th>
               <th className={styles.colOthers}>Legacy Chatbot Wrappers</th>
             </tr>
           </thead>

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import type { InvoiceEntity } from '@/lib/clientOrder';
+import type { PdfThemePreset } from '@/components/pdf/pdfTheme';
 import { generateInvoicePDF } from '@/utils/pdfGenerator';
 
 interface UseDashboardInvoicesProps {
@@ -74,9 +75,9 @@ export function useDashboardInvoices({
     }
   };
 
-  const handleDownloadInvoicePdf = async (inv: InvoiceEntity) => {
+  const handleDownloadInvoicePdf = async (inv: InvoiceEntity, themePreset?: PdfThemePreset) => {
     try {
-      await generateInvoicePDF(inv, isNoir);
+      await generateInvoicePDF(inv, isNoir, themePreset);
       toast.success(`Downloaded Invoice #${inv.invoice_number}`);
     } catch (err) {
       console.error('Invoice PDF download error:', err);

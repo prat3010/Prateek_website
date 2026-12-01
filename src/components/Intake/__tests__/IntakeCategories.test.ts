@@ -5,12 +5,12 @@ import { FEATURE_CATEGORIES, QUICK_CATEGORIES } from '../useIntakeFormState';
 describe('FEATURE_CATEGORIES Catalog Integrity', () => {
   const catalogFeatures = questionnaireDefaults.features;
 
-  it('contains all 18 catalog features across the 4 categories without orphans', () => {
+  it('contains all 20 catalog features across the 4 categories without orphans', () => {
     const allCategorizedFeatureIds = FEATURE_CATEGORIES.flatMap((c) => c.featureIds);
-    expect(allCategorizedFeatureIds.length).toBe(18);
+    expect(allCategorizedFeatureIds.length).toBe(20);
 
     const catalogIds = catalogFeatures.map((f) => f.id);
-    expect(catalogIds.length).toBe(18);
+    expect(catalogIds.length).toBe(20);
 
     // Every catalog feature must be present in a category
     catalogIds.forEach((id) => {

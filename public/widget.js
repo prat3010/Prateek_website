@@ -30,6 +30,18 @@
   const apiUrl = (script?.getAttribute("data-api-url") || "https://rag.prateeq.in").replace(/\/$/, "");
   const containerId = script?.getAttribute("data-container") || "";
 
+  const stripEmojis = function (text) {
+    if (!text) return "";
+    try {
+      return String(text)
+        .replace(/(?:(?![©®™↔↕↖↗↘↙↩↪])[\p{Extended_Pictographic}\p{Emoji_Presentation}]|[\u{1F000}-\u{1FFFF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}])+/gu, "")
+        .replace(/ {2,}/g, " ")
+        .trim();
+    } catch {
+      return String(text);
+    }
+  };
+
   let sessionId = "";
   let isOpen = false;
   let isStreaming = false;
@@ -243,7 +255,7 @@
     </div>
     <div class="retriever-messages" id="retriever-msg-list">
       <div class="retriever-msg retriever-msg-bot">
-        👋 Hi! How can I help you scope your project or answer questions today?
+        Hi! How can I help you scope your project or answer questions today?
       </div>
     </div>
     <div class="retriever-footer">
@@ -251,7 +263,7 @@
       <button class="retriever-send-btn">Send</button>
     </div>
     <div class="retriever-branding">
-      ⚡ Powered by <a href="https://prateeq.in/rag" target="_blank" rel="noopener">Retriever RAG</a>
+      Powered by <a href="https://prateeq.in/rag" target="_blank" rel="noopener">Retriever RAG</a>
     </div>
   `;
 
@@ -367,6 +379,7 @@
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+        let rawBotText = "";
 
         while (true) {
           const { done, value } = await reader.read();
@@ -383,11 +396,13 @@
               try {
                 const parsed = JSON.parse(dataStr);
                 const token = parsed.token || parsed.content || parsed.text || "";
-                botMsg.textContent += token;
+                rawBotText += token;
+                botMsg.textContent = stripEmojis(rawBotText);
                 msgList.scrollTop = msgList.scrollHeight;
               } catch {
                 if (dataStr && !dataStr.startsWith("{")) {
-                  botMsg.textContent += dataStr;
+                  rawBotText += dataStr;
+                  botMsg.textContent = stripEmojis(rawBotText);
                 }
               }
             }
@@ -395,10 +410,10 @@
         }
       } else {
         const data = await res.json();
-        botMsg.textContent = data.response || data.content || data.answer || "No response received.";
+        botMsg.textContent = stripEmojis(data.response || data.content || data.answer || "No response received.");
       }
     } catch (err) {
-      botMsg.textContent = "⚠️ Sorry, I encountered an issue connecting to the knowledge base.";
+      botMsg.textContent = "Sorry, I encountered an issue connecting to the knowledge base.";
       console.error("Retriever widget error:", err);
     } finally {
       isStreaming = false;

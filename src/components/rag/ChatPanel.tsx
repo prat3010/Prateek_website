@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, ReactNode } from "react";
+import { Brain, FileText, Layers, ThumbsDown, ThumbsUp, Wrench, XCircle } from "lucide-react";
 import { RetrieverClient } from "@/lib/rag-client";
 import { GroundingDiffResponse, ClaimClassification, ReActTraceStep } from "@/lib/rag-types";
 import Portal from "@/components/ui/Portal";
+import { stripEmojis } from "@/lib/text";
 import { useLenis } from "lenis/react";
 import styles from "./ragStyles";
 
@@ -605,9 +607,10 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                   snippet: elementLabel ? `Visual element: ${elementLabel}` : undefined,
                 });
               }}
-              title={`🔍 View Architectural Schematic: ${diagramTitle}${elementLabel ? ` → [${elementLabel}]` : ""}`}
+              title={`View Architectural Schematic: ${diagramTitle}${elementLabel ? ` → [${elementLabel}]` : ""}`}
             >
-              📐 {diagramTitle} {elementLabel ? `[${elementLabel}]` : ""}
+              <Layers size={13} aria-hidden="true" />
+              {diagramTitle} {elementLabel ? `[${elementLabel}]` : ""}
             </button>
           );
         } else {
@@ -639,7 +642,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
               }}
               title={`✓ Grounded in Document: ${docName}. Click to download source file.`}
             >
-              ✓ 📥 {docName}
+              ✓ {docName}
             </button>
           );
         }
@@ -714,7 +717,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
               onClick={() => setIsAgenticMode(!isAgenticMode)}
               title={isAgenticMode ? "Switch to standard Direct RAG" : "Switch to Autonomous ReAct Agent Loop"}
             >
-              {isAgenticMode ? "⚡ ReAct Agent" : "💬 Direct RAG"}
+              {isAgenticMode ? "ReAct Agent" : "Direct RAG"}
             </button>
           </div>
         )}
@@ -752,9 +755,9 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                       {m.role === "assistant" && (m.cached || m.latencyMs) && (
                         <div style={{ marginBottom: "0.35rem" }}>
                           {m.cached ? (
-                            <span className={styles.telemetryBadge}>⚡ Cached</span>
+                            <span className={styles.telemetryBadge}>Cached</span>
                           ) : m.latencyMs ? (
-                            <span className={styles.telemetryBadge}>⏱️ {(m.latencyMs / 1000).toFixed(2)}s</span>
+                            <span className={styles.telemetryBadge}>{(m.latencyMs / 1000).toFixed(2)}s</span>
                           ) : null}
                         </div>
                       )}
@@ -763,15 +766,15 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                         <div className={styles.reactTraceContainer}>
                           <details className={styles.reactTraceDetails} open={isStreamingAssistant}>
                             <summary className={styles.reactTraceSummary}>
-                              <span>⚡ ReAct Trace ({m.reactTraces.length} {m.reactTraces.length === 1 ? "step" : "steps"})</span>
+                              <span>ReAct Trace ({m.reactTraces.length} {m.reactTraces.length === 1 ? "step" : "steps"})</span>
                               {m.reactTraces.some((t) => t.modelEscalation) && (
-                                <span className={styles.badgeEscalation}>⚡ Frontier Escalation</span>
+                                <span className={styles.badgeEscalation}>Frontier Escalation</span>
                               )}
                               {m.reactTraces.some((t) => t.selfHealing || t.toolResult?.selfHealingApplied) && (
-                                <span className={styles.badgeSelfHealing}>🩹 Self-Healed</span>
+                                <span className={styles.badgeSelfHealing}>Self-Healed</span>
                               )}
                               {m.reactTraces.some((t) => t.circuitBreaker) && (
-                                <span className={styles.badgeCircuitBreaker}>🛡️ Circuit Breaker</span>
+                                <span className={styles.badgeCircuitBreaker}>Circuit Breaker</span>
                               )}
                             </summary>
                             <div className={styles.reactTraceSteps}>
@@ -779,7 +782,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                                 <div key={trace.stepIndex} className={styles.reactTraceStep}>
                                   {trace.modelEscalation && (
                                     <div className={styles.reactTraceEscalation}>
-                                      <span className={styles.badgeEscalation}>⚡ Escalated to Frontier</span>
+                                      <span className={styles.badgeEscalation}>Escalated to Frontier</span>
                                       <span>
                                         {trace.modelEscalation.fromModel} &rarr; {trace.modelEscalation.toModel}
                                         {trace.modelEscalation.details ? `: ${trace.modelEscalation.details}` : ` (${trace.modelEscalation.reason})`}
@@ -788,13 +791,17 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                                   )}
                                   {trace.thought && (
                                     <div className={styles.reactTraceThought}>
-                                      <span className={styles.reactTraceIcon}>💭</span>
-                                      <span>{trace.thought}</span>
+                                      <span className={styles.reactTraceIcon}>
+                                        <Brain size={14} aria-hidden="true" />
+                                      </span>
+                                      <span>{stripEmojis(trace.thought)}</span>
                                     </div>
                                   )}
                                   {trace.toolCall && (
                                     <div className={styles.reactTraceToolCall}>
-                                      <span className={styles.reactTraceIcon}>🛠️</span>
+                                      <span className={styles.reactTraceIcon}>
+                                        <Wrench size={14} aria-hidden="true" />
+                                      </span>
                                       <span className={styles.reactTraceToolName}>{trace.toolCall.toolName}</span>
                                       <span className={styles.reactTraceToolArgs}>
                                         {JSON.stringify(trace.toolCall.arguments)}
@@ -808,24 +815,24 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                                       }`}
                                     >
                                       <span className={styles.reactTraceIcon}>
-                                        {trace.toolResult.isError ? "❌" : "📋"}
+                                        {trace.toolResult.isError ? <XCircle size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
                                       </span>
-                                      <span>{trace.toolResult.output}</span>
+                                      <span>{stripEmojis(trace.toolResult.output)}</span>
                                       {trace.toolResult.latencyMs !== undefined && (
                                         <span className={styles.reactTraceLatency}>
-                                          ⏱️ {trace.toolResult.latencyMs}ms
+                                          {trace.toolResult.latencyMs}ms
                                         </span>
                                       )}
                                       {trace.toolResult.selfHealingApplied && (
                                         <span className={styles.badgeSelfHealing} style={{ marginLeft: "auto" }}>
-                                          🩹 Self-Healed
+                                          Self-Healed
                                         </span>
                                       )}
                                     </div>
                                   )}
                                   {trace.circuitBreaker && (
                                     <div className={styles.reactTraceCircuitBreaker}>
-                                      <span>🛡️ Loop Breaker: {trace.circuitBreaker.warning}</span>
+                                      <span>Loop Breaker: {stripEmojis(trace.circuitBreaker.warning)}</span>
                                     </div>
                                   )}
                                 </div>
@@ -837,7 +844,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
 
                       <div style={{ whiteSpace: "pre-wrap" }}>
                         {m.role === "assistant"
-                          ? renderFormattedContent(m.content, handleCitationDownload)
+                          ? renderFormattedContent(stripEmojis(m.content), handleCitationDownload)
                           : m.content}
                         {isStreamingAssistant && <span className={styles.cursor}>▌</span>}
                       </div>
@@ -846,7 +853,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                         <div className={styles.msgFooter}>
                           {hasUngroundedWarning ? (
                             <span className={styles.badgeUngroundedWarning} title="Citations contain unverified or ungrounded claims">
-                              ⚠️ Ungrounded Citations
+                              Ungrounded Citations
                             </span>
                           ) : hasCitations ? (
                             <span className={styles.badgeGroundedExact} title="Attributions verified against exact document spans">
@@ -864,21 +871,23 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                               title="Inspect sentence-level NLI claim grounding"
                               disabled={loadingGroundingId === m.id}
                             >
-                              {loadingGroundingId === m.id ? "Analyzing..." : "🔬 Grounding Diff"}
+                              {loadingGroundingId === m.id ? "Analyzing..." : "Grounding Diff"}
                             </button>
                             <button
                               className={`${styles.feedbackBtn} ${m.feedback === "up" ? styles.feedbackActiveUp : ""}`}
                               onClick={() => handleFeedback(m.id, m.backendMessageId, "up")}
                               title="Helpful response"
+                              aria-label="Helpful response"
                             >
-                              👍
+                              <ThumbsUp size={14} aria-hidden="true" />
                             </button>
                             <button
                               className={`${styles.feedbackBtn} ${m.feedback === "down" ? styles.feedbackActiveDown : ""}`}
                               onClick={() => handleFeedback(m.id, m.backendMessageId, "down")}
                               title="Unhelpful response"
+                              aria-label="Unhelpful response"
                             >
-                              👎
+                              <ThumbsDown size={14} aria-hidden="true" />
                             </button>
                           </div>
                         </div>
@@ -930,10 +939,10 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                                 <span>Claim Verification Span</span>
                                 <span style={{ fontSize: "0.7rem", fontFamily: "var(--font-code)" }}>
                                   {selectedClaim.status === "entailment"
-                                    ? "🟢 Entailed (Verified)"
+                                    ? "Entailed (Verified)"
                                     : selectedClaim.status === "contradiction"
-                                    ? "🔴 Contradicted (Hallucination)"
-                                    : "🟡 Neutral (Unsupported)"}
+                                    ? "Contradicted (Hallucination)"
+                                    : "Neutral (Unsupported)"}
                                 </span>
                               </div>
                               <div style={{ fontStyle: "italic", marginBottom: "0.25rem" }}>&quot;{selectedClaim.claim}&quot;</div>
@@ -968,7 +977,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
-            placeholder={isExpired ? "🔒 Trial Expired — Read-only mode active. Please upgrade to chat." : "Type a message..."}
+            placeholder={isExpired ? "Trial Expired — Read-only mode active. Please upgrade to chat." : "Type a message..."}
             disabled={loading || isExpired}
           />
           {loading ? (
@@ -1031,7 +1040,7 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
             <div ref={visualCitationModalRef} className={styles.visualLightboxModal} data-lenis-prevent onClick={(e) => e.stopPropagation()}>
               <div className={styles.visualLightboxHeader}>
                 <div className={styles.visualLightboxTitleGroup}>
-                  <span className={styles.visualBadgeIcon}>📐</span>
+                  <span className={styles.visualBadgeIcon}><Layers size={18} aria-hidden="true" /></span>
                   <div>
                     <h3 id="visual-lightbox-title" className={styles.visualLightboxTitle}>
                       {activeVisualCitation.diagramTitle}

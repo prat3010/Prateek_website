@@ -1,6 +1,14 @@
 import sellerData from '@/data/seller.json';
 import { InvoiceLineItem, TaxBreakup, AddressDetails } from './clientOrder';
 
+const rawDomestic = ((sellerData as Record<string, unknown>)?.domesticPayment as {
+  upiId?: string;
+  accountHolder?: string;
+  bankName?: string;
+  accountNumber?: string;
+  ifsc?: string;
+} | undefined) || {};
+
 export const SELLER_CONFIG = {
   name: sellerData?.name || process.env.NEXT_PUBLIC_SELLER_NAME || 'Prateek Sharma',
   company: sellerData?.company || process.env.NEXT_PUBLIC_SELLER_COMPANY || 'Prateeq Studio',
@@ -17,6 +25,13 @@ export const SELLER_CONFIG = {
   defaultSacCode: sellerData?.defaultSacCode || process.env.NEXT_PUBLIC_DEFAULT_SAC_CODE || '998314', // Information Technology Software Consulting & Development Services
   lutArn: ((sellerData as Record<string, unknown>)?.lutArn as string) || process.env.SELLER_LUT_ARN || '',
   lutDisclaimer: ((sellerData as Record<string, unknown>)?.lutDisclaimer as string) || 'Export of services without payment of integrated tax under Letter of Undertaking (LUT) in terms of Section 16 of the IGST Act, 2017.',
+  domesticPayment: {
+    upiId: process.env.SELLER_UPI_ID || rawDomestic.upiId || '',
+    accountHolder: process.env.SELLER_ACCOUNT_HOLDER || rawDomestic.accountHolder || '',
+    bankName: process.env.SELLER_BANK_NAME || rawDomestic.bankName || '',
+    accountNumber: process.env.SELLER_BANK_ACCOUNT || rawDomestic.accountNumber || '',
+    ifsc: process.env.SELLER_BANK_IFSC || rawDomestic.ifsc || '',
+  },
   internationalPayment: ((sellerData as Record<string, unknown>)?.internationalPayment as {
     provider?: string;
     beneficiary?: string;
@@ -204,4 +219,72 @@ export function generateInvoiceNumber(prefix = 'INV'): string {
   const year = new Date().getFullYear();
   const hex = Math.random().toString(16).substring(2, 6).toUpperCase();
   return `${prefix}-${year}-${hex}`;
+}
+
+/**
+ * Computes Indian Financial Year code (Apr–Mar), e.g., Apr 2026 -> "2627".
+ */
+export function getFinancialYearCode(date = new Date()): string {
+  const month = date.getMonth(); // 0-indexed: 3 = April
+  const year = date.getFullYear();
+  const startYear = month >= 3 ? year : year - 1;
+  const endYear = startYear + 1;
+  return `${String(startYear % 100).padStart(2, '0')}${String(endYear % 100).padStart(2, '0')}`;
+}
+
+/**
+ * Given existing invoice numbers matching `<PREFIX>-<FY>-NNNN`, returns the next zero-padded sequence.
+ */
+export function formatNextSequentialInvoiceNumber(
+  existingNumbers: string[],
+  prefix = 'INV',
+  fyCode = getFinancialYearCode()
+): string {
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escapedPrefix}-${fyCode}-(\\d+)$`, 'i');
+  let maxSeq = 0;
+
+  for (const num of existingNumbers) {
+    const match = pattern.exec((num || '').trim());
+    if (match) {
+      const parsed = parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxSeq) {
+        maxSeq = parsed;
+      }
+    }
+  }
+
+  return `${prefix}-${fyCode}-${String(maxSeq + 1).padStart(4, '0')}`;
+}
+
+/**
+ * Generates an FY-scoped sequential invoice number (`INV-2627-0001`),
+ * querying Supabase when available and falling back to 0001 cleanly.
+ */
+export async function generateSequentialInvoiceNumber(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseClient?: { from: (table: string) => any } | null,
+  prefix = 'INV',
+  date = new Date()
+): Promise<string> {
+  const fyCode = getFinancialYearCode(date);
+
+  if (supabaseClient) {
+    try {
+      const query = supabaseClient
+        .from('invoices')
+        .select('invoice_number')
+        .ilike('invoice_number', `${prefix}-${fyCode}-%`);
+      const res = await query;
+      const rows = Array.isArray(res?.data) ? (res.data as Array<{ invoice_number?: string }>) : [];
+      const existingNumbers = rows
+        .map((r) => r?.invoice_number || '')
+        .filter((s): s is string => typeof s === 'string' && s.length > 0);
+      return formatNextSequentialInvoiceNumber(existingNumbers, prefix, fyCode);
+    } catch {
+      // Fallback to sequential 0001 if DB query builder lacks .ilike (e.g. unit mocks)
+    }
+  }
+
+  return formatNextSequentialInvoiceNumber([], prefix, fyCode);
 }

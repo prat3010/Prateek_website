@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { m } from "framer-motion";
+import { AlertTriangle } from "lucide-react";
 import MagneticButton from "@/components/ui/MagneticButton";
+import { stripEmojis } from "@/lib/text";
 import styles from "./HeroCognitiveSandbox.module.css";
 
 interface SearchResultItem {
@@ -87,9 +89,9 @@ function parseChunkSourceAndContent(
   }
 
   return {
-    filename: filename || "source_knowledge.md",
-    sectionTitle,
-    content: cleanContent,
+    filename: stripEmojis(filename || "source_knowledge.md") || "source_knowledge.md",
+    sectionTitle: sectionTitle ? stripEmojis(sectionTitle) : sectionTitle,
+    content: stripEmojis(cleanContent),
   };
 }
 
@@ -290,7 +292,7 @@ export function HeroCognitiveSandbox() {
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
-            🔍 Hybrid (HNSW+BM25)
+            Hybrid (HNSW+BM25)
           </button>
           <button
             className={`${styles.modeTab} ${mode === "cache" ? styles.modeTabActive : ""}`}
@@ -303,7 +305,7 @@ export function HeroCognitiveSandbox() {
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
-            ⚡ Semantic Cache
+            Semantic Cache
           </button>
           <button
             className={`${styles.modeTab} ${mode === "graph" ? styles.modeTabActive : ""}`}
@@ -316,7 +318,7 @@ export function HeroCognitiveSandbox() {
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
-            🕸️ GraphRAG
+            GraphRAG
           </button>
         </div>
       </div>
@@ -346,7 +348,7 @@ export function HeroCognitiveSandbox() {
                   Searching...
                 </>
               ) : (
-                "⚡ Run Query"
+                "Run Query"
               )}
             </button>
           </MagneticButton>
@@ -377,7 +379,7 @@ export function HeroCognitiveSandbox() {
         {/* Connection Notice banner on failure */}
         {errorMessage && (
           <div className={styles.errorNotice} role="alert">
-            <span className={styles.errorIcon}>⚠️</span>
+            <span className={styles.errorIcon}><AlertTriangle size={16} aria-hidden="true" /></span>
             <div className={styles.errorText}>
               <strong>Connection Notice:</strong> {errorMessage}
             </div>
@@ -386,7 +388,7 @@ export function HeroCognitiveSandbox() {
               className={styles.retryBtn}
               onClick={() => handleExecuteSearch(query)}
             >
-              🔄 Retry
+              Retry
             </button>
           </div>
         )}
@@ -400,11 +402,11 @@ export function HeroCognitiveSandbox() {
             </span>
             <span className={styles.waterfallBadge}>
               {loading
-                ? "⚡ Executing Pipeline..."
+                ? "Executing Pipeline..."
                 : telemetry
                   ? telemetry.strategy === "exact_cache_hit"
-                    ? `⚡ ${telemetry.serverDurationMs}ms (Cache Hit)`
-                    : `⚡ ${telemetry.serverDurationMs}ms Server (${telemetry.totalDurationMs}ms Total)`
+                    ? `${telemetry.serverDurationMs}ms (Cache Hit)`
+                    : `${telemetry.serverDurationMs}ms Server (${telemetry.totalDurationMs}ms Total)`
                   : "Offline"}
             </span>
           </div>
@@ -469,7 +471,7 @@ export function HeroCognitiveSandbox() {
         {/* 4. Retrieved Chunks with Verified Citations */}
         <div className={styles.resultsArea}>
           <div className={styles.resultsTitle}>
-            <span>📄 Grounded Evidence Chunks ({results.length})</span>
+            <span>Grounded Evidence Chunks ({results.length})</span>
             {results.length > 0 && results[0]?.score != null && (
               <span className={styles.chunkScoreBadge}>
                 Top Score: {results[0].score.toFixed(3)}
@@ -493,7 +495,7 @@ export function HeroCognitiveSandbox() {
                 <div key={chunk.chunkId || idx} className={styles.chunkCard}>
                   <div className={styles.chunkHeader}>
                     <span className={styles.chunkSource}>
-                      📂 {parsed.filename}
+                      {parsed.filename}
                       {parsed.sectionTitle && ` • ${parsed.sectionTitle}`}
                     </span>
                     <span className={styles.chunkScoreBadge}>

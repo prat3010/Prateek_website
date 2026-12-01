@@ -167,16 +167,16 @@ export default function PlaygroundSection() {
           </div>
           <div className={styles.quickLauncherPills}>
             <Link href="/playground/snake" className={styles.quickPill}>
-              <span>🐍 Play Snake 2088</span>
+              <span>Play Snake 2088</span>
             </Link>
             <Link href="/playground/pathfinder" className={styles.quickPill}>
-              <span>🗺️ 2D Pathfinder Lab</span>
+              <span>2D Pathfinder Lab</span>
             </Link>
             <Link href="/rag" className={styles.quickPill}>
-              <span>🤖 Retriever AI Studio</span>
+              <span>Retriever AI Studio</span>
             </Link>
             <Link href="/scoping" className={styles.quickPill}>
-              <span>⚡ Scoping Studio</span>
+              <span>Scoping Studio</span>
             </Link>
           </div>
         </div>

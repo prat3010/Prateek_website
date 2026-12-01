@@ -1,18 +1,19 @@
 import React from 'react';
-import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
+import { Document, Page, Text, View, StyleSheet, Link } from '@react-pdf/renderer';
 import { InvoiceEntity } from '@/lib/clientOrder';
 import { SELLER_CONFIG, formatCurrencyAmount } from '@/lib/invoicing';
-import { getPdfTheme, cleanPDFText } from './pdfTheme';
+import { getPdfTheme, cleanPDFText, type PdfThemePreset } from './pdfTheme';
 import { PdfBrandHeader } from './PdfBrandHeader';
 import { PdfFooter } from './PdfFooter';
 
 interface InvoicePDFProps {
   invoice: InvoiceEntity;
   isNoir?: boolean;
+  themePreset?: PdfThemePreset;
 }
 
-export function InvoicePDF({ invoice, isNoir = false }: InvoicePDFProps) {
-  const theme = getPdfTheme(isNoir);
+export function InvoicePDF({ invoice, isNoir = false, themePreset }: InvoicePDFProps) {
+  const theme = getPdfTheme(themePreset ?? isNoir);
   const currency = cleanPDFText(invoice.currency || 'INR');
 
   const formatPDFPrice = (amount: number, curr: string = currency) =>
@@ -344,8 +345,62 @@ export function InvoicePDF({ invoice, isNoir = false }: InvoicePDFProps) {
           </View>
         </View>
 
+        {/* Domestic Payment Instructions (INR UPI / Bank Transfer + Razorpay Hosted Link) */}
+        {currency === 'INR' &&
+          (Boolean(SELLER_CONFIG.domesticPayment?.upiId) ||
+            Boolean(SELLER_CONFIG.domesticPayment?.accountNumber) ||
+            Boolean(invoice.payment_url)) && (
+          <View style={[styles.card, styles.section]}>
+            <Text style={styles.cardTitle}>Domestic Settlement &amp; Payment Link</Text>
+            <View style={styles.flexRow}>
+              <View style={styles.colHalf}>
+                {SELLER_CONFIG.domesticPayment?.accountHolder && (
+                  <>
+                    <Text style={styles.metaLabel}>Beneficiary Name:</Text>
+                    <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.domesticPayment.accountHolder)}</Text>
+                  </>
+                )}
+                {SELLER_CONFIG.domesticPayment?.bankName && (
+                  <>
+                    <Text style={styles.metaLabel}>Bank Name:</Text>
+                    <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.domesticPayment.bankName)}</Text>
+                  </>
+                )}
+                {SELLER_CONFIG.domesticPayment?.upiId && (
+                  <>
+                    <Text style={styles.metaLabel}>UPI ID (Instant Settlement):</Text>
+                    <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.domesticPayment.upiId)}</Text>
+                  </>
+                )}
+              </View>
+              <View style={styles.colHalf}>
+                {SELLER_CONFIG.domesticPayment?.accountNumber && (
+                  <>
+                    <Text style={styles.metaLabel}>NEFT / IMPS Account No.:</Text>
+                    <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.domesticPayment.accountNumber)}</Text>
+                  </>
+                )}
+                {SELLER_CONFIG.domesticPayment?.ifsc && (
+                  <>
+                    <Text style={styles.metaLabel}>IFSC Code:</Text>
+                    <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.domesticPayment.ifsc)}</Text>
+                  </>
+                )}
+                {invoice.payment_url && (
+                  <>
+                    <Text style={styles.metaLabel}>Online Card / UPI Checkout Link:</Text>
+                    <Link src={invoice.payment_url} style={[styles.metaValue, { color: theme.accentColor }]}>
+                      {cleanPDFText(invoice.payment_url)}
+                    </Link>
+                  </>
+                )}
+              </View>
+            </View>
+          </View>
+        )}
+
         {/* International Remittance Instructions (Rendered only if authentic internationalPayment details are configured) */}
-        {currency !== 'INR' && Boolean(SELLER_CONFIG.internationalPayment?.achAccount) && (
+        {currency !== 'INR' && (Boolean(SELLER_CONFIG.internationalPayment?.achAccount) || Boolean(invoice.payment_url)) && (
           <View style={[styles.card, styles.section]}>
             <Text style={styles.cardTitle}>International Wire &amp; Remittance Instructions</Text>
             <View style={styles.flexRow}>
@@ -366,6 +421,14 @@ export function InvoicePDF({ invoice, isNoir = false }: InvoicePDFProps) {
                     </Text>
                   </>
                 )}
+                {invoice.payment_url && (
+                  <>
+                    <Text style={styles.metaLabel}>Online Payment Link:</Text>
+                    <Link src={invoice.payment_url} style={[styles.metaValue, { color: theme.accentColor }]}>
+                      {cleanPDFText(invoice.payment_url)}
+                    </Link>
+                  </>
+                )}
               </View>
               <View style={styles.colHalf}>
                 {SELLER_CONFIG.internationalPayment?.achRouting && (
@@ -374,8 +437,12 @@ export function InvoicePDF({ invoice, isNoir = false }: InvoicePDFProps) {
                     <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.internationalPayment.achRouting)}</Text>
                   </>
                 )}
-                <Text style={styles.metaLabel}>Account Number:</Text>
-                <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.internationalPayment?.achAccount)}</Text>
+                {SELLER_CONFIG.internationalPayment?.achAccount && (
+                  <>
+                    <Text style={styles.metaLabel}>Account Number:</Text>
+                    <Text style={styles.metaValue}>{cleanPDFText(SELLER_CONFIG.internationalPayment.achAccount)}</Text>
+                  </>
+                )}
                 {SELLER_CONFIG.internationalPayment?.swiftBic && (
                   <>
                     <Text style={styles.metaLabel}>SWIFT / BIC Code:</Text>

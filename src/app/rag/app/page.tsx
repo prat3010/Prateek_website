@@ -1,9 +1,25 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { m } from "framer-motion";
+import {
+  BarChart3,
+  Clock,
+  FileText,
+  GitBranch,
+  Key,
+  Lock,
+  MessageSquare,
+  Orbit,
+  Plug,
+  Search,
+  Settings,
+  ShieldCheck,
+  Users,
+  Zap,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { RetrieverClient } from "@/lib/rag-client";
 import { OverviewPanel } from "@/components/rag/OverviewPanel";
@@ -144,22 +160,22 @@ export default function RagAppStudioPage() {
     router.push("/rag");
   };
 
-  const coreNavItems: { id: SubViewTab; label: string; icon: string }[] = [
-    { id: "overview", label: "Overview & Usage", icon: "📊" },
-    { id: "upload", label: "Knowledge & Documents", icon: "📄" },
-    { id: "chat", label: "Chat Studio", icon: "💬" },
-    { id: "search", label: "Search Inspector", icon: "🔍" },
-    { id: "cache", label: "Semantic Cache", icon: "⚡" },
-    { id: "config", label: "AI Persona & Widget", icon: "⚙️" },
-    { id: "keys", label: "API Keys & SDK", icon: "🔑" },
-    { id: "team", label: "Team & Access", icon: "👥" },
+  const coreNavItems: { id: SubViewTab; label: string; icon: ReactNode }[] = [
+    { id: "overview", label: "Overview & Usage", icon: <BarChart3 size={15} aria-hidden="true" /> },
+    { id: "upload", label: "Knowledge & Documents", icon: <FileText size={15} aria-hidden="true" /> },
+    { id: "chat", label: "Chat Studio", icon: <MessageSquare size={15} aria-hidden="true" /> },
+    { id: "search", label: "Search Inspector", icon: <Search size={15} aria-hidden="true" /> },
+    { id: "cache", label: "Semantic Cache", icon: <Zap size={15} aria-hidden="true" /> },
+    { id: "config", label: "AI Persona & Widget", icon: <Settings size={15} aria-hidden="true" /> },
+    { id: "keys", label: "API Keys & SDK", icon: <Key size={15} aria-hidden="true" /> },
+    { id: "team", label: "Team & Access", icon: <Users size={15} aria-hidden="true" /> },
   ];
 
-  const advancedNavItems: { id: SubViewTab; label: string; icon: string }[] = [
-    { id: "visualizer", label: "Vector Space Visualizer", icon: "🪐" },
-    { id: "integrations", label: "Connectors & Ingestion", icon: "🔌" },
-    { id: "gateway", label: "Model Router & Fallback", icon: "🔀" },
-    { id: "guardrails", label: "Safety & Guardrails", icon: "🛡️" },
+  const advancedNavItems: { id: SubViewTab; label: string; icon: ReactNode }[] = [
+    { id: "visualizer", label: "Vector Space Visualizer", icon: <Orbit size={15} aria-hidden="true" /> },
+    { id: "integrations", label: "Connectors & Ingestion", icon: <Plug size={15} aria-hidden="true" /> },
+    { id: "gateway", label: "Model Router & Fallback", icon: <GitBranch size={15} aria-hidden="true" /> },
+    { id: "guardrails", label: "Safety & Guardrails", icon: <ShieldCheck size={15} aria-hidden="true" /> },
   ];
 
   const allNavItems = [...coreNavItems, ...advancedNavItems];
@@ -170,7 +186,7 @@ export default function RagAppStudioPage() {
       <header className={styles.studioTopBar}>
         <div className={styles.studioTopLeft}>
           <Link href="/rag" className={styles.studioBrandTitle}>
-            <span>⚡</span>
+            <Zap size={16} aria-hidden="true" />
             <span>Retriever Studio</span>
           </Link>
           <span className={styles.tenantPill}>
@@ -194,7 +210,7 @@ export default function RagAppStudioPage() {
                 fontWeight: 600,
               }}
             >
-              <span>⚡</span>
+              <Zap size={14} aria-hidden="true" />
               <span>{planTier.toUpperCase()} WORKSPACE (Active)</span>
             </div>
           ) : (
@@ -202,13 +218,15 @@ export default function RagAppStudioPage() {
               href="/rag#pricing"
               className={`${styles.trialPillCompact} ${trialDaysRemaining <= 0 ? styles.trialPillExpired : ""}`}
             >
-              <span>{trialDaysRemaining <= 0 ? "🔒" : "⏱️"}</span>
+              <span style={{ display: "inline-flex", alignItems: "center" }}>
+                {trialDaysRemaining <= 0 ? <Lock size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
+              </span>
               <span>
                 {trialDaysRemaining <= 0
                   ? "Trial Expired (Soft Paywall Active)"
                   : `${trialDaysRemaining} Days Starter Trial`}
               </span>
-              <span style={{ fontSize: "0.7rem", opacity: 0.8 }}>➔ Upgrade</span>
+              <span style={{ fontSize: "0.7rem", opacity: 0.8 }}>→ Upgrade</span>
             </Link>
           )}
         </div>
@@ -221,7 +239,7 @@ export default function RagAppStudioPage() {
             className="comic-btn comic-btn-outline"
             style={{ padding: "0.25rem 0.65rem", fontSize: "0.75rem" }}
           >
-            🚀 Quick Setup
+            Quick Setup
           </button>
 
           {authLoading ? (
@@ -248,7 +266,7 @@ export default function RagAppStudioPage() {
           )}
 
           <button className={styles.exitStudioBtn} onClick={handleExitStudio}>
-            Exit Studio ➔
+            Exit Studio →
           </button>
         </div>
       </header>
@@ -259,7 +277,10 @@ export default function RagAppStudioPage() {
         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
       >
         <span>≡</span>
-        <span>{allNavItems.find((n) => n.id === activeTab)?.icon} {allNavItems.find((n) => n.id === activeTab)?.label}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
+          {allNavItems.find((n) => n.id === activeTab)?.icon}
+          <span>{allNavItems.find((n) => n.id === activeTab)?.label}</span>
+        </span>
       </button>
 
       {/* Phase 2 Left Sidebar Studio Grid */}
@@ -287,7 +308,7 @@ export default function RagAppStudioPage() {
                     transition={{ type: "spring", stiffness: 400, damping: 32 }}
                   />
                 )}
-                <span style={{ position: "relative", zIndex: 1 }}>{item.icon}</span>
+                <span style={{ position: "relative", zIndex: 1, display: "inline-flex", alignItems: "center" }}>{item.icon}</span>
                 <span style={{ position: "relative", zIndex: 1 }}>{item.label}</span>
               </button>
             ))}
@@ -313,7 +334,7 @@ export default function RagAppStudioPage() {
                 padding: "0.25rem 0.5rem",
               }}
             >
-              <span>🛠️ Developer Tools ({advancedNavItems.length})</span>
+              <span>Developer Tools ({advancedNavItems.length})</span>
               <span>{advancedOpen ? "▲" : "▼"}</span>
             </button>
 
@@ -338,7 +359,7 @@ export default function RagAppStudioPage() {
                         transition={{ type: "spring", stiffness: 400, damping: 32 }}
                       />
                     )}
-                    <span style={{ position: "relative", zIndex: 1 }}>{item.icon}</span>
+                    <span style={{ position: "relative", zIndex: 1, display: "inline-flex", alignItems: "center" }}>{item.icon}</span>
                     <span style={{ position: "relative", zIndex: 1 }}>{item.label}</span>
                   </button>
                 ))}
@@ -367,7 +388,7 @@ export default function RagAppStudioPage() {
                 }}
               >
                 <span>
-                  🎉 <strong>Subscription Active:</strong> Welcome to Retriever {planTier.toUpperCase()}! Your workspace limits are now {planTier === "business" ? "10,000,000" : planTier === "pro" ? "1,500,000" : "250,000"} monthly tokens with {planTier === "business" ? "500" : planTier === "pro" ? "100" : "20"} documents and priority hybrid search unlocked.
+                  <strong>Subscription Active:</strong> Welcome to Retriever {planTier.toUpperCase()}! Your workspace limits are now {planTier === "business" ? "10,000,000" : planTier === "pro" ? "1,500,000" : "250,000"} monthly tokens with {planTier === "business" ? "500" : planTier === "pro" ? "100" : "20"} documents and priority hybrid search unlocked.
                 </span>
                 <button
                   type="button"
@@ -405,7 +426,7 @@ export default function RagAppStudioPage() {
                 }}
               >
                 <span>
-                  ⚠️ <strong>Workspace Restricted:</strong> Your 7-day free trial or subscription is inactive. Document uploads and chat queries are paused until renewal.
+                  <strong>Workspace Restricted:</strong> Your 7-day free trial or subscription is inactive. Document uploads and chat queries are paused until renewal.
                 </span>
                 <Link
                   href="/rag?upgrade=true"

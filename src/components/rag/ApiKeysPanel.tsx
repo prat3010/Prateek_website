@@ -77,7 +77,7 @@ console.log(data);`;
       <div className={styles.panelHeaderGroup}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "1rem" }}>
           <div>
-            <h2 className={styles.panelTitle}>🔑 API Keys &amp; Developer SDK</h2>
+            <h2 className={styles.panelTitle}>API Keys &amp; Developer SDK</h2>
             <p className={styles.panelDesc}>
               Secure programmatic access to your sovereign cognitive engine. Use these keys to query, search, and ingest documents.
             </p>
@@ -139,7 +139,7 @@ console.log(data);`;
       {/* Developer SDK Quickstarts */}
       <div style={{ marginTop: "1.5rem" }}>
         <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: "0.5rem" }}>
-          ⚡ 60-Second Developer Quickstart
+          60-Second Developer Quickstart
         </h3>
         <p style={{ fontSize: "0.85rem", color: "var(--color-text-muted)", marginBottom: "1rem" }}>
           Drop Retriever into your application stack in 4 lines of code.

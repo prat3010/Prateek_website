@@ -114,14 +114,14 @@ function createStyles(theme: PDFThemeConfig) {
       borderWidth: 1,
       borderRadius: 4,
       overflow: 'hidden',
-      marginBottom: 12,
+      marginBottom: 8,
     },
     tableHeader: {
       flexDirection: 'row',
       backgroundColor: theme.tableRowAlt,
       borderBottomWidth: 1,
       borderBottomColor: theme.cardBorder,
-      padding: '6 5',
+      padding: '4 5',
     },
     tableHeaderCell: {
       fontFamily: theme.labelBoldFont,
@@ -133,7 +133,7 @@ function createStyles(theme: PDFThemeConfig) {
       flexDirection: 'row',
       borderBottomWidth: 1,
       borderBottomColor: theme.tableRowAlt,
-      padding: '1.2 5',
+      padding: '0.8 5',
       alignItems: 'flex-start',
     },
     tableRowHighlight: {
@@ -285,15 +285,15 @@ function createStyles(theme: PDFThemeConfig) {
     },
     moduleTitle: {
       fontFamily: theme.labelBoldFont,
-      fontSize: scaleBodyFont(theme, 7),
+      fontSize: scaleBodyFont(theme, 6.8),
       color: theme.textPrimary,
       letterSpacing: 0.02,
-      marginBottom: 2,
+      marginBottom: 1,
     },
     moduleDesc: {
-      fontSize: scaleBodyFont(theme, 6.5),
+      fontSize: scaleBodyFont(theme, 6.2),
       color: theme.textSecondary,
-      lineHeight: 1.4,
+      lineHeight: 1.25,
     },
     bullet: {
       fontSize: scaleBodyFont(theme, 6),

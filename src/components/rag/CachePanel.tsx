@@ -58,7 +58,7 @@ export function CachePanel({ hidden, client }: CachePanelProps) {
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeaderGroup}>
-        <h2 className={styles.panelTitle}>⚡ Semantic Cache Management</h2>
+        <h2 className={styles.panelTitle}>Semantic Cache Management</h2>
         <p className={styles.panelDesc}>
           Save query latency and token financial costs by caching high-confidence query embeddings in PostgreSQL pgvector.
         </p>
@@ -67,7 +67,7 @@ export function CachePanel({ hidden, client }: CachePanelProps) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1.25rem", marginBottom: "1.5rem" }}>
         {/* Cache Performance Card */}
         <div style={{ background: "var(--surface-card, rgba(255, 255, 255, 0.03))", border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1.25rem" }}>
-          <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>📈 Active Cache Telemetry</h3>
+          <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>Active Cache Telemetry</h3>
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", fontSize: "0.875rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>Total Cached Embeddings:</span>
@@ -83,7 +83,7 @@ export function CachePanel({ hidden, client }: CachePanelProps) {
             </div>
             {cacheError && (
               <div style={{ color: "#FF1744", fontSize: "0.8rem", marginTop: "0.25rem" }}>
-                ⚠️ {cacheError}
+                {cacheError}
               </div>
             )}
           </div>
@@ -92,7 +92,7 @@ export function CachePanel({ hidden, client }: CachePanelProps) {
 
       {/* Cache Control Actions */}
       <div style={{ background: "rgba(255, 23, 68, 0.06)", border: "1px solid rgba(255, 23, 68, 0.2)", borderRadius: "8px", padding: "1.25rem" }}>
-        <h3 style={{ fontSize: "1rem", color: "#FF1744", margin: "0 0 0.5rem" }}>🧹 Cache Invalidation & Purge</h3>
+        <h3 style={{ fontSize: "1rem", color: "#FF1744", margin: "0 0 0.5rem" }}>Cache Invalidation &amp; Purge</h3>
         <p style={{ fontSize: "0.85rem", margin: "0 0 1rem", opacity: 0.8 }}>
           If knowledge base documents have been significantly updated, purge the semantic vector cache to ensure responses reflect latest documents.
         </p>

@@ -91,7 +91,7 @@ describe("PersonaPromptConfig in ConfigPanel (Phase 8)", () => {
       expect(screen.getByLabelText("Master System Prompt Instructions")).toBeInTheDocument();
     });
 
-    const ecommerceBtn = screen.getByText("🛒 E-Commerce & Customer Care");
+    const ecommerceBtn = screen.getByText("E-Commerce & Customer Care");
     fireEvent.click(ecommerceBtn);
 
     const textarea = screen.getByLabelText("Master System Prompt Instructions") as HTMLTextAreaElement;
@@ -183,7 +183,7 @@ describe("PersonaPromptConfig in ConfigPanel (Phase 8)", () => {
     expect(saveBtn.disabled).toBe(true);
 
     // Preset buttons are disabled
-    const ecommerceBtn = screen.getByText("🛒 E-Commerce & Customer Care").closest("button") as HTMLButtonElement;
+    const ecommerceBtn = screen.getByText("E-Commerce & Customer Care").closest("button") as HTMLButtonElement;
     expect(ecommerceBtn.disabled).toBe(true);
   });
 });

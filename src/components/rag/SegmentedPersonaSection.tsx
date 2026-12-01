@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ShieldCheck, ShoppingBag, Zap, type LucideIcon } from "lucide-react";
 import { useLenis } from "lenis/react";
 import TiltCard from "@/components/ui/TiltCard";
 import MagneticButton from "@/components/ui/MagneticButton";
@@ -9,7 +10,7 @@ import styles from "./SegmentedPersonaSection.module.css";
 
 interface PersonaConfig {
   id: string;
-  icon: string;
+  icon: LucideIcon;
   tag: string;
   title: string;
   description: string;
@@ -22,7 +23,7 @@ interface PersonaConfig {
 const PERSONAS: PersonaConfig[] = [
   {
     id: "website-owners",
-    icon: "🛍️",
+    icon: ShoppingBag,
     tag: "No-Code & E-Commerce",
     title: "1-Line Embed Copilot",
     description:
@@ -39,7 +40,7 @@ const PERSONAS: PersonaConfig[] = [
   },
   {
     id: "developers",
-    icon: "⚡",
+    icon: Zap,
     tag: "Developer-First Core",
     title: "Headless Vector & REST API",
     description:
@@ -56,7 +57,7 @@ const PERSONAS: PersonaConfig[] = [
   },
   {
     id: "enterprise",
-    icon: "🛡️",
+    icon: ShieldCheck,
     tag: "Enterprise Compliance",
     title: "Sovereign Multi-Tenancy & Privacy",
     description:
@@ -91,7 +92,7 @@ export function SegmentedPersonaSection() {
   return (
     <section className={styles.personaSection} id="personas">
       <div className={styles.sectionHeader}>
-        <div className={styles.sectionBadge}>🎯 Built For Your Exact Stack</div>
+        <div className={styles.sectionBadge}>Built For Your Exact Stack</div>
         <h2 className={styles.sectionTitle}>One Sovereign Engine. Three Purpose-Built Workflows.</h2>
         <p className={styles.sectionSubtitle}>
           Whether you want an instant drop-in customer support bot, clean headless vector APIs for your microservices,
@@ -100,13 +101,17 @@ export function SegmentedPersonaSection() {
       </div>
 
       <div className={styles.personaGrid}>
-        {PERSONAS.map((persona) => (
+        {PERSONAS.map((persona) => {
+          const IconComponent = persona.icon;
+          return (
           <TiltCard key={persona.id} maxAngle={2} glare={false}>
             <div className={styles.personaCard}>
               <div>
                 <div className={styles.cardHeader}>
                   <div className={styles.iconRow}>
-                    <span className={styles.cardIcon}>{persona.icon}</span>
+                    <span className={styles.cardIcon}>
+                      <IconComponent size={24} aria-hidden="true" />
+                    </span>
                     <span className={styles.personaTag}>{persona.tag}</span>
                   </div>
                   <h3 className={styles.cardHeading}>{persona.title}</h3>
@@ -144,7 +149,8 @@ export function SegmentedPersonaSection() {
               </div>
             </div>
           </TiltCard>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

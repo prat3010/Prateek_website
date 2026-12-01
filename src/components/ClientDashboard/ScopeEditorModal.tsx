@@ -230,12 +230,12 @@ function ScopeEditorModalInner({
           discountAmountINR: Number(data.discountAmountINR ?? data.promo?.discount_amount_inr) || 0,
           discountAmountUSD: Number(data.discountAmountUSD ?? data.promo?.discount_amount_usd) || 0,
         });
-        setPromoMessage(`✅ Promo '${promoCodeStr}' applied!`);
+        setPromoMessage(`Promo '${promoCodeStr}' applied!`);
       } else {
-        setPromoMessage(`❌ ${data.error || 'Invalid promo code'}`);
+        setPromoMessage(`${data.error || 'Invalid promo code'}`);
       }
     } catch {
-      setPromoMessage('❌ Failed to validate promo code.');
+      setPromoMessage('Failed to validate promo code.');
     } finally {
       setPromoLoading(false);
     }

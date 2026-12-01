@@ -3,7 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { CreateInvoiceInput } from '@/lib/clientOrder';
-import { calculateInvoiceTotals, generateInvoiceNumber } from '@/lib/invoicing';
+import { calculateInvoiceTotals, generateSequentialInvoiceNumber } from '@/lib/invoicing';
 
 export async function POST(req: Request) {
   try {
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
       line_items: payload.line_items,
     });
 
-    const invoiceNumber = generateInvoiceNumber('INV');
+    const invoiceNumber = await generateSequentialInvoiceNumber(supabase, 'INV');
     const issueDateIso = payload.issue_date || new Date().toISOString();
     const expiryDateIso = payload.expiry_date || new Date(Date.now() + 14 * 86400 * 1000).toISOString();
 

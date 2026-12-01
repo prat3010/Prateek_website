@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { RetrieverClient } from "@/lib/rag-client";
 import type { SearchResponse, OnlineEvaluationSummaryResponse } from "@/lib/rag-types";
 import { highlightText } from "./utils";
+import { stripEmojis } from "@/lib/text";
 import styles from "./ragStyles";
 
 type SearchSubTab = "search" | "benchmarks" | "pipeline";
@@ -88,7 +89,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeaderGroup}>
-        <h2 className={styles.panelTitle}>🔍 Search Inspector, Experiments & RAG Evaluator</h2>
+        <h2 className={styles.panelTitle}>Search Inspector, Experiments & RAG Evaluator</h2>
         <p className={styles.panelDesc}>Debug hybrid search vector/keyword score breakdowns, calibrate sparse-dense convex ratios, and evaluate LoRA adapters.</p>
       </div>
 
@@ -98,19 +99,19 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
           onClick={() => setSubTab("search")}
           className={`${styles.subTabBtn} ${subTab === "search" ? styles.subTabBtnActive : ""}`}
         >
-          🔍 Hybrid Search Debugger
+          Hybrid Search Debugger
         </button>
         <button
           onClick={() => setSubTab("benchmarks")}
           className={`${styles.subTabBtn} ${subTab === "benchmarks" ? styles.subTabBtnActive : ""}`}
         >
-          📊 Online Evaluator
+          Online Evaluator
         </button>
         <button
           onClick={() => setSubTab("pipeline")}
           className={`${styles.subTabBtn} ${subTab === "pipeline" ? styles.subTabBtnActive : ""}`}
         >
-          ⚙️ Active Pipeline Inspector
+          Active Pipeline Inspector
         </button>
       </div>
 
@@ -135,7 +136,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
           {/* M79: Sparse-Dense Hybrid Balance & LoRA Controls */}
           <div style={{ marginTop: "1rem", padding: "0.85rem", background: "var(--surface-elevated, rgba(0,0,0,0.03))", borderRadius: "8px", border: "1px solid var(--surface-glass-border, rgba(0,0,0,0.1))" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-              <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>⚖️ Hybrid Blend Ratio (α): {hybridAlpha.toFixed(2)}</span>
+              <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>Hybrid Blend Ratio (α): {hybridAlpha.toFixed(2)}</span>
               <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", fontFamily: "monospace" }}>
                 {(hybridAlpha * 100).toFixed(0)}% Semantic Dense / {((1 - hybridAlpha) * 100).toFixed(0)}% BM25 Sparse
               </span>
@@ -163,7 +164,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
                   checked={enableLora}
                   onChange={(e) => setEnableLora(e.target.checked)}
                 />
-                <label htmlFor="lora-toggle">🧠 LoRA Domain Adapter</label>
+                <label htmlFor="lora-toggle">LoRA Domain Adapter</label>
               </span>
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginLeft: "auto" }}>
                 <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>Reranker:</span>
@@ -181,7 +182,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
                     fontWeight: rerankerEngine === "colbert" ? 600 : 400,
                   }}
                 >
-                  ⚡ Lexical MaxSim
+                  Lexical MaxSim
                 </button>
                 <button
                   type="button"
@@ -231,7 +232,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
                   {results.searchMeta?.durationMs && ` in ${results.searchMeta.durationMs}ms`}
                 </p>
                 <span className={styles.tag} style={{ background: "var(--badge-active-bg, rgba(0,230,118,0.15))", color: "var(--badge-active-color, #00E676)", fontSize: "0.75rem" }}>
-                  {results.searchMeta?.strategy?.includes("colbert_maxsim") ? "⚡ Lexical MaxSim Reranked" : `⚡ Strategy: ${results.searchMeta?.strategy || "normalized_hybrid"}`}
+                  {results.searchMeta?.strategy?.includes("colbert_maxsim") ? "Lexical MaxSim Reranked" : `Strategy: ${results.searchMeta?.strategy || "normalized_hybrid"}`}
                 </span>
               </div>
 
@@ -248,7 +249,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
                         <span className={styles.resultRank}>#{i + 1}</span>
                         {contextTag && (
                           <span className={styles.tag} style={{ background: "rgba(0,180,216,0.2)", color: "var(--pop-blue, #00b4d8)", fontSize: "0.7rem" }}>
-                            🏷️ Context: {contextTag}
+                            Context: {contextTag}
                           </span>
                         )}
                       </div>
@@ -256,10 +257,10 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
                         Match Confidence: {(r.score * 100).toFixed(1)}%
                       </span>
                     </div>
-                    <p className={styles.resultContent}>{highlightText(r.content, query)}</p>
+                    <p className={styles.resultContent}>{highlightText(stripEmojis(r.content), query)}</p>
                     {(r.metadata?.filename || r.metadata?.document_id) && (
                       <p className={styles.searchDoc}>
-                        {"📄"} {String(r.metadata?.filename ?? String(r.metadata?.document_id ?? "").slice(0, 8))}
+                        {String(r.metadata?.filename ?? String(r.metadata?.document_id ?? "").slice(0, 8))}
                       </p>
                     )}
                   </div>
@@ -279,7 +280,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
               Live telemetry aggregated from verified chat responses, evaluating context faithfulness, prompt relevancy, and NLI entailment.
             </p>
             <button onClick={handleRefreshEval} className="comic-btn comic-btn-blue" disabled={loadingEval}>
-              {loadingEval ? "Refreshing..." : "🔄 Refresh Telemetry"}
+              {loadingEval ? "Refreshing..." : "Refresh Telemetry"}
             </button>
 
           </div>

@@ -353,7 +353,7 @@ export function PricingSection() {
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
-            🇮🇳 INR Rates (India)
+            INR Rates (India)
           </button>
           <button
             className={`${styles.currencyBtn} ${currencyMode === "usd" ? styles.currencyActive : ""}`}
@@ -366,7 +366,7 @@ export function PricingSection() {
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
-            🌐 USD Rates (Global)
+            USD Rates (Global)
           </button>
         </div>
       </div>

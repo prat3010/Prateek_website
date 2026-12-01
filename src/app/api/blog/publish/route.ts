@@ -25,12 +25,12 @@ function getConfirmationHtml(postTitle: string, targetSlug: string, slug: string
     </head>
     <body>
       <div class="card">
-        <h1>📝 Confirm Blog Publication</h1>
+        <h1>Confirm Blog Publication</h1>
         <p>You are about to publish <strong>"${postTitle}"</strong> to <code>/blog/${targetSlug}</code>.<br><br>Click below to confirm publication.</p>
         <form method="POST" action="/api/blog/publish">
           <input type="hidden" name="secret" value="${secret}" />
           <input type="hidden" name="slug" value="${slug}" />
-          <button type="submit" class="btn">🚀 Confirm & Publish Live</button>
+          <button type="submit" class="btn">Confirm & Publish Live</button>
         </form>
       </div>
     </body>
@@ -57,7 +57,7 @@ function getSuccessHtml(postTitle: string, targetSlug: string): string {
     </head>
     <body>
       <div class="card">
-        <h1>🚀 Post Published Live!</h1>
+        <h1>Post Published Live!</h1>
         <p><strong>"${postTitle}"</strong> has been successfully published to <code>prateeq.in/blog</code> and Next.js cache has been revalidated.</p>
         <a href="/blog/${targetSlug}" class="btn">View Live Blog Post →</a>
       </div>

@@ -109,7 +109,7 @@ export function OutreachQueueTab(props: any) {
                             {formats.linkedin && (
                               <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--surface-glass-border)' }}>
                                 <p style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '4px' }}>
-                                  💼 LinkedIn Note ({formats.linkedin.length}/300):
+                                  LinkedIn Note ({formats.linkedin.length}/300):
                                 </p>
                                 <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: 0, fontStyle: 'italic' }}>
                                   {formats.linkedin}

@@ -635,7 +635,7 @@ export default function Navbar({ items, className }: NavbarProps) {
             href="/rag/app"
             className={`comic-btn comic-btn-blue ${styles.ragLaunchBtn}`}
           >
-            🚀 Launch App
+            Launch App
           </Link>
         )}
 
@@ -695,7 +695,7 @@ export default function Navbar({ items, className }: NavbarProps) {
                 className={`comic-btn comic-btn-outline ${styles.headerLoginBtn}`}
                 suppressHydrationWarning
               >
-                🛡️ ADMIN
+                ADMIN
               </Link>
             ) : (
               <div className={styles.adminAuthGroup}>
@@ -730,7 +730,7 @@ export default function Navbar({ items, className }: NavbarProps) {
             className={`comic-btn comic-btn-outline ${styles.headerLoginBtn}`}
             suppressHydrationWarning
           >
-            {mounted && user ? (isAdminEmail(user.email) ? '🛡️ ADMIN' : '⚡ Studio') : 'Sign In'}
+            {mounted && user ? (isAdminEmail(user.email) ? 'ADMIN' : 'Studio') : 'Sign In'}
           </Link>
         ) : (
           <Link
@@ -738,7 +738,7 @@ export default function Navbar({ items, className }: NavbarProps) {
             className={`comic-btn comic-btn-outline ${styles.headerLoginBtn}`}
             suppressHydrationWarning
           >
-            {mounted && user ? (isAdminEmail(user.email) ? '🛡️ ADMIN' : '👤 DASHBOARD') : 'CLIENT LOGIN'}
+            {mounted && user ? (isAdminEmail(user.email) ? 'ADMIN' : 'DASHBOARD') : 'CLIENT LOGIN'}
           </Link>
         )}
 
@@ -802,7 +802,7 @@ export default function Navbar({ items, className }: NavbarProps) {
             style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem', marginTop: '0.5rem', width: '100%', maxWidth: '280px', textAlign: 'center', justifyContent: 'center' }}
             onClick={() => setMobileOpen(false)}
           >
-            🚀 Launch App
+            Launch App
           </Link>
         )}
 
@@ -840,7 +840,7 @@ export default function Navbar({ items, className }: NavbarProps) {
                 style={{ padding: '0.6rem 1.2rem', fontSize: '0.9rem', marginTop: '0.5rem', width: '100%', maxWidth: '280px', textAlign: 'center', justifyContent: 'center' }}
                 onClick={() => setMobileOpen(false)}
               >
-                🛡️ ADMIN CONTROL
+                ADMIN CONTROL
               </Link>
             ) : (
               <button
@@ -877,7 +877,7 @@ export default function Navbar({ items, className }: NavbarProps) {
             onClick={() => setMobileOpen(false)}
             suppressHydrationWarning
           >
-            {mounted && user ? (isAdminEmail(user.email) ? '🛡️ ADMIN CONTROL' : '⚡ Studio') : 'Sign In'}
+            {mounted && user ? (isAdminEmail(user.email) ? 'ADMIN CONTROL' : 'Studio') : 'Sign In'}
           </Link>
         ) : (
           <Link
@@ -887,7 +887,7 @@ export default function Navbar({ items, className }: NavbarProps) {
             onClick={() => setMobileOpen(false)}
             suppressHydrationWarning
           >
-            {mounted && user ? (isAdminEmail(user.email) ? '🛡️ ADMIN CONTROL' : '👤 CLIENT DASHBOARD') : 'CLIENT LOGIN'}
+            {mounted && user ? (isAdminEmail(user.email) ? 'ADMIN CONTROL' : 'CLIENT DASHBOARD') : 'CLIENT LOGIN'}
           </Link>
         )}
 

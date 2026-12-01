@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { stripEmojis } from '@/lib/text';
 
 export const maxDuration = 45;
 
@@ -221,7 +222,7 @@ Best regards,
 Prateek Sharma
 Forward Deployed Engineer & AI Solutions Architect
 prateeq.in • +91 9540540445
-3. Provide an engaging email Subject line and 2-3 key pain points identified from their inquiry.
+3. Provide an engaging email Subject line and 2-3 key pain points identified from their inquiry. Do not use any emojis.
 
 Return VALID JSON ONLY with this schema (no markdown fences, no extra text):
 {
@@ -243,9 +244,11 @@ Return VALID JSON ONLY with this schema (no markdown fences, no extra text):
           return NextResponse.json({
             success: true,
             draft: {
-              subject: String(parsed.subject),
-              emailBody: String(parsed.emailBody),
-              keyPainPoints: Array.isArray(parsed.keyPainPoints) ? parsed.keyPainPoints : fallbackPainPoints,
+              subject: stripEmojis(String(parsed.subject)),
+              emailBody: stripEmojis(String(parsed.emailBody)),
+              keyPainPoints: Array.isArray(parsed.keyPainPoints)
+                ? parsed.keyPainPoints.map((p: unknown) => stripEmojis(String(p)))
+                : fallbackPainPoints,
             },
             isFallback: false,
           });

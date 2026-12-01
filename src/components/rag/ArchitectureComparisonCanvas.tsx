@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, XCircle } from "lucide-react";
 import TiltCard from "@/components/ui/TiltCard";
 import styles from "./ArchitectureComparisonCanvas.module.css";
 
@@ -9,7 +10,7 @@ export function ArchitectureComparisonCanvas() {
       {/* Header */}
       <div className={styles.canvasHeader}>
         <div className={styles.canvasBadge}>
-          🏛️ Architectural Decoupling • Clean Hexagonal Topology
+          Architectural Decoupling • Clean Hexagonal Topology
         </div>
         <h2 className={styles.canvasTitle}>
           The Fragmented Stack vs. The Retriever Hexagonal Core
@@ -31,7 +32,7 @@ export function ArchitectureComparisonCanvas() {
 
             <div className={styles.itemsList}>
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>❌</span>
+                <span className={styles.itemIcon} style={{ color: "#ef4444" }}><XCircle size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>LangChain / LlamaIndex Abstraction Overhead</strong>
                   <span className={styles.itemDesc}>Hundreds of leaky wrapper layers, fragile monkey-patches, and sluggish debug traces.</span>
@@ -39,7 +40,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>❌</span>
+                <span className={styles.itemIcon} style={{ color: "#ef4444" }}><XCircle size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>Pinecone / Weaviate Vector SaaS Bill</strong>
                   <span className={styles.itemDesc}>$70 to $500+/mo for closed-source vector pods with proprietary query syntax and zero SQL joins.</span>
@@ -47,7 +48,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>❌</span>
+                <span className={styles.itemIcon} style={{ color: "#ef4444" }}><XCircle size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>OpenAI Embedding API Rate Limits</strong>
                   <span className={styles.itemDesc}>Metered per token ($0.02 to $0.13/1M tokens) with external network latency on every query.</span>
@@ -55,7 +56,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>❌</span>
+                <span className={styles.itemIcon} style={{ color: "#ef4444" }}><XCircle size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>Cohere Rerank API Paywall</strong>
                   <span className={styles.itemDesc}>$1.00 per 1,000 requests, adding $300+/month in additional reranking bills under production load.</span>
@@ -63,7 +64,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>❌</span>
+                <span className={styles.itemIcon} style={{ color: "#ef4444" }}><XCircle size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>Shared Unencrypted Multi-Tenancy</strong>
                   <span className={styles.itemDesc}>Namespace filtering without true database-level Row-Level Security (RLS), risking data leakage.</span>
@@ -98,7 +99,7 @@ export function ArchitectureComparisonCanvas() {
 
             <div className={styles.itemsList}>
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>✅</span>
+                <span className={styles.itemIcon} style={{ color: "var(--pop-green, #22c55e)" }}><CheckCircle2 size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>Single FastAPI + pgvector Architecture</strong>
                   <span className={styles.itemDesc}>Pure Python domain core using hexagonal ports &amp; adapters. Full SQL relational queries alongside HNSW vector math.</span>
@@ -106,7 +107,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>✅</span>
+                <span className={styles.itemIcon} style={{ color: "var(--pop-green, #22c55e)" }}><CheckCircle2 size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>Local-First Ollama Embeddings ($0 Cost)</strong>
                   <span className={styles.itemDesc}>Runs nomic-embed-text locally on CPU or GPU with zero external API calls and unlimited token throughput.</span>
@@ -114,7 +115,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>✅</span>
+                <span className={styles.itemIcon} style={{ color: "var(--pop-green, #22c55e)" }}><CheckCircle2 size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>PostgreSQL Row-Level Security (RLS)</strong>
                   <span className={styles.itemDesc}>Hard cryptographic tenant isolation at the database kernel level; zero vector cross-contamination guarantee.</span>
@@ -122,7 +123,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>✅</span>
+                <span className={styles.itemIcon} style={{ color: "var(--pop-green, #22c55e)" }}><CheckCircle2 size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>PostgreSQL Semantic Cache</strong>
                   <span className={styles.itemDesc}>Caches high-confidence query embeddings in pgvector to skip redundant LLM calls on repeated questions.</span>
@@ -130,7 +131,7 @@ export function ArchitectureComparisonCanvas() {
               </div>
 
               <div className={styles.itemRow}>
-                <span className={styles.itemIcon}>✅</span>
+                <span className={styles.itemIcon} style={{ color: "var(--pop-green, #22c55e)" }}><CheckCircle2 size={18} aria-hidden="true" /></span>
                 <div className={styles.itemText}>
                   <strong className={styles.itemTitle}>Native GraphRAG &amp; Lexical MaxSim</strong>
                   <span className={styles.itemDesc}>Built-in entity triples and late-interaction token matching without external third-party reranking services.</span>

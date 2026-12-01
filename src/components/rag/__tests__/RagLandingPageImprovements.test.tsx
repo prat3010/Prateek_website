@@ -199,10 +199,10 @@ describe("RAG Landing Page Improvements", () => {
       render(<RagLandingPage />);
       await waitFor(() => expect(global.fetch).toHaveBeenCalled());
 
-      expect(screen.getByText("⚡ ~272ms Edge / ~2.20s DB p50")).toBeInTheDocument();
-      expect(screen.getByText("🔒 PostgreSQL RLS Multi-Tenancy")).toBeInTheDocument();
-      expect(screen.getByText("💰 $0 Local Embedding Cost")).toBeInTheDocument();
-      expect(screen.getByText("📦 1-Line Drop-In Script")).toBeInTheDocument();
+      expect(screen.getByText("~272ms Edge / ~2.20s DB p50")).toBeInTheDocument();
+      expect(screen.getByText("PostgreSQL RLS Multi-Tenancy")).toBeInTheDocument();
+      expect(screen.getByText("$0 Local Embedding Cost")).toBeInTheDocument();
+      expect(screen.getByText("1-Line Drop-In Script")).toBeInTheDocument();
     });
 
     it("routes unauthenticated Hero CTA to unified login with rag context", async () => {
@@ -235,7 +235,7 @@ describe("RAG Landing Page Improvements", () => {
       render(<RagLandingPage />);
       await waitFor(() => expect(global.fetch).toHaveBeenCalled());
 
-      const demoCta = screen.getByRole("link", { name: /💬 test live dogfooding sandbox/i });
+      const demoCta = screen.getByRole("link", { name: /test live dogfooding sandbox/i });
       fireEvent.click(demoCta);
 
       expect(mockScrollTo).toHaveBeenCalledWith("#sandbox-demo", {

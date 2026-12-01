@@ -9,5 +9,12 @@
   "state": "Delhi",
   "pincode": "110001",
   "country": "India",
-  "defaultSacCode": "998314"
+  "defaultSacCode": "998314",
+  "domesticPayment": {
+    "upiId": "",
+    "accountHolder": "",
+    "bankName": "",
+    "accountNumber": "",
+    "ifsc": ""
+  }
 }

@@ -600,23 +600,23 @@ export default function TerminalPathfinder({ onClose, onAchievementUnlocked }: T
             className={styles.algoSelect}
             aria-label="Pathfinding algorithm selection"
           >
-            <optgroup label="⚡ Heuristic Shortest Path">
+            <optgroup label="Heuristic Shortest Path">
               <option value="astar">A* Search (Guided Manhattan)</option>
               <option value="thetastar">Theta* Any-Angle (Line-of-Sight)</option>
               <option value="jps">Jump Point Search (Quantum Leap)</option>
               <option value="greedy">Greedy Best-First (Direct)</option>
             </optgroup>
-            <optgroup label="🌊 Radial Waves">
+            <optgroup label="Radial Waves">
               <option value="dijkstra">Dijkstra&apos;s Algorithm (Uniform Wave)</option>
               <option value="bidirectional">Bidirectional BFS (Dual Search)</option>
               <option value="bfs">Breadth-First Search (BFS)</option>
             </optgroup>
-            <optgroup label="🧠 Memory & Tree Probes">
+            <optgroup label="Memory & Tree Probes">
               <option value="iddfs">Iterative Deepening DFS (IDDFS)</option>
               <option value="idastar">Iterative Deepening A* (IDA*)</option>
               <option value="dfs">Depth-First Search (DFS)</option>
             </optgroup>
-            <optgroup label="🧩 Maze Solvers">
+            <optgroup label="Maze Solvers">
               <option value="tremaux">Trémaux&apos;s Maze Solver</option>
               <option value="wall">Pledge Wall Follower</option>
               <option value="random">Random Walk (Brownian)</option>
@@ -635,11 +635,11 @@ export default function TerminalPathfinder({ onClose, onAchievementUnlocked }: T
             className={styles.mazeSelect}
             aria-label="Procedural maze presets"
           >
-            <option value="" disabled>🎲 Maze Presets ▾</option>
-            <option value="random">🎲 Random Scatter</option>
-            <option value="corridors">🏛️ Corridors Maze</option>
-            <option value="slalom">🪜 Slalom Course</option>
-            <option value="fortress">🏰 Fortress Donut</option>
+            <option value="" disabled>Maze Presets ▾</option>
+            <option value="random">Random Scatter</option>
+            <option value="corridors">Corridors Maze</option>
+            <option value="slalom">Slalom Course</option>
+            <option value="fortress">Fortress Donut</option>
           </select>
 
           <div className={styles.speedGroup}>
@@ -801,7 +801,7 @@ export default function TerminalPathfinder({ onClose, onAchievementUnlocked }: T
         </div>
 
         <div className={styles.algoBadge}>
-          <span>⚡ {isNoir ? activeInfo.nameNoir : activeInfo.name}</span>
+          <span>{isNoir ? activeInfo.nameNoir : activeInfo.name}</span>
           <span className={styles.algoPropText}>• {activeInfo.property}</span>
         </div>
 

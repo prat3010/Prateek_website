@@ -5,6 +5,7 @@ import { Bot, Send, Sparkles, X, FileText, CheckCircle2, RefreshCw } from 'lucid
 import { useAuth } from '@/context/AuthContext';
 import { useLenis } from 'lenis/react';
 import Portal from '@/components/ui/Portal';
+import { stripEmojis } from '@/lib/text';
 import styles from './ClientProjectCopilot.module.css';
 
 interface Citation {
@@ -37,7 +38,7 @@ export default function ClientProjectCopilot() {
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       sender: 'copilot',
-      text: '👋 Hi! I am your Project Copilot, connected to your active project scope, SOW contract baseline, and milestone delivery stream. Ask me anything about your project deliverables, timeline, or SLAs!',
+      text: 'Hi! I am your Project Copilot, connected to your active project scope, SOW contract baseline, and milestone delivery stream. Ask me anything about your project deliverables, timeline, or SLAs!',
     },
   ]);
 
@@ -131,7 +132,7 @@ export default function ClientProjectCopilot() {
           ...prev,
           {
             sender: 'copilot',
-            text: data.answer,
+            text: stripEmojis(data.answer),
             citations: data.citations || [],
             scopeCode: data.scope_code,
             deliveryStage: data.delivery_stage,

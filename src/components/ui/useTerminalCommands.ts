@@ -142,7 +142,7 @@ export function useTerminalCommands({
         output.push(line);
       }
       output.push({
-        text: `⚠️ ${message}${retryable ? ' Retrying may help.' : ''}`,
+        text: `${message}${retryable ? ' Retrying may help.' : ''}`,
         type: 'error',
       });
       return output;
@@ -191,7 +191,7 @@ export function useTerminalCommands({
         const updated = [...saved, id];
         localStorage.setItem('terminal_achievements', JSON.stringify(updated));
         playAchievementSound();
-        toast.success(`🏆 ACHIEVEMENT UNLOCKED: ${title}`, { description: desc });
+        toast.success(`ACHIEVEMENT UNLOCKED: ${title}`, { description: desc });
         try {
           confetti({ particleCount: 60, spread: 60, origin: { y: 0.7 } });
         } catch {}
@@ -351,7 +351,7 @@ export function useTerminalCommands({
         if (['twin', 'ai', 'prateeq', 'twin-mode'].includes(trimmedCmd)) {
           setTerminalHistory((prev) => [
             ...prev,
-            { text: '🧠 Neural link already active. You are connected to Prateek\'s AI Twin.', type: 'success' },
+            { text: 'Neural link already active. You are connected to Prateek\'s AI Twin.', type: 'success' },
             { text: 'Ask me anything about my architecture, stack, philosophy, or type "exit" to leave.', type: 'output' },
           ]);
           setTerminalInput('');
@@ -361,7 +361,7 @@ export function useTerminalCommands({
         if (['help', '?'].includes(trimmedCmd)) {
           setTerminalHistory((prev) => [
             ...prev,
-            { text: '🧠 AI TWIN INTERACTIVE REPL HELP:', type: 'success' },
+            { text: 'AI TWIN INTERACTIVE REPL HELP:', type: 'success' },
             { text: '  - Ask about architecture: "what is retriever?", "explain your tech stack"', type: 'output' },
             { text: '  - Ask about philosophy: "what is ponytail principle?", "how do you design systems?"', type: 'output' },
             { text: '  - Ask about commercials: "how much for a landing page?", "contact info"', type: 'output' },
@@ -389,7 +389,7 @@ export function useTerminalCommands({
 
         setTerminalHistory((prev) => [
           ...prev,
-          { text: '🧠 Thinking...', type: 'output' },
+          { text: 'Thinking...', type: 'output' },
         ]);
 
         aiChatInFlightRef.current = true;
@@ -800,8 +800,8 @@ export function useTerminalCommands({
           { text: `  - DEVELOPER: ${devName} (Principal Engineer & Lead Architect)`, type: 'output' },
           { text: `  - PARTNER  : ${partnerName}`, type: 'output' },
           { text: ' ', type: 'output' },
-          { text: '📄 VIEW / DOWNLOAD AGREEMENT PDF:', type: 'success' },
-          { text: '  🔗 Open Sales Partner Agreement PDF (/Middleman_Partnership_Agreement.pdf)', type: 'link', href: '/Middleman_Partnership_Agreement.pdf' },
+          { text: 'VIEW / DOWNLOAD AGREEMENT PDF:', type: 'success' },
+          { text: '  -> Open Sales Partner Agreement PDF (/Middleman_Partnership_Agreement.pdf)', type: 'link', href: '/Middleman_Partnership_Agreement.pdf' },
           { text: '===========================================================', type: 'success' },
         ];
 
@@ -890,7 +890,7 @@ export function useTerminalCommands({
           setTerminalHistory((prev) => [
             ...prev,
             { text: `QUERYING PRATEEQ.AI KNOWLEDGE VAULT: "${queryText}"...`, type: 'success' },
-            { text: '🧠 Thinking...', type: 'output' },
+            { text: 'Thinking...', type: 'output' },
           ]);
 
           aiChatInFlightRef.current = true;
@@ -1051,7 +1051,7 @@ export function useTerminalCommands({
               href: `/playground/${item.slug}`,
             })),
             { text: ' ', type: 'output' },
-            { text: '🔗 Launch full interactive web experience: /playground', type: 'link', href: '/playground' },
+            { text: '-> Launch full interactive web experience: /playground', type: 'link', href: '/playground' },
             { text: '===========================================================', type: 'success' },
           ];
           break;
@@ -1066,7 +1066,7 @@ export function useTerminalCommands({
             { text: 'LAUNCHING 2D GRAPH PATHFINDER & ALGORITHM LAB...', type: 'success' },
             { text: '  - Select from 13 pathfinding heuristics (A*, Dijkstra, Theta*, JPS).', type: 'output' },
             { text: '  - Press [ESC] or Close Lab to return to terminal console.', type: 'output' },
-            { text: '  🎮 Tip: Play in Widescreen Lab Mode at /playground/pathfinder', type: 'link', href: '/playground/pathfinder' },
+            { text: '  Tip: Play in Widescreen Lab Mode at /playground/pathfinder', type: 'link', href: '/playground/pathfinder' },
           ]);
           setTerminalInput('');
           return;
@@ -1078,7 +1078,7 @@ export function useTerminalCommands({
             ...prev,
             { text: 'LAUNCHING RETRO TERMINAL SNAKE ENGINE...', type: 'success' },
             { text: '  - High scores are synchronized with Supabase Global Leaderboard.', type: 'output' },
-            { text: '  🎮 Tip: Play in Fullscreen Arcade Mode with CRT scanlines at /playground/snake', type: 'link', href: '/playground/snake' },
+            { text: '  Tip: Play in Fullscreen Arcade Mode with CRT scanlines at /playground/snake', type: 'link', href: '/playground/snake' },
           ]);
           setTerminalInput('');
           return;
@@ -1098,11 +1098,11 @@ export function useTerminalCommands({
                 { text: '===========================================================', type: 'success' },
                 { text: '      REAL-TIME SYSTEM & SUPABASE ARCHITECTURE PROBE       ', type: 'success' },
                 { text: '===========================================================', type: 'success' },
-                { text: `⚡ SUPABASE RLS DATABASE LATENCY : ${latency} ms`, type: 'success' },
-                { text: `🧠 JS HEAP MEMORY FOOTPRINT      : ${heapUsed} (Limit: ${heapLimit})`, type: 'output' },
-                { text: `🎨 ACTIVE DESIGN THEME ENGINE     : ${activeTheme}`, type: 'output' },
-                { text: `📜 LOADED SCRIPT BUNDLE FOOTPRINT : ${currentStats.bundleSize} KB`, type: 'output' },
-                { text: `🌐 DOM CONTAINER NODES COUNT     : ${currentStats.domNodes} elements`, type: 'output' },
+                { text: `SUPABASE RLS DATABASE LATENCY : ${latency} ms`, type: 'success' },
+                { text: `JS HEAP MEMORY FOOTPRINT      : ${heapUsed} (Limit: ${heapLimit})`, type: 'output' },
+                { text: `ACTIVE DESIGN THEME ENGINE    : ${activeTheme}`, type: 'output' },
+                { text: `LOADED SCRIPT BUNDLE FOOTPRINT: ${currentStats.bundleSize} KB`, type: 'output' },
+                { text: `DOM CONTAINER NODES COUNT     : ${currentStats.domNodes} elements`, type: 'output' },
                 { text: '===========================================================', type: 'success' },
               ];
               setTerminalHistory((prev) => [...prev, ...lines]);

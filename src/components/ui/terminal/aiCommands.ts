@@ -1,3 +1,4 @@
+import { stripEmojis } from '@/lib/text';
 import type { ConsoleLine } from './types';
 
 export interface AiTwinStreamHandlers {
@@ -10,8 +11,8 @@ export interface AiTwinStreamHandlers {
 
 const AI_TWIN_TIMEOUT_MS = 48_000;
 const AI_TWIN_RETRY_DELAY_MS = 2_000;
-export const AI_TWIN_THINKING_TEXT = '🧠 Thinking...';
-export const AI_TWIN_RETRY_TEXT = '🧠 Engine cold — retrying once...';
+export const AI_TWIN_THINKING_TEXT = 'Thinking...';
+export const AI_TWIN_RETRY_TEXT = 'Engine cold — retrying once...';
 
 export const isAiTwinPendingLine = (line: ConsoleLine) =>
   line.text === AI_TWIN_THINKING_TEXT || line.text === AI_TWIN_RETRY_TEXT;
@@ -75,7 +76,7 @@ export async function requestAiTwin(
           reply?: string;
           error?: string;
         };
-        const reply = typeof data.reply === 'string' ? data.reply : '';
+        const reply = typeof data.reply === 'string' ? stripEmojis(data.reply) : '';
 
         if (reply) {
           handlers.onStart();
@@ -138,7 +139,7 @@ export async function requestAiTwin(
               const now = Date.now();
               if (now - lastRendered > 60) {
                 lastRendered = now;
-                handlers.onDelta(accumulated);
+                handlers.onDelta(stripEmojis(accumulated));
               }
             }
           } catch {
@@ -154,9 +155,9 @@ export async function requestAiTwin(
         return;
       }
 
-      const finalText = accumulated
-        .replace(/\[\d+(?:,\s*\d+)*\]/g, '')
-        .trim();
+      const finalText = stripEmojis(
+        accumulated.replace(/\[\d+(?:,\s*\d+)*\]/g, '')
+      );
 
       if (finalText) {
         handlers.onComplete(finalText);

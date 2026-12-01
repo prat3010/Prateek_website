@@ -21,7 +21,7 @@ const mockEngine: BaseEngineItem = {
 
 const mockArchetype: GoalArchetype = {
   id: 'saas_app',
-  label: '🚀 B2B SaaS Application',
+  label: 'B2B SaaS Application',
   shortLabel: 'SaaS App',
   description: 'Multi-tenant SaaS',
   primaryOutcome: 'Subscription MRR',

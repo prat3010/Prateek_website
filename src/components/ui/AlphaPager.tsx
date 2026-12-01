@@ -152,7 +152,7 @@ function StandbyScreen({ isBiz, onWake }: { isBiz: boolean; onWake?: () => void 
       <div className={styles.lcdCategory}>
         <span className={styles.lcdCursor}>►</span>
         <span>[RADAR SCANNER: 900-960MHz]</span>
-        <span className={styles.navHint} title="Engage radar">⚡</span>
+        <span className={styles.navHint} title="Engage radar">&gt;&gt;</span>
       </div>
       <p className={styles.lcdMessage}>
         {isBiz
@@ -841,7 +841,7 @@ export default function AlphaPager({ defaultExpanded }: AlphaPagerProps = {}) {
                     {/* LCD Status Header */}
                     <div className={styles.lcdStatusRow}>
                       <span className={styles.lcdSignal}>
-                        📶 {mode === 'alert' ? (currentMsg.freq || '900.1MHz') : '900-960MHz'}
+                        SIG: {mode === 'alert' ? (currentMsg.freq || '900.1MHz') : '900-960MHz'}
                       </span>
                       <span className={styles.lcdMsgCount}>
                         CH 0{activeMsgIndex + 1}/0{queueLength}
@@ -883,7 +883,7 @@ export default function AlphaPager({ defaultExpanded }: AlphaPagerProps = {}) {
                           <div className={styles.lcdCategory}>
                             <span className={styles.lcdCursor}>►</span>
                             <span>[{activeSender.toUpperCase()}]</span>
-                            <span className={styles.navHint} title="Jump to section">↗</span>
+                            <span className={styles.navHint} title="Jump to section">→</span>
                           </div>
                           <p className={styles.lcdMessage}>
                             &ldquo;{activeText}&rdquo;

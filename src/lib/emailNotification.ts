@@ -50,13 +50,13 @@ export async function sendAdminSignupNotification(params: AdminSignupAlertParams
     const { error } = await client.resend.emails.send({
       from: 'Prateeq Studio Auth <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `🔔 New User Sign-Up Alert: ${params.email}`,
+      subject: `New User Sign-Up Alert: ${params.email}`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
-              <h2 style="color: #38bdf8; margin-top: 0; font-size: 20px;">👤 New User Registered</h2>
+              <h2 style="color: #38bdf8; margin-top: 0; font-size: 20px;">New User Registered</h2>
               <p style="color: #94a3b8; font-size: 14px;">A user has logged in / signed up on your site platform.</p>
               
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
@@ -142,11 +142,11 @@ export async function sendUserWelcomeNotification(params: UserWelcomeEmailParams
               <div style="background: #0f172a; border-radius: 8px; padding: 18px; margin: 20px 0; border: 1px solid #334155;">
                 <div style="color: #94a3b8; font-size: 12px; text-transform: uppercase; font-weight: bold; margin-bottom: 8px;">Workspace Quick Links</div>
                 <div style="margin-bottom: 8px;">
-                  <a href="https://prateeq.in/dashboard" style="color: #38bdf8; text-decoration: none; font-size: 14px; font-weight: 600;">📊 Client Dashboard &rarr;</a>
+                  <a href="https://prateeq.in/dashboard" style="color: #38bdf8; text-decoration: none; font-size: 14px; font-weight: 600;">Client Dashboard &rarr;</a>
                   <div style="color: #64748b; font-size: 12px;">Track active project scopes, milestones, and invoice receipts.</div>
                 </div>
                 <div>
-                  <a href="https://prateeq.in/rag/app" style="color: #38bdf8; text-decoration: none; font-size: 14px; font-weight: 600;">⚡ Retriever SaaS Studio &rarr;</a>
+                  <a href="https://prateeq.in/rag/app" style="color: #38bdf8; text-decoration: none; font-size: 14px; font-weight: 600;">Retriever SaaS Studio &rarr;</a>
                   <div style="color: #64748b; font-size: 12px;">Access cognitive hybrid search, document libraries, and API keys.</div>
                 </div>
               </div>
@@ -257,13 +257,13 @@ export async function sendAdminIntakeLeadNotification(params: AdminIntakeLeadAle
     const { error } = await client.resend.emails.send({
       from: 'Prateeq Studio Scoping <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `🎯 New Intake Lead: ${params.companyName} (${params.scopeCode})`,
+      subject: `New Intake Lead: ${params.companyName} (${params.scopeCode})`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #34d399; margin-top: 0; font-size: 20px;">🎯 New Scoping Intake Lead</h2>
+              <h2 style="color: #34d399; margin-top: 0; font-size: 20px;">New Scoping Intake Lead</h2>
               
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                 <p style="margin: 4px 0;"><strong>Scope Code:</strong> <span style="color: #34d399;">${codeEscaped}</span></p>
@@ -313,13 +313,13 @@ export async function sendAdminScopeSavedNotification(params: AdminScopeSavedAle
     const { error } = await client.resend.emails.send({
       from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `⚡ Client Scope Confirmed: ${params.companyName} (${params.scopeCode})`,
+      subject: `Client Scope Confirmed: ${params.companyName} (${params.scopeCode})`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #a78bfa; margin-top: 0; font-size: 20px;">⚡ Client Scope Brief Confirmed</h2>
+              <h2 style="color: #a78bfa; margin-top: 0; font-size: 20px;">Client Scope Brief Confirmed</h2>
               
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                 <p style="margin: 4px 0;"><strong>Scope Code:</strong> <span style="color: #a78bfa;">${escapeHtml(params.scopeCode)}</span></p>
@@ -381,13 +381,13 @@ export async function sendPaymentConfirmationNotifications(
     await client.resend.emails.send({
       from: 'Prateeq Studio Billing <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `💰 Payment Received: ${formattedAmount} — ${params.projectName || params.scopeCode || params.invoiceNumber}`,
+      subject: `Payment Received: ${formattedAmount} — ${params.projectName || params.scopeCode || params.invoiceNumber}`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #10b981; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #10b981; margin-top: 0; font-size: 20px;">💰 Milestone Payment Captured</h2>
+              <h2 style="color: #10b981; margin-top: 0; font-size: 20px;">Milestone Payment Captured</h2>
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                 <p style="margin: 4px 0;"><strong>Amount Paid:</strong> <span style="color: #10b981; font-weight: 700;">${formattedAmount}</span></p>
                 <p style="margin: 4px 0;"><strong>Project / Company:</strong> ${projectLabel}</p>
@@ -410,13 +410,13 @@ export async function sendPaymentConfirmationNotifications(
       await client.resend.emails.send({
         from: 'Prateeq Studio <notifications@prateeq.in>',
         to: params.clientEmail,
-        subject: `✅ Payment Receipt (${formattedAmount}) — ${params.projectName || 'Prateeq Studio'}`,
+        subject: `Payment Receipt (${formattedAmount}) — ${params.projectName || 'Prateeq Studio'}`,
         html: `
           <!DOCTYPE html>
           <html>
             <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
               <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
-                <h2 style="color: #10b981; margin-top: 0; font-size: 20px;">✅ Payment Confirmed & Sprint Locked</h2>
+                <h2 style="color: #10b981; margin-top: 0; font-size: 20px;">Payment Confirmed & Sprint Locked</h2>
                 <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
                   Thank you! Your payment of <strong>${formattedAmount}</strong> for <strong>${projectLabel}</strong> has been verified and recorded.
                 </p>
@@ -469,13 +469,13 @@ export async function sendAdminChangeOrderNotification(
     const { error } = await client.resend.emails.send({
       from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `🔄 Change Order Submitted: ${params.changeOrderNumber} (${params.companyName})`,
+      subject: `Change Order Submitted: ${params.changeOrderNumber} (${params.companyName})`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #f59e0b; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #f59e0b; margin-top: 0; font-size: 20px;">🔄 Phase 2 Change Order Requested</h2>
+              <h2 style="color: #f59e0b; margin-top: 0; font-size: 20px;">Phase 2 Change Order Requested</h2>
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                 <p style="margin: 4px 0;"><strong>Change Order:</strong> <span style="color: #f59e0b;">${escapeHtml(params.changeOrderNumber)}</span></p>
                 <p style="margin: 4px 0;"><strong>Scope Code:</strong> ${escapeHtml(params.scopeCode)}</p>
@@ -517,13 +517,13 @@ export async function sendAdminOnboardingCompletedNotification(
     const { error } = await client.resend.emails.send({
       from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `✅ Onboarding Checklist 100% Complete: ${params.companyName} (${params.scopeCode})`,
+      subject: `Onboarding Checklist 100% Complete: ${params.companyName} (${params.scopeCode})`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #34d399; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #34d399; margin-top: 0; font-size: 20px;">✅ Client Completed All Onboarding Prerequisites</h2>
+              <h2 style="color: #34d399; margin-top: 0; font-size: 20px;">Client Completed All Onboarding Prerequisites</h2>
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                 <p style="margin: 4px 0;"><strong>Scope Code:</strong> ${escapeHtml(params.scopeCode)}</p>
                 <p style="margin: 4px 0;"><strong>Company:</strong> ${escapeHtml(params.companyName)}</p>
@@ -575,13 +575,13 @@ export async function sendRetrieverSubscriptionNotifications(
     const { error: adminErr } = await client.resend.emails.send({
       from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `⚡ [Retriever SaaS] ${tierLabel} Subscription Activated: ${params.subscriberEmail} (${params.amountFormatted}/mo)`,
+      subject: `[Retriever SaaS] ${tierLabel} Subscription Activated: ${params.subscriberEmail} (${params.amountFormatted}/mo)`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #38bdf8; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #38bdf8; margin-top: 0; font-size: 20px;">⚡ Retriever SaaS Subscription Active</h2>
+              <h2 style="color: #38bdf8; margin-top: 0; font-size: 20px;">Retriever SaaS Subscription Active</h2>
               <p style="color: #94a3b8; font-size: 14px;">A subscriber has activated or renewed a Retriever AI RAG Engine subscription.</p>
               <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                 <p style="margin: 4px 0;"><strong>Subscriber:</strong> ${escapeHtml(displayName)} (${escapeHtml(params.subscriberEmail)})</p>
@@ -607,13 +607,13 @@ export async function sendRetrieverSubscriptionNotifications(
       const { error: subErr } = await client.resend.emails.send({
         from: 'Retriever AI by Prateeq <notifications@prateeq.in>',
         to: params.subscriberEmail,
-        subject: `⚡ Your Retriever ${tierLabel} Workspace is Live (${params.amountFormatted}/mo Receipt)`,
+        subject: `Your Retriever ${tierLabel} Workspace is Live (${params.amountFormatted}/mo Receipt)`,
         html: `
           <!DOCTYPE html>
           <html>
             <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
               <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #34d399; border-radius: 12px; padding: 24px;">
-                <h2 style="color: #34d399; margin-top: 0; font-size: 20px;">⚡ Welcome to Retriever ${escapeHtml(tierLabel)}</h2>
+                <h2 style="color: #34d399; margin-top: 0; font-size: 20px;">Welcome to Retriever ${escapeHtml(tierLabel)}</h2>
                 <p style="color: #cbd5e1; font-size: 14px;">Hi ${escapeHtml(displayName)}, your Retriever AI RAG subscription has been verified and your isolated pgvector tenant workspace is active.</p>
                 <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
                   <p style="margin: 4px 0;"><strong>Active Plan:</strong> <span style="color: #34d399; font-weight: 700;">Retriever ${escapeHtml(tierLabel)}</span> (${escapeHtml(params.amountFormatted)}/month)</p>
@@ -668,9 +668,9 @@ export async function sendClientMilestoneStageAdvancedNotification(
   const nameEscaped = escapeHtml(params.clientName || 'Partner');
 
   let stageTitle = 'Milestone Updated';
-  let badgeText = '📋 MILESTONE UPDATE';
+  let badgeText = 'MILESTONE UPDATE';
   let badgeColor = '#a78bfa';
-  let subject = `📋 Project Milestone Update — ${params.companyName} (${params.scopeCode})`;
+  let subject = `Project Milestone Update — ${params.companyName} (${params.scopeCode})`;
   let headline = `Your Project Stage Has Been Updated`;
   let stageDescription = `Your project milestone has progressed to ${escapeHtml(params.newStage.toUpperCase())}.`;
   let primaryCtaUrl = 'https://prateeq.in/dashboard';
@@ -678,33 +678,33 @@ export async function sendClientMilestoneStageAdvancedNotification(
 
   if (stage === 'engineering') {
     stageTitle = 'Active Engineering Sprint';
-    badgeText = '🚀 SPRINT ACTIVE';
+    badgeText = 'SPRINT ACTIVE';
     badgeColor = '#38bdf8';
-    subject = `🚀 Engineering Sprint Started — ${params.companyName} (${params.scopeCode})`;
+    subject = `Engineering Sprint Started — ${params.companyName} (${params.scopeCode})`;
     headline = `Engineering Sprint Commenced`;
     stageDescription = `The technical blueprint has been locked, and active engineering has begun! Architecture scaffolding, data models, and core feature logic are actively being built.`;
     primaryCtaText = 'Track Sprint in Workspace →';
   } else if (stage === 'staging') {
     stageTitle = 'Staging Preview Ready';
-    badgeText = '👀 READY FOR CLIENT REVIEW';
+    badgeText = 'READY FOR CLIENT REVIEW';
     badgeColor = '#f59e0b';
-    subject = `👀 Staging Preview Ready for Review — ${params.companyName} (${params.scopeCode})`;
+    subject = `Staging Preview Ready for Review — ${params.companyName} (${params.scopeCode})`;
     headline = `Staging Build Ready for Review`;
     stageDescription = `Your application has been deployed to the isolated staging environment. You can now test live feature interactions, inspect UI responsiveness across mobile & desktop, and submit sign-off.`;
     if (params.stagingUrl) {
       primaryCtaUrl = params.stagingUrl;
-      primaryCtaText = 'Open Live Staging Preview ↗';
+      primaryCtaText = 'Open Live Staging Preview →';
     }
   } else if (stage === 'live') {
     stageTitle = 'Production Live';
-    badgeText = '🎉 PRODUCTION LIVE';
+    badgeText = 'PRODUCTION LIVE';
     badgeColor = '#10b981';
-    subject = `🎉 Production Deployment Live — ${params.companyName} (${params.scopeCode})`;
+    subject = `Production Deployment Live — ${params.companyName} (${params.scopeCode})`;
     headline = `Your Application is Officially Live!`;
     stageDescription = `Congratulations! All sprint milestones, DNS configurations, and SSL certifications have been completed. Your application is officially deployed and live in production.`;
     if (params.productionUrl) {
       primaryCtaUrl = params.productionUrl;
-      primaryCtaText = 'Visit Live Production Website ↗';
+      primaryCtaText = 'Visit Live Production Website →';
     }
   }
 
@@ -837,22 +837,22 @@ export async function sendClientChangeOrderUpdateNotification(
 
   const deltaFormatted = `+₹${Number(params.priceDeltaINR || 0).toLocaleString('en-IN')} / +$${Number(params.priceDeltaUSD || 0).toLocaleString('en-US')}`;
 
-  let badgeText = '✅ CHANGE ORDER APPROVED';
+  let badgeText = 'CHANGE ORDER APPROVED';
   let badgeColor = '#10b981';
-  let subject = `✅ Change Order Approved: ${params.changeOrderNumber} — ${params.companyName}`;
+  let subject = `Change Order Approved: ${params.changeOrderNumber} — ${params.companyName}`;
   let headline = `Change Order Approved & Scheduled`;
   let description = `Prateek has approved your change order request. The scope adjustments have been merged into the engineering roadmap.`;
 
   if (params.action === 'reject') {
-    badgeText = '⚠️ CHANGE ORDER DECLINED';
+    badgeText = 'CHANGE ORDER DECLINED';
     badgeColor = '#ef4444';
-    subject = `⚠️ Change Order Update: ${params.changeOrderNumber} — ${params.companyName}`;
+    subject = `Change Order Update: ${params.changeOrderNumber} — ${params.companyName}`;
     headline = `Change Order Declined / Cancelled`;
     description = `Your change order request has been reviewed and declined or held for discussion. Any associated pending milestone invoice has been cancelled with zero balance due.`;
   } else if (params.action === 'mark_paid') {
-    badgeText = '🎉 CHANGE ORDER SETTLED & MERGED';
+    badgeText = 'CHANGE ORDER SETTLED & MERGED';
     badgeColor = '#38bdf8';
-    subject = `🎉 Change Order Settled: ${params.changeOrderNumber} — ${params.companyName}`;
+    subject = `Change Order Settled: ${params.changeOrderNumber} — ${params.companyName}`;
     headline = `Change Order Payment Confirmed`;
     description = `Payment for this change order has been received and verified. The requested feature additions are now officially part of your project deliverable scope.`;
   }
@@ -960,14 +960,14 @@ export async function sendFinalBalanceSettlementNotifications(
     const { error: adminErr } = await client.resend.emails.send({
       from: 'Prateeq Studio Billing <notifications@prateeq.in>',
       to: client.recipient,
-      subject: `🏆 Full Balance Settled: ${params.companyName} (${params.scopeCode}) — Handover Due`,
+      subject: `Full Balance Settled: ${params.companyName} (${params.scopeCode}) — Handover Due`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; margin: 0;">
             <div style="max-width: 580px; margin: 0 auto; background: #1e293b; border: 1px solid #10b981; border-radius: 12px; padding: 28px;">
               <div style="display: inline-block; background: rgba(16, 185, 129, 0.1); border: 1px solid #10b981; color: #10b981; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 12px;">
-                💰 100% REVENUE CAPTURED
+                100% REVENUE CAPTURED
               </div>
               <h2 style="color: #10b981; margin-top: 0; font-size: 22px;">Final Balance Captured &amp; Settled</h2>
               <div style="background: #0f172a; border-radius: 8px; padding: 18px; margin: 16px 0; border: 1px solid #334155;">
@@ -1025,14 +1025,14 @@ export async function sendFinalBalanceSettlementNotifications(
       const { error: clientErr } = await client.resend.emails.send({
         from: 'Prateeq Studio <notifications@prateeq.in>',
         to: params.clientEmail,
-        subject: `🏆 Project Fully Settled & Handover Complete — ${params.companyName} (${params.scopeCode})`,
+        subject: `Project Fully Settled & Handover Complete — ${params.companyName} (${params.scopeCode})`,
         html: `
           <!DOCTYPE html>
           <html>
             <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; margin: 0;">
               <div style="max-width: 580px; margin: 0 auto; background: #1e293b; border: 1px solid #10b981; border-radius: 12px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);">
                 <div style="display: inline-block; background: rgba(16, 185, 129, 0.1); border: 1px solid #10b981; color: #10b981; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 12px;">
-                  🏆 100% PAID — ZERO-BALANCE CLEARANCE
+                  100% PAID — ZERO-BALANCE CLEARANCE
                 </div>
                 <h2 style="color: #10b981; margin-top: 0; font-size: 22px;">Project Settled &amp; Handover Complete</h2>
                 <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
@@ -1131,8 +1131,8 @@ export async function sendHotLeadAlertNotification(params: HotLeadAlertParams): 
   const quoteFormatted = `$${params.totalUSD.toLocaleString('en-US')} / ₹${params.totalINR.toLocaleString('en-IN')}`;
 
   const subject = params.isEscrow
-    ? `🚨 ESCROW ESCALATION: Bespoke/Physical Inquiry (${countryEscaped})`
-    : `🔥 HOT SCOPING LEAD: ${quoteFormatted} [${engineEscaped}] (${countryEscaped})`;
+    ? `ESCROW ESCALATION: Bespoke/Physical Inquiry (${countryEscaped})`
+    : `HOT SCOPING LEAD: ${quoteFormatted} [${engineEscaped}] (${countryEscaped})`;
 
   const adminUrl = 'https://prateeq.in/admin';
 
@@ -1148,7 +1148,7 @@ export async function sendHotLeadAlertNotification(params: HotLeadAlertParams): 
             <div style="max-width: 600px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
               <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; padding-bottom: 14px; margin-bottom: 18px;">
                 <h2 style="color: ${params.isEscrow ? '#f59e0b' : '#38bdf8'}; margin: 0; font-size: 20px;">
-                  ${params.isEscrow ? '🚨 Executive Escrow Escalation' : '🔥 High-Value Scoping Prospect'}
+                  ${params.isEscrow ? 'Executive Escrow Escalation' : 'High-Value Scoping Prospect'}
                 </h2>
                 <span style="background: ${params.isEscrow ? 'rgba(245, 158, 11, 0.2)' : 'rgba(56, 189, 248, 0.2)'}; color: ${params.isEscrow ? '#fbbf24' : '#38bdf8'}; border: 1px solid ${params.isEscrow ? '#f59e0b' : '#38bdf8'}; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 700;">
                   Turn ${params.turnIndex}
@@ -1268,7 +1268,7 @@ export async function sendPlaygroundFulfillmentEmail(params: PlaygroundFulfillme
     const { error } = await client.resend.emails.send({
       from: 'Prateeq Studio Digital <orders@prateeq.in>',
       to: params.customerEmail,
-      subject: `🎉 Your Digital Goods: ${params.productTitle} License & Download // Prateeq Studio`,
+      subject: `Your Digital Goods: ${params.productTitle} License & Download // Prateeq Studio`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -1296,7 +1296,7 @@ export async function sendPlaygroundFulfillmentEmail(params: PlaygroundFulfillme
               <!-- Instant Download CTA Button -->
               <div style="text-align: center; margin: 24px 0;">
                 <a href="${signedUrlSanitized}" style="display: inline-block; background: #00e676; color: #08090c; padding: 14px 28px; font-weight: 700; border-radius: 8px; text-decoration: none; font-size: 15px; box-shadow: 0 4px 16px rgba(0, 230, 118, 0.3);">
-                  ⬇ Download Release Package (.zip)
+                  Download Release Package (.zip) &darr;
                 </a>
                 <div style="color: #64748b; font-size: 11px; margin-top: 8px;">Authenticated & quota-protected download link (10 downloads included). Use the lifetime magic link anytime.</div>
               </div>
@@ -1305,7 +1305,7 @@ export async function sendPlaygroundFulfillmentEmail(params: PlaygroundFulfillme
 
               <!-- Lifetime Magic Re-download Link -->
               <div style="background: #181d28; border: 1px solid #283044; border-radius: 8px; padding: 14px; margin: 20px 0;">
-                <strong style="color: #38bdf8; font-size: 13px;">🔗 Permanent Magic Re-download Link:</strong>
+                <strong style="color: #38bdf8; font-size: 13px;">Permanent Magic Re-download Link:</strong>
                 <p style="color: #94a3b8; font-size: 12px; margin: 6px 0 10px 0; line-height: 1.5;">
                   Non-Google or guest buyer? Bookmark this private link to generate fresh signed downloads anytime up to your quota limit:
                 </p>

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { stripEmojis } from '@/lib/text';
 import { generateTraceparent } from '@/lib/tracing';
 
 export const maxDuration = 60;
@@ -34,7 +35,7 @@ CORE LORE & KNOWLEDGE:
 RULES OF ENGAGEMENT:
 - Always speak in the first person ("I", "my work", "my stack", "my architecture"). Never refer to Prateek in the third person.
 - Never output raw bracket citations like [1, 2] in conversational replies.
-- Use clean terminal formatting (bullet points, monospace accents, occasional retro ASCII headers when answering big questions).
+- Use clean terminal formatting (bullet points, monospace accents, occasional retro ASCII headers when answering big questions). Never use emojis in your responses.
 - Complete every thought fully and cleanly. Never truncate mid-sentence.`;
 
 function isTimeoutError(error: unknown): boolean {
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
       const isTimeout = res.status === 504 || res.status === 408;
       console.error(`Retriever API chat completion error [${res.status}]:`, errText);
       return NextResponse.json({
-        reply: `⚠️ [Neural Glitch] The Oracle VPS cognitive engine returned status ${res.status}. Even sovereign cloud services stumble occasionally. Give it one more second and try again.`,
+        reply: `[Neural Glitch] The Oracle VPS cognitive engine returned status ${res.status}. Even sovereign cloud services stumble occasionally. Give it one more second and try again.`,
         error: errText || `Upstream status ${res.status}`,
         retryable: true,
       }, { status: isTimeout ? 504 : 502 });
@@ -119,7 +120,9 @@ export async function POST(req: NextRequest) {
       const data = await res.json();
       const rawChoice = data?.choices?.[0]?.message?.content || data?.analysis_summary || data?.content || 'No response received.';
       // Strip raw bracket citations (e.g. [1, 2]) for clean terminal presentation
-      const cleanChoice = rawChoice.replace(/\[\d+(?:,\s*\d+)*\]/g, '').replace(/  +/g, ' ').trim();
+      const cleanChoice = stripEmojis(
+        rawChoice.replace(/\[\d+(?:,\s*\d+)*\]/g, '').replace(/  +/g, ' ')
+      );
       const citations = data?.citations || data?.chunks || [];
 
       return NextResponse.json({
@@ -131,7 +134,7 @@ export async function POST(req: NextRequest) {
 
     if (!res.body) {
       return NextResponse.json({
-        reply: '⚠️ [Neural Glitch] The cognitive engine returned an empty stream.',
+        reply: '[Neural Glitch] The cognitive engine returned an empty stream.',
         error: 'Empty upstream stream',
         retryable: true,
       }, { status: 502 });
@@ -242,7 +245,7 @@ export async function POST(req: NextRequest) {
     const msg = error instanceof Error ? error.message : 'Unknown network failure';
     console.error('Terminal AI Chat Route Exception:', error);
     return NextResponse.json({
-      reply: `⚠️ [Connection Timeout] Could not establish neural bridge to rag.prateeq.in: ${msg}. Check network connectivity.`,
+      reply: `[Connection Timeout] Could not establish neural bridge to rag.prateeq.in: ${msg}. Check network connectivity.`,
       error: msg,
       retryable: true,
     }, { status: isTimeoutError(error) ? 504 : 500 });

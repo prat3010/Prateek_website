@@ -88,7 +88,7 @@ export function BenchmarkSection({ headingLevel = "h2" }: { headingLevel?: "h1" 
       {/* 1. Header */}
       <div className={styles.header}>
         <div className={styles.badge}>
-          🛡️ Gate 10 Zero-Toy Static AST Verified • 100% Genuine Metrics
+          Gate 10 Zero-Toy Static AST Verified • 100% Genuine Metrics
         </div>
         {headingLevel === "h1" ? (
           <h1 className={styles.title}>Empirical Load &amp; Latency Benchmarks</h1>

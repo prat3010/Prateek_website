@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Brain, Send, ShieldCheck, Cpu } from 'lucide-react';
+import { stripEmojis } from '@/lib/text';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -64,7 +65,7 @@ export default function PlaygroundNeuralDossier() {
         ...prev,
         {
           role: 'assistant',
-          content: `⚠️ Neural handshake fault: ${errorMsg}. Fallback cognitive subroutines active.`,
+          content: `Neural handshake fault: ${errorMsg}. Fallback cognitive subroutines active.`,
         },
       ]);
     } finally {
@@ -145,14 +146,14 @@ export default function PlaygroundNeuralDossier() {
               justifyContent: 'space-between',
             }}>
               <span>{m.role === 'user' ? 'GUEST OPERATOR' : 'RETRIEVER KNOWLEDGE CORE'}</span>
-              {m.cached && <span style={{ color: '#f59e0b' }}>⚡ Cached (&lt;10ms)</span>}
+              {m.cached && <span style={{ color: '#f59e0b' }}>Cached (&lt;10ms)</span>}
             </div>
-            {m.content}
+            {m.role === 'assistant' ? stripEmojis(m.content) : m.content}
           </div>
         ))}
         {isLoading && (
           <div style={{ padding: '10px 16px', color: '#38bdf8', fontSize: '0.85rem' }}>
-            🧠 Querying vector space & ColBERT MaxSim reranker...
+            Querying vector space & ColBERT MaxSim reranker...
           </div>
         )}
       </div>

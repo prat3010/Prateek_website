@@ -23,14 +23,14 @@ export function WorkspaceSwitcher({ active }: WorkspaceSwitcherProps) {
           className={`${styles.switchBtn} ${active === 'dashboard' ? styles.activeDashboard : ''}`}
         >
           {isAdmin ? <ShieldCheck size={16} /> : <Layers size={16} />}
-          <span>{isAdmin ? '🛡️ Master Admin Center' : '📁 Custom Dev Client Portal'}</span>
+          <span>{isAdmin ? 'Master Admin Center' : 'Custom Dev Client Portal'}</span>
         </Link>
         <Link
           href="/rag/app"
           className={`${styles.switchBtn} ${active === 'rag' ? styles.activeRag : ''}`}
         >
           <Bot size={16} />
-          <span>⚡ Retriever RAG Studio</span>
+          <span>Retriever RAG Studio</span>
         </Link>
       </div>
 

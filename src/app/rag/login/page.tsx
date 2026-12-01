@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Zap } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import styles from "@/components/rag/ragStyles";
 
@@ -33,7 +34,9 @@ export default function RagLoginPage() {
   return (
     <div className={styles.authContainer}>
       <div className={styles.authCard}>
-        <div style={{ fontSize: "2rem", marginBottom: "0.5rem" }}>⚡</div>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: "0.75rem" }}>
+          <Zap size={28} aria-hidden="true" />
+        </div>
         <h1 className={styles.authTitle}>Sign In to Retriever AI</h1>
         <p className={styles.authDesc}>
           Access your AI Knowledge Base, manage documents, and get your 1-line website embed script.
@@ -47,7 +50,7 @@ export default function RagLoginPage() {
           onClick={handleGoogleLogin}
           disabled={loading}
         >
-          {loading ? "Authenticating..." : "🔑 Sign in with Google"}
+          {loading ? "Authenticating..." : "Sign in with Google"}
         </button>
 
         <p style={{ fontSize: "0.8rem", color: "var(--color-text-muted)" }}>

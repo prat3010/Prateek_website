@@ -24,7 +24,7 @@ export function InteractiveWidgetCustomizer() {
   const [chatMessages, setChatMessages] = useState<ChatMsg[]>([
     {
       role: "bot",
-      text: "👋 Hello! I am your AI concierge. Ask me anything about our enterprise architecture, pricing, or documentation.",
+      text: "Hello! I am your AI concierge. Ask me anything about our enterprise architecture, pricing, or documentation.",
     },
   ]);
 
@@ -71,7 +71,7 @@ export function InteractiveWidgetCustomizer() {
     <section className={styles.customizerSection} id="widget-customizer">
       <div className={styles.customizerContainer}>
         <div className={styles.customizerHeader}>
-          <span className={styles.customizerBadge}>🎨 No-Code Widget Configurator</span>
+          <span className={styles.customizerBadge}>No-Code Widget Configurator</span>
           <h2 className={styles.customizerTitle}>Customize &amp; Preview Your Live Widget</h2>
           <p className={styles.customizerSubtitle}>
             Configure colors, branding, and placement in seconds. Test the widget preview directly below or copy the 1-line script for your website.
@@ -149,14 +149,14 @@ export function InteractiveWidgetCustomizer() {
                 style={{ width: "100%", padding: "0.6rem", background: color, color: "#fff", borderColor: color }}
                 onClick={() => setPreviewOpen(!previewOpen)}
               >
-                {previewOpen ? "✕ Close Widget Preview" : "💬 Open Live Widget Preview"}
+                {previewOpen ? "✕ Close Widget Preview" : "Open Live Widget Preview"}
               </button>
             </div>
 
             <div className={styles.actionRow}>
               <MagneticButton strength={0.25}>
                 <a href="/rag/app" className="comic-btn comic-btn-blue" style={{ textDecoration: "none", display: "inline-block" }}>
-                  🚀 Launch SaaS Studio to Test Live
+                  Launch SaaS Studio to Test Live
                 </a>
               </MagneticButton>
             </div>
@@ -174,7 +174,7 @@ export function InteractiveWidgetCustomizer() {
               <code>{snippet}</code>
             </pre>
             <div className={styles.codeNote}>
-              💡 Paste this single snippet before the closing <code>&lt;/body&gt;</code> tag on any website, Shopify store, or WordPress site.
+              Paste this single snippet before the closing <code>&lt;/body&gt;</code> tag on any website, Shopify store, or WordPress site.
             </div>
 
             {/* Embedded Mini-Preview Card */}
@@ -201,7 +201,7 @@ export function InteractiveWidgetCustomizer() {
                     fontSize: "0.9rem",
                   }}
                 >
-                  <span>💬 {botName}</span>
+                  <span>{botName}</span>
                   <span style={{ fontSize: "0.75rem", opacity: 0.9 }}>● Online</span>
                 </div>
                 <div style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "0.75rem", fontSize: "0.825rem", maxHeight: "240px", overflowY: "auto" }}>

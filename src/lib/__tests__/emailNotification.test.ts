@@ -141,7 +141,7 @@ describe('emailNotification service', () => {
       expect(sendMock).toHaveBeenCalledTimes(1);
       const call = sendMock.mock.calls[0][0];
       expect(call.to).toBe('client@example.com');
-      expect(call.subject).toContain('✅ Change Order Approved: CO-SCOPE-GEN-1-01 — Gentek Inc');
+      expect(call.subject).toContain('Change Order Approved: CO-SCOPE-GEN-1-01 — Gentek Inc');
       expect(call.html).toContain('CHANGE ORDER APPROVED');
       expect(call.html).toContain('AI Search Studio');
       expect(call.html).toContain('Alex Mercer');
@@ -161,7 +161,7 @@ describe('emailNotification service', () => {
 
       expect(result).toBe(true);
       const call = sendMock.mock.calls[0][0];
-      expect(call.subject).toContain('⚠️ Change Order Update: CO-SCOPE-GEN-1-02');
+      expect(call.subject).toContain('Change Order Update: CO-SCOPE-GEN-1-02');
       expect(call.html).toContain('CHANGE ORDER DECLINED');
       expect(call.html).toContain('cancelled with zero balance due');
     });
@@ -180,7 +180,7 @@ describe('emailNotification service', () => {
 
       expect(result).toBe(true);
       const call = sendMock.mock.calls[0][0];
-      expect(call.subject).toContain('🎉 Change Order Settled: CO-SCOPE-GEN-1-01');
+      expect(call.subject).toContain('Change Order Settled: CO-SCOPE-GEN-1-01');
       expect(call.html).toContain('SETTLED & MERGED');
       expect(call.html).toContain('officially part of your project deliverable scope');
     });
@@ -218,7 +218,7 @@ describe('emailNotification service', () => {
       // 2. Client Clearance Receipt Call
       const clientCall = sendMock.mock.calls[1][0];
       expect(clientCall.to).toBe('owner@apex.org');
-      expect(clientCall.subject).toContain('🏆 Project Fully Settled & Handover Complete — Apex Innovations (SCOPE-APEX-99)');
+      expect(clientCall.subject).toContain('Project Fully Settled & Handover Complete — Apex Innovations (SCOPE-APEX-99)');
       expect(clientCall.html).toContain('100% PAID — ZERO-BALANCE CLEARANCE');
       expect(clientCall.html).toContain('Commercial Intellectual Property Clearance');
       expect(clientCall.html).toContain('https://apex.org');

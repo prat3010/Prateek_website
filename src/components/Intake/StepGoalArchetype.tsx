@@ -166,11 +166,13 @@ export function StepGoalArchetype({
     const topSlice = filteredGoals.slice(0, INITIAL_ALL_LIMIT);
     const selectedOutside = filteredGoals
       .slice(INITIAL_ALL_LIMIT)
-      .find((g) => g.label === formData.projectGoal);
+      .find((g) => cleanArchetypeLabel(g.label) === cleanArchetypeLabel(formData.projectGoal));
     return selectedOutside ? [...topSlice.slice(0, INITIAL_ALL_LIMIT - 1), selectedOutside] : topSlice;
   }, [canCollapseAll, showAllArchetypes, filteredGoals, formData.projectGoal]);
 
-  const selectedArchetypeIndex = visibleGoals.findIndex((g) => formData.projectGoal === g.label);
+  const selectedArchetypeIndex = visibleGoals.findIndex(
+    (g) => cleanArchetypeLabel(formData.projectGoal) === cleanArchetypeLabel(g.label)
+  );
 
   const focusArchetype = (index: number) => {
     if (visibleGoals.length === 0) return;
@@ -228,7 +230,9 @@ export function StepGoalArchetype({
         const auditEngine = engines.find((e) => e.id === (auditGoal?.recommendedEngineId || 'ai_strategy_audit'));
         const auditLabel = auditGoal ? auditGoal.label : 'AI Strategy & Solutioning Audit';
         const auditDisplayTitle = cleanArchetypeLabel(auditGoal ? auditGoal.label : 'AI Strategy & Architecture Audit');
-        const isAuditSelected = formData.projectGoal === auditLabel || formData.projectGoal === 'ai_strategy_consulting';
+        const isAuditSelected =
+          cleanArchetypeLabel(formData.projectGoal) === cleanArchetypeLabel(auditLabel) ||
+          formData.projectGoal === 'ai_strategy_consulting';
         const auditPriceINR = auditEngine?.priceINR ?? 20000;
         const auditPriceUSD = auditEngine?.priceUSD ?? 300;
         return (
@@ -322,7 +326,7 @@ export function StepGoalArchetype({
 
         <div className={styles.archetypeGrid} role="radiogroup" aria-label="Primary Project Archetype">
           {visibleGoals.map((g, idx) => {
-            const isSelected = formData.projectGoal === g.label;
+            const isSelected = cleanArchetypeLabel(formData.projectGoal) === cleanArchetypeLabel(g.label);
             const recommendedEngine = engines.find((e) => e.id === g.recommendedEngineId);
             return (
               <TiltCard key={g.id} maxAngle={2} glare={false} className={styles.archetypeTilt}>

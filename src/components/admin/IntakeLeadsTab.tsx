@@ -7,6 +7,7 @@ import {
   Bot,
 } from 'lucide-react';
 import styles from '@/app/admin/admin.module.css';
+import { stripEmojis } from '@/lib/text';
 
 
 import type { AdminScopingTraceRecord, IntakeLeadRecord } from '@/app/admin/page';
@@ -58,7 +59,7 @@ export function IntakeLeadsTab(props: any) {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-text)' }}>
-                              🏢 {lead.company_name || 'Anonymous Prospect'}
+                              {lead.company_name || 'Anonymous Prospect'}
                             </span>
                             <span
                               style={{
@@ -91,7 +92,7 @@ export function IntakeLeadsTab(props: any) {
                                 background: 'rgba(255, 255, 255, 0.08)',
                                 color: 'var(--color-text-muted)',
                               }}>
-                                🌍 {lead.visitor_country}
+                                {lead.visitor_country}
                               </span>
                             )}
                             {lead.model_used && (
@@ -102,7 +103,7 @@ export function IntakeLeadsTab(props: any) {
                                 background: 'rgba(255, 255, 255, 0.08)',
                                 color: 'var(--color-text-muted)',
                               }}>
-                                🧠 {lead.model_used}
+                                {lead.model_used}
                               </span>
                             )}
                             {lead.latency_ms ? (
@@ -113,14 +114,14 @@ export function IntakeLeadsTab(props: any) {
                                 background: 'rgba(255, 255, 255, 0.08)',
                                 color: 'var(--color-text-muted)',
                               }}>
-                                ⏱️ {lead.latency_ms}ms
+                                {lead.latency_ms}ms
                               </span>
                             ) : null}
                           </div>
                           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '4px' }}>
                             Email:{' '}
                             {lead.contact_email?.toLowerCase().endsWith('@unauthenticated.client') ? (
-                              <span style={{ color: '#f59e0b', fontWeight: 600 }}>⚠️ Unauthenticated Prospect</span>
+                              <span style={{ color: '#f59e0b', fontWeight: 600 }}>Unauthenticated Prospect</span>
                             ) : (
                               <strong style={{ color: 'var(--color-text)' }}>{lead.contact_email}</strong>
                             )}
@@ -139,7 +140,7 @@ export function IntakeLeadsTab(props: any) {
                               className={styles.leadChatBadge}
                             >
                               <Bot size={13} />
-                              <span>💬 View Copilot Chat ({lead.chat_transcript?.length} msgs)</span>
+                              <span>View Copilot Chat ({lead.chat_transcript?.length} msgs)</span>
                             </button>
                           ) : lead.chat_session_id ? (
                             <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
@@ -174,7 +175,7 @@ export function IntakeLeadsTab(props: any) {
 
                       {lead.project_goal && (
                         <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: 'var(--color-text-muted)', background: 'rgba(0,0,0,0.1)', padding: '0.4rem 0.6rem', borderRadius: '4px' }}>
-                          <strong>Project Goal:</strong> {lead.project_goal}
+                          <strong>Project Goal:</strong> {stripEmojis(lead.project_goal)}
                         </div>
                       )}
                     </div>
@@ -205,19 +206,19 @@ export function IntakeLeadsTab(props: any) {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                           <span style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            {tr.user_email ? `👤 ${tr.user_email}` : `Session: ${tr.session_id.slice(0, 12)}...`}
+                            {tr.user_email ? tr.user_email : `Session: ${tr.session_id.slice(0, 12)}...`}
                           </span>
                           {tr.scope_code && (
                             <span style={{ color: '#38bdf8', fontFamily: 'monospace' }}>[{tr.scope_code}]</span>
                           )}
                           {tr.visitor_country && (
-                            <span style={{ color: 'var(--color-text-muted)' }}>🌍 {tr.visitor_country}</span>
+                            <span style={{ color: 'var(--color-text-muted)' }}>{tr.visitor_country}</span>
                           )}
                           {tr.model_used && (
-                            <span style={{ color: '#818cf8', fontSize: '0.72rem' }}>🧠 {tr.model_used}</span>
+                            <span style={{ color: '#818cf8', fontSize: '0.72rem' }}>{tr.model_used}</span>
                           )}
                           {tr.latency_ms ? (
-                            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>⏱️ {tr.latency_ms}ms</span>
+                            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>{tr.latency_ms}ms</span>
                           ) : null}
                         </div>
                         <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>
@@ -229,7 +230,7 @@ export function IntakeLeadsTab(props: any) {
                       </div>
                       {tr.assistant_response && (
                         <div style={{ color: 'var(--color-text-muted)', fontSize: '0.78rem', lineHeight: '1.4' }}>
-                          <strong style={{ color: '#10b981' }}>Copilot:</strong> {tr.assistant_response.slice(0, 200)}...
+                          <strong style={{ color: '#10b981' }}>Copilot:</strong> {stripEmojis(tr.assistant_response).slice(0, 200)}...
                         </div>
                       )}
                     </div>

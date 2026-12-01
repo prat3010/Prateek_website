@@ -41,17 +41,17 @@ interface IntentOption {
 }
 
 const BIZ_INTENTS: IntentOption[] = [
-  { id: 'web-app', label: '⚡ Custom Web Application' },
-  { id: 'brand-ui', label: '🎨 Brand & UI/UX Design' },
-  { id: 'maintenance', label: '🛠️ Maintenance & Care Plan' },
-  { id: 'general', label: '💼 General Business Inquiry' },
+  { id: 'web-app', label: 'Custom Web Application' },
+  { id: 'brand-ui', label: 'Brand & UI/UX Design' },
+  { id: 'maintenance', label: 'Maintenance & Care Plan' },
+  { id: 'general', label: 'General Business Inquiry' },
 ];
 
 const DEV_INTENTS: IntentOption[] = [
-  { id: 'hiring', label: '💼 Full-Time / Contract Role' },
-  { id: 'rag-ai', label: '🤖 AI & RAG Engineering' },
-  { id: 'open-source', label: '⭐ Open Source / Collab' },
-  { id: 'general', label: '💬 General Tech Chat' },
+  { id: 'hiring', label: 'Full-Time / Contract Role' },
+  { id: 'rag-ai', label: 'AI & RAG Engineering' },
+  { id: 'open-source', label: 'Open Source / Collab' },
+  { id: 'general', label: 'General Tech Chat' },
 ];
 
 function Contact() {

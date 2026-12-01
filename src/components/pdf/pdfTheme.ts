@@ -42,7 +42,9 @@ export interface PDFThemeConfig {
   labelBoldFont: string;
 }
 
-const PDF_THEMES: Record<'azure' | 'noir', PDFThemeConfig> = {
+export type PdfThemePreset = 'azure' | 'noir' | 'corporate';
+
+const PDF_THEMES: Record<PdfThemePreset, PDFThemeConfig> = {
   azure: {
     isNoir: false,
     pageBg: '#F7F2E8',
@@ -105,10 +107,44 @@ const PDF_THEMES: Record<'azure' | 'noir', PDFThemeConfig> = {
     labelFont: PDF_FONT.code,
     labelBoldFont: PDF_FONT.codeBold,
   },
+  corporate: {
+    isNoir: false,
+    pageBg: '#FFFFFF',
+    textPrimary: '#111827',
+    textSecondary: '#4B5563',
+    headerBg: '#1E293B',
+    headerTitle: '#FFFFFF',
+    headerSub: '#CBD5E1',
+    cardBg: '#F8FAFC',
+    cardBorder: '#E2E8F0',
+    tableRowAlt: '#F1F5F9',
+    accentColor: '#0F172A',
+    accentBg: '#F1F5F9',
+    chipBg: '#F1F5F9',
+    chipBorder: '#CBD5E1',
+    chipText: '#0F172A',
+    logoBg: '#1E293B',
+    logoStroke: '#0F172A',
+    logoBody: '#FFFFFF',
+    logoEar: '#475569',
+    logoEye: '#0F172A',
+    logoPupil: '#FFFFFF',
+    logoBlush: '#CBD5E1',
+    footerText: '#64748B',
+    footerRule: '#E2E8F0',
+    headlineFont: PDF_FONT.headlineLight,
+    headlineBoldFont: PDF_FONT.headlineLightBold,
+    bodyFont: PDF_FONT.bodyLight,
+    labelFont: PDF_FONT.code,
+    labelBoldFont: PDF_FONT.codeBold,
+  },
 };
 
-export function getPdfTheme(isNoir: boolean): PDFThemeConfig {
-  return isNoir ? PDF_THEMES.noir : PDF_THEMES.azure;
+export function getPdfTheme(themeOrIsNoir: boolean | PdfThemePreset): PDFThemeConfig {
+  if (typeof themeOrIsNoir === 'string') {
+    return PDF_THEMES[themeOrIsNoir] ?? PDF_THEMES.azure;
+  }
+  return themeOrIsNoir ? PDF_THEMES.noir : PDF_THEMES.azure;
 }
 
 /**

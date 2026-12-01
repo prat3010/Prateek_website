@@ -331,10 +331,10 @@ describe('GatewayPanel Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Security Audit LoRA/i)).toBeDefined();
-      expect(screen.getByRole('button', { name: /⚡ Hot-Activate/i })).toBeDefined();
+      expect(screen.getByRole('button', { name: /Hot-Activate/i })).toBeDefined();
     });
 
-    const activateBtn = screen.getByRole('button', { name: /⚡ Hot-Activate/i });
+    const activateBtn = screen.getByRole('button', { name: /Hot-Activate/i });
     fireEvent.click(activateBtn);
 
     await waitFor(() => {

@@ -760,7 +760,7 @@ describe('Navbar Component Navigation', () => {
       expect(mockLogout).toHaveBeenCalledTimes(1);
     });
 
-    it('renders 🛡️ ADMIN button when admin views /dashboard', () => {
+    it('renders ADMIN button when admin views /dashboard', () => {
       vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
         user: { id: 'admin-1', email: '3010prateeksharma@gmail.com' } as unknown as NonNullable<ReturnType<typeof AuthContext.useAuth>['user']>,
         session: null,
@@ -773,7 +773,7 @@ describe('Navbar Component Navigation', () => {
 
       render(<Navbar />);
 
-      const adminBtn = screen.getAllByRole('link', { name: /🛡️ admin/i })[0];
+      const adminBtn = screen.getAllByRole('link', { name: /^admin$/i })[0];
       expect(adminBtn.getAttribute('href')).toBe('/admin');
     });
 

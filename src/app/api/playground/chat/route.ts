@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { stripEmojis } from '@/lib/text';
 import { generateTraceparent } from '@/lib/tracing';
 
 export const maxDuration = 60;
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
       const errText = await res.text().catch(() => '');
       console.error(`Retriever Playground API chat error [${res.status}]:`, errText);
       return NextResponse.json({
-        reply: `⚠️ [Neural Handshake Issue] Oracle Cloud VPS cognitive engine returned status ${res.status}. Falling back to internal engineering heuristic.`,
+        reply: `[Neural Handshake Issue] Oracle Cloud VPS cognitive engine returned status ${res.status}. Falling back to internal engineering heuristic.`,
         error: errText,
         latencyMs,
         cached: false,
@@ -91,7 +92,9 @@ export async function POST(req: NextRequest) {
       data?.analysis_summary || 
       data?.content || 
       'Cognitive dossier synthesized.';
-    const cleanChoice = rawChoice.replace(/\[\d+(?:,\s*\d+)*\]/g, '').replace(/  +/g, ' ').trim();
+    const cleanChoice = stripEmojis(
+      rawChoice.replace(/\[\d+(?:,\s*\d+)*\]/g, '').replace(/  +/g, ' ')
+    );
     const citations = data?.citations || data?.chunks || [];
     const isCached = res.headers.get('x-cache-lookup') === 'HIT' || Boolean(data?.cached);
 
@@ -107,7 +110,7 @@ export async function POST(req: NextRequest) {
     const latencyMs = Date.now() - startTime;
     console.error('Playground AI Chat Route Exception:', error);
     return NextResponse.json({
-      reply: `⚠️ [Connection Fault] Could not connect to Oracle Cloud VPS (rag.prateeq.in): ${msg}. Fallback mode active.`,
+      reply: `[Connection Fault] Could not connect to Oracle Cloud VPS (rag.prateeq.in): ${msg}. Fallback mode active.`,
       error: msg,
       latencyMs,
       cached: false,

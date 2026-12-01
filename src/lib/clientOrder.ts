@@ -1,3 +1,5 @@
+import { stripEmojis } from '@/lib/text';
+
 export type ClientDeliveryStage = 'architecture' | 'engineering' | 'staging' | 'live';
 
 export interface ClientScope {
@@ -17,6 +19,11 @@ export interface ClientScope {
   status: string;
   delivery_stage?: ClientDeliveryStage;
   deposit_paid: boolean;
+  beta_paid?: boolean;
+  beta_amount_inr?: number;
+  beta_amount_usd?: number;
+  beta_paid_at?: string;
+  beta_payment_id?: string;
   balance_paid?: boolean;
   is_fully_paid?: boolean;
   balance_amount_inr?: number;
@@ -209,6 +216,11 @@ export interface ClientOrderRow {
   status?: string;
   delivery_stage?: ClientDeliveryStage;
   deposit_paid?: boolean;
+  beta_paid?: boolean;
+  beta_amount_inr?: number | string;
+  beta_amount_usd?: number | string;
+  beta_paid_at?: string;
+  beta_payment_id?: string;
   balance_paid?: boolean;
   is_fully_paid?: boolean;
   balance_amount_inr?: number | string;
@@ -254,13 +266,18 @@ export function dbToClientScope(row: ClientOrderRow): ClientScope {
     status: row.status || 'Draft Proposal',
     delivery_stage: row.delivery_stage || 'architecture',
     deposit_paid: Boolean(row.deposit_paid),
+    beta_paid: Boolean(row.beta_paid),
+    beta_amount_inr: Number(row.beta_amount_inr) || 0,
+    beta_amount_usd: Number(row.beta_amount_usd) || 0,
+    beta_paid_at: row.beta_paid_at,
+    beta_payment_id: row.beta_payment_id,
     balance_paid: Boolean(row.balance_paid),
     is_fully_paid: Boolean(row.is_fully_paid),
     balance_amount_inr: Number(row.balance_amount_inr) || 0,
     balance_amount_usd: Number(row.balance_amount_usd) || 0,
     balance_paid_at: row.balance_paid_at,
     final_payment_id: row.final_payment_id,
-    business_kpi: row.business_kpi || '',
+    business_kpi: stripEmojis(row.business_kpi || ''),
     payment_structure: row.payment_structure || '50/50',
     signed_at: row.signed_at || undefined,
     signed_by_email: row.signed_by_email || '',
@@ -479,6 +496,8 @@ export interface CreateRazorpayOrderPayload {
   invoiceId?: string;
   invoiceNumber?: string;
   paymentStructure?: '50/50' | '40/30/30' | string;
+  milestoneType?: 'deposit' | 'beta' | 'balance';
+  isBalancePayment?: boolean;
   amount?: number;
   currency?: 'INR' | 'USD';
   milestoneStage?: string;
@@ -501,6 +520,16 @@ export const createRazorpayOrderSchema = {
     const invoiceId = typeof obj.invoiceId === 'string' ? obj.invoiceId.trim() : undefined;
     const invoiceNumber = typeof obj.invoiceNumber === 'string' ? obj.invoiceNumber.trim() : undefined;
     const paymentStructure = typeof obj.paymentStructure === 'string' ? obj.paymentStructure.trim() : undefined;
+    const rawMilestoneType = typeof obj.milestoneType === 'string' ? obj.milestoneType.trim().toLowerCase() : undefined;
+    const milestoneType: 'deposit' | 'beta' | 'balance' | undefined =
+      rawMilestoneType === 'beta'
+        ? 'beta'
+        : rawMilestoneType === 'balance'
+          ? 'balance'
+          : rawMilestoneType === 'deposit'
+            ? 'deposit'
+            : undefined;
+    const isBalancePayment = Boolean(obj.isBalancePayment);
 
     if (!scopeCode && !invoiceId && !invoiceNumber) {
       issues.push({ field: 'scopeCode', message: 'Either scopeCode or invoiceId must be provided.' });
@@ -525,6 +554,8 @@ export const createRazorpayOrderSchema = {
         invoiceId,
         invoiceNumber,
         paymentStructure,
+        milestoneType,
+        isBalancePayment,
         amount,
         currency: obj.currency === 'USD' ? 'USD' : 'INR',
         milestoneStage: typeof obj.milestoneStage === 'string' ? obj.milestoneStage : undefined,

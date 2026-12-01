@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CreditCard, Download, Plus, RefreshCw, CheckCircle2, Clock } from 'lucide-react';
+import { CreditCard, Download, Printer, Plus, RefreshCw, CheckCircle2, Clock } from 'lucide-react';
 import { formatCurrencyAmount } from '@/lib/invoicing';
 import type { InvoiceEntity } from '@/lib/clientOrder';
+import type { PdfThemePreset } from '@/components/pdf/pdfTheme';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface InvoiceLedgerTableProps {
@@ -11,7 +12,7 @@ interface InvoiceLedgerTableProps {
   isLoading: boolean;
   payingInvoiceId?: string | null;
   onOpenCreateModal?: () => void;
-  onDownloadPdf: (invoice: InvoiceEntity) => Promise<void> | void;
+  onDownloadPdf: (invoice: InvoiceEntity, themePreset?: PdfThemePreset) => Promise<void> | void;
   onPayInvoice: (invoice: InvoiceEntity) => void;
   onRefresh: () => void;
 }
@@ -26,14 +27,15 @@ export function InvoiceLedgerTable({
   onRefresh,
 }: InvoiceLedgerTableProps) {
   const [filter, setFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
-  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
-  const handleDownloadClick = async (inv: InvoiceEntity) => {
-    setDownloadingInvoiceId(inv.id);
+  const handleDownloadClick = async (inv: InvoiceEntity, themePreset?: PdfThemePreset) => {
+    const key = `${inv.id}:${themePreset || 'brand'}`;
+    setDownloadingKey(key);
     try {
-      await onDownloadPdf(inv);
+      await onDownloadPdf(inv, themePreset);
     } finally {
-      setDownloadingInvoiceId(null);
+      setDownloadingKey(null);
     }
   };
 
@@ -165,18 +167,35 @@ export function InvoiceLedgerTable({
                       <div className={styles.tableActionButtons}>
                         <button
                           type="button"
-                          className={`${styles.pdfDownloadMiniBtn} ${downloadingInvoiceId === inv.id ? styles.btnDisabled : ''}`}
+                          className={`${styles.pdfDownloadMiniBtn} ${downloadingKey === `${inv.id}:brand` ? styles.btnDisabled : ''}`}
                           onClick={() => handleDownloadClick(inv)}
-                          disabled={downloadingInvoiceId === inv.id}
-                          title={downloadingInvoiceId === inv.id ? 'Compiling PDF...' : 'Download PDF'}
+                          disabled={downloadingKey === `${inv.id}:brand`}
+                          title="Download Branded PDF"
                         >
-                          {downloadingInvoiceId === inv.id ? (
+                          {downloadingKey === `${inv.id}:brand` ? (
                             <>
-                              <RefreshCw size={14} className={styles.spinning} /> PDF
+                              <RefreshCw size={14} className={styles.spinning} /> Brand
                             </>
                           ) : (
                             <>
-                              <Download size={14} /> PDF
+                              <Download size={14} /> Brand PDF
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.pdfDownloadMiniBtn} ${downloadingKey === `${inv.id}:corporate` ? styles.btnDisabled : ''}`}
+                          onClick={() => handleDownloadClick(inv, 'corporate')}
+                          disabled={downloadingKey === `${inv.id}:corporate`}
+                          title="Download Print-Friendly B&W PDF"
+                        >
+                          {downloadingKey === `${inv.id}:corporate` ? (
+                            <>
+                              <RefreshCw size={14} className={styles.spinning} /> Print
+                            </>
+                          ) : (
+                            <>
+                              <Printer size={14} /> Print PDF
                             </>
                           )}
                         </button>

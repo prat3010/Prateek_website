@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import NumberFlow from "@number-flow/react";
+import { Zap } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { RetrieverClient } from "@/lib/rag-client";
 import styles from "./ragStyles";
@@ -95,7 +96,7 @@ export function OverviewPanel({ hidden, client, onNavigateTab }: OverviewPanelPr
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeaderGroup}>
-        <h2 className={styles.panelTitle}>📊 Overview & Usage Telemetry</h2>
+        <h2 className={styles.panelTitle}>Overview &amp; Usage Telemetry</h2>
         <p className={styles.panelDesc}>
           Monitor active knowledge documents, financial token spend, semantic cache hit rates, and API performance.
         </p>
@@ -126,7 +127,7 @@ export function OverviewPanel({ hidden, client, onNavigateTab }: OverviewPanelPr
           <div style={{ fontSize: "1.75rem", fontWeight: 700, margin: "0.5rem 0 0.25rem" }}>
             <NumberFlow value={telemetry.cacheHitRatePct} format={{ maximumFractionDigits: 1 }} />%
           </div>
-          <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted, #888)" }}>⚡ Cached Queries Skip LLM</span>
+          <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted, #888)" }}>Cached Queries Skip LLM</span>
         </div>
 
         <div className={styles.metricCard} style={{ background: "var(--surface-card, rgba(255, 255, 255, 0.03))", border: "1px solid var(--color-border, #333)", borderRadius: "8px", padding: "1.25rem" }}>
@@ -150,7 +151,7 @@ export function OverviewPanel({ hidden, client, onNavigateTab }: OverviewPanelPr
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <span style={{ fontSize: "1.1rem" }}>⚡</span>
+            <Zap size={16} aria-hidden="true" />
             <strong style={{ fontSize: "0.95rem", color: "var(--color-text)" }}>Core Subsystems & Latency</strong>
           </div>
           <span
@@ -228,7 +229,7 @@ export function OverviewPanel({ hidden, client, onNavigateTab }: OverviewPanelPr
 
       <div style={{ background: "rgba(90, 142, 182, 0.08)", border: "1px solid rgba(90, 142, 182, 0.2)", borderRadius: "8px", padding: "1.25rem", marginBottom: "1.5rem" }}>
         <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          🚀 RAG Studio Onboarding Quickstart
+          RAG Studio Onboarding Quickstart
         </h3>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.75rem" }}>
           <button
@@ -236,35 +237,35 @@ export function OverviewPanel({ hidden, client, onNavigateTab }: OverviewPanelPr
             style={{ textAlign: "left", background: "none", border: "1px dashed var(--color-border, #444)", borderRadius: "6px", padding: "0.75rem", color: "inherit", cursor: "pointer" }}
           >
             <strong>1. Ingest Knowledge</strong>
-            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Upload PDFs, TXT, or DOCX files ➔</p>
+            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Upload PDFs, TXT, or DOCX files →</p>
           </button>
           <button
             onClick={() => onNavigateTab?.("chat")}
             style={{ textAlign: "left", background: "none", border: "1px dashed var(--color-border, #444)", borderRadius: "6px", padding: "0.75rem", color: "inherit", cursor: "pointer" }}
           >
             <strong>2. Test Chat Studio</strong>
-            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Verify responses with citations ➔</p>
+            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Verify responses with citations →</p>
           </button>
           <button
             onClick={() => onNavigateTab?.("search")}
             style={{ textAlign: "left", background: "none", border: "1px dashed var(--color-border, #444)", borderRadius: "6px", padding: "0.75rem", color: "inherit", cursor: "pointer" }}
           >
-            <strong>3. Inspect & Benchmark</strong>
-            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Debug HNSW vector scores &amp; evals ➔</p>
+            <strong>3. Inspect &amp; Benchmark</strong>
+            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Debug HNSW vector scores &amp; evals →</p>
           </button>
           <button
             onClick={() => onNavigateTab?.("config")}
             style={{ textAlign: "left", background: "none", border: "1px dashed var(--color-border, #444)", borderRadius: "6px", padding: "0.75rem", color: "inherit", cursor: "pointer" }}
           >
             <strong>4. Deploy Widget</strong>
-            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Copy 1-line script for your site ➔</p>
+            <p style={{ margin: "0.25rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>Copy 1-line script for your site →</p>
           </button>
         </div>
       </div>
 
       {/* Model Financial Token Spend */}
       <div>
-        <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>💡 Model Catalog &amp; Routing</h3>
+        <h3 style={{ fontSize: "1rem", margin: "0 0 0.75rem" }}>Model Catalog &amp; Routing</h3>
         <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.5rem 0.75rem", background: "var(--color-bg, #111)", borderRadius: "4px", fontSize: "0.85rem" }}>
             <span><strong>Gemini 2.5 Flash</strong> (Default Cloud Inference)</span>

@@ -426,7 +426,9 @@
 }
 
 .errorIcon {
-  font-size: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  color: #ef4444;
   flex-shrink: 0;
 }
 

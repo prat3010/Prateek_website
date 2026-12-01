@@ -30,6 +30,7 @@ import NumberFlow from '@number-flow/react';
 import { useAuth } from '@/context/AuthContext';
 import type { ParseIntentResponse } from '@/lib/rag-client';
 import { calcQuote, formatPricePair, type Currency } from '@/lib/pricing';
+import { stripEmojis } from '@/lib/text';
 import type {
   BaseEngineItem,
   FeatureItem,
@@ -798,9 +799,10 @@ export function InlineScopingChatCard({
         ) : (
           chatTranscript.map((msg, idx) => {
             const isUser = msg.role === 'user';
-            const { cleanText, blueprint } = isUser
+            const { cleanText: rawCleanText, blueprint } = isUser
               ? { cleanText: msg.content, blueprint: null }
               : extractBlueprint(msg.content, currency);
+            const cleanText = isUser ? rawCleanText : stripEmojis(rawCleanText);
             const isApplied = Boolean(appliedIndices[idx]);
 
             return (
@@ -840,7 +842,7 @@ export function InlineScopingChatCard({
                     <div className={styles.blueprintHeader}>
                       <div className={styles.blueprintTitle}>
                         <Zap size={15} />
-                        <span>{blueprint.title}</span>
+                        <span>{stripEmojis(blueprint.title)}</span>
                       </div>
                       <div className={styles.blueprintPrice}>
                         <NumberFlow
@@ -879,11 +881,11 @@ export function InlineScopingChatCard({
                             </div>
                           </div>
                           <div className={styles.phaseCardTitle}>
-                            {blueprint.phasedBreakdown.phase1.title}
+                            {stripEmojis(blueprint.phasedBreakdown.phase1.title)}
                           </div>
                           {blueprint.phasedBreakdown.phase1.deliverablesSummary && (
                             <p className={styles.phaseCardSummary}>
-                              {blueprint.phasedBreakdown.phase1.deliverablesSummary}
+                              {stripEmojis(blueprint.phasedBreakdown.phase1.deliverablesSummary)}
                             </p>
                           )}
                           <div className={styles.phaseMetaRow}>
@@ -951,7 +953,7 @@ export function InlineScopingChatCard({
                           </div>
                           {blueprint.phasedBreakdown.phase2.deliverablesSummary && (
                             <p className={styles.phaseCardSummary}>
-                              {blueprint.phasedBreakdown.phase2.deliverablesSummary}
+                              {stripEmojis(blueprint.phasedBreakdown.phase2.deliverablesSummary)}
                             </p>
                           )}
                           <div className={styles.phaseMetaRow}>

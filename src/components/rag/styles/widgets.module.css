@@ -765,7 +765,10 @@
 }
 
 .lockedPolicyIcon {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-warning, #f59e0b);
+  margin-top: 2px;
   line-height: 1;
   flex-shrink: 0;
 }

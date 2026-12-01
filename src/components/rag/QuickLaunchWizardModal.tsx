@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { FileUp } from "lucide-react";
 import Portal from "@/components/ui/Portal";
 import MagneticButton from "@/components/ui/MagneticButton";
 import { useLenis } from "lenis/react";
@@ -213,7 +214,7 @@ export function QuickLaunchWizardModal({
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
             <div>
               <span style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--color-link)" }}>
-                🚀 60-Second Quick Launch
+                60-Second Quick Launch
               </span>
               <h2 id="quick-launch-wizard-title" style={{ fontSize: "1.4rem", fontWeight: 700, margin: "0.25rem 0 0" }}>
                 Setup Your AI Knowledge Base
@@ -281,7 +282,7 @@ export function QuickLaunchWizardModal({
                   marginBottom: "1rem",
                 }}
               >
-                <span style={{ fontSize: "1.75rem", marginBottom: "0.5rem" }}>📄</span>
+                <FileUp size={26} aria-hidden="true" style={{ marginBottom: "0.5rem" }} />
                 <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
                   {isUploading ? "Vectorizing Document Chunks…" : "Click or Drag File to Upload"}
                 </span>
@@ -346,7 +347,7 @@ export function QuickLaunchWizardModal({
                       className="comic-btn comic-btn-blue"
                       style={{ padding: "0.5rem 1rem", fontSize: "0.825rem" }}
                     >
-                      {isUploading ? "Vectorizing…" : "Ingest Text & Continue ➔"}
+                      {isUploading ? "Vectorizing…" : "Ingest Text & Continue →"}
                     </button>
                   </MagneticButton>
                 </div>
@@ -430,7 +431,7 @@ export function QuickLaunchWizardModal({
                     className="comic-btn comic-btn-blue"
                     style={{ padding: "0.5rem 1.1rem", fontSize: "0.825rem" }}
                   >
-                    Next: Get 1-Line Embed Script ➔
+                    Next: Get 1-Line Embed Script →
                   </button>
                 </MagneticButton>
               </div>
@@ -477,7 +478,7 @@ export function QuickLaunchWizardModal({
                     className="comic-btn comic-btn-blue"
                     style={{ padding: "0.5rem 1.25rem", fontSize: "0.825rem" }}
                   >
-                    Finish &amp; Open Studio 🚀
+                    Finish &amp; Open Studio
                   </button>
                 </MagneticButton>
               </div>

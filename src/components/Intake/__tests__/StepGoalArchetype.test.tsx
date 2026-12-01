@@ -72,4 +72,39 @@ describe('StepGoalArchetype Component', () => {
     fireEvent.keyDown(firstCard, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(lastCard);
   });
+
+  it('matches legacy emoji-prefixed projectGoal values without rendering raw emojis', () => {
+    const legacyGoal = goals.find((_, idx) => idx >= 6 && goals[idx].id !== 'ai_strategy_consulting') || goals[0];
+    const { container } = render(
+      <StepGoalArchetype
+        goals={goals}
+        engines={engines}
+        features={features}
+        formData={{
+          projectGoal: `\u{1F680} ${legacyGoal.label}`,
+          companyName: '',
+          targetAudience: '',
+          contactEmail: '',
+          contactPhone: '',
+          projectStartType: 'greenfield',
+        }}
+        selectedGoalCategory="all"
+        setSelectedGoalCategory={vi.fn()}
+        currency="INR"
+        user={null}
+        onGoalChange={vi.fn()}
+        onScopeStartTypeChange={vi.fn()}
+        onResetServiceType={vi.fn()}
+        onChangeField={vi.fn()}
+      />
+    );
+
+    const radios = Array.from(
+      screen.getByRole('radiogroup', { name: /Primary Project Archetype/i }).querySelectorAll('[role="radio"]')
+    );
+    const selectedCard = radios.find((el) => el.getAttribute('aria-checked') === 'true');
+    expect(selectedCard).toBeDefined();
+    expect(selectedCard?.textContent).toContain(legacyGoal.label);
+    expect(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(container.textContent || '')).toBe(false);
+  });
 });

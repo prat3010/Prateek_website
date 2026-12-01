@@ -20,7 +20,7 @@ describe("SegmentedPersonaSection Component", () => {
   it("renders section badge, title, and all three buyer personas", () => {
     render(<SegmentedPersonaSection />);
 
-    expect(screen.getByText("🎯 Built For Your Exact Stack")).toBeInTheDocument();
+    expect(screen.getByText("Built For Your Exact Stack")).toBeInTheDocument();
     expect(screen.getByText("One Sovereign Engine. Three Purpose-Built Workflows.")).toBeInTheDocument();
 
     // Persona 1: E-Commerce

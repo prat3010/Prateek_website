@@ -58,7 +58,7 @@ export default async function AnalyticsPage(props: {
           Terminal Diagnostics
         </Link>
         <Link href="/rag/app" className={styles.backBtn} style={{ background: "rgba(0, 242, 254, 0.15)", border: "1px solid #00f2fe", color: "#00f2fe", fontWeight: 600 }}>
-          Launch SaaS Studio Playground 🚀
+          Launch SaaS Studio Playground
         </Link>
       </div>
 

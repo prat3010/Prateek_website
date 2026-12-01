@@ -187,6 +187,9 @@ export async function POST(req: Request) {
       if (typeof rawObj.depositPaid === 'boolean') {
         scopeData.deposit_paid = rawObj.depositPaid;
       }
+      if (typeof rawObj.betaPaid === 'boolean') {
+        scopeData.beta_paid = rawObj.betaPaid;
+      }
       if (typeof rawObj.balancePaid === 'boolean') {
         scopeData.balance_paid = rawObj.balancePaid;
       }
@@ -222,6 +225,7 @@ export async function POST(req: Request) {
         status: 'Draft Proposal',
         delivery_stage: 'architecture',
         deposit_paid: false,
+        beta_paid: false,
         balance_paid: false,
         is_fully_paid: false,
       });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { FileText, FolderOpen, Orbit, RefreshCw } from "lucide-react";
 import * as THREE from "three";
 import { RetrieverClient } from "@/lib/rag-client";
 import {
@@ -478,7 +479,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "1rem", marginBottom: "1.25rem" }}>
         <div>
           <h2 className={styles.panelTitle} style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <span>🪐</span>
+            <Orbit size={20} aria-hidden="true" />
             <span>3D Embedding Space Explorer</span>
             <span style={{ fontSize: "0.75rem", padding: "0.15rem 0.5rem", borderRadius: "12px", background: "rgba(0, 229, 255, 0.15)", color: "var(--pop-cyan, #00e5ff)", border: "1px solid rgba(0, 229, 255, 0.3)" }}>
               Milestone 82 SOTA
@@ -577,7 +578,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
                 fontWeight: viewMode === "3d" ? 600 : 400,
               }}
             >
-              🪐 3D Cloud
+              3D Cloud
             </button>
             <button
               onClick={() => setViewMode("table")}
@@ -591,7 +592,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
                 fontWeight: viewMode === "table" ? 600 : 400,
               }}
             >
-              📋 Table View
+              Table View
             </button>
           </div>
         </div>
@@ -613,7 +614,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
           className="comic-btn comic-btn-blue"
           style={{ padding: "0.4rem 0.9rem", fontSize: "0.82rem", whiteSpace: "nowrap" }}
         >
-          {projectingQuery ? "Projecting..." : "⚡ Project Query Beacon"}
+          {projectingQuery ? "Projecting..." : "Project Query Beacon"}
         </button>
         {activeQueryPoint && (
           <button
@@ -694,7 +695,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
           {loading && (
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.6)", zIndex: 10 }}>
               <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: "1.5rem", display: "inline-block", animation: "spin 1s linear infinite" }}>🔄</span>
+                <RefreshCw size={22} aria-hidden="true" style={{ display: "inline-block", animation: "spin 1s linear infinite" }} />
                 <p style={{ marginTop: "0.5rem", fontSize: "0.85rem", opacity: 0.8 }}>Computing Dimensionality Reduction ({method.toUpperCase()})...</p>
               </div>
             </div>
@@ -702,7 +703,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
 
           {error && (
             <div style={{ position: "absolute", top: "1rem", left: "1rem", right: "1rem", padding: "0.75rem", borderRadius: "6px", background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "#ef4444", fontSize: "0.82rem", zIndex: 10 }}>
-              ⚠️ {error}
+              {error}
             </div>
           )}
 
@@ -727,7 +728,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
               }}
             >
               <div style={{ fontWeight: 600, color: "var(--pop-cyan, #00e5ff)", marginBottom: "0.25rem", display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                <span>📄</span>
+                <FileText size={13} aria-hidden="true" />
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hoveredPoint.document_title || "Document Chunk"}</span>
               </div>
               <div style={{ fontSize: "0.72rem", opacity: 0.7, marginBottom: "0.35rem" }}>
@@ -745,7 +746,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
           {/* Empty collection notice */}
           {data && data.total_points === 0 && !loading && (
             <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "1rem" }}>
-              <span style={{ fontSize: "2.5rem", marginBottom: "0.5rem" }}>📂</span>
+              <FolderOpen size={36} aria-hidden="true" style={{ marginBottom: "0.5rem", opacity: 0.7 }} />
               <h3 style={{ margin: "0 0 0.25rem" }}>No Document Embeddings Found</h3>
               <p style={{ opacity: 0.7, fontSize: "0.85rem", maxWidth: "360px", margin: 0 }}>
                 Upload Markdown, PDF, or text documents in the <strong>Knowledge &amp; Graph</strong> tab to generate 3D embedding space projections.
@@ -794,7 +795,7 @@ export function VectorVisualizerPanel({ client, hidden }: VectorVisualizerPanelP
         <div style={{ marginTop: "1rem", padding: "1rem", background: "var(--surface-elevated, rgba(0,0,0,0.3))", borderRadius: "8px", border: "1px solid var(--color-border)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem" }}>
           <div>
             <h4 style={{ margin: "0 0 0.35rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <span>🔍 Selected Chunk Inspection</span>
+              <span>Selected Chunk Inspection</span>
               <span style={{ fontSize: "0.75rem", padding: "0.15rem 0.45rem", borderRadius: "6px", background: "rgba(0, 229, 255, 0.15)", color: "#00e5ff" }}>
                 {selectedPoint.cluster_label}
               </span>

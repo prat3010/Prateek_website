@@ -92,7 +92,7 @@ export default function BenchmarksPage() {
         <section className={styles.deepDiveSection}>
           <div className={styles.deepDiveCard}>
             <h2 className={styles.deepDiveTitle}>
-              🔍 Engineering Methodology & The 20-VU Breaking Point
+              Engineering Methodology & The 20-VU Breaking Point
             </h2>
             <p className={styles.deepDiveText}>
               Unlike typical AI portfolio projects that show static synthetic graphs, these numbers were captured live via

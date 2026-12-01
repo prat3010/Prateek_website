@@ -2284,5 +2284,77 @@
   font-family: var(--font-code);
 }
 
+.paymentStructureSection {
+  margin: 1rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.sectionHeading {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.paymentOptionsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .paymentOptionsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.paymentOptionCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-elevated);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.paymentOptionCard:hover {
+  border-color: var(--color-primary);
+}
+
+.paymentOptionCardActive {
+  border-color: var(--color-primary);
+  background: rgba(90, 142, 182, 0.12);
+}
+
+.radioInput {
+  margin-top: 3px;
+  accent-color: var(--color-primary);
+}
+
+.paymentOptionInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.paymentOptionTitle {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.paymentOptionDesc {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
 
 

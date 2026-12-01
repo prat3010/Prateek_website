@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { calculateInvoiceTotals, formatCurrencyAmount } from '@/lib/invoicing';
+import {
+  calculateInvoiceTotals,
+  formatCurrencyAmount,
+  formatNextSequentialInvoiceNumber,
+  generateSequentialInvoiceNumber,
+  getFinancialYearCode,
+  SELLER_CONFIG,
+} from '@/lib/invoicing';
 
 vi.mock('@/data/supabase', () => ({
   get supabase() {
@@ -9,6 +16,7 @@ vi.mock('@/data/supabase', () => ({
           eq: vi.fn().mockReturnValue({
             maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
           }),
+          ilike: vi.fn().mockResolvedValue({ data: [], error: null }),
         }),
         insert: vi.fn().mockResolvedValue({ data: null, error: null }),
       })),
@@ -208,5 +216,34 @@ describe('POST /api/client/create-razorpay-invoice', () => {
 
     fetchSpy.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  it('computes Indian FY code and FY-scoped sequential invoice numbers accurately', async () => {
+    expect(getFinancialYearCode(new Date('2026-04-02T10:00:00Z'))).toBe('2627');
+    expect(getFinancialYearCode(new Date('2027-02-15T10:00:00Z'))).toBe('2627');
+    expect(getFinancialYearCode(new Date('2025-11-20T10:00:00Z'))).toBe('2526');
+
+    expect(formatNextSequentialInvoiceNumber([], 'INV', '2627')).toBe('INV-2627-0001');
+    expect(
+      formatNextSequentialInvoiceNumber(
+        ['INV-2627-0001', 'INV-2627-0009', 'INV-2526-0099'],
+        'INV',
+        '2627'
+      )
+    ).toBe('INV-2627-0010');
+
+    const mockDb = {
+      from: () => ({
+        select: () => ({
+          ilike: async () => ({
+            data: [{ invoice_number: 'INV-2627-0004' }, { invoice_number: 'INV-2627-0007' }],
+            error: null,
+          }),
+        }),
+      }),
+    };
+    const nextNum = await generateSequentialInvoiceNumber(mockDb, 'INV', new Date('2026-12-01T10:00:00Z'));
+    expect(nextNum).toBe('INV-2627-0008');
+    expect(SELLER_CONFIG.domesticPayment).toBeDefined();
   });
 });

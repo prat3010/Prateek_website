@@ -2,13 +2,41 @@
 
 import { useState } from "react";
 import { m } from "framer-motion";
+import {
+  BadgeCheck,
+  Bot,
+  Brain,
+  Cpu,
+  Eye,
+  FileLock2,
+  FileText,
+  Gauge,
+  KeyRound,
+  Link2,
+  Lock,
+  Minimize2,
+  Network,
+  Plug,
+  Radio,
+  RefreshCw,
+  Scale,
+  Search,
+  Shield,
+  ShieldAlert,
+  SlidersHorizontal,
+  Target,
+  Terminal,
+  Workflow,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import styles from "./ragStyles";
 
 type CategoryKey = "all" | "retrieval" | "reasoning" | "memory" | "multimodal" | "security";
 
 interface BatteryItem {
   id: number;
-  icon: string;
+  icon: LucideIcon;
   title: string;
   category: Exclude<CategoryKey, "all">;
   categoryLabel: string;
@@ -20,7 +48,7 @@ const BATTERIES: BatteryItem[] = [
   // 1. Core Retrieval (4)
   {
     id: 1,
-    icon: "⚡",
+    icon: Zap,
     title: "Sublinear BM25 Keyword Search",
     category: "retrieval",
     categoryLabel: "Core Retrieval",
@@ -29,7 +57,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 2,
-    icon: "🔍",
+    icon: Search,
     title: "pgvector HNSW Dense Embeddings",
     category: "retrieval",
     categoryLabel: "Core Retrieval",
@@ -38,7 +66,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 3,
-    icon: "🎯",
+    icon: Target,
     title: "Lexical MaxSim Late-Interaction Reranker",
     category: "retrieval",
     categoryLabel: "Core Retrieval",
@@ -47,7 +75,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 4,
-    icon: "📄",
+    icon: FileText,
     title: "pdfplumber Layout Parser & Optional RapidOCR",
     category: "retrieval",
     categoryLabel: "Core Retrieval",
@@ -58,7 +86,7 @@ const BATTERIES: BatteryItem[] = [
   // 2. Cognitive Reasoning, Graph & ML (8)
   {
     id: 5,
-    icon: "🐍",
+    icon: Terminal,
     title: "RLM Python REPL Execution Sandbox",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -67,7 +95,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 6,
-    icon: "🕸️",
+    icon: Network,
     title: "GraphRAG HDBSCAN Community Clustering",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -76,7 +104,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 7,
-    icon: "🔗",
+    icon: Link2,
     title: "Neo4j Cypher Labeled Property Graph",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -85,7 +113,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 8,
-    icon: "🛡️",
+    icon: ShieldAlert,
     title: "Telemetry Anomaly Sentinel",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -94,7 +122,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 9,
-    icon: "🚀",
+    icon: Cpu,
     title: "Serverless GPU & Dynamic vLLM / LoRA",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -103,7 +131,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 10,
-    icon: "🤖",
+    icon: Bot,
     title: "Autonomous Multi-Turn ReAct Engine",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -112,7 +140,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 11,
-    icon: "🗳️",
+    icon: Scale,
     title: "Multi-Agent Consensus & Reflection Loop",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -121,7 +149,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 12,
-    icon: "⚡",
+    icon: Gauge,
     title: "System 1 Fast-Path Decision Plane",
     category: "reasoning",
     categoryLabel: "Cognitive & Graph",
@@ -132,7 +160,7 @@ const BATTERIES: BatteryItem[] = [
   // 3. Long-Horizon Memory (1)
   {
     id: 13,
-    icon: "🧬",
+    icon: Brain,
     title: "Cognitive Agent Memory Consolidation",
     category: "memory",
     categoryLabel: "Agent Memory",
@@ -143,7 +171,7 @@ const BATTERIES: BatteryItem[] = [
   // 4. Multimodal Vision (1)
   {
     id: 14,
-    icon: "👁️",
+    icon: Eye,
     title: "Multimodal Vision GraphRAG & Schematics",
     category: "multimodal",
     categoryLabel: "Multimodal Vision",
@@ -154,7 +182,7 @@ const BATTERIES: BatteryItem[] = [
   // 5. Security, Edge & Platform Extensibility (11)
   {
     id: 15,
-    icon: "🚦",
+    icon: Shield,
     title: "Edge AI Token Shield & Rate Limiter",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -163,7 +191,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 16,
-    icon: "🔒",
+    icon: Lock,
     title: "Structured Safety & Moderation Rails",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -172,7 +200,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 17,
-    icon: "🗜️",
+    icon: Minimize2,
     title: "Heuristic Context Window Compression",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -181,7 +209,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 18,
-    icon: "⚖️",
+    icon: SlidersHorizontal,
     title: "Programmable Rule & Policy Guardrails",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -190,7 +218,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 19,
-    icon: "📡",
+    icon: Radio,
     title: "Sovereign Edge SQLite & Vector Sync",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -199,7 +227,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 20,
-    icon: "🔌",
+    icon: Plug,
     title: "Universal MCP Tool Server",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -208,7 +236,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 21,
-    icon: "🔄",
+    icon: RefreshCw,
     title: "Enterprise CDC & Community Connectors",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -217,7 +245,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 22,
-    icon: "🔐",
+    icon: KeyRound,
     title: "Signed Merkle Vector Attestation",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -226,7 +254,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 23,
-    icon: "🪪",
+    icon: BadgeCheck,
     title: "Enterprise Identity Federation & RB-VAC",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -235,7 +263,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 24,
-    icon: "📑",
+    icon: FileLock2,
     title: "Enterprise SaaS Connectors with ACLs",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -244,7 +272,7 @@ const BATTERIES: BatteryItem[] = [
   },
   {
     id: 25,
-    icon: "🧩",
+    icon: Workflow,
     title: "Visual DAG Workflow Canvas & Composer",
     category: "security",
     categoryLabel: "Security & Platform",
@@ -265,7 +293,7 @@ export function BatteriesBentoMatrix() {
       {/* Header */}
       <div className={styles.matrixHeader}>
         <div className={styles.matrixBadge}>
-          ⚡ Unified Architecture • {BATTERIES.length} Verified Engine Batteries
+          Unified Architecture • {BATTERIES.length} Verified Engine Batteries
         </div>
         <h2 className={styles.matrixTitle}>
           Engineered Without Bloat or Multi-Vendor Glue
@@ -304,10 +332,14 @@ export function BatteriesBentoMatrix() {
 
       {/* Bento Grid */}
       <div className={styles.bentoGrid}>
-        {filteredBatteries.map((battery) => (
+        {filteredBatteries.map((battery) => {
+          const IconComponent = battery.icon;
+          return (
           <div key={battery.id} className={styles.bentoCard}>
             <div className={styles.bentoCardTop}>
-              <span className={styles.bentoIcon}>{battery.icon}</span>
+              <span className={styles.bentoIcon}>
+                <IconComponent size={18} aria-hidden="true" />
+              </span>
               <span className={styles.bentoBadge}>{battery.badge}</span>
             </div>
             <h3 className={styles.bentoTitle}>{battery.title}</h3>
@@ -317,7 +349,8 @@ export function BatteriesBentoMatrix() {
               <span className={styles.bentoId}>#{String(battery.id).padStart(2, "0")}</span>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

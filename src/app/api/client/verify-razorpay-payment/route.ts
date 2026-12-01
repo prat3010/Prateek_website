@@ -11,6 +11,8 @@ export async function POST(req: Request) {
       scopeCode,
       invoiceId,
       invoiceNumber,
+      milestoneType,
+      isBalancePayment,
       razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature,
@@ -56,7 +58,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const isDirectInvoiceSettlement = Boolean(invoiceId || invoiceNumber);
+    const isDirectInvoiceSettlement = Boolean(
+      invoiceId ||
+        invoiceNumber ||
+        isBalancePayment ||
+        milestoneType === 'beta' ||
+        milestoneType === 'balance'
+    );
 
     // Verify scope if scopeCode provided
     let scope: {
