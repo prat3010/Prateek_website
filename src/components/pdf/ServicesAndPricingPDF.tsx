@@ -133,7 +133,7 @@ function createStyles(theme: PDFThemeConfig) {
       flexDirection: 'row',
       borderBottomWidth: 1,
       borderBottomColor: theme.tableRowAlt,
-      padding: '0.8 5',
+      padding: '0.5 5',
       alignItems: 'flex-start',
     },
     tableRowHighlight: {
@@ -285,15 +285,15 @@ function createStyles(theme: PDFThemeConfig) {
     },
     moduleTitle: {
       fontFamily: theme.labelBoldFont,
-      fontSize: scaleBodyFont(theme, 6.8),
+      fontSize: scaleBodyFont(theme, 6.7),
       color: theme.textPrimary,
       letterSpacing: 0.02,
-      marginBottom: 1,
+      marginBottom: 0.5,
     },
     moduleDesc: {
-      fontSize: scaleBodyFont(theme, 6.2),
+      fontSize: scaleBodyFont(theme, 6.0),
       color: theme.textSecondary,
-      lineHeight: 1.25,
+      lineHeight: 1.2,
     },
     bullet: {
       fontSize: scaleBodyFont(theme, 6),
