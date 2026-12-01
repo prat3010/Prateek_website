@@ -405,5 +405,29 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(q.promoDiscountAmountUSD).toBe(0);
     expect(q.promoDiscountAmountINR).toBe(5000);
   });
+
+  it('computes 40/30/30 milestone split accurately with remainder-safe balance', () => {
+    const q = calcQuote(
+      engines as BaseEngineItem[],
+      features as FeatureItem[],
+      brandAssets as BrandAssetOption[],
+      maintenancePlans as MaintenancePlanOption[],
+      {
+        engineId: 'saas',
+        featureIds: ['auth', 'payments'],
+        brandAssetId: 'none',
+        maintenancePlanId: 'standard',
+        paymentStructure: '40/30/30',
+      },
+      'INR'
+    );
+
+    expect(q.paymentStructure).toBe('40/30/30');
+    expect(q.depositINR).toBe(Math.round(q.netTotalINR * 0.4));
+    expect(q.betaINR).toBe(Math.round(q.netTotalINR * 0.3));
+    expect(q.balanceINR).toBe(q.netTotalINR - q.depositINR - q.betaINR);
+    expect(q.depositINR + q.betaINR + q.balanceINR).toBe(q.netTotalINR);
+    expect(q.depositUSD + q.betaUSD + q.balanceUSD).toBe(q.netTotalUSD);
+  });
 });
 

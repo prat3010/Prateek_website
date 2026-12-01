@@ -386,4 +386,82 @@ describe('StepCommercials Component', () => {
       window.requestAnimationFrame = rafOriginal;
     }
   });
+
+  it('switches between 50/50 and 40/30/30 milestone splits and renders 3 cash tranches', () => {
+    const onChangeField = vi.fn();
+    const totalCost = {
+      totalINR: 200000,
+      totalUSD: 2500,
+      featuresINR: 80000,
+      featuresUSD: 1000,
+      brandOpt: { label: 'Included', priceINR: 0, priceUSD: 0 },
+    };
+
+    const { rerender } = render(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth', 'admin'],
+          selectedMaintenanceId: 'essential',
+          paymentStructure: '50/50',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={onChangeField}
+      />
+    );
+
+    const splitBtn = screen.getByRole('radio', { name: /40% \/ 30% \/ 30% Milestone/i });
+    fireEvent.click(splitBtn);
+    expect(onChangeField).toHaveBeenCalledWith('paymentStructure', '40/30/30');
+
+    rerender(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth', 'admin'],
+          selectedMaintenanceId: 'essential',
+          paymentStructure: '40/30/30',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={onChangeField}
+      />
+    );
+
+    expect(screen.getByText(/40\/30\/30 Milestone Split/i)).toBeDefined();
+    expect(screen.getByText(/^Staging Beta QA$/i)).toBeDefined();
+    expect(screen.getByText(/^₹80,000 \/ \$1,000$/)).toBeDefined();
+    expect(screen.getAllByText(/^₹60,000 \/ \$750$/).length).toBe(2);
+  });
 });

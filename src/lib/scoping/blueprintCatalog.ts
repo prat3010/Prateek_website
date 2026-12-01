@@ -392,7 +392,44 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // 12. Landing Page
+  // 12. AI Monetization / Credit Ledger / Referral SaaS
+  if (
+    p.includes('credit') ||
+    p.includes('token wallet') ||
+    p.includes('usage meter') ||
+    p.includes('referral') ||
+    p.includes('affiliate')
+  ) {
+    const featureIds = ['auth', 'payments', 'admin', 'email'];
+    if (p.includes('credit') || p.includes('token') || p.includes('meter')) {
+      featureIds.push('credits_ledger');
+    }
+    if (p.includes('referral') || p.includes('affiliate')) {
+      featureIds.push('referral_affiliate');
+    }
+    if (p.includes('ai') || p.includes('rag') || p.includes('saas')) {
+      featureIds.push('ai_rag');
+    }
+    return {
+      archetypeId: 'saas_app',
+      baseEngineId: 'saas',
+      featureIds,
+      maintenancePlanId: 'standard',
+      suggestedTimeline: '3–4 Weeks',
+      title: 'Metered AI SaaS & Growth Attribution Platform',
+      summary:
+        'A multi-tenant SaaS application featuring atomic token/credit usage metering, automated referral partner attribution, and subscription billing.',
+      techHighlights: [
+        'Atomic PostgreSQL credit & token usage ledger preventing race conditions',
+        'Viral referral link generator with cookie/first-touch attribution rewards',
+        'Razorpay / Stripe subscription checkout and top-up webhook sync',
+        'Supabase Auth with strict Row-Level Security (RLS) tenant isolation',
+        'Admin dashboard with revenue, token burn, and partner analytics',
+      ],
+    };
+  }
+
+  // 13. Landing Page
   if (p.includes('landing') || p.includes('one-page') || p.includes('waitlist')) {
     return {
       archetypeId: 'landing_page',

@@ -215,15 +215,37 @@
       "laymanDescription": "Automated document, receipt, invoice, and image scanner powered by multimodal AI that extracts structured JSON data and populates your database.",
       "techSpecs": "Gemini Vision API / Claude Vision API, Schema Validation, PDF/Image OCR Extraction Pipeline, Supabase Storage Sync",
       "recommendedMaintenanceId": "standard"
+    },
+    {
+      "id": "credits_ledger",
+      "label": "AI Token & Credit Usage Metering Ledger",
+      "priceINR": 35000,
+      "priceUSD": 475,
+      "laymanDescription": "Tracks per-user token wallets, atomic credit deductions for AI actions, usage history, and balance top-up triggers so your SaaS never leaks compute margins.",
+      "techSpecs": "Atomic PostgreSQL Credit Ledger, Idempotent Usage Middleware, Balance Top-Up Hooks, Usage Analytics",
+      "dependsOn": [
+        "auth"
+      ]
+    },
+    {
+      "id": "referral_affiliate",
+      "label": "Viral Referral & Partner Attribution System",
+      "priceINR": 30000,
+      "priceUSD": 400,
+      "laymanDescription": "Generates unique partner/referral links, tracks cookie/first-touch attribution, and automatically issues bonus credits or commission payouts on conversion.",
+      "techSpecs": "Referral Code Generator, Cookie/Session Attribution Tracking, Reward Ledger Triggers, Affiliate Leaderboard",
+      "dependsOn": [
+        "auth"
+      ]
     }
   ],
   "goals": [
     {
       "id": "landing_page",
-      "label": "🚀 High-Converting Landing Page",
+      "label": "High-Converting Landing Page",
       "shortLabel": "Landing Page",
       "description": "Single-page lead generation or product launch page",
-      "primaryOutcome": "\ud83d\ude80 Increase Lead & Customer Conversion Rate",
+      "primaryOutcome": "Increase Lead & Customer Conversion Rate",
       "recommendedEngineId": "landing",
       "compulsoryFeatureLabels": [
         "Automated Email Workflows (Resend Transactional)"
@@ -231,10 +253,10 @@
     },
     {
       "id": "business_multipage",
-      "label": "\ud83c\udfe2 Multi-Page Business Website",
+      "label": "Multi-Page Business Website",
       "shortLabel": "Business Web",
       "description": "Corporate profile with services, showcase, and blog",
-      "primaryOutcome": "\ud83c\udfa8 Modernize Brand Identity & Digital Infrastructure",
+      "primaryOutcome": "Modernize Brand Identity & Digital Infrastructure",
       "recommendedEngineId": "multipage",
       "compulsoryFeatureLabels": [
         "Automated Email Workflows (Resend Transactional)"
@@ -242,10 +264,10 @@
     },
     {
       "id": "ecommerce",
-      "label": "\ud83d\uded2 E-commerce & Digital Store",
+      "label": "E-commerce & Digital Store",
       "shortLabel": "E-commerce",
       "description": "Product catalog, shopping cart, and online payments",
-      "primaryOutcome": "\ud83d\uded2 Boost Online Direct Sales & Payment Conversion",
+      "primaryOutcome": "Boost Online Direct Sales & Payment Conversion",
       "recommendedEngineId": "multipage",
       "compulsoryFeatureLabels": [
         "E-Commerce Storefront & Cart Module",
@@ -256,10 +278,10 @@
     },
     {
       "id": "booking_appointments",
-      "label": "\ud83d\udcc5 Booking & Appointment Platform",
+      "label": "Booking & Appointment Platform",
       "shortLabel": "Booking Platform",
       "description": "Reservation scheduling, calendar sync, and upfront deposits",
-      "primaryOutcome": "\ud83d\udcc5 Streamline Booking & Upfront Payments",
+      "primaryOutcome": "Streamline Booking & Upfront Payments",
       "recommendedEngineId": "multipage",
       "compulsoryFeatureLabels": [
         "Booking & Appointments Module",
@@ -270,10 +292,10 @@
     },
     {
       "id": "saas_app",
-      "label": "\ud83d\ude80 Full-Stack SaaS Web Application",
+      "label": "Full-Stack SaaS Web Application",
       "shortLabel": "SaaS MVP",
       "description": "User accounts, interactive dashboards, and subscriptions",
-      "primaryOutcome": "\ud83d\ude80 Rapid MVP Launch & Subscription Scalability",
+      "primaryOutcome": "Rapid MVP Launch & Subscription Scalability",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "User Auth & Client Portal (Google/Magic Link)",
@@ -283,10 +305,10 @@
     },
     {
       "id": "lms_portal",
-      "label": "\ud83c\udf93 LMS & Online Course Portal",
+      "label": "LMS & Online Course Portal",
       "shortLabel": "LMS Portal",
       "description": "Student accounts, course player, and subscription billing",
-      "primaryOutcome": "\ud83c\udf93 Automated Course Delivery & Student Monetization",
+      "primaryOutcome": "Automated Course Delivery & Student Monetization",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "LMS & Online Course Portal Module",
@@ -297,10 +319,10 @@
     },
     {
       "id": "crm_admin",
-      "label": "\ud83d\udcca Internal CRM / Admin Control Center",
+      "label": "Internal CRM / Admin Control Center",
       "shortLabel": "Admin CRM",
       "description": "Private business dashboard, data management, and staff roles",
-      "primaryOutcome": "\ud83d\udcca Streamline Business Operations & Staff Workflow Automation",
+      "primaryOutcome": "Streamline Business Operations & Staff Workflow Automation",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "CRM & Lead Management Module",
@@ -310,10 +332,10 @@
     },
     {
       "id": "ai_rag_app",
-      "label": "\ud83e\udd16 Custom AI & Vector RAG Platform",
+      "label": "Custom AI & Vector RAG Platform",
       "shortLabel": "AI RAG Platform",
       "description": "Private document knowledge base, AI search, and assistant",
-      "primaryOutcome": "\ud83e\udde0 24/7 Document Knowledge Retrieval & Vector Search",
+      "primaryOutcome": "24/7 Document Knowledge Retrieval & Vector Search",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "Private AI Knowledge Base / Vector Search (RAG)",
@@ -323,10 +345,10 @@
     },
     {
       "id": "autonomous_agents",
-      "label": "\ud83e\udd16 Autonomous AI Agent & Workflow Platform",
+      "label": "Autonomous AI Agent & Workflow Platform",
       "shortLabel": "AI Agents Platform",
       "description": "Autonomous AI agents, API tool execution, and automated business decision loops",
-      "primaryOutcome": "\ud83e\udd16 Automate Business Workflows with Autonomous AI Agents",
+      "primaryOutcome": "Automate Business Workflows with Autonomous AI Agents",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "Autonomous AI Agents & Workflow Automation",
@@ -336,10 +358,10 @@
     },
     {
       "id": "voice_ai_agent_app",
-      "label": "\ud83c\udf99\ufe0f Custom Voice SaaS & Call Center Platform",
+      "label": "Custom Voice SaaS & Call Center Platform",
       "shortLabel": "Voice Call Platform",
       "description": "Multi-tenant voice platform with user accounts, live call transcripts, RBAC seat permissions, and phone routing",
-      "primaryOutcome": "\ud83c\udf99\ufe0f Automated 24/7 Real-Time Voice Assistant & Call Routing",
+      "primaryOutcome": "Automated 24/7 Real-Time Voice Assistant & Call Routing",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "Real-Time Voice AI Agent & WebRTC Call Assistant",
@@ -349,10 +371,10 @@
     },
     {
       "id": "vision_ocr_saas",
-      "label": "\ud83d\udc41\ufe0f Intelligent Document & OCR Extraction SaaS",
+      "label": "Intelligent Document & OCR Extraction SaaS",
       "shortLabel": "Document AI SaaS",
       "description": "Automated invoice, contract, and identity document scanner with structured database export",
-      "primaryOutcome": "\ud83d\udc41\ufe0f Automated Multimodal Document OCR & Data Extraction",
+      "primaryOutcome": "Automated Multimodal Document OCR & Data Extraction",
       "recommendedEngineId": "saas",
       "compulsoryFeatureLabels": [
         "Multimodal AI Vision & Document Processing Engine",
@@ -362,10 +384,10 @@
     },
     {
       "id": "standalone_voice_bot",
-      "label": "🎙️ Standalone Voice AI & Phone Assistant",
+      "label": "Standalone Voice AI & Phone Assistant",
       "shortLabel": "Voice AI Bot",
       "description": "Embed a 24/7 real-time voice WebRTC widget onto your site or route inbound/outbound phone calls with webhook summaries",
-      "primaryOutcome": "\ud83c\udf99\ufe0f Embed 24/7 Real-Time Voice Widget & Phone Assistant",
+      "primaryOutcome": "Embed 24/7 Real-Time Voice Widget & Phone Assistant",
       "recommendedEngineId": "standalone_embed",
       "compulsoryFeatureLabels": [
         "Real-Time Voice AI Agent & WebRTC Call Assistant"
@@ -374,10 +396,10 @@
     },
     {
       "id": "standalone_chatbot",
-      "label": "💬 Standalone Embedded AI Chatbot Widget",
+      "label": "Standalone Embedded AI Chatbot Widget",
       "shortLabel": "AI Chatbot Widget",
       "description": "Embed a 24/7 AI chatbot widget with vector search, citations, and instant integration for any website",
-      "primaryOutcome": "💬 Embed 24/7 AI Knowledge Base & Support Chatbot",
+      "primaryOutcome": "Embed 24/7 AI Knowledge Base & Support Chatbot",
       "recommendedEngineId": "standalone_embed",
       "compulsoryFeatureLabels": [
         "Private AI Knowledge Base / Vector Search (RAG)"
@@ -386,10 +408,10 @@
     },
     {
       "id": "ai_strategy_consulting",
-      "label": "\ud83e\udde0 AI Strategy & Solutioning Audit",
+      "label": "AI Strategy & Solutioning Audit",
       "shortLabel": "AI Strategy Sprint",
       "description": "Workflow audit, AI feasibility analysis, cost/latency modeling, and a custom 3-page architecture blueprint",
-      "primaryOutcome": "\ud83e\udde0 AI Technical Feasibility Audit & Architecture Blueprint",
+      "primaryOutcome": "AI Technical Feasibility Audit & Architecture Blueprint",
       "recommendedEngineId": "ai_strategy_audit",
       "compulsoryFeatureLabels": [],
       "skipBrandAssets": true
@@ -437,7 +459,7 @@
       "priceINR": 5000,
       "priceUSD": 70,
       "period": "/ month",
-      "badge": "\ud83d\udca1 Recommended for Landing Pages",
+      "badge": "Recommended for Landing Pages",
       "laymanDescription": "Keeps your server healthy, creates daily automated database backups, installs security patches, and ensures your site stays online 24/7.",
       "techSpecs": "Vercel/Supabase Uptime Monitoring, Daily PostgreSQL Backups, SSL Renewals, Security Dependency Updates",
       "includes": [
@@ -456,7 +478,7 @@
       "priceINR": 10000,
       "priceUSD": 140,
       "period": "/ month",
-      "badge": "\ud83d\udca1 Recommended for Auth/Payments/CMS",
+      "badge": "Recommended for Auth/Payments/CMS",
       "laymanDescription": "Includes everything in Basic plus up to 4 hours of monthly developer support to edit text, swap images, update pages, or tweak designs whenever you need.",
       "techSpecs": "Everything in Basic + 3\u20134 Hours Monthly Dev Allocation, Core Web Vitals Performance Tuning, Content Schema Updates",
       "includes": [
@@ -475,7 +497,7 @@
       "priceINR": 35000,
       "priceUSD": 475,
       "period": "/ month",
-      "badge": "\ud83d\udca1 Recommended for AI Chatbot & RAG Engines",
+      "badge": "Recommended for AI Chatbot & RAG Engines",
       "laymanDescription": "For critical business apps and AI engines. Includes a guaranteed priority response SLA, AI model accuracy tuning, SEO reports, and dedicated dev hours.",
       "techSpecs": "24-Hour Priority SLA, AI Vector Index Tuning & Latency Monitoring, SEO Analytics Reports, Dedicated Feature Engineering",
       "includes": [
@@ -494,7 +516,7 @@
       "priceINR": 0,
       "priceUSD": 0,
       "period": "",
-      "badge": "💡 30-Day Warranty Included",
+      "badge": "30-Day Warranty Included",
       "laymanDescription": "Includes 30 days of complimentary technical support post-launch. Client manages cloud hosting and database updates afterwards.",
       "techSpecs": "30-Day Post-Launch Bug Warranty, Developer Handover Documentation",
       "includes": [
@@ -509,7 +531,7 @@
   "quickServices": [
     {
       "id": "chatbot",
-      "label": "\ud83d\udcac AI Chatbot Widget",
+      "label": "AI Chatbot Widget",
       "laymanDescription": "24/7 AI chatbot widget (Retriever / Custom RAG) embedded on your website to answer FAQs, capture leads, and reduce support workload.",
       "techSpecs": "Script Loader, Shadow DOM Isolation, System Prompt Configuration, Fallback Routing, Webhook Messaging",
       "priceINR": 20000,
@@ -519,7 +541,7 @@
     },
     {
       "id": "voice_ai_setup",
-      "label": "\ud83c\udf99\ufe0f Real-Time Voice AI / Phone Bot Setup",
+      "label": "Real-Time Voice AI / Phone Bot Setup",
       "laymanDescription": "Embed a 24/7 conversational voice widget on your website or setup an automated inbound/outbound phone call assistant with email/CRM webhook notifications.",
       "techSpecs": "LiveKit WebRTC Embed, Deepgram STT, ElevenLabs/OpenAI Realtime TTS, Twilio Voice Webhooks, Call Transcript Telemetry",
       "priceINR": 45000,
@@ -529,7 +551,7 @@
     },
     {
       "id": "vision_ocr_setup",
-      "label": "\ud83d\udc41\ufe0f Multimodal Document OCR Scanner",
+      "label": "Multimodal Document OCR Scanner",
       "laymanDescription": "Automated invoice, receipt, ID document, and PDF scanner powered by vision AI that extracts structured JSON data to your system.",
       "techSpecs": "Gemini/Claude Vision API, Schema Validation, PDF/Image OCR Extraction Pipeline, Webhook Export",
       "priceINR": 40000,
@@ -539,7 +561,7 @@
     },
     {
       "id": "rag_knowledge_base",
-      "label": "\ud83e\udde0 AI Knowledge Base (RAG)",
+      "label": "AI Knowledge Base (RAG)",
       "laymanDescription": "Train an AI on your business documents, PDFs, and FAQs so it answers questions with source citations.",
       "techSpecs": "pgvector Embeddings, Document Chunking, Semantic Search, Presigned Citation Downloads, Feedback Telemetry",
       "priceINR": 125000,
@@ -549,7 +571,7 @@
     },
     {
       "id": "transactional_email",
-      "label": "\ud83d\udce7 Transactional Email Setup",
+      "label": "Transactional Email Setup",
       "laymanDescription": "Branded email notifications (welcome, receipt, password reset) with SPF/DKIM/DMARC verification so emails land in inbox, not spam.",
       "techSpecs": "Resend/SendGrid Integration, SPF/DKIM/DMARC DNS Auth, Custom HTML Templates, Delivery Telemetry",
       "priceINR": 15000,
@@ -559,7 +581,7 @@
     },
     {
       "id": "payment_gateway",
-      "label": "\ud83d\udcb3 Payment Gateway Integration",
+      "label": "Payment Gateway Integration",
       "laymanDescription": "Add Razorpay/Stripe checkout to your existing site for one-time payments or subscriptions with automatic invoicing.",
       "techSpecs": "Razorpay/Stripe Webhooks, Checkout Flow, Recurring Billing, PCI-Compliant Hosted Checkout",
       "priceINR": 45000,
@@ -569,7 +591,7 @@
     },
     {
       "id": "api_integration",
-      "label": "\ud83d\udd17 Third-Party API Integration",
+      "label": "Third-Party API Integration",
       "laymanDescription": "Connect your site to Slack, Zapier, Google Sheets, CRM, or any external service with webhook automation.",
       "techSpecs": "Webhook Connectors, Serverless Route Handlers, Retry & Delivery Logging, Outbound Event Hooks",
       "priceINR": 40000,
@@ -579,7 +601,7 @@
     },
     {
       "id": "speed_optimization",
-      "label": "⚡ Core Web Vitals & Speed Optimization",
+      "label": "Core Web Vitals & Speed Optimization",
       "laymanDescription": "Fix loading speed, interaction lag, and layout shifts to rank higher on Google and load under 2 seconds.",
       "techSpecs": "LCP/INP/CLS Audit & Fix, Image Compression, Script Deferral, Font Optimization, CDN Caching",
       "priceINR": 25000,
@@ -589,7 +611,7 @@
     },
     {
       "id": "seo_audit",
-      "label": "\ud83d\udd0d Technical SEO Audit & Fix",
+      "label": "Technical SEO Audit & Fix",
       "laymanDescription": "Meta tags, structured JSON-LD data, sitemap, robots.txt, OpenGraph cards, and canonical tags for better Google indexing.",
       "techSpecs": "JSON-LD Schema Markup, Canonical Tags, Sitemap Generation, robots.txt, OpenGraph & Twitter Cards",
       "priceINR": 30000,
@@ -599,7 +621,7 @@
     },
     {
       "id": "accessibility_audit",
-      "label": "\ud83d\udebc WCAG Accessibility Audit & Fixes",
+      "label": "WCAG Accessibility Audit & Fixes",
       "laymanDescription": "WCAG 2.1 compliance: screen readers, keyboard navigation, color contrast, ARIA labels to prevent legal claims.",
       "techSpecs": "WCAG 2.1 AA Audit, ARIA Landmarks, Keyboard Navigation, Color Contrast Fixes, Screen Reader Testing",
       "priceINR": 40000,
@@ -609,7 +631,7 @@
     },
     {
       "id": "i18n_setup",
-      "label": "\ud83c\udf10 Multilingual / i18n Setup",
+      "label": "Multilingual / i18n Setup",
       "laymanDescription": "Multiple languages with browser auto-detection, locale-aware URLs, and SEO-friendly hreflang tags.",
       "techSpecs": "next-intl / react-i18next, Locale Auto-Detection, hreflang SEO Tags, Translation JSON Structure",
       "priceINR": 30000,
@@ -619,7 +641,7 @@
     },
     {
       "id": "pwa_conversion",
-      "label": "\ud83d\udcf1 PWA Conversion",
+      "label": "PWA Conversion",
       "laymanDescription": "Turn your website into an installable app with offline support, home screen icon, and splash screen.",
       "techSpecs": "Service Worker, Web App Manifest, Install Prompts, Offline Fallback Shell, Push Notifications",
       "priceINR": 30000,
@@ -629,7 +651,7 @@
     },
     {
       "id": "analytics_setup",
-      "label": "\ud83d\udcca Analytics & Event Tracking",
+      "label": "Analytics & Event Tracking",
       "laymanDescription": "Custom event tracking, conversion funnels, and dashboard setup so you know exactly how visitors use your site.",
       "techSpecs": "GA4/PostHog/Custom Events, Conversion Funnel Setup, Dashboard Widgets, UTM Tracking",
       "priceINR": 20000,
@@ -639,7 +661,7 @@
     },
     {
       "id": "data_migration",
-      "label": "🗄️ Data Migration",
+      "label": "Data Migration",
       "laymanDescription": "Clean, transform, and import legacy data (spreadsheets, old databases) into modern cloud database without data loss.",
       "techSpecs": "ETL Pipeline, Schema Mapping, Data Cleansing, Foreign Key Integrity, Migration Verification",
       "priceINR": 30000,

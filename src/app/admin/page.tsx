@@ -28,6 +28,7 @@ import styles from './admin.module.css';
 import { OutreachQueueTab } from '@/components/admin/OutreachQueueTab';
 import { ClientsLedgerTab } from '@/components/admin/ClientsLedgerTab';
 import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
+import { stripEmojis } from '@/lib/text';
 
 export interface IntakeLeadRecord {
   id: string;
@@ -85,7 +86,9 @@ export interface ClientRecord {
   total_cost_inr?: number;
   total_cost_usd?: number;
   currency?: string;
+  payment_structure?: string;
   deposit_paid?: boolean;
+  beta_paid?: boolean;
   balance_paid?: boolean;
   is_fully_paid?: boolean;
   delivery_stage?: 'architecture' | 'engineering' | 'staging' | 'live';
@@ -259,7 +262,7 @@ export default function AdminControlCenter() {
   const [allInvoices, setAllInvoices] = useState<AdminInvoiceRecord[]>([]);
   const [stageEdits, setStageEdits] = useState<Record<string, string>>({});
   const [paymentEdits, setPaymentEdits] = useState<
-    Record<string, { deposit_paid: boolean; balance_paid: boolean }>
+    Record<string, { deposit_paid: boolean; beta_paid?: boolean; balance_paid: boolean }>
   >({});
   const [maintenanceEdits, setMaintenanceEdits] = useState<Record<string, string>>({});
   const [deliverableEdits, setDeliverableEdits] = useState<
@@ -315,8 +318,10 @@ export default function AdminControlCenter() {
       const newStage = stageEdits[scope.scope_code] || scope.delivery_stage || 'architecture';
       const payments = paymentEdits[scope.scope_code] || {
         deposit_paid: Boolean(scope.deposit_paid),
+        beta_paid: Boolean(scope.beta_paid),
         balance_paid: Boolean(scope.balance_paid),
       };
+      const isThreePart = scope.payment_structure === '40/30/30';
       const maintStatus = maintenanceEdits[scope.scope_code] || scope.maintenance_status || 'inactive';
       const deliv = deliverableEdits[scope.scope_code] || {
         staging_url: scope.deliverables?.staging_url || '',
@@ -338,8 +343,11 @@ export default function AdminControlCenter() {
           currency: scope.currency || 'INR',
           deliveryStage: newStage,
           depositPaid: payments.deposit_paid,
+          betaPaid: Boolean(payments.beta_paid),
           balancePaid: payments.balance_paid,
-          isFullyPaid: payments.deposit_paid && payments.balance_paid,
+          isFullyPaid: isThreePart
+            ? Boolean(payments.deposit_paid && payments.beta_paid && payments.balance_paid)
+            : Boolean(payments.deposit_paid && payments.balance_paid),
           maintenanceStatus: maintStatus,
           deliverables: deliv,
         }),
@@ -684,7 +692,7 @@ export default function AdminControlCenter() {
 
         {/* Title */}
         <div className={styles.titleSection}>
-          <h1 className={styles.title}>🛡️ Prateek Sharma Master Admin Control Center</h1>
+          <h1 className={styles.title}>Prateek Sharma Master Admin Control Center</h1>
           <p className={styles.subtitle}>
             Manage client proposals, active workspaces, Razorpay ledgers, and 24/7 autonomous outreach prospecting.
           </p>
@@ -732,7 +740,7 @@ export default function AdminControlCenter() {
               />
             )}
             <Zap size={16} style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>⚡ Retriever Subscribers ({subscribers.length})</span>
+            <span style={{ position: 'relative', zIndex: 1 }}>Retriever Subscribers ({subscribers.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('leads')}
@@ -746,7 +754,7 @@ export default function AdminControlCenter() {
               />
             )}
             <MessageSquare size={16} style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>💬 Scoping Leads &amp; Chats ({intakeLeads.length})</span>
+            <span style={{ position: 'relative', zIndex: 1 }}>Scoping Leads &amp; Chats ({intakeLeads.length})</span>
           </button>
         </div>
 
@@ -809,7 +817,7 @@ export default function AdminControlCenter() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-text)' }}>
-                              ⚡ {sub.workspaceName}
+                              {sub.workspaceName}
                             </span>
                             <span
                               style={{
@@ -836,10 +844,10 @@ export default function AdminControlCenter() {
                               }}
                             >
                               {isExp
-                                ? '🔒 Expired / Cancelled'
+                                ? 'Expired / Cancelled'
                                 : isPaid
-                                ? '⚡ Paid Active'
-                                : `⏱️ ${sub.trialDaysRemaining}d Trial Remaining`}
+                                ? 'Paid Active'
+                                : `${sub.trialDaysRemaining}d Trial Remaining`}
                             </span>
                           </div>
                           <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '4px' }}>
@@ -967,17 +975,17 @@ export default function AdminControlCenter() {
                       <div style={{ display: 'flex', gap: '6px', fontSize: '0.72rem' }}>
                         {selectedLeadForDrawer.visitor_country && selectedLeadForDrawer.visitor_country !== 'Unknown' && (
                           <span style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }}>
-                            🌍 {selectedLeadForDrawer.visitor_country}
+                            {selectedLeadForDrawer.visitor_country}
                           </span>
                         )}
                         {selectedLeadForDrawer.model_used && (
                           <span style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }}>
-                            🧠 {selectedLeadForDrawer.model_used}
+                            {selectedLeadForDrawer.model_used}
                           </span>
                         )}
                         {selectedLeadForDrawer.latency_ms ? (
                           <span style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }}>
-                            ⏱️ {selectedLeadForDrawer.latency_ms}ms
+                            {selectedLeadForDrawer.latency_ms}ms
                           </span>
                         ) : null}
                       </div>
@@ -993,7 +1001,7 @@ export default function AdminControlCenter() {
                     {selectedLeadForDrawer.agent_reasoning && (
                       <div style={{ color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
                         <span style={{ color: 'var(--color-text)' }}>Rationale: </span>
-                        {selectedLeadForDrawer.agent_reasoning}
+                        {stripEmojis(selectedLeadForDrawer.agent_reasoning)}
                       </div>
                     )}
                   </div>
@@ -1013,7 +1021,7 @@ export default function AdminControlCenter() {
                           disabled={isGeneratingPitch}
                         >
                           <Zap size={14} />
-                          <span>{isGeneratingPitch ? 'Drafting Proposal with Gemini...' : '⚡ Generate AI Proposal Draft'}</span>
+                          <span>{isGeneratingPitch ? 'Drafting Proposal with Gemini...' : 'Generate AI Proposal Draft'}</span>
                         </button>
                       )}
                     </div>
@@ -1085,7 +1093,7 @@ export default function AdminControlCenter() {
                                 borderRadius: '6px',
                               }}
                             >
-                              <span>⚠️ Unauthenticated prospect (Email dispatch disabled)</span>
+                              <span>Unauthenticated prospect (Email dispatch disabled)</span>
                             </div>
                           ) : (
                             <button
@@ -1124,7 +1132,7 @@ export default function AdminControlCenter() {
                       return (
                         <div key={idx} className={isUser ? styles.chatBubbleUser : styles.chatBubbleAssistant}>
                           <div className={styles.chatMetaRow}>
-                            <span>{isUser ? '👤 Prospect' : '🤖 Scoping Copilot (Retriever)'}</span>
+                            <span>{isUser ? 'Prospect' : 'Scoping Copilot (Retriever)'}</span>
                             {msg.timestamp && (
                               <span>
                                 <Clock size={10} style={{ display: 'inline', marginRight: 3 }} />
@@ -1132,7 +1140,7 @@ export default function AdminControlCenter() {
                               </span>
                             )}
                           </div>
-                          <div className={styles.chatBubbleText}>{msg.content}</div>
+                          <div className={styles.chatBubbleText}>{stripEmojis(msg.content)}</div>
                         </div>
                       );
                     })

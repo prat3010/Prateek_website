@@ -30,6 +30,7 @@ interface ScopeCardProps {
   onOpenProposalSuite: (scope: ClientScope) => void;
   onOpenStagingPreview: (scope: ClientScope) => void;
   onDeleteScope: (scopeCode: string) => void;
+  onPayBeta?: (scope: ClientScope) => void;
   onPayBalance?: (scope: ClientScope) => void;
   onActivateMaintenance?: (scope: ClientScope) => void;
 }
@@ -85,10 +86,12 @@ export function ScopeCard({
   onOpenProposalSuite,
   onOpenStagingPreview,
   onDeleteScope,
+  onPayBeta,
   onPayBalance,
   onActivateMaintenance,
 }: ScopeCardProps) {
   const isDepositPaid = Boolean(scope.deposit_paid);
+  const isBetaPaid = Boolean(scope.beta_paid);
   const isBalancePaid = Boolean(scope.balance_paid || scope.is_fully_paid);
   const deliveryStage = scope.delivery_stage || (isDepositPaid ? 'engineering' : 'architecture');
 
@@ -96,10 +99,12 @@ export function ScopeCard({
   const isMaintActive = scope.maintenance_status === 'active';
 
   const isThreePart = scope.payment_structure === '40/30/30';
-  const balanceMultiplier = isThreePart ? 0.3 : 0.5;
   const curr = (scope.currency === 'USD' ? 'USD' : 'INR') as 'USD' | 'INR';
   const totalCost = curr === 'USD' ? Number(scope.total_cost_usd || 0) : Number(scope.total_cost_inr || 0);
-  const balanceAmount = Math.round(totalCost * balanceMultiplier);
+  const depositAmount = Math.round(totalCost * (isThreePart ? 0.4 : 0.5));
+  const betaAmount = isThreePart ? Math.round(totalCost * 0.3) : 0;
+  const balanceAmount = Math.max(0, totalCost - depositAmount - betaAmount);
+  const betaDisplay = curr === 'USD' ? `$${betaAmount.toLocaleString('en-US')}` : `₹${betaAmount.toLocaleString('en-IN')}`;
   const balanceDisplay = curr === 'USD' ? `$${balanceAmount.toLocaleString('en-US')}` : `₹${balanceAmount.toLocaleString('en-IN')}`;
 
   const getStageBadgeClass = (stage: ClientDeliveryStage) => {
@@ -151,11 +156,16 @@ export function ScopeCard({
             {isDepositPaid ? (
               <span className={`${styles.statusBadge} ${styles.statusBadgeLive}`}>
                 <CheckCircle2 size={12} />{' '}
-                {scope.payment_structure === '40/30/30' ? '40% Escrow Confirmed' : '50% Escrow Confirmed'}
+                {isThreePart ? '40% Escrow Confirmed' : '50% Escrow Confirmed'}
               </span>
             ) : (
               <span className={`${styles.statusBadge} ${styles.statusBadgeArch}`}>
                 <Clock size={12} /> Pending Deposit
+              </span>
+            )}
+            {isThreePart && isBetaPaid && (
+              <span className={`${styles.statusBadge} ${styles.statusBadgeLive}`}>
+                <CheckCircle2 size={12} /> 30% Beta Confirmed
               </span>
             )}
           </div>
@@ -410,6 +420,14 @@ export function ScopeCard({
             <div className={styles.settledNotice}>
               <CheckCircle2 size={14} /> Project Settled & Live
             </div>
+          ) : isThreePart && !isBetaPaid && deliveryStage === 'staging' ? (
+            <button
+              type="button"
+              className={styles.balanceCtaBtn}
+              onClick={() => onPayBeta?.(scope)}
+            >
+              <CreditCard size={15} /> Pay Staging Beta ({betaDisplay})
+            </button>
           ) : deliveryStage === 'staging' || deliveryStage === 'live' ? (
             <button
               type="button"

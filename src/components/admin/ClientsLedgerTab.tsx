@@ -47,8 +47,10 @@ export function ClientsLedgerTab(props: any) {
               ) : (
                 clients.map((c: ClientRecord) => {
                   const currentStage = stageEdits[c.scope_code] || c.delivery_stage || 'architecture';
+                  const isThreePart = c.payment_structure === '40/30/30';
                   const currentPayments = paymentEdits[c.scope_code] || {
                     deposit_paid: Boolean(c.deposit_paid),
+                    beta_paid: Boolean(c.beta_paid),
                     balance_paid: Boolean(c.balance_paid),
                   };
                   const currentMaintStatus = maintenanceEdits[c.scope_code] ?? c.maintenance_status ?? 'inactive';
@@ -98,20 +100,22 @@ export function ClientsLedgerTab(props: any) {
                           }}
                         >
                           {c.is_fully_paid || c.balance_paid
-                            ? '✅ Fully Settled (100%)'
+                            ? '✓ Fully Settled (100%)'
+                            : isThreePart && c.beta_paid
+                            ? 'Deposit + Beta Paid (70%)'
                             : c.deposit_paid
-                            ? '🟢 Deposit Paid (50%)'
-                            : '⏳ Pending Deposit'}
+                            ? `Deposit Paid (${isThreePart ? '40%' : '50%'})`
+                            : 'Pending Deposit'}
                         </span>
                       </div>
 
                       <div className={styles.emailBadge}>
                         <Mail size={14} /> {c.client_email || c.email || 'No email'}
-                        {(c.client_phone || c.phone) ? ` • 📞 ${c.client_phone || c.phone}` : ''}
+                        {(c.client_phone || c.phone) ? ` • ${c.client_phone || c.phone}` : ''}
                       </div>
 
                       {/* Financial Milestones Override */}
-                      <div style={{ display: 'flex', gap: '1rem', marginBottom: '0.6rem', padding: '0.5rem 0.75rem', background: 'var(--surface-elevated)', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid var(--surface-glass-border)' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', marginBottom: '0.6rem', padding: '0.5rem 0.75rem', background: 'var(--surface-elevated)', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid var(--surface-glass-border)' }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'var(--color-text)' }}>
                           <input
                             type="checkbox"
@@ -123,8 +127,23 @@ export function ClientsLedgerTab(props: any) {
                               }))
                             }
                           />
-                          <span>Deposit Paid (50%)</span>
+                          <span>Deposit Paid ({isThreePart ? '40%' : '50%'})</span>
                         </label>
+                        {isThreePart && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'var(--color-text)' }}>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(currentPayments.beta_paid)}
+                              onChange={e =>
+                                setPaymentEdits((prev: Record<string, unknown>) => ({
+                                  ...prev,
+                                  [c.scope_code]: { ...currentPayments, beta_paid: e.target.checked },
+                                }))
+                              }
+                            />
+                            <span>Staging Beta Paid (30%)</span>
+                          </label>
+                        )}
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'var(--color-text)' }}>
                           <input
                             type="checkbox"
@@ -136,7 +155,7 @@ export function ClientsLedgerTab(props: any) {
                               }))
                             }
                           />
-                          <span>Balance Paid (50%)</span>
+                          <span>Balance Paid ({isThreePart ? '30%' : '50%'})</span>
                         </label>
                       </div>
 
@@ -144,7 +163,7 @@ export function ClientsLedgerTab(props: any) {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.6rem', padding: '0.55rem 0.75rem', background: 'var(--surface-elevated)', borderRadius: '6px', border: '1px solid var(--surface-glass-border)', fontSize: '0.8rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
                           <span style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            🛡️ Care Retainer: {c.maintenance_plan || 'Self-Managed'}
+                            Care Retainer: {c.maintenance_plan || 'Self-Managed'}
                           </span>
                           <span
                             style={{
@@ -157,7 +176,7 @@ export function ClientsLedgerTab(props: any) {
                               border: `1px solid ${currentMaintStatus === 'active' ? 'rgba(34, 197, 94, 0.35)' : currentMaintStatus === 'paused' ? 'rgba(234, 179, 8, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
                             }}
                           >
-                            {currentMaintStatus === 'active' ? '🟢 Active' : currentMaintStatus === 'paused' ? '⏸️ Paused' : currentMaintStatus === 'cancelled' ? '✕ Cancelled' : '⚪ Inactive'}
+                            {currentMaintStatus === 'active' ? 'Active' : currentMaintStatus === 'paused' ? 'Paused' : currentMaintStatus === 'cancelled' ? '✕ Cancelled' : 'Inactive'}
                           </span>
                         </div>
                         {c.maintenance_subscription_id && (
@@ -195,7 +214,7 @@ export function ClientsLedgerTab(props: any) {
                       {notes.length > 0 && (
                         <div className={styles.pitchBox} style={{ marginTop: '0.5rem' }}>
                           <p style={{ fontSize: '0.78rem', fontWeight: 600, marginBottom: '0.25rem' }}>
-                            📋 Client Onboarding Links &amp; Notes:
+                            Client Onboarding Links &amp; Notes:
                           </p>
                           {notes.map(([k, v]) => (
                             <p key={k} style={{ fontSize: '0.75rem', margin: '0.15rem 0', color: 'var(--color-text-muted)' }}>
@@ -375,7 +394,7 @@ export function ClientsLedgerTab(props: any) {
                       {c.change_orders && c.change_orders.length > 0 && (
                         <div style={{ marginTop: '0.85rem', borderTop: '1px dashed var(--surface-glass-border)', paddingTop: '0.65rem' }}>
                           <p style={{ fontSize: '0.8rem', fontWeight: 700, margin: '0 0 0.5rem 0', color: 'var(--color-text)' }}>
-                            🔄 Phase 2 Change Orders ({c.change_orders.length}):
+                            Phase 2 Change Orders ({c.change_orders.length}):
                           </p>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                             {c.change_orders.map(co => {
@@ -454,7 +473,7 @@ export function ClientsLedgerTab(props: any) {
                                           cursor: 'pointer',
                                         }}
                                       >
-                                        💰 Mark Settled &amp; Merge
+                                        Mark Settled &amp; Merge
                                       </button>
                                       <button
                                         type="button"
@@ -492,7 +511,7 @@ export function ClientsLedgerTab(props: any) {
                                           cursor: 'pointer',
                                         }}
                                       >
-                                        💰 Mark Settled &amp; Merge
+                                        Mark Settled &amp; Merge
                                       </button>
                                     </div>
                                   )}
@@ -507,7 +526,7 @@ export function ClientsLedgerTab(props: any) {
                       {c.invoices && c.invoices.length > 0 && (
                         <div style={{ marginTop: '0.65rem', borderTop: '1px dashed var(--surface-glass-border)', paddingTop: '0.5rem' }}>
                           <p style={{ fontSize: '0.75rem', fontWeight: 600, margin: '0 0 0.35rem 0', color: 'var(--color-text-muted)' }}>
-                            🧾 Issued Invoices ({c.invoices.length}):
+                            Issued Invoices ({c.invoices.length}):
                           </p>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                             {c.invoices.map((inv: AdminInvoiceRecord) => (
@@ -557,7 +576,7 @@ export function ClientsLedgerTab(props: any) {
             {allInvoices && allInvoices.length > 0 && (
               <div style={{ marginTop: '2.5rem' }}>
                 <h4 style={{ color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.05rem', marginBottom: '0.85rem' }}>
-                  <span>🧾 Master Commercial Invoice Ledger ({allInvoices.length})</span>
+                  <span>Master Commercial Invoice Ledger ({allInvoices.length})</span>
                 </h4>
                 <div style={{ overflowX: 'auto', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>

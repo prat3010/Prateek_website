@@ -2,7 +2,7 @@ import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { ResumeData } from '@/data/resume';
 import type { QuestionnaireData } from '@/utils/pdfGenerator';
-import { formatPricePair, type Currency } from '@/lib/pricing';
+import { formatPricePair, normalizePaymentStructure, type Currency } from '@/lib/pricing';
 import { getPdfTheme, cleanPDFText, type PDFThemeConfig } from './pdfTheme';
 import { PdfBrandHeader } from './PdfBrandHeader';
 import { PdfFooter } from './PdfFooter';
@@ -330,7 +330,13 @@ export function ProposalExecutiveBriefPDF({
 
         {/* Investment Total Bar */}
         <View style={styles.totalBar}>
-          <Text style={styles.totalLabel}>Total Fixed Scope Investment (50% Milestone Split):</Text>
+          <Text style={styles.totalLabel}>
+            Total Fixed Scope Investment (
+            {normalizePaymentStructure(data?.paymentStructure) === '40/30/30'
+              ? '40/30/30 Milestone Split'
+              : '50% Milestone Split'}
+            ):
+          </Text>
           <Text style={styles.totalValue}>{totalBuildFormatted}</Text>
         </View>
 

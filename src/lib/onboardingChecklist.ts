@@ -258,7 +258,13 @@ export function calcOnboardingReadiness(scope: ClientScope): { total: number; co
       return;
     }
     if (item.id === 'milestone_beta') {
-      if (scope.delivery_stage === 'staging' || scope.delivery_stage === 'live' || scope.balance_paid) {
+      const isThreePart = scope.payment_structure === '40/30/30';
+      if (
+        scope.beta_paid ||
+        scope.balance_paid ||
+        scope.delivery_stage === 'live' ||
+        (!isThreePart && scope.delivery_stage === 'staging')
+      ) {
         completedCount++;
       }
       return;

@@ -3,7 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { calculateInvoiceTotals, SELLER_CONFIG } from '@/lib/invoicing';
 import { createRazorpayOrderSchema } from '@/lib/clientOrder';
-import { recalculateCanonicalScopeQuote, USD_TO_INR_RATE, type PromoDiscountInfo } from '@/lib/pricing';
+import { calculateMilestoneBreakdown, normalizePaymentStructure, recalculateCanonicalScopeQuote, USD_TO_INR_RATE, type PromoDiscountInfo } from '@/lib/pricing';
 
 function getInternationalPaymentPayload(isUSD: boolean) {
   if (!isUSD || !SELLER_CONFIG.internationalPayment?.achAccount) {
@@ -175,6 +175,7 @@ export async function POST(req: Request) {
       company_name?: string;
       payment_structure?: string;
       deposit_paid?: boolean;
+      beta_paid?: boolean;
       balance_paid?: boolean;
       is_fully_paid?: boolean;
     } | null = null;
@@ -204,12 +205,48 @@ export async function POST(req: Request) {
       );
     }
 
-    const isBalancePayment = Boolean(payload.isBalancePayment || payload.milestoneType === 'balance');
+    const reqMilestoneType =
+      parseResult.data.milestoneType ||
+      (parseResult.data.isBalancePayment ? 'balance' : 'deposit');
+    const isBetaPayment = reqMilestoneType === 'beta';
+    const isBalancePayment = reqMilestoneType === 'balance';
+    const targetPaymentStructure = normalizePaymentStructure(paymentStructure || scope.payment_structure);
 
-    if (isBalancePayment) {
+    if (isBetaPayment) {
+      if (targetPaymentStructure !== '40/30/30') {
+        return NextResponse.json(
+          { error: 'Mid-sprint beta milestone is only applicable to 40/30/30 milestone schedules.' },
+          { status: 400 }
+        );
+      }
+      if (!scope.deposit_paid) {
+        return NextResponse.json(
+          { error: 'Upfront deposit must be paid prior to settling the staging beta milestone.' },
+          { status: 400 }
+        );
+      }
+      if (scope.beta_paid) {
+        return NextResponse.json(
+          { error: 'Staging beta milestone has already been recorded for this scope.' },
+          { status: 409 }
+        );
+      }
+      if (scope.balance_paid) {
+        return NextResponse.json(
+          { error: 'Final balance has already been recorded for this scope.' },
+          { status: 409 }
+        );
+      }
+    } else if (isBalancePayment) {
       if (!scope.deposit_paid) {
         return NextResponse.json(
           { error: 'Upfront deposit must be paid prior to settling the final balance.' },
+          { status: 400 }
+        );
+      }
+      if (targetPaymentStructure === '40/30/30' && !scope.beta_paid) {
+        return NextResponse.json(
+          { error: 'Mid-sprint 30% staging beta milestone must be settled before the final delivery balance.' },
           { status: 400 }
         );
       }
@@ -228,12 +265,11 @@ export async function POST(req: Request) {
       }
     }
 
-    const targetPaymentStructure = paymentStructure || scope.payment_structure || '50/50';
-    if (paymentStructure && paymentStructure !== scope.payment_structure && scope.id) {
+    if (paymentStructure && targetPaymentStructure !== scope.payment_structure && scope.id) {
       try {
         await supabase
           .from('client_scopes')
-          .update({ payment_structure: paymentStructure })
+          .update({ payment_structure: targetPaymentStructure })
           .eq('id', scope.id);
       } catch (updateErr) {
         console.warn('Failed to update scope payment structure:', updateErr);
@@ -270,24 +306,34 @@ export async function POST(req: Request) {
     }
 
     const isThreePart = targetPaymentStructure === '40/30/30';
-    let multiplier: number;
+    const breakdown = calculateMilestoneBreakdown(
+      verifiedInr,
+      verifiedUsd,
+      isUSD ? 'USD' : 'INR',
+      targetPaymentStructure
+    );
+
     let percentageText: string;
     let milestoneName: string;
     let itemDescription: string;
+    let depositAmount: number;
 
-    if (isBalancePayment) {
-      multiplier = isThreePart ? 0.3 : 0.5;
+    if (isBetaPayment) {
+      depositAmount = breakdown.beta;
+      percentageText = '30%';
+      milestoneName = '30% Staging Beta Milestone';
+      itemDescription = `30% staging beta review milestone for project scope ${scopeCode}`;
+    } else if (isBalancePayment) {
+      depositAmount = breakdown.balance;
       percentageText = isThreePart ? '30%' : '50%';
       milestoneName = `${percentageText} Final Milestone Balance`;
       itemDescription = `${percentageText} final balance settlement for project scope ${scopeCode}`;
     } else {
-      multiplier = isThreePart ? 0.4 : 0.5;
+      depositAmount = breakdown.deposit;
       percentageText = isThreePart ? '40%' : '50%';
       milestoneName = `${percentageText} Scope Deposit & Development Lock`;
       itemDescription = `${percentageText} deposit lock for project scope ${scopeCode}`;
     }
-
-    const depositAmount = Math.round(rawTotal * multiplier);
 
     // Support native USD if international cards/currency is enabled, with fallback to INR
     const targetCurrency = (isUSD && !payload.forceInr) ? 'USD' : 'INR';
@@ -303,9 +349,11 @@ export async function POST(req: Request) {
       place_of_supply: hasSellerGstin ? 'Delhi' : undefined,
       line_items: [
         {
-          name: isBalancePayment
-            ? `Final Balance (${percentageText}) — ${scope.company_name || scopeCode}`
-            : `Scope Deposit (${percentageText}) — ${scope.company_name || scopeCode}`,
+          name: isBetaPayment
+            ? `Beta Staging Milestone (30%) — ${scope.company_name || scopeCode}`
+            : isBalancePayment
+              ? `Final Balance (${percentageText}) — ${scope.company_name || scopeCode}`
+              : `Scope Deposit (${percentageText}) — ${scope.company_name || scopeCode}`,
           description: itemDescription,
           sac_hsn: '998314',
           rate: depositAmount,
@@ -319,7 +367,11 @@ export async function POST(req: Request) {
     const createInvoiceRecord = async (orderId: string) => {
       if (!supabase) return;
       try {
-        const milestonePattern = isBalancePayment ? '%balance%' : '%deposit%';
+        const milestonePattern = isBetaPayment
+          ? '%beta%'
+          : isBalancePayment
+            ? '%balance%'
+            : '%deposit%';
         // Reuse any existing unpaid invoice for this milestone to avoid duplicate pending rows on modal dismiss
         let existingPendingId: string | null = null;
         if (scope?.id) {
@@ -354,7 +406,7 @@ export async function POST(req: Request) {
           return;
         }
 
-        const invSuffix = isBalancePayment ? 'BAL' : (isThreePart ? '40' : '50');
+        const invSuffix = isBetaPayment ? 'BETA' : isBalancePayment ? 'BAL' : (isThreePart ? '40' : '50');
         await supabase.from('invoices').insert({
           invoice_number: `INV-${scopeCode}-${invSuffix}-${orderId.slice(-4).toUpperCase()}`,
           scope_id: scope?.id || null,
@@ -405,7 +457,7 @@ export async function POST(req: Request) {
             company_name: scope.company_name || 'My Custom Project',
             original_currency: originalCurrency,
             original_amount: depositAmount,
-            milestone_type: isBalancePayment ? 'balance' : 'deposit',
+            milestone_type: isBetaPayment ? 'beta' : isBalancePayment ? 'balance' : 'deposit',
           },
         }),
       });

@@ -285,10 +285,13 @@ export async function POST(req: Request) {
         currency?: string;
         timeline?: string;
         deposit_paid?: boolean;
+        beta_paid?: boolean;
         balance_paid?: boolean;
+        payment_structure?: string;
         retriever_tenant_id?: string;
         metadata?: Record<string, unknown>;
       } | null = null;
+      let isBetaMilestone = false;
       let isBalanceMilestone = false;
       let isFullMilestone = false;
       let isChangeOrder = false;
@@ -298,7 +301,7 @@ export async function POST(req: Request) {
         try {
           const { data: targetScope } = await supabase
             .from('client_scopes')
-            .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, balance_paid, retriever_tenant_id, metadata')
+            .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, retriever_tenant_id, metadata')
             .eq('id', invoice.scope_id)
             .maybeSingle();
 
@@ -353,16 +356,52 @@ export async function POST(req: Request) {
         } catch {}
 
         const milestoneLower = (invoice.milestone_name || '').toLowerCase();
+        const isThreePartScope = targetScopeRow?.payment_structure === '40/30/30';
+        const noteMilestoneType = String(paymentEntity?.notes?.milestone_type || invoiceEntity?.notes?.milestone_type || '').toLowerCase();
+
+        isBetaMilestone =
+          !isChangeOrder &&
+          (noteMilestoneType === 'beta' ||
+            milestoneLower.includes('beta') ||
+            milestoneLower.includes('staging milestone') ||
+            (isThreePartScope &&
+              Boolean(targetScopeRow?.deposit_paid) &&
+              !Boolean(targetScopeRow?.beta_paid) &&
+              !milestoneLower.includes('balance') &&
+              !milestoneLower.includes('final')));
+
         isBalanceMilestone =
-          milestoneLower.includes('balance') ||
-          milestoneLower.includes('final') ||
-          (Boolean(targetScopeRow?.deposit_paid) && !isChangeOrder);
+          !isChangeOrder &&
+          !isBetaMilestone &&
+          (noteMilestoneType === 'balance' ||
+            milestoneLower.includes('balance') ||
+            milestoneLower.includes('final') ||
+            (Boolean(targetScopeRow?.deposit_paid) && (!isThreePartScope || Boolean(targetScopeRow?.beta_paid))));
 
         isFullMilestone =
           milestoneLower.includes('100%') ||
           milestoneLower.includes('full project');
 
-        if (isBalanceMilestone && !isChangeOrder) {
+        if (isBetaMilestone && !isChangeOrder) {
+          const { error: updateScopeBetaError } = await supabase
+            .from('client_scopes')
+            .update({
+              beta_paid: true,
+              beta_amount_inr: (targetScopeRow?.currency === 'INR' || !targetScopeRow?.currency) ? Number(invoice.amount) || 0 : 0,
+              beta_amount_usd: targetScopeRow?.currency === 'USD' ? Number(invoice.amount) || 0 : 0,
+              beta_paid_at: nowIso,
+              beta_payment_id: razorpayPaymentId || '',
+              delivery_stage: 'staging',
+              status: 'Staging Review — Beta Paid',
+              updated_at: nowIso,
+            })
+            .eq('id', invoice.scope_id);
+
+          if (updateScopeBetaError) {
+            console.error('Webhook scope beta update failure:', updateScopeBetaError);
+            return NextResponse.json({ error: 'Could not update beta milestone.' }, { status: 500 });
+          }
+        } else if (isBalanceMilestone && !isChangeOrder) {
           const { error: updateScopeError } = await supabase
             .from('client_scopes')
             .update({

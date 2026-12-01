@@ -513,4 +513,76 @@ describe('useIntakeFormState - applyBlueprint', () => {
       })
     );
   });
+
+  it('normalizes legacy emoji-prefixed projectGoal from localStorage draft and handleGoalChange', () => {
+    const saasGoal = questionnaireDefaults.goals.find((g) => g.id === 'saas_app')!;
+    const landingGoal = questionnaireDefaults.goals.find((g) => g.id === 'landing_page')!;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => {
+          store[key] = String(val);
+        }),
+        removeItem: vi.fn((key: string) => {
+          delete store[key];
+        }),
+        clear: vi.fn(() => {
+          for (const k of Object.keys(store)) delete store[k];
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    try {
+      localStorage.setItem(
+        'prateeq_pending_scope',
+        JSON.stringify({
+          projectGoal: `\u{1F680} ${saasGoal.label}`,
+          companyName: 'Legacy Draft Co',
+        })
+      );
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, null, false)
+      );
+
+      expect(result.current.formData.projectGoal).toBe(saasGoal.label);
+      expect(result.current.currentArchetype.id).toBe('saas_app');
+      expect(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u.test(result.current.formData.projectGoal)).toBe(false);
+
+      act(() => {
+        result.current.handleGoalChange(`\u{26A1} ${landingGoal.label}`);
+      });
+
+      expect(result.current.formData.projectGoal).toBe(landingGoal.label);
+      expect(result.current.currentArchetype.id).toBe('landing_page');
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
+
+  it('propagates 40/30/30 paymentStructure into totalCost, scope payload, and dashboard redirect URL', () => {
+    const { result } = renderHook(() =>
+      useIntakeFormState(mockResumeData, { paymentStructure: '40/30/30' }, null, false)
+    );
+
+    expect(result.current.formData.paymentStructure).toBe('40/30/30');
+    expect(result.current.totalCost.paymentStructure).toBe('40/30/30');
+    expect(result.current.totalCost.depositINR).toBe(Math.round(result.current.totalCost.totalINR * 0.4));
+    expect(result.current.totalCost.betaINR).toBe(Math.round(result.current.totalCost.totalINR * 0.3));
+
+    const payload = result.current.buildScopePayload();
+    expect(payload.paymentStructure).toBe('40/30/30');
+
+    const redirectUrl = result.current.getDashboardRedirectUrl(payload);
+    expect(redirectUrl).toContain('paymentStructure=40%2F30%2F30');
+  });
 });

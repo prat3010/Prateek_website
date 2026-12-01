@@ -21,7 +21,14 @@ import {
 import NumberFlow from '@number-flow/react';
 import Portal from '@/components/ui/Portal';
 import type { BaseEngineItem, MaintenancePlanOption } from '@/data/resume';
-import { formatPricePair, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
+import {
+  calculateMilestoneBreakdown,
+  formatPricePair,
+  normalizePaymentStructure,
+  type Currency,
+  type PaymentStructure,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
 import type { User } from '@supabase/supabase-js';
 import styles from './intakeStyles';
 
@@ -39,8 +46,11 @@ interface StepCommercialsProps {
     promoDiscount?: PromoDiscountInfo | null;
     promoDiscountAmountINR?: number;
     promoDiscountAmountUSD?: number;
+    paymentStructure?: PaymentStructure;
     depositINR?: number;
     depositUSD?: number;
+    betaINR?: number;
+    betaUSD?: number;
     balanceINR?: number;
     balanceUSD?: number;
   };
@@ -48,6 +58,7 @@ interface StepCommercialsProps {
   formData: {
     selectedFeatures: string[];
     selectedMaintenanceId: string;
+    paymentStructure?: PaymentStructure;
     timeline: string;
     additionalNotes: string;
     hostingOwnership: 'client_owned' | 'needs_setup';
@@ -134,10 +145,37 @@ export function StepCommercials({
     }
   }, [activePopoverId, popoverAnchor, closePopover]);
 
-  const depositINR = totalCost.depositINR ?? Math.round(totalCost.totalINR * 0.5);
-  const depositUSD = totalCost.depositUSD ?? Math.round(totalCost.totalUSD * 0.5);
-  const balanceINR = totalCost.balanceINR ?? (totalCost.totalINR - depositINR);
-  const balanceUSD = totalCost.balanceUSD ?? (totalCost.totalUSD - depositUSD);
+  const activeSplit = normalizePaymentStructure(formData.paymentStructure || totalCost.paymentStructure);
+  const splitBreakdown = calculateMilestoneBreakdown(
+    totalCost.totalINR,
+    totalCost.totalUSD,
+    currency,
+    activeSplit
+  );
+  const depositINR =
+    totalCost.depositINR !== undefined && totalCost.paymentStructure === activeSplit
+      ? totalCost.depositINR
+      : splitBreakdown.depositINR;
+  const depositUSD =
+    totalCost.depositUSD !== undefined && totalCost.paymentStructure === activeSplit
+      ? totalCost.depositUSD
+      : splitBreakdown.depositUSD;
+  const betaINR =
+    totalCost.betaINR !== undefined && totalCost.paymentStructure === activeSplit
+      ? totalCost.betaINR
+      : splitBreakdown.betaINR;
+  const betaUSD =
+    totalCost.betaUSD !== undefined && totalCost.paymentStructure === activeSplit
+      ? totalCost.betaUSD
+      : splitBreakdown.betaUSD;
+  const balanceINR =
+    totalCost.balanceINR !== undefined && totalCost.paymentStructure === activeSplit
+      ? totalCost.balanceINR
+      : splitBreakdown.balanceINR;
+  const balanceUSD =
+    totalCost.balanceUSD !== undefined && totalCost.paymentStructure === activeSplit
+      ? totalCost.balanceUSD
+      : splitBreakdown.balanceUSD;
 
   return (
     <div className={styles.formStep}>
@@ -536,10 +574,12 @@ export function StepCommercials({
           <div className={styles.guaranteeCard}>
             <div className={styles.guaranteeHeader}>
               <Lock size={15} className={styles.guaranteeIcon} />
-              <span>50% Milestone Lock</span>
+              <span>{activeSplit === '40/30/30' ? '40/30/30 Milestone Split' : '50% Milestone Lock'}</span>
             </div>
             <p className={styles.guaranteeDesc}>
-              Deposit locks your sprint reservation. Final 50% balance is due only upon staging signoff and live handoff.
+              {activeSplit === '40/30/30'
+                ? '40% deposit locks your sprint reservation, 30% clears at staging preview QA, and final 30% is due on live handoff.'
+                : 'Deposit locks your sprint reservation. Final 50% balance is due only upon staging signoff and live handoff.'}
             </p>
           </div>
 
@@ -583,24 +623,72 @@ export function StepCommercials({
         )}
       </div>
 
+      {/* Milestone Payment Schedule Selector */}
+      <div className={styles.paymentSplitSection}>
+        <label className={styles.fieldLabel}>MILESTONE PAYMENT SCHEDULE</label>
+        <div className={styles.paymentSplitGrid} role="radiogroup" aria-label="Milestone Payment Schedule">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={activeSplit === '50/50'}
+            onClick={() => onChangeField('paymentStructure', '50/50')}
+            className={`${styles.paymentSplitCard} ${activeSplit === '50/50' ? styles.paymentSplitCardActive : ''}`}
+          >
+            <div className={styles.paymentSplitHeader}>
+              <span className={styles.paymentSplitTitle}>50% / 50% Standard</span>
+              <span className={styles.paymentSplitTag}>2 Tranches</span>
+            </div>
+            <span className={styles.paymentSplitDesc}>
+              50% upfront sprint deposit and 50% upon staging sign-off &amp; live launch.
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="radio"
+            aria-checked={activeSplit === '40/30/30'}
+            onClick={() => onChangeField('paymentStructure', '40/30/30')}
+            className={`${styles.paymentSplitCard} ${activeSplit === '40/30/30' ? styles.paymentSplitCardActive : ''}`}
+          >
+            <div className={styles.paymentSplitHeader}>
+              <span className={styles.paymentSplitTitle}>40% / 30% / 30% Milestone</span>
+              <span className={styles.paymentSplitRecTag}>Recommended for ₹1.5L+ / $2k+</span>
+            </div>
+            <span className={styles.paymentSplitDesc}>
+              40% sprint kickoff, 30% mid-sprint staging beta QA, and 30% production live handoff.
+            </span>
+          </button>
+        </div>
+      </div>
+
       {/* Visual Payment Milestones with Real Computed Cash Figures */}
       <div className={styles.paymentMilestones}>
         <div className={styles.milestoneStep}>
-          <span className={styles.milestoneBadge}>50%</span>
+          <span className={styles.milestoneBadge}>{activeSplit === '40/30/30' ? '40%' : '50%'}</span>
           <span className={styles.milestoneTitle}>Upfront Deposit</span>
           <span className={styles.milestoneAmount}>
             {formatPricePair(depositINR, depositUSD, currency)}
           </span>
         </div>
         <div className={styles.milestoneConnector} />
-        <div className={styles.milestoneStep}>
-          <span className={styles.milestoneBadge}>Build</span>
-          <span className={styles.milestoneTitle}>Development &amp; QA</span>
-          <span className={styles.milestoneAmount}>Sprint Milestone</span>
-        </div>
+        {activeSplit === '40/30/30' ? (
+          <div className={styles.milestoneStep}>
+            <span className={styles.milestoneBadge}>30%</span>
+            <span className={styles.milestoneTitle}>Staging Beta QA</span>
+            <span className={styles.milestoneAmount}>
+              {formatPricePair(betaINR, betaUSD, currency)}
+            </span>
+          </div>
+        ) : (
+          <div className={styles.milestoneStep}>
+            <span className={styles.milestoneBadge}>Build</span>
+            <span className={styles.milestoneTitle}>Development &amp; QA</span>
+            <span className={styles.milestoneAmount}>Sprint Milestone</span>
+          </div>
+        )}
         <div className={styles.milestoneConnector} />
         <div className={styles.milestoneStep}>
-          <span className={styles.milestoneBadge}>50%</span>
+          <span className={styles.milestoneBadge}>{activeSplit === '40/30/30' ? '30%' : '50%'}</span>
           <span className={styles.milestoneTitle}>Final Handoff</span>
           <span className={styles.milestoneAmount}>
             {formatPricePair(balanceINR, balanceUSD, currency)}
@@ -618,7 +706,11 @@ export function StepCommercials({
             onChange={(e) => onChangeField('agreedToTerms', e.target.checked)}
           />
           <span>
-            <strong>I agree to the Master Services Agreement &amp; Standard Commercial Terms</strong> (50% upfront deposit lock, 30-day warranty, liability capped at fees paid, New Delhi jurisdiction, and 100% IP transfer upon final payment).
+            <strong>I agree to the Master Services Agreement &amp; Standard Commercial Terms</strong>{' '}
+            ({activeSplit === '40/30/30'
+              ? '40% upfront / 30% staging beta / 30% live launch split'
+              : '50% upfront deposit lock'}
+            , 30-day warranty, liability capped at fees paid, New Delhi jurisdiction, and 100% IP transfer upon final payment).
           </span>
         </label>
         {agreedToTermsError && !formData.agreedToTerms && (

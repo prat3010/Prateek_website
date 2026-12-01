@@ -11,10 +11,11 @@ interface StagingPreviewModalProps {
   scope: ClientScope | null;
   isOpen: boolean;
   onClose: () => void;
+  onPayBeta?: (scope: ClientScope) => void;
   onPayBalance?: (scope: ClientScope) => void;
 }
 
-export function StagingPreviewModal({ scope, isOpen, onClose, onPayBalance }: StagingPreviewModalProps) {
+export function StagingPreviewModal({ scope, isOpen, onClose, onPayBeta, onPayBalance }: StagingPreviewModalProps) {
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
   const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -78,12 +79,15 @@ export function StagingPreviewModal({ scope, isOpen, onClose, onPayBalance }: St
 
   if (!isOpen || !scope) return null;
 
+  const isBetaPaid = Boolean(scope.beta_paid);
   const isBalancePaid = Boolean(scope.balance_paid || scope.is_fully_paid);
   const isThreePart = scope.payment_structure === '40/30/30';
-  const balanceMultiplier = isThreePart ? 0.3 : 0.5;
   const curr = (scope.currency === 'USD' ? 'USD' : 'INR') as 'USD' | 'INR';
   const totalCost = curr === 'USD' ? Number(scope.total_cost_usd || 0) : Number(scope.total_cost_inr || 0);
-  const balanceAmount = Math.round(totalCost * balanceMultiplier);
+  const depositAmount = Math.round(totalCost * (isThreePart ? 0.4 : 0.5));
+  const betaAmount = isThreePart ? Math.round(totalCost * 0.3) : 0;
+  const balanceAmount = Math.max(0, totalCost - depositAmount - betaAmount);
+  const betaDisplay = curr === 'USD' ? `$${betaAmount.toLocaleString('en-US')}` : `₹${betaAmount.toLocaleString('en-IN')}`;
   const balanceDisplay = curr === 'USD' ? `$${balanceAmount.toLocaleString('en-US')}` : `₹${balanceAmount.toLocaleString('en-IN')}`;
 
   const stagingUrl =
@@ -185,7 +189,7 @@ export function StagingPreviewModal({ scope, isOpen, onClose, onPayBalance }: St
                 ) : (
                   <div className={styles.mockContent}>
                     <div className={styles.mockWatermark}>
-                      <h4>⏳ Staging Environment Pending Provisioning</h4>
+                      <h4>Staging Environment Pending Provisioning</h4>
                       <p>Engine: {scope.base_engine}</p>
                       <p>Sprint Stage: {(scope.delivery_stage || 'engineering').toUpperCase()}</p>
                       <p className={styles.mockHint}>
@@ -203,17 +207,31 @@ export function StagingPreviewModal({ scope, isOpen, onClose, onPayBalance }: St
             <button type="button" className={styles.cancelBtn} onClick={onClose}>
               Close Preview
             </button>
-            {!isBalancePaid && onPayBalance && (
+            {isThreePart && !isBetaPaid && !isBalancePaid && onPayBeta ? (
               <button
                 type="button"
                 className={styles.balanceCtaBtn}
                 onClick={() => {
                   onClose();
-                  onPayBalance(scope);
+                  onPayBeta(scope);
                 }}
               >
-                <CreditCard size={15} /> Approve Staging & Pay Final Balance ({balanceDisplay})
+                <CreditCard size={15} /> Approve Staging & Pay Beta Tranche ({betaDisplay})
               </button>
+            ) : (
+              !isBalancePaid &&
+              onPayBalance && (
+                <button
+                  type="button"
+                  className={styles.balanceCtaBtn}
+                  onClick={() => {
+                    onClose();
+                    onPayBalance(scope);
+                  }}
+                >
+                  <CreditCard size={15} /> Approve Staging & Pay Final Balance ({balanceDisplay})
+                </button>
+              )
             )}
           </div>
         </div>

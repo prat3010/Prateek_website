@@ -106,7 +106,7 @@ export default function ClientDashboardPage() {
       const imported = params.get('imported');
       if (imported === 'true') {
         const scopeCode = params.get('scopeCode');
-        toast.success(scopeCode ? `🎉 Scope ${scopeCode} successfully synced to your workspace!` : '🎉 Scoping brief successfully synced to your workspace!');
+        toast.success(scopeCode ? `Scope ${scopeCode} successfully synced to your workspace!` : 'Scoping brief successfully synced to your workspace!');
         const url = new URL(window.location.href);
         url.searchParams.delete('imported');
         url.searchParams.delete('scopeCode');
@@ -116,6 +116,10 @@ export default function ClientDashboardPage() {
         url.searchParams.delete('costINR');
         url.searchParams.delete('costUSD');
         url.searchParams.delete('features');
+        url.searchParams.delete('brand');
+        url.searchParams.delete('plan');
+        url.searchParams.delete('timeline');
+        url.searchParams.delete('paymentStructure');
         url.searchParams.set('preview', 'client');
         window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
       }
@@ -310,7 +314,7 @@ export default function ClientDashboardPage() {
                 )
               );
               await loadInvoices();
-              toast.success('🎉 Deposit captured! Sprint milestone is now unlocked.');
+              toast.success('Deposit captured! Sprint milestone is now unlocked.');
             } else {
               toast.error('Payment signature verification failed. Please contact engineering support.');
             }
@@ -337,8 +341,13 @@ export default function ClientDashboardPage() {
     }
   };
 
-  const handlePayBalance = async (scope: ClientScope) => {
-    if (scope.balance_paid || scope.is_fully_paid) {
+  const launchMilestoneCheckout = async (scope: ClientScope, milestoneType: 'beta' | 'balance') => {
+    const isBeta = milestoneType === 'beta';
+    if (isBeta && scope.beta_paid) {
+      toast.info('The staging beta tranche for this scope has already been settled.');
+      return;
+    }
+    if (!isBeta && (scope.balance_paid || scope.is_fully_paid)) {
       toast.info('The final balance for this scope has already been settled.');
       return;
     }
@@ -351,8 +360,7 @@ export default function ClientDashboardPage() {
       }
 
       const isThreePart = scope.payment_structure === '40/30/30';
-      const pctText = isThreePart ? '30%' : '50%';
-
+      const pctText = isBeta ? '30%' : isThreePart ? '30%' : '50%';
       const accessToken = await getAccessToken();
       const res = await fetch('/api/client/create-razorpay-order', {
         method: 'POST',
@@ -362,13 +370,14 @@ export default function ClientDashboardPage() {
         },
         body: JSON.stringify({
           scopeCode: scope.scope_code,
-          isBalancePayment: true,
+          milestoneType,
+          isBalancePayment: !isBeta,
         }),
       });
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        toast.error(`Order Creation Error: ${errJson.error || 'Failed to initialize balance payment'}`);
+        toast.error(`Order Creation Error: ${errJson.error || 'Failed to initialize milestone payment'}`);
         return;
       }
 
@@ -385,7 +394,9 @@ export default function ClientDashboardPage() {
         amount: orderData.amount,
         currency: orderData.currency,
         name: 'Prateeq Studio',
-        description: `${pctText} Final Milestone Balance for Scope #${scope.scope_code}`,
+        description: isBeta
+          ? `30% Staging Beta Milestone for Scope #${scope.scope_code}`
+          : `${pctText} Final Milestone Balance for Scope #${scope.scope_code}`,
         order_id: orderData.orderId,
         handler: async (response: Record<string, string>) => {
           try {
@@ -398,6 +409,8 @@ export default function ClientDashboardPage() {
               },
               body: JSON.stringify({
                 scopeCode: scope.scope_code,
+                milestoneType,
+                isBalancePayment: !isBeta,
                 razorpayOrderId: response.razorpay_order_id,
                 razorpayPaymentId: response.razorpay_payment_id,
                 razorpaySignature: response.razorpay_signature,
@@ -408,18 +421,29 @@ export default function ClientDashboardPage() {
               setScopes((prev) =>
                 prev.map((s) =>
                   s.id === scope.id
-                    ? {
-                        ...s,
-                        balance_paid: true,
-                        is_fully_paid: true,
-                        delivery_stage: 'live',
-                        status: 'Project Settled — Production Live',
-                      }
+                    ? isBeta
+                      ? {
+                          ...s,
+                          beta_paid: true,
+                          delivery_stage: 'staging',
+                          status: 'Staging Review — Beta Paid',
+                        }
+                      : {
+                          ...s,
+                          balance_paid: true,
+                          is_fully_paid: true,
+                          delivery_stage: 'live',
+                          status: 'Project Settled — Production Live',
+                        }
                     : s
                 )
               );
               await loadInvoices();
-              toast.success('🎉 Final balance settled! Your project is fully cleared for production live handover.');
+              toast.success(
+                isBeta
+                  ? '30% staging beta tranche settled! Proceeding toward final production launch.'
+                  : 'Final balance settled! Your project is fully cleared for production live handover.'
+              );
             } else {
               toast.error('Payment signature verification failed. Please contact engineering support.');
             }
@@ -435,16 +459,19 @@ export default function ClientDashboardPage() {
         theme: { color: '#00f0ff' },
         modal: {
           ondismiss: () => {
-            toast.info('Balance settlement window closed.');
+            toast.info(isBeta ? 'Staging beta payment window closed.' : 'Balance settlement window closed.');
           },
         },
       });
 
       rzp.open();
     } catch (err) {
-      console.error('Balance checkout launch error:', err);
+      console.error('Milestone checkout launch error:', err);
     }
   };
+
+  const handlePayBeta = (scope: ClientScope) => launchMilestoneCheckout(scope, 'beta');
+  const handlePayBalance = (scope: ClientScope) => launchMilestoneCheckout(scope, 'balance');
 
   const handleActivateMaintenance = async (scope: ClientScope) => {
     try {
@@ -522,7 +549,7 @@ export default function ClientDashboardPage() {
                 )
               );
               await loadInvoices();
-              toast.success('🎉 Monthly maintenance retainer activated! Your SLA guarantee is now active.');
+              toast.success('Monthly maintenance retainer activated! Your SLA guarantee is now active.');
             } else {
               toast.error('Subscription verification failed. Please contact engineering support.');
             }
@@ -632,7 +659,7 @@ export default function ClientDashboardPage() {
                 )
               );
               await loadInvoices();
-              toast.success(`🎉 Invoice #${invoice.invoice_number} paid successfully!`);
+              toast.success(`Invoice #${invoice.invoice_number} paid successfully!`);
             } else {
               toast.error('Payment signature verification failed. Please contact engineering support.');
             }
@@ -695,7 +722,7 @@ export default function ClientDashboardPage() {
         await loadChangeOrders(scope.scope_code);
         await loadInvoices();
         setCustomizingScope(null);
-        toast.success('✅ Phase 2 Change Order submitted and added to Invoices ledger!');
+        toast.success('Phase 2 Change Order submitted and added to Invoices ledger!');
       } else {
         const errData = await res.json().catch(() => ({}));
         toast.error(`Change Order Error: ${errData.error || 'Failed to create change order'}`);
@@ -735,6 +762,7 @@ export default function ClientDashboardPage() {
           maintenancePlan: scope.maintenance_plan,
           maintenanceCostINR: canonicalQuote.maintenanceINR,
           maintenanceCostUSD: canonicalQuote.maintenanceUSD,
+          paymentStructure: scope.payment_structure,
           totalBuildCostINR: scope.total_cost_inr,
           totalBuildCostUSD: scope.total_cost_usd,
           timeline: scope.timeline,
@@ -777,6 +805,7 @@ export default function ClientDashboardPage() {
           maintenancePlan: scope.maintenance_plan,
           maintenanceCostINR: canonicalQuote.maintenanceINR,
           maintenanceCostUSD: canonicalQuote.maintenanceUSD,
+          paymentStructure: scope.payment_structure,
           totalBuildCostINR: scope.total_cost_inr,
           totalBuildCostUSD: scope.total_cost_usd,
           timeline: scope.timeline,
@@ -910,7 +939,7 @@ export default function ClientDashboardPage() {
 
       {authGateError && (
         <div style={{ margin: '1rem 0', padding: '0.75rem 1rem', background: '#FF174422', border: '1px solid #FF1744', borderRadius: '8px', color: '#FF1744', fontSize: '0.85rem' }}>
-          ⚠️ Authentication session expired or unauthorized. Please sign in again to save scope changes.
+          Authentication session expired or unauthorized. Please sign in again to save scope changes.
         </div>
       )}
 
@@ -1021,7 +1050,7 @@ export default function ClientDashboardPage() {
                   style={{ background: 'transparent', border: '1px solid #38bdf8', color: '#38bdf8' }}
                   onClick={() => router.push('/rag/app')}
                 >
-                  ⚡ Open Retriever AI Studio <ArrowRight size={16} />
+                  Open Retriever AI Studio <ArrowRight size={16} />
                 </button>
               </div>
             </div>
@@ -1036,6 +1065,7 @@ export default function ClientDashboardPage() {
                 onOpenProposalSuite={(s) => setProposalSuiteScope(s)}
                 onOpenStagingPreview={(s) => setStagingPreviewScope(s)}
                 onDeleteScope={handleDeleteScope}
+                onPayBeta={handlePayBeta}
                 onPayBalance={handlePayBalance}
                 onActivateMaintenance={handleActivateMaintenance}
               />
@@ -1145,6 +1175,7 @@ export default function ClientDashboardPage() {
       />
 
       <SowSignoffModal
+        key={signingScope?.scope_code || 'sow-none'}
         scope={signingScope}
         isOpen={Boolean(signingScope)}
         userEmail={user.email || ''}
@@ -1187,6 +1218,7 @@ export default function ClientDashboardPage() {
         scope={stagingPreviewScope}
         isOpen={Boolean(stagingPreviewScope)}
         onClose={() => setStagingPreviewScope(null)}
+        onPayBeta={handlePayBeta}
         onPayBalance={handlePayBalance}
       />
 

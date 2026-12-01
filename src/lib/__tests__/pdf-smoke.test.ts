@@ -158,4 +158,66 @@ describe('commercial PDF render smoke tests', () => {
     expect(cleanPDFText(undefined)).toBe('');
     expect(cleanPDFText('   multiple   spaces   ')).toBe('multiple spaces');
   });
+
+  it('InvoicePDF renders cleanly in corporate B&W print preset with Razorpay link', async () => {
+    const sampleInvoice: InvoiceEntity = {
+      id: 'inv-corp-123',
+      invoice_number: 'INV-2627-0001',
+      customer_name: 'Corporate Client Pvt Ltd',
+      customer_email: 'finance@client.in',
+      milestone_name: '30% Staging Beta Milestone',
+      amount: 75000,
+      currency: 'INR',
+      payment_status: 'issued',
+      payment_url: 'https://rzp.io/i/sample-link',
+      created_at: new Date().toISOString(),
+      is_gst: false,
+      line_items: [
+        {
+          name: 'Staging Beta QA Milestone',
+          description: '30% milestone installment',
+          sac_hsn: '998314',
+          rate: 75000,
+          quantity: 1,
+          tax_rate: 0,
+          tax_amount: 0,
+          total: 75000,
+          subtotal: 75000,
+        },
+      ],
+      tax_breakup: { total_tax: 0, is_interstate: false },
+    };
+
+    const pdf = await renderToPdf(
+      React.createElement(InvoicePDF, {
+        invoice: sampleInvoice,
+        themePreset: 'corporate',
+      }) as React.ReactElement<DocumentProps>
+    );
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(pdf)).toBe(1);
+  }, 60000);
+
+  it('ScopingBriefPDF renders 3 pages with 40/30/30 milestone split and TCO block', async () => {
+    const pdf = await renderToPdf(
+      React.createElement(ScopingBriefPDF, {
+        isNoir: false,
+        currency: 'INR',
+        data: {
+          companyName: 'Acme AI Labs',
+          projectGoal: 'AI SaaS Platform',
+          projectCategory: 'Full-Stack SaaS MVP Core',
+          features: ['User Auth & Client Portal', 'AI Token & Credit Usage Metering Ledger'],
+          paymentStructure: '40/30/30',
+          totalBuildCostINR: 200000,
+          totalBuildCostUSD: 2500,
+          maintenancePlan: 'Standard Care Plan',
+          maintenanceCostINR: 10000,
+          maintenanceCostUSD: 140,
+        },
+      }) as React.ReactElement<DocumentProps>
+    );
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(pdf)).toBe(3);
+  }, 60000);
 });

@@ -8,7 +8,14 @@ import type {
   ResumeData,
 } from '@/data/resume';
 import type { QuestionnaireData } from '@/utils/pdfGenerator';
-import { calcQuote, formatPricePair, ESTIMATE_DISCLAIMER, type Currency } from '@/lib/pricing';
+import {
+  calcQuote,
+  calculateMilestoneBreakdown,
+  formatPricePair,
+  normalizePaymentStructure,
+  ESTIMATE_DISCLAIMER,
+  type Currency,
+} from '@/lib/pricing';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { getPdfTheme, cleanPDFText, type PDFThemeConfig } from './pdfTheme';
 import { PdfBrandHeader } from './PdfBrandHeader';
@@ -281,6 +288,8 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
   const totalUSD = data?.totalBuildCostUSD ?? defaultQuote.totalUSD;
   const maintenanceINR = data?.maintenanceCostINR ?? defaultQuote.maintenancePriceINR;
   const maintenanceUSD = data?.maintenanceCostUSD ?? defaultQuote.maintenancePriceUSD;
+  const paymentStructure = normalizePaymentStructure(data?.paymentStructure);
+  const milestoneBreakdown = calculateMilestoneBreakdown(totalINR, totalUSD, currency, paymentStructure);
 
   // Resolve the quoted care plan from the same config so the printed scope/SLA
   // never drifts from the live rate card (fallback: standard paid plan).
@@ -292,15 +301,20 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
     ? `SLA: ${activeMaintenancePlan.responseTime ?? 'Standard response SLA'} · ${activeMaintenancePlan.includedHours ?? 'Dedicated monthly support hours'}`
     : 'Hosting support, daily DB backups, security updates, and monthly developer hours.';
 
-  const terms = intakeConfig?.termsAndConditions || [
-    "1. Payment Milestone Structure: 50% Upfront Deposit required to initiate development & architecture setup. 50% Final Balance prior to domain mapping & production handover.",
+  const defaultTerms = [
+    paymentStructure === '40/30/30'
+      ? `1. Payment Milestone Structure (40/30/30): 40% Upfront Deposit (${formatPricePair(milestoneBreakdown.depositINR, milestoneBreakdown.depositUSD, currency)}) to start architecture & sprint, 30% Staging Beta QA (${formatPricePair(milestoneBreakdown.betaINR, milestoneBreakdown.betaUSD, currency)}), and 30% Final Balance (${formatPricePair(milestoneBreakdown.balanceINR, milestoneBreakdown.balanceUSD, currency)}) prior to live launch.`
+      : `1. Payment Milestone Structure (50/50): 50% Upfront Deposit (${formatPricePair(milestoneBreakdown.depositINR, milestoneBreakdown.depositUSD, currency)}) required to initiate development & architecture setup. 50% Final Balance (${formatPricePair(milestoneBreakdown.balanceINR, milestoneBreakdown.balanceUSD, currency)}) prior to domain mapping & production handover.`,
     "2. Scope Creep & Change Orders: Any feature, page, or integration requested after signing that is not listed in Section 2 will be classified as a 'Change Order' and quoted separately under a Phase 2 add-on contract.",
     "3. Revision Policy: Includes up to 2 rounds of comprehensive design/layout revisions. Revision requests must be provided in writing within 5 business days of draft delivery.",
     "4. Client Dependencies: Timeline countdown begins ONLY after receiving all required client assets (text, logo, media, API credentials). Client delays in asset delivery will extend final delivery date accordingly.",
     "5. Intellectual Property (IP) Ownership: 100% Intellectual Property and code ownership transfer to Client upon receipt of final payment.",
     "6. Infrastructure & Hosting: Hosting (Vercel), Database (Supabase), Domain Registration, and API costs (OpenAI/Resend) are billed directly to client-owned accounts. Developer is not liable for third-party outages.",
-    "7. Maintenance Retainer & SLA: Selected Care Plan is billed monthly post-launch. Includes defined SLA response times, automated backups, and dedicated monthly development hours."
+    "7. Maintenance Retainer & SLA: Selected Care Plan is billed monthly post-launch. Includes defined SLA response times, automated backups, and dedicated monthly development hours.",
   ];
+  const terms = intakeConfig?.termsAndConditions?.length
+    ? [defaultTerms[0], ...intakeConfig.termsAndConditions.slice(1)]
+    : defaultTerms;
 
   const companyName = cleanPDFText(data?.companyName) || 'Client Company';
   const projectGoal = cleanPDFText(data?.projectGoal) || 'Lead Generation & Direct Sales';
@@ -411,7 +425,16 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
 
           <View style={styles.tableTotalRow} wrap={false}>
             <View style={styles.colModule}>
-              <Text style={styles.totalTitle}>ESTIMATED TOTAL BUILD INVESTMENT</Text>
+              <Text style={styles.totalTitle}>ESTIMATED TOTAL BUILD INVESTMENT ({paymentStructure})</Text>
+              <Text style={styles.moduleDesc}>
+                {paymentStructure === '40/30/30'
+                  ? cleanPDFText(
+                      `40% Kickoff: ${formatPricePair(milestoneBreakdown.depositINR, milestoneBreakdown.depositUSD, currency)} | 30% Staging: ${formatPricePair(milestoneBreakdown.betaINR, milestoneBreakdown.betaUSD, currency)} | 30% Live: ${formatPricePair(milestoneBreakdown.balanceINR, milestoneBreakdown.balanceUSD, currency)}`
+                    )
+                  : cleanPDFText(
+                      `50% Kickoff: ${formatPricePair(milestoneBreakdown.depositINR, milestoneBreakdown.depositUSD, currency)} | 50% Live Launch: ${formatPricePair(milestoneBreakdown.balanceINR, milestoneBreakdown.balanceUSD, currency)}`
+                    )}
+              </Text>
             </View>
             <View style={styles.colPrice}>
               <Text style={styles.totalVal}>{cleanPDFText(formatPricePair(totalINR, totalUSD, currency))}</Text>
@@ -467,6 +490,33 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
           <Text style={styles.fieldLabel}>Additional Scope Notes:</Text>
           <Text style={styles.fieldVal}>{cleanPDFText(data?.additionalNotes) || 'None specified'}</Text>
         </View>
+
+        <Text style={styles.sectionHeader}>4B. DIRECT CLIENT-OWNED INFRASTRUCTURE &amp; AI TCO ESTIMATE (PASS-THROUGH)</Text>
+        <View style={styles.table}>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.tableHeaderCell, { width: '35%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingRight: 6 }]}>CLOUD / AI LAYER (CLIENT ACCOUNT)</Text>
+            <Text style={[styles.tableHeaderCell, { width: '40%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingLeft: 6, paddingRight: 6 }]}>TYPICAL PROVIDER TIER</Text>
+            <Text style={[styles.tableHeaderCell, { width: '25%', textAlign: 'right', paddingLeft: 6 }]}>EST. MONTHLY TCO</Text>
+          </View>
+          <View style={styles.tableRow} wrap={false}>
+            <Text style={[styles.moduleTitle, { width: '35%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingRight: 6 }]}>App Hosting & Edge CDN</Text>
+            <Text style={[styles.moduleDesc, { width: '40%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingLeft: 6, paddingRight: 6 }]}>Vercel Hobby / Pro (billed directly to client)</Text>
+            <Text style={[styles.priceVal, { width: '25%', textAlign: 'right', paddingLeft: 6 }]}>{currency === 'USD' ? '$0 - $20/mo' : 'INR 0 - 1,700/mo'}</Text>
+          </View>
+          <View style={[styles.tableRow, styles.tableRowHighlight]} wrap={false}>
+            <Text style={[styles.moduleTitle, { width: '35%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingRight: 6 }]}>PostgreSQL & Vector Storage</Text>
+            <Text style={[styles.moduleDesc, { width: '40%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingLeft: 6, paddingRight: 6 }]}>Supabase Free / Pro Managed DB & Auth</Text>
+            <Text style={[styles.priceVal, { width: '25%', textAlign: 'right', paddingLeft: 6 }]}>{currency === 'USD' ? '$0 - $25/mo' : 'INR 0 - 2,150/mo'}</Text>
+          </View>
+          <View style={styles.tableRow} wrap={false}>
+            <Text style={[styles.moduleTitle, { width: '35%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingRight: 6 }]}>LLM, Embeddings & Transactional Email</Text>
+            <Text style={[styles.moduleDesc, { width: '40%', borderRightWidth: 1, borderRightColor: theme.cardBorder, paddingLeft: 6, paddingRight: 6 }]}>Gemini / OpenAI / Resend usage-metered</Text>
+            <Text style={[styles.priceVal, { width: '25%', textAlign: 'right', paddingLeft: 6 }]}>{currency === 'USD' ? '$5 - $40/mo' : 'INR 450 - 3,400/mo'}</Text>
+          </View>
+        </View>
+        <Text style={[styles.paragraph, { fontSize: 6.5, marginBottom: 0 }]}>
+          Zero studio markup: all third-party cloud accounts, API keys, and billing cards remain 100% under direct client ownership.
+        </Text>
 
         <PdfFooter theme={theme} leftText="CONFIDENTIAL SCOPING BRIEF & QUOTATION // GENERATED BY PRATEEQ.IN SCOPING LAB" />
       </Page>

@@ -24,7 +24,9 @@ export function SowSignoffModal({
   onConfirmAndPay,
 }: SowSignoffModalProps) {
   const [termsAgreed, setTermsAgreed] = useState(false);
-  const [paymentStructure, setPaymentStructure] = useState<'50/50' | '40/30/30'>('50/50');
+  const [paymentStructure, setPaymentStructure] = useState<'50/50' | '40/30/30'>(
+    scope?.payment_structure === '40/30/30' ? '40/30/30' : '50/50'
+  );
   const [isProcessing, setIsProcessing] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);

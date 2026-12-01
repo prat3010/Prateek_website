@@ -27,6 +27,9 @@ import type { User } from '@supabase/supabase-js';
 
 const SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
 
+export const normalizeGoalLabel = (s: string): string =>
+  s.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u{FE00}-\u{FE0F}\u{200D}\s]+/gu, '').trim();
+
 export interface IntakePreset {
   goalId?: string;
   engineId?: string;
@@ -36,6 +39,7 @@ export interface IntakePreset {
   brandId?: string;
   careId?: string;
   currency?: 'INR' | 'USD';
+  paymentStructure?: '50/50' | '40/30/30';
 }
 
 export interface IntakeFormData {
@@ -53,6 +57,7 @@ export interface IntakeFormData {
   selectedFeatures: string[];
   selectedBrandAssetId: string;
   selectedMaintenanceId: string;
+  paymentStructure: '50/50' | '40/30/30';
   timeline: string;
   additionalNotes: string;
   agreedToTerms: boolean;
@@ -75,8 +80,8 @@ export const FEATURE_CATEGORIES = [
   {
     id: 'commerce_billing',
     title: 'Commerce, Booking & Monetization',
-    description: 'Payment gateway integration, online scheduling, shopping cart, and course portals',
-    featureIds: ['payments', 'booking', 'commerce', 'lms'],
+    description: 'Payment gateway integration, AI credit ledgers, referral attribution, online scheduling, store, and courses',
+    featureIds: ['payments', 'credits_ledger', 'referral_affiliate', 'booking', 'commerce', 'lms'],
   },
   {
     id: 'ai_automation',
@@ -241,9 +246,11 @@ export function useIntakeFormState(
     let restoredFeatures = initialFeatureIds;
     let restoredBrandId = initialPreset?.brandId || brandAssets[0]?.id || 'ready';
     let restoredMaintenanceId = initialPreset?.careId || '';
+    let restoredPaymentStructure: '50/50' | '40/30/30' =
+      initialPreset?.paymentStructure === '40/30/30' ? '40/30/30' : '50/50';
     let restoredCompany = user?.user_metadata?.full_name || '';
-    let restoredGoal = initialArchetype.label;
-    let restoredKpi = initialArchetype.primaryOutcome || initialArchetype.description;
+    let restoredGoal = normalizeGoalLabel(initialArchetype.label);
+    let restoredKpi = normalizeGoalLabel(initialArchetype.primaryOutcome || initialArchetype.description);
 
     if (typeof window !== 'undefined' && !initialPreset?.engineId && !initialPreset?.featureIds) {
       try {
@@ -251,6 +258,10 @@ export function useIntakeFormState(
         if (stored) {
           const parsed = JSON.parse(stored);
           const meta = (parsed.metadata || {}) as Record<string, unknown>;
+
+          if ((parsed.paymentStructure || parsed.payment_structure) === '40/30/30') {
+            restoredPaymentStructure = '40/30/30';
+          }
 
           // Match engine
           const rawEngine = (parsed.selectedBaseEngineId || meta.selectedEngineId || parsed.baseEngineTitle || parsed.base_engine || '') as string;
@@ -290,8 +301,23 @@ export function useIntakeFormState(
           if (parsed.companyName || parsed.company_name) {
             restoredCompany = (parsed.companyName || parsed.company_name) as string;
           }
-          if (parsed.projectGoal) restoredGoal = parsed.projectGoal as string;
-          if (parsed.businessKPI || parsed.business_kpi) restoredKpi = (parsed.businessKPI || parsed.business_kpi) as string;
+          if (parsed.projectGoal) {
+            const rawGoal = String(parsed.projectGoal);
+            const cleanGoal = normalizeGoalLabel(rawGoal);
+            const matchedGoal = goals.find(
+              (g: GoalArchetype) =>
+                g.label === rawGoal ||
+                g.id === rawGoal ||
+                normalizeGoalLabel(g.label) === cleanGoal
+            );
+            restoredGoal = matchedGoal ? normalizeGoalLabel(matchedGoal.label) : cleanGoal;
+            if (matchedGoal && !parsed.businessKPI && !parsed.business_kpi) {
+              restoredKpi = normalizeGoalLabel(matchedGoal.primaryOutcome || matchedGoal.description);
+            }
+          }
+          if (parsed.businessKPI || parsed.business_kpi) {
+            restoredKpi = normalizeGoalLabel(String(parsed.businessKPI || parsed.business_kpi));
+          }
         }
       } catch {}
     }
@@ -311,6 +337,7 @@ export function useIntakeFormState(
       selectedFeatures: restoredFeatures,
       selectedBrandAssetId: restoredBrandId,
       selectedMaintenanceId: restoredMaintenanceId,
+      paymentStructure: restoredPaymentStructure,
       timeline: 'Standard (3–4 weeks)',
       additionalNotes: '',
       agreedToTerms: false,
@@ -336,7 +363,8 @@ export function useIntakeFormState(
   }, [activePopoverId]);
 
   const currentArchetype = useMemo(() => {
-    return goals.find((g: GoalArchetype) => g.label === formData.projectGoal || g.id === formData.projectGoal) || initialArchetype;
+    const target = normalizeGoalLabel(formData.projectGoal);
+    return goals.find((g: GoalArchetype) => g.label === formData.projectGoal || g.id === formData.projectGoal || normalizeGoalLabel(g.label) === target) || initialArchetype;
   }, [goals, formData.projectGoal, initialArchetype]);
 
   const selectedEngine = useMemo(() => {
@@ -408,6 +436,7 @@ export function useIntakeFormState(
         brandAssetId: formData.selectedBrandAssetId,
         maintenancePlanId: formData.selectedMaintenanceId || autoMaintenancePlanId,
         promoCode: appliedPromo,
+        paymentStructure: formData.paymentStructure,
       },
       currency
     );
@@ -422,7 +451,7 @@ export function useIntakeFormState(
         priceUSD: quote.brandPriceUSD,
       },
     };
-  }, [engines, features, brandAssets, maintenancePlans, selectedEngine.id, formData.selectedFeatures, formData.selectedBrandAssetId, formData.selectedMaintenanceId, autoMaintenancePlanId, appliedPromo, currency]);
+  }, [engines, features, brandAssets, maintenancePlans, selectedEngine.id, formData.selectedFeatures, formData.selectedBrandAssetId, formData.selectedMaintenanceId, formData.paymentStructure, autoMaintenancePlanId, appliedPromo, currency]);
 
   const applyPromoCode = useCallback(async (code: string) => {
     try {
@@ -565,6 +594,7 @@ export function useIntakeFormState(
       maintenancePlan: activeMaintenancePlan.name,
       maintenancePriceINR: activeMaintenancePlan.priceINR,
       maintenancePriceUSD: activeMaintenancePlan.priceUSD,
+      paymentStructure: formData.paymentStructure,
       totalCostINR: totalCost.totalINR,
       totalCostUSD: totalCost.totalUSD,
       timeline: formData.timeline,
@@ -664,7 +694,8 @@ export function useIntakeFormState(
 
   const handleCopyShareableUrl = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const selectedGoalObj = goals.find((g: GoalArchetype) => g.label === formData.projectGoal || g.id === formData.projectGoal);
+    const targetGoal = normalizeGoalLabel(formData.projectGoal);
+    const selectedGoalObj = goals.find((g: GoalArchetype) => g.label === formData.projectGoal || g.id === formData.projectGoal || normalizeGoalLabel(g.label) === targetGoal);
 
     const params = new URLSearchParams();
     params.set('type', serviceType || 'full');
@@ -673,6 +704,7 @@ export function useIntakeFormState(
     if (formData.selectedFeatures.length > 0) params.set('features', formData.selectedFeatures.join(','));
     if (formData.selectedBrandAssetId) params.set('brand', formData.selectedBrandAssetId);
     if (formData.selectedMaintenanceId) params.set('care', formData.selectedMaintenanceId);
+    if (formData.paymentStructure === '40/30/30') params.set('split', '40/30/30');
     params.set('currency', currency);
 
     const shareableUrl = `${window.location.origin}/scoping?${params.toString()}`;
@@ -699,9 +731,17 @@ export function useIntakeFormState(
   }, [activePopoverId]);
 
   const handleGoalChange = useCallback((newGoalLabel: string) => {
-    const archetype = goals.find((g: GoalArchetype) => g.label === newGoalLabel || g.id === newGoalLabel) || goals[0];
+    const targetGoal = normalizeGoalLabel(newGoalLabel);
+    const matched = goals.find(
+      (g: GoalArchetype) =>
+        g.label === newGoalLabel ||
+        g.id === newGoalLabel ||
+        normalizeGoalLabel(g.label) === targetGoal
+    );
+    const archetype = matched || goals[0];
+    const canonicalGoalLabel = matched ? normalizeGoalLabel(matched.label) : (targetGoal || newGoalLabel);
     const newEngineId = archetype.recommendedEngineId;
-    const autoOutcome = archetype.primaryOutcome || archetype.description;
+    const autoOutcome = normalizeGoalLabel(archetype.primaryOutcome || archetype.description);
 
     const formerCompulsoryIds = new Set(
       currentArchetype.compulsoryFeatureLabels
@@ -723,7 +763,7 @@ export function useIntakeFormState(
 
       return {
         ...prev,
-        projectGoal: newGoalLabel,
+        projectGoal: canonicalGoalLabel,
         businessKPI: autoOutcome,
         selectedBaseEngineId: newEngineId,
         selectedFeatures: Array.from(mergedIds),
@@ -733,8 +773,10 @@ export function useIntakeFormState(
   }, [goals, currentArchetype, features, brandAssets, labelToId]);
 
   const applyBlueprint = useCallback((blueprint: ParseIntentResponse) => {
+    const targetArchetype = normalizeGoalLabel(blueprint.archetypeId || '');
     const matchedGoal = goals.find((g: GoalArchetype) => g.id === blueprint.archetypeId) ||
                         goals.find((g: GoalArchetype) => g.label === blueprint.archetypeId) ||
+                        goals.find((g: GoalArchetype) => normalizeGoalLabel(g.label) === targetArchetype) ||
                         goals[0];
 
     if (matchedGoal) {
@@ -761,11 +803,11 @@ export function useIntakeFormState(
     const extraDeps = resolveFeatureDependencies(baseFeatureIds, features);
     const resolvedFeatureIds = Array.from(new Set([...baseFeatureIds, ...extraDeps]));
     const validFeatureIds = resolvedFeatureIds.filter((id) => features.some((f: FeatureItem) => f.id === id));
-    const autoOutcome = matchedGoal?.primaryOutcome || matchedGoal?.description || '';
+    const autoOutcome = normalizeGoalLabel(matchedGoal?.primaryOutcome || matchedGoal?.description || '');
 
     setFormData((prev: IntakeFormData) => ({
       ...prev,
-      projectGoal: matchedGoal?.label || prev.projectGoal,
+      projectGoal: matchedGoal ? normalizeGoalLabel(matchedGoal.label) : prev.projectGoal,
       businessKPI: autoOutcome || prev.businessKPI,
       selectedBaseEngineId: blueprint.baseEngineId || prev.selectedBaseEngineId,
       selectedFeatures: validFeatureIds,
@@ -797,6 +839,7 @@ export function useIntakeFormState(
         .map((f: FeatureItem) => f.label),
       brandAssetOption: totalCost.brandOpt.label,
       maintenancePlan: activeMaintenancePlan.name,
+      paymentStructure: formData.paymentStructure,
       totalCostINR: totalCost.totalINR,
       totalCostUSD: totalCost.totalUSD,
       currency,
@@ -857,6 +900,7 @@ export function useIntakeFormState(
     selectedFeatures?: string[];
     brandAssetOption?: string;
     maintenancePlan?: string;
+    paymentStructure?: string;
     timeline?: string;
   }) => {
     const params = new URLSearchParams({
@@ -873,6 +917,7 @@ export function useIntakeFormState(
     }
     if (payload.brandAssetOption) params.set('brand', payload.brandAssetOption);
     if (payload.maintenancePlan) params.set('plan', payload.maintenancePlan);
+    if (payload.paymentStructure === '40/30/30') params.set('paymentStructure', payload.paymentStructure);
     if (payload.timeline) params.set('timeline', payload.timeline);
     return `/dashboard?${params.toString()}`;
   }, []);
@@ -1325,6 +1370,8 @@ export function useIntakeFormState(
     confirmCascadeRemoval,
     cancelCascadeRemoval,
     buildQuestionnaireData,
+    buildScopePayload,
+    getDashboardRedirectUrl,
     buildQuickServiceData,
     handleDownloadPDF,
     handleDownloadQuickPDF,

@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => {
     invalidSignature: false,
   };
 
-  const mockScopeRow = {
+  const mockScopeRow: Record<string, unknown> = {
     id: 'scope-uuid-1',
     scope_code: 'SCOPE-10001',
     client_id: 'client-uuid-1',
@@ -16,25 +16,33 @@ const mocks = vi.hoisted(() => {
     total_cost_inr: 175000,
     total_cost_usd: 2500,
     currency: 'INR',
+    payment_structure: '50/50',
     deposit_paid: false,
+    beta_paid: false,
+    balance_paid: false,
   };
 
-  const mockInvoiceRow = {
+  const mockInvoiceRow: Record<string, unknown> = {
     id: 'invoice-uuid-1',
     scope_id: 'scope-uuid-1',
     customer_email: 'client@example.com',
     payment_status: 'pending',
     razorpay_payment_id: null,
+    amount: 52500,
+    currency: 'INR',
+    milestone_name: '50% Scope Deposit & Development Lock',
   };
 
   const makeSelectQuery = (data: unknown) => {
     const query: Record<string, ReturnType<typeof vi.fn>> = {
       eq: vi.fn(),
+      ilike: vi.fn(),
       or: vi.fn(),
       limit: vi.fn(),
       maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
     };
     query.eq.mockReturnValue(query);
+    query.ilike.mockReturnValue(query);
     query.or.mockReturnValue(query);
     query.limit.mockReturnValue(query);
     return query;
@@ -67,7 +75,7 @@ const mocks = vi.hoisted(() => {
     };
   });
 
-  return { state, fromFn, insertFn, upsertFn, updateFn };
+  return { state, mockScopeRow, mockInvoiceRow, fromFn, insertFn, upsertFn, updateFn };
 });
 
 vi.mock('@/lib/retrieverProvision', () => ({
@@ -309,6 +317,85 @@ describe('POST /api/webhooks/razorpay', () => {
     expect(scopeUpdate).toBeDefined();
     expect(scopeUpdate?.deposit_paid).toBe(true);
     expect(scopeUpdate?.metadata?.retriever_api_key).toBe('ret_api_key_secret_456');
+  });
+
+  it('creates 30% staging beta order and handles beta capture without marking scope fully paid', async () => {
+    mocks.mockScopeRow.payment_structure = '40/30/30';
+    mocks.mockScopeRow.deposit_paid = true;
+    mocks.mockScopeRow.beta_paid = false;
+    mocks.mockScopeRow.balance_paid = false;
+    mocks.mockInvoiceRow.milestone_name = '30% Staging Beta Milestone';
+
+    try {
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
+      process.env.RAZORPAY_KEY_SECRET = secret;
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'order_beta_30_123',
+          amount: 5250000,
+          currency: 'INR',
+        }),
+      }));
+
+      const orderReq = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({
+          scopeCode: 'SCOPE-10001',
+          milestoneType: 'beta',
+        }),
+      });
+
+      const orderRes = await createOrderPOST(orderReq);
+      expect(orderRes.status).toBe(200);
+      const orderJson = await orderRes.json();
+      expect(orderJson.orderId).toBe('order_beta_30_123');
+      expect(orderJson.amount).toBe(5250000);
+
+      mocks.updateFn.mockClear();
+
+      const webhookPayload = JSON.stringify({
+        event: 'payment.captured',
+        payload: {
+          payment: {
+            entity: {
+              id: 'pay_beta_30_999',
+              order_id: 'order_beta_30_123',
+              notes: { scope_code: 'SCOPE-10001', milestone_type: 'beta' },
+            },
+          },
+        },
+      });
+      const sig = crypto.createHmac('sha256', secret).update(webhookPayload).digest('hex');
+
+      const webhookReq = new Request('http://localhost/api/webhooks/razorpay', {
+        method: 'POST',
+        headers: {
+          'x-razorpay-signature': sig,
+          'content-type': 'application/json',
+        },
+        body: webhookPayload,
+      });
+
+      const webhookRes = await webhookPOST(webhookReq);
+      expect(webhookRes.status).toBe(200);
+
+      const updateCalls = mocks.updateFn.mock.calls as Array<[Record<string, unknown>]>;
+      const betaScopeUpdate = updateCalls.find((c) => c[0]?.beta_paid === true)?.[0];
+      expect(betaScopeUpdate).toBeDefined();
+      expect(betaScopeUpdate?.delivery_stage).toBe('staging');
+      expect(betaScopeUpdate?.balance_paid).toBeUndefined();
+      expect(betaScopeUpdate?.is_fully_paid).toBeUndefined();
+    } finally {
+      mocks.mockScopeRow.payment_structure = '50/50';
+      mocks.mockScopeRow.deposit_paid = false;
+      mocks.mockScopeRow.beta_paid = false;
+      mocks.mockScopeRow.balance_paid = false;
+      mocks.mockInvoiceRow.milestone_name = '50% Scope Deposit & Development Lock';
+      vi.unstubAllGlobals();
+    }
   });
 });
 

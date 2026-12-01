@@ -47,6 +47,7 @@ interface ScopingPageProps {
     brand?: string;
     care?: string;
     currency?: string;
+    split?: string;
   }>;
 }
 
@@ -63,19 +64,21 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
     brandId?: string;
     careId?: string;
     currency?: 'INR' | 'USD';
+    paymentStructure?: '50/50' | '40/30/30';
   } | null = null;
   
   const featureIds = params?.features ? params.features.split(',').map(f => f.trim()).filter(Boolean) : undefined;
   const currency = params?.currency?.toUpperCase() === 'USD' ? 'USD' : params?.currency?.toUpperCase() === 'INR' ? 'INR' : undefined;
+  const paymentStructure = params?.split === '40/30/30' ? '40/30/30' : undefined;
 
   if (params?.type === 'full') {
-    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency };
+    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure };
   } else if (params?.type === 'quick') {
     preset = { serviceType: 'quick', quickServiceId: params?.service };
   } else if (params?.type === 'care') {
     preset = { serviceType: 'care' };
-  } else if (params?.engine || params?.goal || featureIds || params?.brand || params?.care || currency) {
-    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency };
+  } else if (params?.engine || params?.goal || featureIds || params?.brand || params?.care || currency || paymentStructure) {
+    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure };
   }
 
   const serviceJsonLd = {

@@ -60,12 +60,63 @@ export interface PromoDiscountInfo {
   discountAmountUSD: number;
 }
 
+export type PaymentStructure = '50/50' | '40/30/30';
+
+export interface MilestoneBreakdown {
+  paymentStructure: PaymentStructure;
+  deposit: number;
+  depositINR: number;
+  depositUSD: number;
+  beta: number;
+  betaINR: number;
+  betaUSD: number;
+  balance: number;
+  balanceINR: number;
+  balanceUSD: number;
+}
+
+export function normalizePaymentStructure(value?: string | null): PaymentStructure {
+  return value === '40/30/30' ? '40/30/30' : '50/50';
+}
+
+export function calculateMilestoneBreakdown(
+  netTotalINR: number,
+  netTotalUSD: number,
+  currency: Currency,
+  paymentStructure?: string | null
+): MilestoneBreakdown {
+  const normalized = normalizePaymentStructure(paymentStructure);
+  const safeINR = Math.max(0, Math.round(netTotalINR));
+  const safeUSD = Math.max(0, Math.round(netTotalUSD));
+
+  const depositINR = normalized === '40/30/30' ? Math.round(safeINR * 0.4) : Math.round(safeINR * 0.5);
+  const depositUSD = normalized === '40/30/30' ? Math.round(safeUSD * 0.4) : Math.round(safeUSD * 0.5);
+  const betaINR = normalized === '40/30/30' ? Math.round(safeINR * 0.3) : 0;
+  const betaUSD = normalized === '40/30/30' ? Math.round(safeUSD * 0.3) : 0;
+  const balanceINR = Math.max(0, safeINR - depositINR - betaINR);
+  const balanceUSD = Math.max(0, safeUSD - depositUSD - betaUSD);
+
+  return {
+    paymentStructure: normalized,
+    deposit: currency === 'INR' ? depositINR : depositUSD,
+    depositINR,
+    depositUSD,
+    beta: currency === 'INR' ? betaINR : betaUSD,
+    betaINR,
+    betaUSD,
+    balance: currency === 'INR' ? balanceINR : balanceUSD,
+    balanceINR,
+    balanceUSD,
+  };
+}
+
 export interface QuoteSelection {
   engineId: string;
   featureIds: string[];
   brandAssetId?: string;
   maintenancePlanId?: string;
   promoCode?: PromoDiscountInfo | null;
+  paymentStructure?: PaymentStructure | string;
 }
 
 export interface QuoteLineItem {
@@ -112,10 +163,17 @@ export interface QuoteResult {
   total: number;
   totalINR: number;
   totalUSD: number;
-  /** 50% upfront deposit and 50% delivery balance */
+  /** Selected milestone split schedule */
+  paymentStructure: PaymentStructure;
+  /** Upfront deposit (50% in 50/50, 40% in 40/30/30) */
   deposit: number;
   depositINR: number;
   depositUSD: number;
+  /** Mid-sprint beta / staging tranche (0 in 50/50, 30% in 40/30/30) */
+  beta: number;
+  betaINR: number;
+  betaUSD: number;
+  /** Final delivery balance (50% in 50/50, 30% in 40/30/30) */
   balance: number;
   balanceINR: number;
   balanceUSD: number;
@@ -178,15 +236,19 @@ export function calcQuote(
   const netTotalINR = Math.max(0, grossTotalINR - bundleDiscountAmountINR - promoDiscountAmountINR);
   const netTotalUSD = Math.max(0, grossTotalUSD - bundleDiscountAmountUSD - promoDiscountAmountUSD);
 
-  const depositINR = Math.round(netTotalINR * 0.5);
-  const depositUSD = Math.round(netTotalUSD * 0.5);
-  const balanceINR = netTotalINR - depositINR;
-  const balanceUSD = netTotalUSD - depositUSD;
+  const breakdown = calculateMilestoneBreakdown(
+    netTotalINR,
+    netTotalUSD,
+    currency,
+    selection.paymentStructure
+  );
+  const { paymentStructure, depositINR, depositUSD, betaINR, betaUSD, balanceINR, balanceUSD } = breakdown;
 
   const netTotal = currency === 'INR' ? netTotalINR : netTotalUSD;
   const grossTotal = currency === 'INR' ? grossTotalINR : grossTotalUSD;
-  const deposit = currency === 'INR' ? depositINR : depositUSD;
-  const balance = currency === 'INR' ? balanceINR : balanceUSD;
+  const deposit = breakdown.deposit;
+  const beta = breakdown.beta;
+  const balance = breakdown.balance;
 
   return {
     currency,
@@ -221,9 +283,13 @@ export function calcQuote(
     total: netTotal,
     totalINR: netTotalINR,
     totalUSD: netTotalUSD,
+    paymentStructure,
     deposit,
     depositINR,
     depositUSD,
+    beta,
+    betaINR,
+    betaUSD,
     balance,
     balanceINR,
     balanceUSD,

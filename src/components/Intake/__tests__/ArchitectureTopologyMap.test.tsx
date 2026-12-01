@@ -202,7 +202,7 @@ describe('ArchitectureTopologyMap Component', () => {
 
     // On a pure landing page, database is dormant; only Web platform + Security shield are active
     expect(screen.getByRole('button', { name: /Encrypted Cloud Database \(Dormant\)/i })).toBeInTheDocument();
-    expect(screen.getByText(/2 of 21 Components Active/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 of 23 Components Active/i)).toBeInTheDocument();
 
     // When client adds Auth, database activates!
     rerender(
@@ -250,12 +250,14 @@ describe('ArchitectureTopologyMap Component', () => {
     expect(screen.getByRole('button', { name: /Video Streaming Hub \(Dormant\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Real-Time Voice AI \(Dormant\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Third-Party Integrations \(Dormant\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI Credit & Usage Ledger \(Dormant\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Referral & Affiliate Engine \(Dormant\)/i })).toBeInTheDocument();
 
     // Activate them
     rerender(
       <ArchitectureTopologyMap
         selectedEngineId="saas"
-        selectedFeatureIds={['commerce', 'lms', 'crm', 'i18n', 'video', 'ai_voice_agent', 'integrations']}
+        selectedFeatureIds={['commerce', 'lms', 'crm', 'i18n', 'video', 'ai_voice_agent', 'integrations', 'credits_ledger', 'referral_affiliate']}
         allEngines={engines}
         allFeatures={features}
         currency="USD"
@@ -269,6 +271,8 @@ describe('ArchitectureTopologyMap Component', () => {
     expect(screen.getByRole('button', { name: /Video Streaming Hub \(Active\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Real-Time Voice AI \(Active\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Third-Party Integrations \(Active\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI Credit & Usage Ledger \(Active\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Referral & Affiliate Engine \(Active\)/i })).toBeInTheDocument();
   });
 
   it('displays layman business benefits and add-on CTA when inspecting a node', () => {

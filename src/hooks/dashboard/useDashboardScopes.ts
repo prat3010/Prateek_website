@@ -83,9 +83,11 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
         currency: curr,
         timeline,
         business_kpi: businessKpi,
+        payment_structure: (parsed.paymentStructure || parsed.payment_structure) === '40/30/30' ? '40/30/30' : '50/50',
         status: 'Draft Proposal',
         delivery_stage: 'architecture',
         deposit_paid: false,
+        beta_paid: false,
         metadata,
         created_at: new Date().toISOString(),
       };
@@ -105,6 +107,7 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
     const brand = searchParams.get('brand') || 'Standard';
     const plan = searchParams.get('plan') || 'Self-Managed (30-Day Warranty)';
     const timeline = searchParams.get('timeline') || 'Standard Turnaround (2-4 Weeks)';
+    const paymentStructure = searchParams.get('paymentStructure') === '40/30/30' ? '40/30/30' : '50/50';
     const metadata: Record<string, unknown> = {
       brandAssetOption: brand,
       maintenancePlan: plan,
@@ -130,9 +133,11 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
       total_cost_usd: canonical.totalUSD,
       currency: curr,
       timeline,
+      payment_structure: paymentStructure,
       status: 'Draft Proposal',
       delivery_stage: 'architecture',
       deposit_paid: false,
+      beta_paid: false,
       metadata,
       created_at: new Date().toISOString(),
     };

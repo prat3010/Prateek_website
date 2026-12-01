@@ -110,6 +110,8 @@ const NODE_POSITIONS: Record<string, NodePosition> = {
   node_payments: { x: 410, y: 156, width: 175, height: 68 },
   node_booking: { x: 410, y: 240, width: 175, height: 68 },
   node_lms: { x: 410, y: 324, width: 175, height: 68 },
+  node_credits_ledger: { x: 410, y: 408, width: 175, height: 68 },
+  node_referral_affiliate: { x: 410, y: 492, width: 175, height: 68 },
 
   // Column 4: AI Intelligence & Automation (X: 605)
   node_ai_rag: { x: 605, y: 72, width: 175, height: 68 },
@@ -169,13 +171,17 @@ const TOPOLOGY_CONNECTIONS: TopologyConnection[] = [
   { id: 'conn_auth_commerce', from: 'node_auth', to: 'node_commerce', label: 'Customer Account to Cart & Orders' },
   { id: 'conn_auth_booking', from: 'node_auth', to: 'node_booking', label: 'Authenticated Appointment Booking' },
   { id: 'conn_auth_lms', from: 'node_auth', to: 'node_lms', label: 'Student Enrollment & Progress Portal' },
+  { id: 'conn_auth_credits_ledger', from: 'node_auth', to: 'node_credits_ledger', label: 'Authenticated Token Wallet & Usage Ledger' },
+  { id: 'conn_auth_referral_affiliate', from: 'node_auth', to: 'node_referral_affiliate', label: 'Partner Attribution & Reward Tracking' },
 
   // Pillar 3 -> Pillar 3 & 5 (Commerce -> Payments, Invoicing, Email, Database)
   { id: 'conn_commerce_payments', from: 'node_commerce', to: 'node_payments', label: 'Checkout Cart to Payment Gateway' },
   { id: 'conn_booking_payments', from: 'node_booking', to: 'node_payments', label: 'Appointment Deposit Escrow' },
   { id: 'conn_lms_payments', from: 'node_lms', to: 'node_payments', label: 'Course Tuition Payment Checkout' },
+  { id: 'conn_credits_payments', from: 'node_credits_ledger', to: 'node_payments', label: 'Credit Top-Up & Metered Billing Sync' },
   { id: 'conn_payments_email', from: 'node_payments', to: 'node_email', label: 'Automated Receipts & Invoices' },
   { id: 'conn_payments_database', from: 'node_payments', to: 'node_database', label: 'Encrypted Transaction Ledgers' },
+  { id: 'conn_referral_database', from: 'node_referral_affiliate', to: 'node_database', label: 'Affiliate Attribution & Commission Ledger' },
 
   // Pillar 1 & 2 -> Pillar 4 (Web & Security -> AI & Automation)
   { id: 'conn_web_ai_rag', from: 'node_web', to: 'node_ai_rag', label: '24/7 AI Customer Knowledge Chat' },
@@ -430,6 +436,30 @@ export function ArchitectureTopologyMap({
         slaInfo: 'Interactive Student Tracking • Gated Content Access',
         activeWhenFeature: ['lms'],
       },
+      {
+        id: 'node_credits_ledger',
+        featureId: 'credits_ledger',
+        tierId: 'commerce',
+        title: 'AI Credit & Usage Ledger',
+        subtitle: 'Token Metering & Top-Ups',
+        laymanDesc: 'Tracks user token wallets, deducts AI credits per action atomically, and triggers top-up billing when balances run low.',
+        howItFits: 'Connects Auth sessions to the Payment Gateway so every AI generation is metered without margin leakage.',
+        specs: 'Atomic PostgreSQL Credit Ledger, Idempotent Usage Middleware, Balance Top-Up Hooks',
+        slaInfo: 'Zero Double-Spend • Real-Time Quota Guardrails',
+        activeWhenFeature: ['credits_ledger'],
+      },
+      {
+        id: 'node_referral_affiliate',
+        featureId: 'referral_affiliate',
+        tierId: 'commerce',
+        title: 'Referral & Affiliate Engine',
+        subtitle: 'Partner Links & Rewards',
+        laymanDesc: 'Gives every user or partner a unique tracking link, attributes conversions reliably, and issues bonus credits or commission payouts.',
+        howItFits: 'Captures referral attribution at signup and writes verified partner rewards straight to the cloud ledger.',
+        specs: 'First-Touch Cookie Attribution, Partner Code Generator, Automated Reward Ledger',
+        slaInfo: 'Tamper-Proof Attribution • Instant Reward Issuance',
+        activeWhenFeature: ['referral_affiliate'],
+      },
 
       // Pillar 4: AI Intelligence & Automation
       {
@@ -504,6 +534,8 @@ export function ArchitectureTopologyMap({
           'ai_agents',
           'ai_vision_ocr',
           'migration',
+          'credits_ledger',
+          'referral_affiliate',
         ],
       },
       {
@@ -595,7 +627,7 @@ export function ArchitectureTopologyMap({
 
   const renderSvgContent = () => (
     <svg
-      viewBox="0 0 1000 500"
+      viewBox="0 0 1000 580"
       className={styles.svgCanvas}
       role="img"
       aria-label="Architecture Topology Circuit Blueprint"
@@ -608,27 +640,27 @@ export function ArchitectureTopologyMap({
       </defs>
 
       {/* Pillar 1: Visitor Access (X: 10, Width: 195) */}
-      <rect x="10" y="15" width="195" height="470" className={styles.tierBackground} />
+      <rect x="10" y="15" width="195" height="555" className={styles.tierBackground} />
       <text x="20" y="38" className={styles.tierLabel}>1. VISITOR ACCESS</text>
       <text x="20" y="52" className={styles.tierSubtitleText}>Web, Mobile &amp; Global</text>
 
       {/* Pillar 2: Security & Core (X: 205, Width: 195) */}
-      <rect x="205" y="15" width="195" height="470" className={styles.tierBackground} />
+      <rect x="205" y="15" width="195" height="555" className={styles.tierBackground} />
       <text x="215" y="38" className={styles.tierLabel}>2. SECURITY &amp; CORE</text>
       <text x="215" y="52" className={styles.tierSubtitleText}>Protection, Auth &amp; Admin</text>
 
       {/* Pillar 3: Commerce & Monetization (X: 400, Width: 195) */}
-      <rect x="400" y="15" width="195" height="470" className={styles.tierBackground} />
+      <rect x="400" y="15" width="195" height="555" className={styles.tierBackground} />
       <text x="410" y="38" className={styles.tierLabel}>3. COMMERCE &amp; SALES</text>
       <text x="410" y="52" className={styles.tierSubtitleText}>Store, Payments &amp; Booking</text>
 
       {/* Pillar 4: AI & Automation (X: 595, Width: 195) */}
-      <rect x="595" y="15" width="195" height="470" className={styles.tierBackground} />
+      <rect x="595" y="15" width="195" height="555" className={styles.tierBackground} />
       <text x="605" y="38" className={styles.tierLabel}>4. AI &amp; AUTOMATION</text>
       <text x="605" y="52" className={styles.tierSubtitleText}>Knowledge, Voice &amp; Vision</text>
 
       {/* Pillar 5: Data & Integrations (X: 790, Width: 195) */}
-      <rect x="790" y="15" width="195" height="470" className={styles.tierBackground} />
+      <rect x="790" y="15" width="195" height="555" className={styles.tierBackground} />
       <text x="800" y="38" className={styles.tierLabel}>5. DATA &amp; WORKFLOWS</text>
       <text x="800" y="52" className={styles.tierSubtitleText}>Database, Email &amp; CRM</text>
 
