@@ -415,6 +415,42 @@ export function PricingSection() {
           </div>
         ))}
       </div>
+
+      <div
+        style={{
+          marginTop: "2.5rem",
+          padding: "1.5rem 2rem",
+          borderRadius: "12px",
+          border: "1px solid var(--border-subtle, rgba(148, 163, 184, 0.2))",
+          background: "var(--surface-card, rgba(15, 23, 42, 0.04))",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "1rem",
+        }}
+      >
+        <div>
+          <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 700 }}>
+            Prefer Self-Hosted? Retriever Appliance Source License
+          </h3>
+          <p style={{ margin: "0.35rem 0 0", opacity: 0.8, fontSize: "0.95rem" }}>
+            Own the full hexagonal FastAPI + pgvector + Ollama stack with 1-click Docker deployment.{" "}
+            {currencyMode === "inr"
+              ? "Builder ₹16,900 · Agency ₹42,000 · Enterprise ₹1,27,000 (one-time)."
+              : "Builder $199 · Agency $499 · Enterprise $1,499 (one-time)."}
+          </p>
+        </div>
+        <MagneticButton strength={0.2}>
+          <button
+            type="button"
+            onClick={() => router.push("/scoping?engine=saas")}
+            className="comic-btn comic-btn-outline"
+          >
+            License Source Code →
+          </button>
+        </MagneticButton>
+      </div>
     </section>
   );
 }

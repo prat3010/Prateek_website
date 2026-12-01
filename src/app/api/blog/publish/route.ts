@@ -5,7 +5,20 @@ import { timingSafeCompare } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function getConfirmationHtml(postTitle: string, targetSlug: string, slug: string, secret: string): string {
+  const safeTitle = escapeHtml(postTitle);
+  const safeTargetSlug = escapeHtml(targetSlug);
+  const safeSlug = escapeHtml(slug);
+  const safeSecret = escapeHtml(secret);
   return `
     <!DOCTYPE html>
     <html lang="en">
@@ -26,10 +39,10 @@ function getConfirmationHtml(postTitle: string, targetSlug: string, slug: string
     <body>
       <div class="card">
         <h1>Confirm Blog Publication</h1>
-        <p>You are about to publish <strong>"${postTitle}"</strong> to <code>/blog/${targetSlug}</code>.<br><br>Click below to confirm publication.</p>
+        <p>You are about to publish <strong>"${safeTitle}"</strong> to <code>/blog/${safeTargetSlug}</code>.<br><br>Click below to confirm publication.</p>
         <form method="POST" action="/api/blog/publish">
-          <input type="hidden" name="secret" value="${secret}" />
-          <input type="hidden" name="slug" value="${slug}" />
+          <input type="hidden" name="secret" value="${safeSecret}" />
+          <input type="hidden" name="slug" value="${safeSlug}" />
           <button type="submit" class="btn">Confirm & Publish Live</button>
         </form>
       </div>
@@ -39,6 +52,8 @@ function getConfirmationHtml(postTitle: string, targetSlug: string, slug: string
 }
 
 function getSuccessHtml(postTitle: string, targetSlug: string): string {
+  const safeTitle = escapeHtml(postTitle);
+  const safeTargetSlug = escapeHtml(targetSlug);
   return `
     <!DOCTYPE html>
     <html lang="en">
@@ -58,8 +73,8 @@ function getSuccessHtml(postTitle: string, targetSlug: string): string {
     <body>
       <div class="card">
         <h1>Post Published Live!</h1>
-        <p><strong>"${postTitle}"</strong> has been successfully published to <code>prateeq.in/blog</code> and Next.js cache has been revalidated.</p>
-        <a href="/blog/${targetSlug}" class="btn">View Live Blog Post →</a>
+        <p><strong>"${safeTitle}"</strong> has been successfully published to <code>prateeq.in/blog</code> and Next.js cache has been revalidated.</p>
+        <a href="/blog/${safeTargetSlug}" class="btn">View Live Blog Post →</a>
       </div>
     </body>
     </html>

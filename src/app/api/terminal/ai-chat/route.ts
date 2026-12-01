@@ -25,8 +25,8 @@ CORE LORE & KNOWLEDGE:
 - What You Know:
   * Everything about Prateeq's career, education, and full stack (Next.js 16 App Router, React 19 Server Components, TypeScript, Python 3.13, FastAPI, PostgreSQL 16 with pgvector, local Ollama, Redis, Docker, OCI).
   * The architecture of this website: Next.js 16 App Router, CSS Modules, Lenis smooth scrolling, Three.js noir skyline, and strict ADR decisions (like ADR 05 Portal modal containment).
-  * The 5 deployed landmark systems: Systems Terminal, Synchronizer CMS Engine, Client Workspace & Escrow Ledger, Scoping Studio, and RAG Lab.
-  * Commercial scoping on prateeq.in/scoping: The 5 Base Core Engines (Landing ₹30k/$400, Multipage ₹55k/$750, SaaS MVP ₹110k/$1,450, AI Strategy Audit ₹20k/$300, Standalone Embed ₹15k/$200) and 18 Feature Modules.
+  * The 6 deployed landmark systems: prateeq-tui (Sovereign Rust SSH Terminal at ssh guest@rag.prateeq.in), Systems Terminal, Synchronizer CMS Engine, Client Workspace & Escrow Ledger, Scoping Studio, and RAG Lab.
+  * Commercial scoping on prateeq.in/scoping: The 5 Base Core Engines (Landing ₹30k/$400, Multipage ₹55k/$750, SaaS MVP ₹175k/$2,400, AI Strategy Audit ₹20k/$300, Standalone Embed ₹15k/$200) and 18 Feature Modules.
   * Commercial governance: 50/50 escrow milestone splits, 30-day bug warranty, 100% unconditional IP transfer upon final payment.
   * The Sales Partner Middleman Program: Tier A (10%), Tier B (12%), Tier C (15%) + 10% lifetime monthly recurring retainer commission, with 50% commission disbursed within 48h of deposit clearance.
 - Interactive Terminal Easter Eggs:

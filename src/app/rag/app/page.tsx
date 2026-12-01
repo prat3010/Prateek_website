@@ -107,8 +107,14 @@ export default function RagAppStudioPage() {
       const resolvedTenant = data.tenantId;
       const resolvedUser = data.userId || user.id;
 
+      if (!data.apiKey) {
+        console.warn("RAG Studio workspace did not return a tenant API key.");
+        setClient(null);
+        return;
+      }
+
       setTenantId(resolvedTenant);
-      setApiKey(data.apiKey || token);
+      setApiKey(data.apiKey);
       setUserId(resolvedUser);
       setIsAdmin(data.role === "owner" || data.role === "admin");
       setPlanTier(data.planTier || "starter");
@@ -119,7 +125,7 @@ export default function RagAppStudioPage() {
       const cli = new RetrieverClient({
         apiUrl: process.env.NEXT_PUBLIC_RETRIEVER_API_URL || "https://rag.prateeq.in",
         tenantId: resolvedTenant,
-        apiKey: data.apiKey || token,
+        apiKey: data.apiKey,
         userId: resolvedUser,
       });
       setClient(cli);

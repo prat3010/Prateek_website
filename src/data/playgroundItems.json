@@ -80,6 +80,33 @@
     ]
   },
   {
+    "id": "saas-prateeq-tui",
+    "slug": "prateeq-tui",
+    "title": "prateeq-tui (Sovereign SSH Daemon)",
+    "tagline": "Zero-shell public SSH 2.0 virtual terminal built in pure Rust with Ratatui & russh.",
+    "description": "Connect directly from any terminal via `ssh guest@rag.prateeq.in`. Streams live portfolio telemetry, AI Twin SSE chat, and retro Snake inside a sandboxed 50 MB memory-capped Rust daemon with zero /bin/sh access.",
+    "kind": "saas",
+    "taxonomy": "ecosystem",
+    "isCommercial": false,
+    "appUrl": "/terminal",
+    "isEmbeddable": false,
+    "pricingModel": "Open Source",
+    "techStack": ["Rust", "Ratatui", "russh", "Tokio", "Oracle VPS"],
+    "githubUrl": "https://github.com/prat3010/prateeq-tui",
+    "tags": ["Rust", "SSH Daemon", "TUI", "Zero-Shell Sandbox"],
+    "vibeCodedDate": "2026-11-15",
+    "featured": true,
+    "status": "live",
+    "metricsBadge": "SSH GUEST@RAG.PRATEEQ.IN",
+    "previewImage": "/images/project-systems-terminal.webp",
+    "highlights": [
+      "Pure-Rust russh server rejecting exec/subsystem requests (zero RCE surface)",
+      "Persistent Ed25519 host key & non-blocking concurrent API hydration",
+      "Real-time SSE AI Twin streaming with offline snapshot fallback",
+      "Hardened systemd unit capped at 50 MB RAM"
+    ]
+  },
+  {
     "id": "toy-snake",
     "slug": "snake",
     "title": "Cyber Snake 2088",

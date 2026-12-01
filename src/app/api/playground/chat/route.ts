@@ -78,12 +78,15 @@ export async function POST(req: NextRequest) {
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       console.error(`Retriever Playground API chat error [${res.status}]:`, errText);
-      return NextResponse.json({
-        reply: `[Neural Handshake Issue] Oracle Cloud VPS cognitive engine returned status ${res.status}. Falling back to internal engineering heuristic.`,
-        error: errText,
-        latencyMs,
-        cached: false,
-      });
+      return NextResponse.json(
+        {
+          reply: `[Neural Handshake Issue] Oracle Cloud VPS cognitive engine returned status ${res.status}.`,
+          error: errText,
+          latencyMs,
+          cached: false,
+        },
+        { status: 502 }
+      );
     }
 
     const data = await res.json();
