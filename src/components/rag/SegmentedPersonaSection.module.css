@@ -1,8 +1,20 @@
 .personaSection {
-  padding: 4rem 1rem;
+  padding: 3.5rem 2rem;
   max-width: 1240px;
-  margin: 0 auto;
+  margin: 2rem auto;
   text-align: center;
+  background: var(--surface-card);
+  border: var(--border-medium);
+  border-radius: var(--border-radius-xl);
+  box-shadow: var(--shadow-comic-lg);
+  position: relative;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .personaSection {
+    padding: 2.25rem 1.25rem;
+  }
 }
 
 .sectionHeader {
@@ -54,7 +66,7 @@
 }
 
 .personaCard {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: var(--border-medium);
   border-radius: var(--border-radius-lg, 14px);
   padding: 2rem;
@@ -96,7 +108,7 @@
   padding: 0.25rem 0.65rem;
   border-radius: 6px;
   border: var(--border-thin);
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   color: var(--color-text);
 }
 

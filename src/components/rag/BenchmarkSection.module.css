@@ -1,8 +1,14 @@
 .benchmarkContainer {
   width: 100%;
   max-width: 1100px;
-  margin: 0 auto;
-  padding: 2rem 1rem;
+  margin: 2rem auto;
+  padding: 3.5rem 2rem;
+  background: var(--surface-card);
+  border: var(--border-medium);
+  border-radius: var(--border-radius-xl);
+  box-shadow: var(--shadow-comic-lg);
+  position: relative;
+  z-index: 10;
 }
 
 .header {
@@ -53,7 +59,7 @@
 }
 
 .specCard {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: 1px solid var(--surface-glass-border);
   border-radius: 0.75rem;
   padding: 1.25rem;
@@ -85,7 +91,7 @@
 }
 
 .kpiCard {
-  background: var(--surface-elevated);
+  background: var(--surface-secondary);
   border: 1px solid var(--surface-glass-border);
   border-radius: 1rem;
   padding: 1.5rem;
@@ -135,7 +141,7 @@
 
 /* Concurrency Tier Viewer */
 .tierViewer {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: 1px solid var(--surface-glass-border);
   border-radius: 1rem;
   padding: 1.75rem;
@@ -293,6 +299,9 @@
 }
 
 @media (max-width: 640px) {
+  .benchmarkContainer {
+    padding: 2.25rem 1.25rem;
+  }
   .specGrid {
     grid-template-columns: 1fr;
   }

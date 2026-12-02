@@ -182,12 +182,8 @@ export function PricingSection() {
           });
         }
       })
-      .catch((err: unknown) => {
-        if (active) {
-          toast.error(
-            err instanceof Error ? err.message : "Failed to load live pricing catalog."
-          );
-        }
+      .catch(() => {
+        // Silently fall back to DEFAULT_PRICING_FALLBACK when live catalog is unreachable.
       });
 
     return () => {

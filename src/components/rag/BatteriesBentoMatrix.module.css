@@ -1,8 +1,20 @@
 .matrixSection {
-  padding: 4rem 1rem;
+  padding: 3.5rem 2rem;
   max-width: 1200px;
-  margin: 0 auto;
+  margin: 2rem auto;
   text-align: center;
+  background: var(--surface-card);
+  border: var(--border-medium);
+  border-radius: var(--border-radius-xl);
+  box-shadow: var(--shadow-comic-lg);
+  position: relative;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .matrixSection {
+    padding: 2.25rem 1.25rem;
+  }
 }
 
 .matrixHeader {
@@ -89,7 +101,7 @@
 }
 
 .batteryCard {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: var(--border-thin);
   border-radius: var(--border-radius-lg, 12px);
   padding: 1.5rem;
@@ -124,7 +136,7 @@
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--color-text-muted);
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   border: var(--border-thin);
   padding: 0.15rem 0.5rem;
   border-radius: 4px;
@@ -170,7 +182,7 @@
   font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   border: var(--border-thin);
   color: var(--color-link);
 }

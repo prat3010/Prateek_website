@@ -82,6 +82,7 @@ function buildUpstreamBody(
       limit: Math.min(5, Math.max(1, Math.round(requestedLimit))),
       enable_hybrid:
         typeof payload.enable_hybrid === 'boolean' ? payload.enable_hybrid : true,
+      enable_graph_search: payload.enable_graph_search === true,
       enable_colbert_rerank: payload.enable_colbert_rerank === true,
     };
   }

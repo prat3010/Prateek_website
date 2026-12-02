@@ -1,8 +1,20 @@
 .canvasSection {
-  padding: 4rem 1rem;
+  padding: 3.5rem 2rem;
   max-width: 1100px;
-  margin: 0 auto;
+  margin: 2rem auto;
   text-align: center;
+  background: var(--surface-card);
+  border: var(--border-medium);
+  border-radius: var(--border-radius-xl);
+  box-shadow: var(--shadow-comic-lg);
+  position: relative;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .canvasSection {
+    padding: 2.25rem 1.25rem;
+  }
 }
 
 .canvasHeader {
@@ -56,12 +68,12 @@
 }
 
 .fragmentedBox {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
 .retrieverBox {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: 2px solid var(--color-link);
   position: relative;
   overflow: hidden;
@@ -157,7 +169,7 @@
 }
 
 .metricsFooter {
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   border: var(--border-thin);
   border-radius: 10px;
   padding: 1rem;

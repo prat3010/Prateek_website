@@ -1,8 +1,20 @@
 .tcoSection {
-  padding: 4rem 1rem;
+  padding: 3.5rem 2rem;
   max-width: 1000px;
-  margin: 0 auto;
+  margin: 2rem auto;
   text-align: center;
+  background: var(--surface-card);
+  border: var(--border-medium);
+  border-radius: var(--border-radius-xl);
+  box-shadow: var(--shadow-comic-lg);
+  position: relative;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .tcoSection {
+    padding: 2.25rem 1.25rem;
+  }
 }
 
 .tcoHeader {
@@ -40,7 +52,7 @@
 }
 
 .tcoCard {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: var(--border-medium);
   border-radius: var(--border-radius-xl, 16px);
   padding: 2.5rem;
@@ -122,7 +134,7 @@
 }
 
 .outputColumn {
-  background: var(--surface-secondary);
+  background: var(--surface-card);
   border: var(--border-thin);
   border-radius: var(--border-radius-lg, 12px);
   padding: 1.75rem;
