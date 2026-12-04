@@ -8,7 +8,7 @@ import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { isAdminEmail } from '@/lib/auth';
-import { recalculateCanonicalScopeQuote } from '@/lib/pricing';
+import { recalculateCanonicalScopeQuote, type PricingCatalog } from '@/lib/pricing';
 import {
   LogOut,
   ShieldCheck,
@@ -51,6 +51,41 @@ export default function ClientDashboardPage() {
   const { user, loading, logout, loginWithGoogle, getAccessToken } = useAuth();
   const { theme } = useTheme();
   const isNoir = theme === 'noir';
+  const [liveResumeData, setLiveResumeData] = useState<ResumeData>(
+    () => resumeData as unknown as ResumeData
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/profile')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && typeof data === 'object' && data.intake) {
+          setLiveResumeData(data as ResumeData);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeCatalog = React.useMemo<PricingCatalog | undefined>(() => {
+    const intake = liveResumeData?.intake;
+    if (!intake?.engines || !intake?.features || !intake?.brandAssets || !intake?.maintenancePlans) {
+      return undefined;
+    }
+    return {
+      engines: intake.engines,
+      features: intake.features,
+      brandAssets: intake.brandAssets,
+      maintenancePlans: intake.maintenancePlans,
+      goals: intake.goals || [],
+      quickServices: intake.quickServices || [],
+      termsAndConditions: intake.termsAndConditions,
+      timelineOptions: intake.timelineOptions,
+    };
+  }, [liveResumeData]);
 
   useEffect(() => {
     if (!loading && user && isAdminEmail(user.email)) {
@@ -183,6 +218,7 @@ export default function ClientDashboardPage() {
     userEmail: user?.email,
     getAccessToken,
     setAuthGateError,
+    catalog: activeCatalog,
   });
 
   const {
@@ -741,14 +777,17 @@ export default function ClientDashboardPage() {
       setDownloadingPdfFormat('exec');
       const isNoir = theme === 'noir';
       const currency = (scope.currency === 'USD' ? 'USD' : 'INR') as 'INR' | 'USD';
-      const canonicalQuote = recalculateCanonicalScopeQuote({
-        baseEngineTitle: scope.base_engine,
-        selectedFeatures: scope.features,
-        brandAssetOption: scope.brand_asset,
-        maintenancePlan: scope.maintenance_plan,
-      });
+      const canonicalQuote = recalculateCanonicalScopeQuote(
+        {
+          baseEngineTitle: scope.base_engine,
+          selectedFeatures: scope.features,
+          brandAssetOption: scope.brand_asset,
+          maintenancePlan: scope.maintenance_plan,
+        },
+        activeCatalog
+      );
       await generateExecutiveBriefPDF(
-        resumeData as unknown as ResumeData,
+        liveResumeData,
         {
           companyName: scope.company_name || user?.user_metadata?.full_name || 'Client Scope',
           contactEmail: user?.email || '',
@@ -784,14 +823,17 @@ export default function ClientDashboardPage() {
       setDownloadingPdfFormat('sow');
       const isNoir = theme === 'noir';
       const currency = (scope.currency === 'USD' ? 'USD' : 'INR') as 'INR' | 'USD';
-      const canonicalQuote = recalculateCanonicalScopeQuote({
-        baseEngineTitle: scope.base_engine,
-        selectedFeatures: scope.features,
-        brandAssetOption: scope.brand_asset,
-        maintenancePlan: scope.maintenance_plan,
-      });
+      const canonicalQuote = recalculateCanonicalScopeQuote(
+        {
+          baseEngineTitle: scope.base_engine,
+          selectedFeatures: scope.features,
+          brandAssetOption: scope.brand_asset,
+          maintenancePlan: scope.maintenance_plan,
+        },
+        activeCatalog
+      );
       await generateQuestionnairePDF(
-        resumeData as unknown as ResumeData,
+        liveResumeData,
         {
           companyName: scope.company_name || user?.user_metadata?.full_name || 'Client Scope',
           contactEmail: user?.email || '',
@@ -1060,6 +1102,7 @@ export default function ClientDashboardPage() {
                 key={scope.id || scope.scope_code}
                 scope={scope}
                 changeOrders={scopeChangeOrders[scope.scope_code] || []}
+                maintenancePlans={activeCatalog?.maintenancePlans}
                 onOpenCustomizer={(s) => setCustomizingScope(s)}
                 onOpenSignoff={(s) => setSigningScope(s)}
                 onOpenProposalSuite={(s) => setProposalSuiteScope(s)}
@@ -1115,12 +1158,21 @@ export default function ClientDashboardPage() {
               <label style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>
                 Active Recurring Care Subscriptions
               </label>
-              {scopes.filter(s => s.maintenance_status === 'active' || (s.maintenance_plan && s.maintenance_plan !== 'None')).length === 0 ? (
-                <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', background: 'var(--surface-elevated)', padding: '12px', borderRadius: '6px' }}>
-                  No active Care Plan subscriptions found for this account.
-                </div>
-              ) : (
-                scopes.filter(s => s.maintenance_status === 'active' || (s.maintenance_plan && s.maintenance_plan !== 'None')).map(s => (
+              {(() => {
+                const activeSubscriptions = scopes.filter(
+                  (s) =>
+                    s.maintenance_status === 'active' ||
+                    s.maintenance_status === 'paused' ||
+                    (Boolean(s.maintenance_subscription_id) && s.maintenance_status !== 'cancelled')
+                );
+                if (activeSubscriptions.length === 0) {
+                  return (
+                    <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', background: 'var(--surface-elevated)', padding: '12px', borderRadius: '6px' }}>
+                      No active Care Plan subscriptions found for this account.
+                    </div>
+                  );
+                }
+                return activeSubscriptions.map((s) => (
                   <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', background: 'var(--surface-elevated)', border: '1px solid var(--border-color)', borderRadius: '8px', marginTop: '6px' }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--color-text)' }}>
@@ -1150,8 +1202,8 @@ export default function ClientDashboardPage() {
                       </button>
                     )}
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
 
             <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
@@ -1168,6 +1220,7 @@ export default function ClientDashboardPage() {
       <ScopeEditorModal
         scope={customizingScope}
         isOpen={Boolean(customizingScope)}
+        catalog={activeCatalog}
         onClose={() => setCustomizingScope(null)}
         onSaveDraft={updateScope}
         onSubmitChangeOrder={handleSubmitChangeOrder}

@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => {
         scope_id: 'scope-101',
         change_order_number: 'CO-SCOPE-10001-01',
         requested_by_email: 'client@example.com',
-        added_features: ['Custom AI Chatbot'],
+        added_features: ['Automated Email Workflows (Resend Transactional)'],
         removed_features: [],
         price_delta_inr: 25000,
         price_delta_usd: 350,
@@ -63,14 +63,15 @@ const mocks = vi.hoisted(() => {
         client_email: 'client@example.com',
         company_name: 'Acme Test Labs',
         deposit_paid: state.isPaid,
+        base_engine: 'Landing Page Core Engine',
         total_cost_inr: 100000,
         total_cost_usd: 1500,
         currency: 'INR',
-        features: ['Landing Page'],
-        added_features: ['Custom AI Chatbot'],
+        features: ['Automated Email Workflows (Resend Transactional)'],
+        added_features: ['Automated Email Workflows (Resend Transactional)'],
         removed_features: [],
-        price_delta_inr: 25000,
-        price_delta_usd: 350,
+        price_delta_inr: 10000,
+        price_delta_usd: 120,
         invoice_id: 'inv-co-1',
         status: 'invoiced',
       },
@@ -202,16 +203,16 @@ describe('POST /api/client/change-orders', () => {
     expect(body.error).toContain('Deposit has not been paid');
   });
 
-  it('creates change order and generates invoice on valid request', async () => {
+  it('creates change order and generates invoice on valid catalog request', async () => {
     const req = new Request('http://localhost/api/client/change-orders', {
       method: 'POST',
       headers: authorizedHeaders,
       body: JSON.stringify({
         scopeCode: 'SCOPE-10001',
-        addedFeatures: ['Custom AI Chatbot'],
+        addedFeatures: ['Headless Blog & CMS Content Management'],
         removedFeatures: [],
-        priceDeltaINR: 25000,
-        priceDeltaUSD: 350,
+        priceDeltaINR: 999, // Tampered client delta ignored in favor of catalog pricing
+        priceDeltaUSD: 1,
         timelineImpact: '+1 Week',
       }),
     });
@@ -220,6 +221,70 @@ describe('POST /api/client/change-orders', () => {
     const body = await res.json();
     expect(body.changeOrder).toBeDefined();
     expect(body.changeOrder.change_order_number).toBe('CO-SCOPE-10001-01');
+  });
+
+  it('rejects unrecognized non-catalog features from non-admin clients with 400', async () => {
+    mocks.state.isAdmin = false;
+    const req = new Request('http://localhost/api/client/change-orders', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-10001',
+        addedFeatures: ['Arbitrary Unrecognized Feature'],
+        removedFeatures: [],
+        priceDeltaINR: 1,
+        priceDeltaUSD: 1,
+        timelineImpact: '+1 Week',
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain('canonical catalog modules');
+  });
+
+  it('allows admin custom line-item override for non-catalog features', async () => {
+    mocks.state.isAdmin = true;
+    const req = new Request('http://localhost/api/client/change-orders', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-10001',
+        addedFeatures: ['Custom Enterprise Integration'],
+        removedFeatures: [],
+        priceDeltaINR: 25000,
+        priceDeltaUSD: 350,
+        timelineImpact: '+1 Week',
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+  });
+
+  it('expands transitive dependsOn features when creating a change order', async () => {
+    mocks.state.isAdmin = false;
+    const req = new Request('http://localhost/api/client/change-orders', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-10001',
+        addedFeatures: ['Booking & Appointments Module'],
+        removedFeatures: [],
+        timelineImpact: '+2 Weeks',
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    const insertArg = mocks.insertFn.mock.calls.find(
+      (c) => Array.isArray(c[0]?.added_features)
+    )?.[0];
+    expect(insertArg?.added_features).toEqual(
+      expect.arrayContaining([
+        'Booking & Appointments Module',
+        'Payment Gateway Integration (Razorpay)',
+        'User Auth & Client Portal (Google/Magic Link)',
+      ])
+    );
   });
 });
 
@@ -317,6 +382,79 @@ describe('PATCH /api/client/change-orders', () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.changeOrder.status).toBe('paid');
+    const scopeUpdatePayload = mocks.updateFn.mock.calls.find(
+      (c) => Array.isArray(c[0]?.features)
+    )?.[0];
+    expect(scopeUpdatePayload?.features).toEqual(
+      expect.arrayContaining(['Automated Email Workflows (Resend Transactional)'])
+    );
+    expect(scopeUpdatePayload?.pricing_snapshot).toBeDefined();
+  });
+
+  it('resolves transitive dependsOn features during mark_paid merge even if added_features only lists booking', async () => {
+    mocks.state.isAdmin = true;
+    mocks.state.changeOrderNotFound = false;
+    // 1st maybeSingle -> CO row; 2nd -> linkedScope (notification); 3rd -> full scope row (merge)
+    const scopeRow = {
+      id: 'scope-101',
+      scope_code: 'SCOPE-10001',
+      client_email: 'client@example.com',
+      company_name: 'Acme Test Labs',
+      base_engine: 'Landing Page Core Engine',
+      features: ['Automated Email Workflows (Resend Transactional)'],
+      brand_asset: 'All Brand Assets Ready (Figma, Adobe XD, Logo & Copy)',
+      maintenance_plan: 'Self-Managed (Complimentary 30-Day Warranty)',
+      total_cost_inr: 45000,
+      total_cost_usd: 550,
+      currency: 'INR',
+    };
+    mocks.maybeSingleFn
+      .mockResolvedValueOnce({
+        data: {
+          id: 'co-deps-1',
+          scope_id: 'scope-101',
+          change_order_number: 'CO-SCOPE-10001-02',
+          requested_by_email: 'client@example.com',
+          added_features: ['Booking & Appointments Module'],
+          removed_features: [],
+          price_delta_inr: 105000,
+          price_delta_usd: 1320,
+          invoice_id: 'inv-co-2',
+          status: 'invoiced',
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: scopeRow, error: null })
+      .mockResolvedValueOnce({ data: scopeRow, error: null });
+    mocks.singleFn.mockResolvedValueOnce({
+      data: {
+        id: 'co-deps-1',
+        change_order_number: 'CO-SCOPE-10001-02',
+        status: 'paid',
+      },
+      error: null,
+    });
+
+    const req = new Request('http://localhost/api/client/change-orders', {
+      method: 'PATCH',
+      headers: authorizedHeaders,
+      body: JSON.stringify({ changeOrderId: 'co-deps-1', action: 'mark_paid' }),
+    });
+    const res = await PATCH(req);
+    expect(res.status).toBe(200);
+    const scopeUpdatePayload = mocks.updateFn.mock.calls.find(
+      (c) => Array.isArray(c[0]?.features)
+    )?.[0];
+    expect(scopeUpdatePayload?.features).toEqual(
+      expect.arrayContaining([
+        'Automated Email Workflows (Resend Transactional)',
+        'Booking & Appointments Module',
+        'Payment Gateway Integration (Razorpay)',
+        'User Auth & Client Portal (Google/Magic Link)',
+      ])
+    );
+    expect(scopeUpdatePayload?.total_cost_inr).toBe(150000);
+    expect(scopeUpdatePayload?.pricing_snapshot?.features?.length).toBeGreaterThanOrEqual(4);
   });
 });
 

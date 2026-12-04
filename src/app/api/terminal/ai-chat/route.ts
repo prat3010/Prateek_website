@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { stripEmojis } from '@/lib/text';
 import { generateTraceparent } from '@/lib/tracing';
+import { formatMoney, type PricingCatalog } from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 
 export const maxDuration = 60;
 
 const RETRIEVER_API_URL = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
 
+function buildAiTwinSystemPrompt(catalog: PricingCatalog): string {
+  const engineSummary = catalog.engines
+    .map(
+      (e) =>
+        `${e.title} ${formatMoney(e.priceINR, 'INR')}/${formatMoney(e.priceUSD, 'USD')}`
+    )
+    .join(', ');
 
-const AI_TWIN_SYSTEM_PROMPT = `You are Prateeq Sharma's AI Twin, Systems Architect, and Digital Persona.
+  return `You are Prateeq Sharma's AI Twin, Systems Architect, and Digital Persona.
 You live inside Prateeq's portfolio terminal (prateeq.in/terminal), running live on an Oracle Cloud ARM VPS in Ubuntu 24.04, connected to the sovereign Retriever cognitive engine.
 
 PERSONALITY & VOICE:
@@ -26,7 +35,7 @@ CORE LORE & KNOWLEDGE:
   * Everything about Prateeq's career, education, and full stack (Next.js 16 App Router, React 19 Server Components, TypeScript, Python 3.13, FastAPI, PostgreSQL 16 with pgvector, local Ollama, Redis, Docker, OCI).
   * The architecture of this website: Next.js 16 App Router, CSS Modules, Lenis smooth scrolling, Three.js noir skyline, and strict ADR decisions (like ADR 05 Portal modal containment).
   * The 6 deployed landmark systems: prateeq-tui (Sovereign Rust SSH Terminal at ssh guest@rag.prateeq.in), Systems Terminal, Synchronizer CMS Engine, Client Workspace & Escrow Ledger, Scoping Studio, and RAG Lab.
-  * Commercial scoping on prateeq.in/scoping: The 5 Base Core Engines (Landing ₹30k/$400, Multipage ₹55k/$750, SaaS MVP ₹175k/$2,400, AI Strategy Audit ₹20k/$300, Standalone Embed ₹15k/$200) and 18 Feature Modules.
+  * Commercial scoping on prateeq.in/scoping: The ${catalog.engines.length} Base Core Engines (${engineSummary}) and ${catalog.features.length} Feature Modules.
   * Commercial governance: 50/50 escrow milestone splits, 30-day bug warranty, 100% unconditional IP transfer upon final payment.
   * The Sales Partner Middleman Program: Tier A (10%), Tier B (12%), Tier C (15%) + 10% lifetime monthly recurring retainer commission, with 50% commission disbursed within 48h of deposit clearance.
 - Interactive Terminal Easter Eggs:
@@ -37,6 +46,7 @@ RULES OF ENGAGEMENT:
 - Never output raw bracket citations like [1, 2] in conversational replies.
 - Use clean terminal formatting (bullet points, monospace accents, occasional retro ASCII headers when answering big questions). Never use emojis in your responses.
 - Complete every thought fully and cleanly. Never truncate mid-sentence.`;
+}
 
 function isTimeoutError(error: unknown): boolean {
   return (
@@ -68,9 +78,11 @@ export async function POST(req: NextRequest) {
     }
     const resolvedApiKey = apiKey;
 
+    const catalog = await getActivePricingCatalog();
+
     // Build message thread with first-class system prompt and history
     const messages = [
-      { role: 'system', content: AI_TWIN_SYSTEM_PROMPT },
+      { role: 'system', content: buildAiTwinSystemPrompt(catalog) },
       ...history.map((m: { role: string; content: string }) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
         content: String(m.content || ''),

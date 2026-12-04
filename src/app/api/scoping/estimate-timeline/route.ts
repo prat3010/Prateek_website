@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { estimateScopeTimeline } from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import type { FeatureItem } from '@/data/resume';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
-
-const { features: rawFeatures } = questionnaireDefaults;
-const featureCatalog = rawFeatures as FeatureItem[];
 
 export async function POST(req: NextRequest) {
   const rl = await checkRateLimit(req, { scope: 'estimate-timeline', limit: 60, windowSeconds: 60 });
@@ -26,6 +23,7 @@ export async function POST(req: NextRequest) {
     body = {};
   }
 
+  const catalog = await getActivePricingCatalog();
   const selection = {
     engineId: body.engineId || 'saas',
     featureIds: Array.isArray(body.featureIds) ? body.featureIds : [],
@@ -33,7 +31,7 @@ export async function POST(req: NextRequest) {
     maintenancePlanId: body.maintenancePlanId || '',
   };
 
-  const result = estimateScopeTimeline(selection, featureCatalog);
+  const result = estimateScopeTimeline(selection, catalog.features as FeatureItem[]);
   const response = NextResponse.json({
     ...result,
     isFallback: false,

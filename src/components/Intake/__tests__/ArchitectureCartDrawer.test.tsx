@@ -240,4 +240,26 @@ describe('ArchitectureCartDrawer', () => {
       expect(alert.textContent).toContain('Invalid or expired promo code');
     });
   });
+
+  it('renders 40/30/30 milestone split labels dynamically for high-value scopes', () => {
+    const milestoneQuote = calcQuote(engines, features, brandAssets, maintenancePlans, {
+      engineId: 'saas',
+      featureIds: ['auth', 'payments', 'ai_rag'],
+      brandAssetId: 'ready',
+      maintenancePlanId: 'self',
+      paymentStructure: '40/30/30',
+    }, 'INR');
+    expect(milestoneQuote.paymentStructure).toBe('40/30/30');
+
+    render(
+      <ArchitectureCartDrawer
+        {...defaultProps}
+        quote={milestoneQuote}
+      />
+    );
+
+    expect(screen.getByText(/40% Upfront Deposit/i)).toBeDefined();
+    expect(screen.getByText(/30% Staging Beta/i)).toBeDefined();
+    expect(screen.getByText(/30% Final Balance/i)).toBeDefined();
+  });
 });

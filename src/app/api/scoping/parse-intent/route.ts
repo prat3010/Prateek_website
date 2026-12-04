@@ -1,13 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
-import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { resolveFeatureDependencies } from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import type { FeatureItem } from '@/data/resume';
 import { RetrieverClient, type ParseIntentRequest, type ParseIntentResponse } from '@/lib/rag-client';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
 
-const { features: rawFeatures } = questionnaireDefaults;
+function normalizeBrandAssetId(raw?: string): string {
+  const lower = (raw || '').toLowerCase().trim();
+  if (lower === 'scratch' || lower === 'comprehensive') return 'scratch';
+  if (lower === 'copy' || lower === 'basic') return 'copy';
+  return 'ready';
+}
 
-const featureCatalog = rawFeatures as FeatureItem[];
+function normalizeMaintenancePlanId(raw?: string): string {
+  const lower = (raw || '').toLowerCase().trim();
+  if (lower === 'premium') return 'premium';
+  if (lower === 'standard' || lower === 'growth') return 'standard';
+  if (lower === 'basic' || lower === 'essential') return 'basic';
+  if (lower === 'self') return 'self';
+  return 'standard';
+}
 
 /**
  * Intelligent Semantic Intent Classifier & Catalog Matcher
@@ -32,7 +44,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'voice_ai_agent_app',
       baseEngineId: 'saas',
       featureIds: ['ai_voice_agent', 'ai_rag', 'auth', 'admin', 'email'],
-      brandAssetId: 'comprehensive',
+      brandAssetId: 'scratch',
       maintenancePlanId: 'premium',
       suggestedTimeline: '4 to 5 Weeks',
       confidenceScore: 0.97,
@@ -47,7 +59,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'autonomous_agents',
       baseEngineId: 'saas',
       featureIds: ['ai_agents', 'ai_rag', 'auth', 'admin', 'email', 'integrations'],
-      brandAssetId: 'comprehensive',
+      brandAssetId: 'scratch',
       maintenancePlanId: 'premium',
       suggestedTimeline: '4 to 5 Weeks',
       confidenceScore: 0.96,
@@ -62,7 +74,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'ai_rag_app',
       baseEngineId: 'saas',
       featureIds: ['ai_rag', 'auth', 'admin', 'email'],
-      brandAssetId: 'basic',
+      brandAssetId: 'copy',
       maintenancePlanId: 'premium',
       suggestedTimeline: '4 Weeks',
       confidenceScore: 0.98,
@@ -77,7 +89,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'vision_ocr_saas',
       baseEngineId: 'saas',
       featureIds: ['ai_vision_ocr', 'auth', 'payments', 'admin', 'email'],
-      brandAssetId: 'basic',
+      brandAssetId: 'copy',
       maintenancePlanId: 'standard',
       suggestedTimeline: '3 to 4 Weeks',
       confidenceScore: 0.95,
@@ -92,7 +104,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'lms_portal',
       baseEngineId: 'saas',
       featureIds: ['lms', 'auth', 'payments', 'cms', 'email'],
-      brandAssetId: 'comprehensive',
+      brandAssetId: 'scratch',
       maintenancePlanId: 'standard',
       suggestedTimeline: '4 Weeks',
       confidenceScore: 0.94,
@@ -107,7 +119,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'booking_appointments',
       baseEngineId: 'multipage',
       featureIds: ['booking', 'payments', 'auth', 'email'],
-      brandAssetId: 'basic',
+      brandAssetId: 'copy',
       maintenancePlanId: 'standard',
       suggestedTimeline: '2 to 3 Weeks',
       confidenceScore: 0.95,
@@ -122,8 +134,8 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'ecommerce',
       baseEngineId: 'multipage',
       featureIds: ['commerce', 'payments', 'auth', 'email', 'integrations'],
-      brandAssetId: 'comprehensive',
-      maintenancePlanId: 'growth',
+      brandAssetId: 'scratch',
+      maintenancePlanId: 'standard',
       suggestedTimeline: '2 to 3 Weeks',
       confidenceScore: 0.96,
       summaryRationale: 'Configured with product catalog, slide-over cart drawer, Razorpay/Stripe checkout, and inventory notifications.',
@@ -137,7 +149,7 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'crm_admin',
       baseEngineId: 'saas',
       featureIds: ['admin', 'auth', 'crm', 'migration', 'email'],
-      brandAssetId: 'provided',
+      brandAssetId: 'ready',
       maintenancePlanId: 'standard',
       suggestedTimeline: '3 to 4 Weeks',
       confidenceScore: 0.93,
@@ -152,8 +164,8 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'saas_app',
       baseEngineId: 'saas',
       featureIds: ['auth', 'payments', 'admin', 'email'],
-      brandAssetId: 'comprehensive',
-      maintenancePlanId: 'growth',
+      brandAssetId: 'scratch',
+      maintenancePlanId: 'standard',
       suggestedTimeline: '4 Weeks',
       confidenceScore: 0.95,
       summaryRationale: 'Configured with Full-Stack SaaS MVP Core, Supabase PostgreSQL, Google OAuth PKCE, Razorpay recurring subscriptions, and role-based admin center.',
@@ -167,8 +179,8 @@ function classifyIntentWithCatalog(prompt: string): {
       archetypeId: 'landing_page',
       baseEngineId: 'landing',
       featureIds: ['email'],
-      brandAssetId: 'basic',
-      maintenancePlanId: 'standard',
+      brandAssetId: 'copy',
+      maintenancePlanId: 'basic',
       suggestedTimeline: '1 Week',
       confidenceScore: 0.98,
       summaryRationale: 'Configured with high-converting single-page Landing Core Engine, responsive motion UI, reCAPTCHA v3, and automated lead capture.',
@@ -182,7 +194,7 @@ function classifyIntentWithCatalog(prompt: string): {
     archetypeId: 'business_multipage',
     baseEngineId: 'multipage',
     featureIds: ['email', 'cms', 'pwa'],
-    brandAssetId: 'basic',
+    brandAssetId: 'copy',
     maintenancePlanId: 'standard',
     suggestedTimeline: '2 Weeks',
     confidenceScore: 0.91,
@@ -256,8 +268,8 @@ export async function POST(req: NextRequest) {
             archetypeId: d.archetype_id || 'saas_app',
             baseEngineId: d.base_engine_id || 'saas',
             featureIds: Array.isArray(d.feature_ids) ? d.feature_ids : [],
-            brandAssetId: d.brand_asset_id || 'none',
-            maintenancePlanId: d.maintenance_plan_id || 'essential',
+            brandAssetId: normalizeBrandAssetId(d.brand_asset_id),
+            maintenancePlanId: normalizeMaintenancePlanId(d.maintenance_plan_id),
             suggestedTimeline: d.suggested_timeline || '3 to 4 Weeks',
             confidenceScore: typeof d.confidence_score === 'number' ? d.confidence_score : 0.9,
             summaryRationale: d.summary_rationale || 'Structured architecture blueprint generated by Retriever.',
@@ -278,10 +290,11 @@ export async function POST(req: NextRequest) {
       modelUsed = 'rule-based-fallback';
     }
 
-    // Always enforce transitive dependency resolution on selected features
+    // Always enforce transitive dependency resolution on selected features against active catalog
+    const catalog = await getActivePricingCatalog();
     const extraDependencies = resolveFeatureDependencies(
       classification.featureIds,
-      featureCatalog
+      catalog.features as FeatureItem[]
     );
     const resolvedFeatures = Array.from(
       new Set([...classification.featureIds, ...extraDependencies])

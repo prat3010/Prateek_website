@@ -644,10 +644,14 @@ export function ArchitectureCartDrawer({
               </div>
             </div>
 
-            {/* 50% Deposit Split */}
+            {/* Milestone Deposit Split */}
             <div className={styles.depositSplitCard}>
               <div className={styles.depositCol}>
-                <span className={styles.depositLabel}>50% Upfront Deposit (SOW Sign-off)</span>
+                <span className={styles.depositLabel}>
+                  {quote.paymentStructure === '40/30/30'
+                    ? '40% Upfront Deposit (SOW Sign-off)'
+                    : '50% Upfront Deposit (SOW Sign-off)'}
+                </span>
                 <span className={styles.depositValue}>
                   <NumberFlow
                     value={currency === 'INR' ? quote.depositINR : quote.depositUSD}
@@ -656,8 +660,24 @@ export function ArchitectureCartDrawer({
                   />
                 </span>
               </div>
+              {quote.paymentStructure === '40/30/30' && (
+                <div className={styles.depositCol}>
+                  <span className={styles.depositLabel}>30% Staging Beta</span>
+                  <span className={styles.depositValue}>
+                    <NumberFlow
+                      value={currency === 'INR' ? quote.betaINR : quote.betaUSD}
+                      locales={currency === 'INR' ? 'en-IN' : 'en-US'}
+                      format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+                    />
+                  </span>
+                </div>
+              )}
               <div className={styles.depositColRight}>
-                <span className={styles.depositLabel}>50% Milestone Balance (Delivery)</span>
+                <span className={styles.depositLabel}>
+                  {quote.paymentStructure === '40/30/30'
+                    ? '30% Final Balance (Delivery)'
+                    : '50% Milestone Balance (Delivery)'}
+                </span>
                 <span className={styles.depositValue}>
                   <NumberFlow
                     value={currency === 'INR' ? quote.balanceINR : quote.balanceUSD}

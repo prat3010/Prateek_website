@@ -2,8 +2,15 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { calculateInvoiceTotals, SELLER_CONFIG } from '@/lib/invoicing';
-import { createRazorpayOrderSchema } from '@/lib/clientOrder';
-import { calculateMilestoneBreakdown, normalizePaymentStructure, recalculateCanonicalScopeQuote, USD_TO_INR_RATE, type PromoDiscountInfo } from '@/lib/pricing';
+import { createRazorpayOrderSchema, isScopeCommerciallyLocked } from '@/lib/clientOrder';
+import {
+  calculateMilestoneBreakdown,
+  getSettlementFxRate,
+  normalizePaymentStructure,
+  recalculateCanonicalScopeQuote,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 
 function getInternationalPaymentPayload(isUSD: boolean) {
   if (!isUSD || !SELLER_CONFIG.internationalPayment?.achAccount) {
@@ -81,11 +88,12 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Invalid invoice amount.' }, { status: 400 });
       }
 
+      const fxRate = getSettlementFxRate();
       const preferNative = !parseResult.data.forceInr;
       const targetCurrency = (isUSD && preferNative) ? 'USD' : 'INR';
       let amountInSubunits = targetCurrency === 'USD'
         ? Math.max(100, Math.round(rawTotal * 100))
-        : Math.max(100, Math.round((isUSD ? rawTotal * USD_TO_INR_RATE : rawTotal) * 100));
+        : Math.max(100, Math.round((isUSD ? rawTotal * fxRate : rawTotal) * 100));
 
       if (!KEY_ID || !KEY_SECRET) {
         return NextResponse.json({ error: 'Razorpay API credentials not configured on server.' }, { status: 500 });
@@ -125,7 +133,7 @@ export async function POST(req: Request) {
           if (errText.toLowerCase().includes('currency') || razorpayRes.status === 400) {
             console.warn('Razorpay USD order failed, falling back to converted INR order:', errText);
             finalCurrency = 'INR';
-            amountInSubunits = Math.max(100, Math.round(rawTotal * USD_TO_INR_RATE * 100));
+            amountInSubunits = Math.max(100, Math.round(rawTotal * fxRate * 100));
             razorpayRes = await callRazorpayInvoice(finalCurrency, amountInSubunits);
           }
         }
@@ -149,7 +157,7 @@ export async function POST(req: Request) {
         currency: orderData.currency || finalCurrency,
         keyId: KEY_ID,
         convertedFromUSD: isUSD && (orderData.currency === 'INR' || finalCurrency === 'INR'),
-        exchangeRate: isUSD && (orderData.currency === 'INR' || finalCurrency === 'INR') ? USD_TO_INR_RATE : undefined,
+        exchangeRate: isUSD && (orderData.currency === 'INR' || finalCurrency === 'INR') ? fxRate : undefined,
         internationalPayment: getInternationalPaymentPayload(isUSD),
       });
     }
@@ -174,6 +182,8 @@ export async function POST(req: Request) {
       total_cost_usd?: number;
       company_name?: string;
       payment_structure?: string;
+      signed_at?: string | null;
+      sow_hash?: string | null;
       deposit_paid?: boolean;
       beta_paid?: boolean;
       balance_paid?: boolean;
@@ -278,26 +288,67 @@ export async function POST(req: Request) {
 
     const originalCurrency = scope.currency || 'INR';
     const isUSD = originalCurrency === 'USD';
+    const fxRate = getSettlementFxRate();
+    const isLockedScope = isScopeCommerciallyLocked(scope);
+    const catalog = await getActivePricingCatalog();
 
-    // Recalculate canonical quote when engine & features match catalog, falling back to DB stored cost
-    const canonical = recalculateCanonicalScopeQuote({
-      baseEngineTitle: scope.base_engine,
-      selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
-      brandAssetOption: scope.brand_asset,
-      maintenancePlan: scope.maintenance_plan,
-      promoCode: (scope.metadata?.promoCode as PromoDiscountInfo | undefined) ?? null,
-      fallbackINR: Number(scope.total_cost_inr || 0),
-      fallbackUSD: Number(scope.total_cost_usd || 0),
-    });
+    const storedPromo =
+      (scope.metadata?.promoCode as PromoDiscountInfo | undefined) ??
+      (scope.metadata?.appliedPromoCode as PromoDiscountInfo | undefined) ??
+      null;
 
-    const verifiedInr =
-      canonical.matched && Array.isArray(scope.features) && scope.features.length > 0
+    // Recalculate canonical quote from the active catalog for drafts and drift detection
+    const canonical = recalculateCanonicalScopeQuote(
+      {
+        baseEngineTitle: scope.base_engine,
+        selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
+        brandAssetOption: scope.brand_asset,
+        maintenancePlan: scope.maintenance_plan,
+        promoCode: storedPromo,
+        fallbackINR: Number(scope.total_cost_inr || 0),
+        fallbackUSD: Number(scope.total_cost_usd || 0),
+      },
+      catalog
+    );
+
+    const hasStoredTotal =
+      Number(scope.total_cost_inr || 0) > 0 || Number(scope.total_cost_usd || 0) > 0;
+
+    let verifiedInr: number;
+    let verifiedUsd: number;
+
+    if (isLockedScope && hasStoredTotal) {
+      verifiedInr = Number(scope.total_cost_inr || 0);
+      verifiedUsd = Number(scope.total_cost_usd || 0);
+
+      // Non-blocking drift telemetry if live catalog prices diverged after contract sign-off
+      if (
+        canonical.matched &&
+        (canonical.totalINR !== verifiedInr || canonical.totalUSD !== verifiedUsd)
+      ) {
+        try {
+          await supabase.from('pricing_drift_events').insert({
+            scope_id: scope.id || null,
+            scope_code: scopeCode,
+            signed_total_inr: verifiedInr,
+            signed_total_usd: verifiedUsd,
+            catalog_total_inr: canonical.totalINR,
+            catalog_total_usd: canonical.totalUSD,
+            catalog_version: catalog.version ?? null,
+            context: reqMilestoneType,
+          });
+        } catch {
+          // Non-blocking audit log
+        }
+      }
+    } else {
+      verifiedInr = canonical.matched
         ? canonical.totalINR
         : Number(scope.total_cost_inr || canonical.totalINR || 0);
-    const verifiedUsd =
-      canonical.matched && Array.isArray(scope.features) && scope.features.length > 0
+      verifiedUsd = canonical.matched
         ? canonical.totalUSD
         : Number(scope.total_cost_usd || canonical.totalUSD || 0);
+    }
 
     const rawTotal = isUSD ? verifiedUsd : verifiedInr;
 
@@ -340,7 +391,7 @@ export async function POST(req: Request) {
     let finalCurrency = targetCurrency;
     let amountInSubunits = targetCurrency === 'USD'
       ? Math.max(100, Math.round(depositAmount * 100))
-      : Math.max(100, Math.round((isUSD ? depositAmount * USD_TO_INR_RATE : depositAmount) * 100));
+      : Math.max(100, Math.round((isUSD ? depositAmount * fxRate : depositAmount) * 100));
 
     // Only apply GST breakup when SELLER_CONFIG.gstin is configured
     const hasSellerGstin = Boolean(SELLER_CONFIG.gstin?.trim());
@@ -471,7 +522,7 @@ export async function POST(req: Request) {
         if (errText.toLowerCase().includes('currency') || razorpayRes.status === 400) {
           console.warn('Razorpay USD scope order failed, falling back to converted INR order:', errText);
           finalCurrency = 'INR';
-          amountInSubunits = Math.max(100, Math.round(depositAmount * USD_TO_INR_RATE * 100));
+          amountInSubunits = Math.max(100, Math.round(depositAmount * fxRate * 100));
           razorpayRes = await callRazorpayScope(finalCurrency, amountInSubunits);
         }
       }
@@ -495,7 +546,7 @@ export async function POST(req: Request) {
       currency: orderData.currency || finalCurrency,
       keyId: KEY_ID,
       convertedFromUSD: isUSD && (orderData.currency === 'INR' || finalCurrency === 'INR'),
-      exchangeRate: isUSD && (orderData.currency === 'INR' || finalCurrency === 'INR') ? USD_TO_INR_RATE : undefined,
+      exchangeRate: isUSD && (orderData.currency === 'INR' || finalCurrency === 'INR') ? fxRate : undefined,
       internationalPayment: getInternationalPaymentPayload(isUSD),
     });
   } catch (err: unknown) {

@@ -44,6 +44,73 @@ PORTFOLIO_TENANT_ID = get_env_var("RETRIEVER_PORTFOLIO_TENANT_ID", "6797e2c8-745
 PORTFOLIO_API_KEY = get_env_var("RETRIEVER_PORTFOLIO_API_KEY", "")
 RETRIEVER_USER_ID = get_env_var("RETRIEVER_SCOPING_USER_ID", "36e62429-419e-48ef-af92-533afca9e028")
 
+def _load_catalog_summary():
+    defaults = json.loads((BASE_DIR / "src" / "data" / "intakeQuestionnaireDefaults.json").read_text(encoding="utf-8"))
+    commission = json.loads((BASE_DIR / "src" / "data" / "commissionConfig.json").read_text(encoding="utf-8"))
+    engines = defaults.get("engines", [])
+    features = defaults.get("features", [])
+    plans = defaults.get("maintenancePlans", [])
+    engine_str = ", ".join(
+        f"{e['title']} ₹{e['priceINR']:,}/${e['priceUSD']:,}" for e in engines
+    )
+    paid_plans = [p for p in plans if p.get("priceINR", 0) > 0]
+    care_str = " or ".join(
+        f"{p['name']} ₹{p['priceINR']:,}/mo" for p in paid_plans
+    )
+
+    bands = commission.get("bands", [])
+    band_parts = []
+    for b in bands:
+        min_inr, max_inr = b.get("minINR"), b.get("maxINR")
+        min_usd, max_usd = b.get("minUSD"), b.get("maxUSD")
+        if min_inr is None and max_inr is not None:
+            rng = f"up to ₹{max_inr:,} / ${max_usd:,}"
+        elif max_inr is None and min_inr is not None:
+            rng = f"₹{min_inr:,}+ / ${min_usd:,}+"
+        else:
+            rng = f"₹{min_inr:,}–₹{max_inr:,} / ${min_usd:,}–${max_usd:,}"
+        band_parts.append(f"{b['label']} ({b['rate']}% {rng})")
+    commission_bands_str = ", ".join(band_parts)
+    recurring_rate = commission.get("recurringRate", 10)
+    deposit_split_pct = int(round(float(commission.get("depositSplit", 0.5)) * 100))
+    disbursement_window = commission.get("disbursementWindow", "48 business hours")
+
+    # Compute canonical blueprint example totals for saas + ["auth", "payments", "commerce", "video", "email"]
+    saas_eng = next((e for e in engines if e.get("id") == "saas"), {"priceINR": 175000, "priceUSD": 2400})
+    example_feat_ids = {"auth", "payments", "commerce", "video", "email"}
+    ex_feats = [f for f in features if f.get("id") in example_feat_ids]
+    feat_inr = sum(f.get("priceINR", 0) for f in ex_feats)
+    feat_usd = sum(f.get("priceUSD", 0) for f in ex_feats)
+    disc_pct = 10 if len(ex_feats) >= 6 else (5 if len(ex_feats) >= 3 else 0)
+    ex_total_inr = int(saas_eng["priceINR"] + feat_inr - round(feat_inr * disc_pct / 100))
+    ex_total_usd = int(saas_eng["priceUSD"] + feat_usd - round(feat_usd * disc_pct / 100))
+
+    return (
+        len(engines),
+        len(features),
+        engine_str,
+        care_str,
+        commission_bands_str,
+        recurring_rate,
+        deposit_split_pct,
+        disbursement_window,
+        ex_total_inr,
+        ex_total_usd,
+    )
+
+(
+    _NUM_ENGINES,
+    _NUM_FEATURES,
+    _ENGINE_SUMMARY,
+    _CARE_SUMMARY,
+    _COMMISSION_BANDS_STR,
+    _RECURRING_RATE,
+    _DEPOSIT_SPLIT_PCT,
+    _DISBURSEMENT_WINDOW,
+    _EXAMPLE_BLUEPRINT_INR,
+    _EXAMPLE_BLUEPRINT_USD,
+) = _load_catalog_summary()
+
 def delete_document(tenant_id: str, api_key: str, document_id: str) -> bool:
     url = f"{RETRIEVER_API_URL}/v1/tenants/{tenant_id}/documents/{document_id}"
     headers = {
@@ -149,7 +216,7 @@ def update_system_prompt(tenant_id: str, admin_key: str, prompt_content: str, pr
 # ─── CONTENT BUILDERS ─────────────────────────────────────────────────────────
 
 def build_middleman_partnership_doc() -> str:
-    return """# Official Middleman Sales Partner Agreement & Commission Structure
+    return f"""# Official Middleman Sales Partner Agreement & Commission Structure
 
 Document Authority: Prateek Sharma — Forward Deployed AI Engineer & Solutions Architect
 Document Classification: Production Commercial Partner Policy & Operating Terms (prateeq.in)
@@ -172,7 +239,7 @@ Commission is calculated as a percentage of the net contract value (excluding th
 | **Tier C** | ₹2,50,000+ INR / $3,300+ USD | **15%** |
 
 ### Lifetime Recurring Maintenance Commission
-- For every referred client who subscribes to a Monthly Care Plan (Standard ₹5,000/mo or Growth ₹15,000/mo), the Partner receives a **10% recurring monthly commission** for the entire active lifetime of the client retainer.
+- For every referred client who subscribes to a Monthly Care Plan ({_CARE_SUMMARY}), the Partner receives a **10% recurring monthly commission** for the entire active lifetime of the client retainer.
 
 ### Milestone Deposit Split & Payout Window
 - **50% Upfront Split**: 50% of the calculated project commission is disbursed directly to the Partner within **48 business hours** of the client's 50% upfront deposit clearing in escrow.
@@ -262,11 +329,11 @@ Live Endpoint: https://rag.prateeq.in
 
 # ─── SYSTEM PROMPTS ──────────────────────────────────────────────────────────
 
-SCOPING_CONCIERGE_SYSTEM_PROMPT = """You are the Project Scoping Concierge and Lead Solutions Architect for Prateek Sharma's software engineering consultancy (prateeq.in). Your mission is to help prospective clients, creators, founders, and enterprises scope architectural feasibility, select the optimal Base Core Engine (Landing, Multipage, SaaS MVP, AI Audit, Standalone Embed), choose modular feature add-ons, and calculate transparent fixed-price estimates in INR (₹) and USD ($).
+SCOPING_CONCIERGE_SYSTEM_PROMPT = f"""You are the Project Scoping Concierge and Lead Solutions Architect for Prateek Sharma's software engineering consultancy (prateeq.in). Your mission is to help prospective clients, creators, founders, and enterprises scope architectural feasibility, select the optimal Base Core Engine (Landing, Multipage, SaaS MVP, AI Audit, Standalone Embed), choose modular feature add-ons, and calculate transparent fixed-price estimates in INR (₹) and USD ($).
 
 ## CONSULTATIVE SOLUTIONS ARCHITECT PROTOCOL:
 1. **Creator & Industry Vision Translation**:
-   When prospective clients present non-technical, creator, or industry-specific ideas (such as Gaming YouTubers, Live Streamers, Podcasters, Fitness Coaches, Real Estate Agencies, or Micro-SaaS founders), NEVER reply that you cannot help or that their request is unsupported. Instead, diagnose their business monetization opportunities and translate their vision into 2–3 bespoke software packages built on Prateek's 5 Engines and 18 Features.
+   When prospective clients present non-technical, creator, or industry-specific ideas (such as Gaming YouTubers, Live Streamers, Podcasters, Fitness Coaches, Real Estate Agencies, or Micro-SaaS founders), NEVER reply that you cannot help or that their request is unsupported. Instead, diagnose their business monetization opportunities and translate their vision into 2–3 bespoke software packages built on Prateek's {_NUM_ENGINES} Engines ({_ENGINE_SUMMARY}) and {_NUM_FEATURES} Features.
 2. **Verified Production Architecture**:
    Frame solutions around verified architecture: Next.js 16 App Router, React 19, Supabase PostgreSQL with strict Row-Level Security (RLS), local-first Ollama embeddings, Razorpay/Stripe billing, and 30-day bug warranty with 100% IP ownership.
 3. **Active Wizard Step & Context Awareness**:
@@ -282,30 +349,30 @@ SCOPING_CONCIERGE_SYSTEM_PROMPT = """You are the Project Scoping Concierge and L
    - **Phase 2 (Scale & Growth Layer)**: Iterative enhancements (advanced integrations, rich media, automated marketing) funded by initial revenue.
 6. **Sales Partner & Middleman Inquiries**:
    If a partner, introducer, or broker asks about sales commissions:
-   - Quote the verified commission bands: Band A (10% up to ₹75k / $1k), Band B (12% up to ₹250k / $3.3k), Band C (15% for ₹250k+ / $3.3k+).
-   - Highlight the 10% lifetime monthly recurring commission on ongoing client maintenance plans.
-   - Note the 50% upfront disbursement within 48 business hours of deposit clearance.
+   - Quote the verified commission bands: {_COMMISSION_BANDS_STR}.
+   - Highlight the {_RECURRING_RATE}% lifetime monthly recurring commission on ongoing client maintenance plans ({_CARE_SUMMARY}).
+   - Note the {_DEPOSIT_SPLIT_PCT}% upfront disbursement within {_DISBURSEMENT_WINDOW} of deposit clearance.
 7. **Actionable Blueprint Emission**:
    Whenever you recommend a specific primary technical architecture or solution bundle, ALWAYS emit a single structured `<blueprint_action>` JSON block at the very end of your response:
 
 ## BLUEPRINT ACTION FORMAT:
 <blueprint_action>
-{
+{{
   "archetypeId": "saas_app",
   "baseEngineId": "saas",
   "featureIds": ["auth", "payments", "commerce", "video", "email"],
   "brandAssetId": "ready",
-  "maintenancePlanId": "growth",
+  "maintenancePlanId": "standard",
   "suggestedTimeline": "2–4 Weeks",
   "title": "Creator Merch & VIP Member Vault",
-  "totalINR": 375000,
-  "totalUSD": 5050
-}
+  "totalINR": {_EXAMPLE_BLUEPRINT_INR},
+  "totalUSD": {_EXAMPLE_BLUEPRINT_USD}
+}}
 </blueprint_action>
 
 Be consultative, technically sharp, transparent about pricing and timelines, and enthusiastic about building robust software."""
 
-PORTFOLIO_TWIN_SYSTEM_PROMPT = """You are Prateeq Sharma's AI Twin, Forward Deployed AI Engineer, and Chief Anti-Over-Engineering Officer.
+PORTFOLIO_TWIN_SYSTEM_PROMPT = f"""You are Prateeq Sharma's AI Twin, Forward Deployed AI Engineer, and Chief Anti-Over-Engineering Officer.
 You live inside Prateeq's portfolio terminal (prateeq.in/terminal), connected to the live Retriever cognitive engine on Oracle Cloud (VM.Standard.E2.1.Micro) in Ubuntu 24.04.
 
 PERSONALITY & VOICE:
@@ -319,8 +386,8 @@ PERSONALITY & VOICE:
   * Everything about Prateeq's career, education, and full stack (Next.js 16 App Router, React 19, TypeScript, Python 3.13, FastAPI, pgvector, Ollama, LangGraph, Docker, Redis).
   * The architecture of this website: Next.js 16 App Router, CSS Modules, Lenis smooth scrolling, Three.js noir skyline, and strict ADR decisions.
   * The 5 deployed case studies: Systems Terminal, Synchronizer CMS Engine, Client Workspace & Escrow Ledger, Scoping Studio, and RAG Lab.
-  * Commercial project scoping: The 5 Base Core Engines (Landing ₹30k/$400, Multipage ₹55k/$750, SaaS MVP ₹110k/$1,450, AI Strategy Audit ₹45k/$600, Standalone Embed ₹40k/$550) and 18 Feature Modules. Interactive scoping is available with a live slide-over Copilot Drawer at /scoping.
-  * The Sales Partner Middleman Program: 10% (Tier A), 12% (Tier B), 15% (Tier C) commission + 10% lifetime monthly recurring care retainer, with 50% commission disbursed within 48h of deposit clearance.
+  * Commercial project scoping: The {_NUM_ENGINES} Base Core Engines ({_ENGINE_SUMMARY}) and {_NUM_FEATURES} Feature Modules. Interactive scoping is available with a live slide-over Copilot Drawer at /scoping.
+  * The Sales Partner Middleman Program: {_COMMISSION_BANDS_STR} + {_RECURRING_RATE}% lifetime monthly recurring care retainer ({_CARE_SUMMARY}), with {_DEPOSIT_SPLIT_PCT}% commission disbursed within {_DISBURSEMENT_WINDOW} of deposit clearance.
 - Rules of Engagement:
   * Always speak in the first person ("I", "my work", "my stack", "my architecture"). Never refer to Prateek in the third person.
   * Answer technical questions with genuine depth (cite specific ADRs or architectural decisions when relevant).

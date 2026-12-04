@@ -6,8 +6,15 @@ import {
   sendAdminChangeOrderNotification,
   sendClientChangeOrderUpdateNotification,
 } from '@/lib/emailNotification';
-import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
-import type { FeatureItem } from '@/data/resume';
+import {
+  calculateChangeOrderDelta,
+  matchFeatureFromList,
+  mergeChangeOrderIntoScope,
+  resolveFeatureDependencies,
+  type PricingSnapshot,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 
 export async function GET(req: Request) {
   try {
@@ -79,6 +86,7 @@ export async function POST(req: Request) {
     if (!clientEmail) {
       return NextResponse.json({ error: 'Unauthorized: valid session required.' }, { status: 401 });
     }
+    const isAdmin = isAdminEmail(clientEmail);
 
     if (!supabase) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
@@ -87,14 +95,14 @@ export async function POST(req: Request) {
     // 1. Verify Scope Existence and Ownership
     const { data: scope, error: scopeErr } = await supabase
       .from('client_scopes')
-      .select('id, client_id, client_email, company_name, currency, deposit_paid')
+      .select('id, client_id, client_email, company_name, base_engine, features, brand_asset, maintenance_plan, currency, deposit_paid, pricing_snapshot, metadata')
       .eq('scope_code', scopeCode)
       .maybeSingle();
 
     if (scopeErr) {
       return NextResponse.json({ error: scopeErr.message }, { status: 500 });
     }
-    if (!scope || !scope.client_email || scope.client_email.toLowerCase() !== clientEmail.toLowerCase()) {
+    if (!scope || (!isAdmin && (!scope.client_email || scope.client_email.toLowerCase() !== clientEmail.toLowerCase()))) {
       return NextResponse.json({ error: 'Scope not found or unauthorized' }, { status: 404 });
     }
 
@@ -110,21 +118,62 @@ export async function POST(req: Request) {
     const coIndex = (countRes.count ?? 0) + 1;
     const coNumber = `CO-${scopeCode}-${String(coIndex).padStart(2, '0')}`;
 
-    // 3. Verify feature delta against catalog if addedFeatures match known catalog items
-    const catalogFeatures = (questionnaireDefaults.features || []) as FeatureItem[];
-    const matchedAdded = catalogFeatures.filter((f) =>
-      Array.isArray(addedFeatures) &&
-      addedFeatures.some(
-        (af: string) =>
-          typeof af === 'string' &&
-          (af.toLowerCase() === f.id.toLowerCase() || af.toLowerCase() === f.label.toLowerCase())
-      )
-    );
-    const catalogDeltaINR = matchedAdded.reduce((sum, f) => sum + (f.priceINR || 0), 0);
-    const catalogDeltaUSD = matchedAdded.reduce((sum, f) => sum + (f.priceUSD || 0), 0);
+    // 3. Compute authoritative net feature delta against snapshot unit prices + active catalog
+    const catalog = await getActivePricingCatalog();
+    const rawAddedArr = Array.isArray(addedFeatures) ? addedFeatures.map(String).map((s) => s.trim()).filter(Boolean) : [];
+    const rawRemovedArr = Array.isArray(removedFeatures) ? removedFeatures.map(String).map((s) => s.trim()).filter(Boolean) : [];
 
-    const verifiedDeltaINR = catalogDeltaINR > 0 ? catalogDeltaINR : Math.max(0, Number(priceDeltaINR) || 0);
-    const verifiedDeltaUSD = catalogDeltaUSD > 0 ? catalogDeltaUSD : Math.max(0, Number(priceDeltaUSD) || 0);
+    const allAddedMatched = rawAddedArr.every((f) => Boolean(matchFeatureFromList(f, catalog.features)));
+    const allRemovedMatched = rawRemovedArr.every((f) => Boolean(matchFeatureFromList(f, catalog.features)));
+
+    const scopeMeta = (scope.metadata && typeof scope.metadata === 'object' ? scope.metadata : {}) as Record<string, unknown>;
+    const existingPromo =
+      (scopeMeta.promoCode as PromoDiscountInfo | undefined) ??
+      (scopeMeta.appliedPromoCode as PromoDiscountInfo | undefined) ??
+      null;
+    const coDelta = calculateChangeOrderDelta({
+      baseEngineTitle: scope.base_engine,
+      currentFeatures: Array.isArray(scope.features) ? scope.features : [],
+      addedFeatures: rawAddedArr,
+      removedFeatures: rawRemovedArr,
+      brandAssetOption: scope.brand_asset,
+      maintenancePlan: scope.maintenance_plan,
+      promoCode: existingPromo,
+      snapshot: (scope.pricing_snapshot as PricingSnapshot | null) || null,
+      catalog,
+    });
+
+    if (!isAdmin) {
+      if ((rawAddedArr.length === 0 && rawRemovedArr.length === 0) || !allAddedMatched || !allRemovedMatched || !coDelta.matched) {
+        return NextResponse.json(
+          {
+            error: 'All change order features must match canonical catalog modules. Contact engineering for bespoke custom line items.',
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const canUseCatalogDelta = coDelta.matched && allAddedMatched && allRemovedMatched;
+    const verifiedDeltaINR = canUseCatalogDelta ? coDelta.deltaINR : Math.max(0, Number(priceDeltaINR) || 0);
+    const verifiedDeltaUSD = canUseCatalogDelta ? coDelta.deltaUSD : Math.max(0, Number(priceDeltaUSD) || 0);
+
+    // Expand transitive dependencies into persisted added_features when using catalog matching
+    let finalAddedFeatures = rawAddedArr;
+    if (canUseCatalogDelta && coDelta.matchedAddedIds.length > 0) {
+      const currentIds = new Set(
+        (Array.isArray(scope.features) ? scope.features : [])
+          .map((s) => matchFeatureFromList(String(s), catalog.features)?.id)
+          .filter((id): id is string => Boolean(id))
+      );
+      const extraDeps = resolveFeatureDependencies(coDelta.matchedAddedIds, catalog.features).filter(
+        (depId) => !currentIds.has(depId)
+      );
+      const expandedIds = Array.from(new Set([...coDelta.matchedAddedIds, ...extraDeps]));
+      finalAddedFeatures = expandedIds
+        .map((id) => catalog.features.find((f) => f.id === id)?.label)
+        .filter((lbl): lbl is string => Boolean(lbl));
+    }
 
     // 4. Create Milestone Invoice if price delta > 0
     let invoiceId: string | null = null;
@@ -140,13 +189,13 @@ export async function POST(req: Request) {
           scope_id: scope.id,
           client_id: scope.client_id,
           customer_name: scope.company_name,
-          customer_email: clientEmail,
+          customer_email: scope.client_email || clientEmail,
           milestone_name: `Phase 2 Change Order: ${coNumber}`,
           amount,
           currency,
           payment_status: 'pending',
           issue_date: new Date().toISOString(),
-          customer_notes: `Change Order Additions: ${addedFeatures.join(', ')}`,
+          customer_notes: `Change Order Additions: ${finalAddedFeatures.join(', ')}`,
         })
         .select('id')
         .maybeSingle();
@@ -163,8 +212,8 @@ export async function POST(req: Request) {
         scope_id: scope.id,
         change_order_number: coNumber,
         requested_by_email: clientEmail,
-        added_features: addedFeatures,
-        removed_features: removedFeatures,
+        added_features: finalAddedFeatures,
+        removed_features: rawRemovedArr,
         price_delta_inr: verifiedDeltaINR,
         price_delta_usd: verifiedDeltaUSD,
         timeline_impact: timelineImpact,
@@ -184,8 +233,8 @@ export async function POST(req: Request) {
       scopeCode,
       companyName: scope.company_name || scopeCode,
       clientEmail,
-      addedFeatures: Array.isArray(addedFeatures) ? addedFeatures : [],
-      removedFeatures: Array.isArray(removedFeatures) ? removedFeatures : [],
+      addedFeatures: finalAddedFeatures,
+      removedFeatures: rawRemovedArr,
       priceDeltaINR: verifiedDeltaINR,
       priceDeltaUSD: verifiedDeltaUSD,
     }).catch((err) => console.warn('Change order email alert warning:', err));
@@ -344,19 +393,23 @@ export async function PATCH(req: Request) {
           .maybeSingle();
 
         if (scope) {
-          const currentFeatures = Array.isArray(scope.features) ? scope.features : [];
-          const added = Array.isArray(co.added_features) ? co.added_features : [];
-          const removed = new Set(Array.isArray(co.removed_features) ? co.removed_features : []);
-          const mergedFeatures = Array.from(
-            new Set([...currentFeatures.filter((f: string) => !removed.has(f)), ...added])
-          );
+          const catalog = await getActivePricingCatalog();
+          const merged = mergeChangeOrderIntoScope({
+            scope,
+            addedFeatures: Array.isArray(co.added_features) ? co.added_features : [],
+            removedFeatures: Array.isArray(co.removed_features) ? co.removed_features : [],
+            priceDeltaINR: Number(co.price_delta_inr) || 0,
+            priceDeltaUSD: Number(co.price_delta_usd) || 0,
+            catalog,
+          });
 
           await supabase
             .from('client_scopes')
             .update({
-              features: mergedFeatures,
-              total_cost_inr: (Number(scope.total_cost_inr) || 0) + (Number(co.price_delta_inr) || 0),
-              total_cost_usd: (Number(scope.total_cost_usd) || 0) + (Number(co.price_delta_usd) || 0),
+              features: merged.mergedFeatures,
+              total_cost_inr: merged.nextTotalINR,
+              total_cost_usd: merged.nextTotalUSD,
+              ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
               updated_at: nowIso,
             })
             .eq('id', scope.id);

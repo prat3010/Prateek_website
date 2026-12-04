@@ -1,4 +1,5 @@
 import { stripEmojis } from '@/lib/text';
+import type { PricingSnapshot } from '@/lib/pricing';
 
 export type ClientDeliveryStage = 'architecture' | 'engineering' | 'staging' | 'live';
 
@@ -42,6 +43,8 @@ export interface ClientScope {
   inspiration_links?: string;
   onboarding_checklist?: Record<string, boolean | string>;
   sow_hash?: string;
+  catalog_version?: number;
+  pricing_snapshot?: PricingSnapshot | null;
   retriever_tenant_id?: string;
   maintenance_subscription_id?: string;
   maintenance_status?: 'inactive' | 'active' | 'paused' | 'cancelled';
@@ -237,10 +240,28 @@ export interface ClientOrderRow {
   inspiration_links?: string;
   onboarding_checklist?: Record<string, boolean | string> | unknown;
   sow_hash?: string;
+  catalog_version?: number;
+  pricing_snapshot?: PricingSnapshot | null;
   retriever_tenant_id?: string;
   deliverables?: DeliverableEntity | unknown;
   metadata?: Record<string, unknown>;
   created_at?: string;
+}
+
+export function isScopeCommerciallyLocked(scope: {
+  signed_at?: string | null;
+  sow_hash?: string | null;
+  deposit_paid?: boolean | null;
+  beta_paid?: boolean | null;
+  balance_paid?: boolean | null;
+}): boolean {
+  return Boolean(
+    scope.signed_at ||
+      scope.sow_hash ||
+      scope.deposit_paid ||
+      scope.beta_paid ||
+      scope.balance_paid
+  );
 }
 
 export function dbToClientScope(row: ClientOrderRow): ClientScope {
@@ -289,6 +310,11 @@ export function dbToClientScope(row: ClientOrderRow): ClientScope {
     inspiration_links: row.inspiration_links || (checklistParsed.inspiration_links as string) || undefined,
     onboarding_checklist: checklistParsed,
     sow_hash: row.sow_hash,
+    catalog_version: typeof row.catalog_version === 'number' ? row.catalog_version : undefined,
+    pricing_snapshot:
+      row.pricing_snapshot && typeof row.pricing_snapshot === 'object'
+        ? (row.pricing_snapshot as PricingSnapshot)
+        : null,
     retriever_tenant_id: row.retriever_tenant_id,
     deliverables:
       row.deliverables && typeof row.deliverables === 'object'
@@ -332,6 +358,7 @@ export interface SaveScopePayload {
   paymentStructure?: '50/50' | '40/30/30' | string;
   signedAt?: string;
   signedByEmail?: string;
+  resetSignature?: boolean;
   onboardingChecklist?: Record<string, unknown>;
   sowHash?: string;
   retrieverTenantId?: string;
@@ -402,6 +429,7 @@ export const saveScopeSchema = {
         paymentStructure: typeof obj.paymentStructure === 'string' ? obj.paymentStructure : typeof obj.payment_structure === 'string' ? obj.payment_structure : '50/50',
         signedAt: typeof obj.signedAt === 'string' ? obj.signedAt : typeof obj.signed_at === 'string' ? obj.signed_at : undefined,
         signedByEmail: typeof obj.signedByEmail === 'string' ? obj.signedByEmail : typeof obj.signed_by_email === 'string' ? obj.signed_by_email : undefined,
+        resetSignature: Boolean(obj.resetSignature),
         onboardingChecklist: typeof obj.onboardingChecklist === 'object' && obj.onboardingChecklist !== null ? (obj.onboardingChecklist as Record<string, unknown>) : typeof obj.onboarding_checklist === 'object' && obj.onboarding_checklist !== null ? (obj.onboarding_checklist as Record<string, unknown>) : {},
         sowHash: typeof obj.sowHash === 'string' ? obj.sowHash : typeof obj.sow_hash === 'string' ? obj.sow_hash : undefined,
         retrieverTenantId: typeof obj.retrieverTenantId === 'string' ? obj.retrieverTenantId : typeof obj.retriever_tenant_id === 'string' ? obj.retriever_tenant_id : undefined,

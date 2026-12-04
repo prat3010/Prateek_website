@@ -1,5 +1,5 @@
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
-import { calcQuote, resolveFeatureDependencies, type Currency } from '@/lib/pricing';
+import { calcQuote, resolveFeatureDependencies, type Currency, type PricingCatalog } from '@/lib/pricing';
 import type {
   BaseEngineItem,
   FeatureItem,
@@ -504,8 +504,14 @@ export function computePhasedBreakdown(
   resolvedFeatures: string[],
   currency: Currency,
   brandAssetId: string,
-  maintenancePlanId: string
+  maintenancePlanId: string,
+  catalog?: PricingCatalog
 ): PhasedBreakdown {
+  const activeEngines = catalog?.engines?.length ? catalog.engines : engines;
+  const activeFeatures = catalog?.features?.length ? catalog.features : featureCatalog;
+  const activeBrands = catalog?.brandAssets?.length ? catalog.brandAssets : brandAssets;
+  const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
+
   const isAiOrDomain = (f: string) =>
     f.startsWith('ai_') || f === 'commerce' || f === 'booking' || f === 'lms' || f === 'video';
 
@@ -524,16 +530,16 @@ export function computePhasedBreakdown(
   }
 
   const phase1Resolved = Array.from(
-    new Set([...phase1FeatureIds, ...resolveFeatureDependencies(phase1FeatureIds, featureCatalog)])
+    new Set([...phase1FeatureIds, ...resolveFeatureDependencies(phase1FeatureIds, activeFeatures)])
   );
 
   const phase2FeatureIds = resolvedFeatures.filter((f) => !phase1Resolved.includes(f));
 
   const phase1Quote = calcQuote(
-    engines,
-    featureCatalog,
-    brandAssets,
-    maintenancePlans,
+    activeEngines,
+    activeFeatures,
+    activeBrands,
+    activePlans,
     {
       engineId: baseEngineId,
       featureIds: phase1Resolved,
@@ -544,10 +550,10 @@ export function computePhasedBreakdown(
   );
 
   const fullQuote = calcQuote(
-    engines,
-    featureCatalog,
-    brandAssets,
-    maintenancePlans,
+    activeEngines,
+    activeFeatures,
+    activeBrands,
+    activePlans,
     {
       engineId: baseEngineId,
       featureIds: resolvedFeatures,
@@ -558,11 +564,11 @@ export function computePhasedBreakdown(
   );
 
   const phase1FeatureLabels = phase1Resolved
-    .map((id) => featureCatalog.find((f) => f.id === id)?.label)
+    .map((id) => activeFeatures.find((f) => f.id === id)?.label)
     .filter(Boolean) as string[];
 
   const phase2FeatureLabels = phase2FeatureIds
-    .map((id) => featureCatalog.find((f) => f.id === id)?.label)
+    .map((id) => activeFeatures.find((f) => f.id === id)?.label)
     .filter(Boolean) as string[];
 
   const phase2INR = Math.max(0, fullQuote.netTotalINR - phase1Quote.netTotalINR);
@@ -607,27 +613,33 @@ export function buildCanonicalBlueprintBlock(
   targetFeatures: string[],
   blueprintRec: BlueprintRecommendation,
   currency: Currency,
-  hasExistingScope: boolean
+  hasExistingScope: boolean,
+  catalog?: PricingCatalog
 ): string {
   if (prose.toLowerCase().includes('escrow queue')) return '';
 
+  const activeEngines = catalog?.engines?.length ? catalog.engines : engines;
+  const activeFeatures = catalog?.features?.length ? catalog.features : featureCatalog;
+  const activeBrands = catalog?.brandAssets?.length ? catalog.brandAssets : brandAssets;
+  const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
+
   const effectiveFeatureIds = [...targetFeatures];
-  for (const feat of featureCatalog) {
+  for (const feat of activeFeatures) {
     const featRegex = new RegExp(`\\b${feat.id}\\b`, 'i');
     if (featRegex.test(prose) && !effectiveFeatureIds.includes(feat.id)) {
       effectiveFeatureIds.push(feat.id);
     }
   }
 
-  const extraDeps = resolveFeatureDependencies(effectiveFeatureIds, featureCatalog);
+  const extraDeps = resolveFeatureDependencies(effectiveFeatureIds, activeFeatures);
   const allFeatureIds = Array.from(new Set([...effectiveFeatureIds, ...extraDeps]));
-  const validFeatureIds = allFeatureIds.filter((id) => featureCatalog.some((f) => f.id === id));
+  const validFeatureIds = allFeatureIds.filter((id) => activeFeatures.some((f) => f.id === id));
 
   const quote = calcQuote(
-    engines,
-    featureCatalog,
-    brandAssets,
-    maintenancePlans,
+    activeEngines,
+    activeFeatures,
+    activeBrands,
+    activePlans,
     {
       engineId: targetEngineId,
       featureIds: validFeatureIds,
@@ -652,7 +664,8 @@ export function buildCanonicalBlueprintBlock(
       validFeatureIds,
       currency,
       blueprintRec.brandAssetId || 'ready',
-      blueprintRec.maintenancePlanId || 'standard'
+      blueprintRec.maintenancePlanId || 'standard',
+      catalog
     ),
   };
 

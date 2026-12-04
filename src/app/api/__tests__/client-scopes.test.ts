@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => {
   const state = {
     existingOrder: false,
     invalidToken: false,
+    lockedExistingScope: null as Record<string, unknown> | null,
   };
 
   const selectFn = vi.fn();
@@ -39,11 +40,14 @@ const mocks = vi.hoisted(() => {
     ],
     error: null,
   });
-  maybeSingleFn.mockImplementation(async () =>
-    state.existingOrder
+  maybeSingleFn.mockImplementation(async () => {
+    if (state.lockedExistingScope) {
+      return { data: state.lockedExistingScope, error: null };
+    }
+    return state.existingOrder
       ? { data: { id: 'client-1', scope_code: 'SCOPE-10001' }, error: null }
-      : { data: null, error: null }
-  );
+      : { data: null, error: null };
+  });
   updateFn.mockReturnValue(chain);
   insertFn.mockReturnValue(chain);
 
@@ -74,6 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.state.existingOrder = false;
   mocks.state.invalidToken = false;
+  mocks.state.lockedExistingScope = null;
 });
 
 const authorizedHeaders = { Authorization: 'Bearer valid-token' };
@@ -232,5 +237,182 @@ describe('POST /api/client/save-scope', () => {
     expect(scopeInsert).toBeDefined();
     expect(scopeInsert.signed_at).toBe(signedTimestamp);
     expect(scopeInsert.signed_by_email).toBe(signerEmail);
+    expect(scopeInsert.sow_hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('ignores forged client promoCode discountValue and re-validates server-side', async () => {
+    mocks.state.existingOrder = false;
+    const bodyWithForgedPromo = {
+      scopeCode: 'SCOPE-FORGE-1',
+      companyName: 'Forge Corp',
+      baseEngineTitle: 'Landing Page Core Engine',
+      selectedFeatures: [],
+      metadata: {
+        appliedPromoCode: {
+          code: 'FAKE99',
+          discountType: 'percentage',
+          discountValue: 99,
+          discountAmountINR: 29700,
+          discountAmountUSD: 396,
+        },
+      },
+    };
+
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify(bodyWithForgedPromo),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+
+    const insertedCalls = mocks.insertFn.mock.calls;
+    const scopeInsert = insertedCalls.find((call) => call[0]?.scope_code === 'SCOPE-FORGE-1')?.[0];
+    expect(scopeInsert).toBeDefined();
+    expect(scopeInsert.total_cost_inr).toBe(30000);
+    expect(scopeInsert.metadata.promoCode).toBeUndefined();
+    expect(scopeInsert.metadata.appliedPromoCode).toBeUndefined();
+  });
+
+  it('normalizes appliedPromoCode to canonical promoCode on server', async () => {
+    mocks.state.existingOrder = false;
+    const bodyWithAppliedPromo = {
+      scopeCode: 'SCOPE-APPLIED-1',
+      companyName: 'Applied Corp',
+      baseEngineTitle: 'Landing Page Core Engine',
+      selectedFeatures: [],
+      metadata: {
+        appliedPromoCode: {
+          code: 'PRATEEQ10',
+          discountType: 'percentage',
+          discountValue: 50, // Forged 50% instead of 10%
+        },
+      },
+    };
+
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify(bodyWithAppliedPromo),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+
+    const insertedCalls = mocks.insertFn.mock.calls;
+    const scopeInsert = insertedCalls.find((call) => call[0]?.scope_code === 'SCOPE-APPLIED-1')?.[0];
+    expect(scopeInsert.total_cost_inr).toBe(27000); // 10% off ₹30,000, not forged 50%
+    expect(scopeInsert.metadata.promoCode.code).toBe('PRATEEQ10');
+    expect(scopeInsert.metadata.appliedPromoCode).toBeUndefined();
+  });
+
+  it('blocks commercial mutation on a signed scope with 409 while allowing checklist updates', async () => {
+    mocks.state.lockedExistingScope = {
+      id: 'scope-locked-1',
+      scope_code: 'SCOPE-LOCKED-1',
+      client_email: 'client@example.com',
+      company_name: 'Locked Corp',
+      base_engine: 'Landing Page Core Engine',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 30000,
+      total_cost_usd: 400,
+      currency: 'INR',
+      payment_structure: '50/50',
+      signed_at: '2026-10-20T10:30:00.000Z',
+      sow_hash: 'abc123lockedhash',
+      deposit_paid: false,
+      metadata: {},
+    };
+
+    const tamperReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-LOCKED-1',
+        baseEngineTitle: 'Landing Page Core Engine',
+        selectedFeatures: ['User Auth & Client Portal (Google/Magic Link)'],
+      }),
+    });
+    const tamperRes = await POST(tamperReq);
+    expect(tamperRes.status).toBe(409);
+
+    const checklistReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-LOCKED-1',
+        baseEngineTitle: 'Landing Page Core Engine',
+        selectedFeatures: [],
+        brandAssetOption: 'Standard',
+        maintenancePlan: 'Self-Managed (30-Day Warranty)',
+        currency: 'INR',
+        onboardingChecklist: { domain_dns_ready: true },
+      }),
+    });
+    const checklistRes = await POST(checklistReq);
+    expect(checklistRes.status).toBe(200);
+    const updateCalls = mocks.updateFn.mock.calls;
+    const lastUpdate = updateCalls[updateCalls.length - 1]?.[0];
+    expect(lastUpdate.total_cost_inr).toBe(30000);
+    expect(lastUpdate.sow_hash).toBe('abc123lockedhash');
+
+    // Explicit draft revision (resetSignature: true) unlocks a signed-but-unpaid scope and clears signature fields
+    const reviseReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-LOCKED-1',
+        baseEngineTitle: 'Landing Page Core Engine',
+        selectedFeatures: ['User Auth & Client Portal (Google/Magic Link)'],
+        resetSignature: true,
+      }),
+    });
+    const reviseRes = await POST(reviseReq);
+    expect(reviseRes.status).toBe(200);
+    const reviseBody = await reviseRes.json();
+    expect(reviseBody.scope.signed_at).toBeNull();
+    expect(reviseBody.scope.sow_hash).toBe('');
+    expect(reviseBody.scope.total_cost_inr).toBe(55000);
+
+    // Paid scopes remain permanently locked even with resetSignature: true
+    mocks.state.lockedExistingScope.deposit_paid = true;
+    const paidTamperReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-LOCKED-1',
+        baseEngineTitle: 'Landing Page Core Engine',
+        selectedFeatures: [],
+        resetSignature: true,
+      }),
+    });
+    const paidTamperRes = await POST(paidTamperReq);
+    expect(paidTamperRes.status).toBe(409);
+  });
+
+  it('persists canonical pricing_snapshot and promo discount on Quick Service scopes', async () => {
+    mocks.state.existingOrder = false;
+    mocks.state.lockedExistingScope = null;
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-QUICK-1',
+        companyName: 'Quick Audit Co',
+        baseEngineTitle: 'Quick Service: SEO Audit',
+        selectedFeatures: ['seo_audit'],
+        metadata: {
+          promoCode: { code: 'PRATEEQ10' },
+        },
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.scope.pricing_snapshot).toBeDefined();
+    expect(body.scope.pricing_snapshot.grossTotalINR).toBe(30000);
+    expect(body.scope.pricing_snapshot.netTotalINR).toBe(27000);
+    expect(body.scope.total_cost_inr).toBe(27000);
   });
 });

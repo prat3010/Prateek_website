@@ -1,4 +1,4 @@
-import { calcQuote, resolveFeatureDependencies, type Currency } from '@/lib/pricing';
+import { calcQuote, resolveFeatureDependencies, type Currency, type PricingCatalog } from '@/lib/pricing';
 import {
   brandAssets,
   classifyPromptForBlueprint,
@@ -9,7 +9,27 @@ import {
   type ScopeContext,
 } from './blueprintCatalog';
 
-export const SCOPING_ARCHITECT_SYSTEM_PROMPT = `You are Prateek Sharma's Lead Solutions Architect and Conversational Scoping Copilot on prateeq.in/scoping.
+export function buildScopingArchitectSystemPrompt(
+  catalog?: Pick<PricingCatalog, 'engines' | 'features'>
+): string {
+  const activeEngines = catalog?.engines?.length ? catalog.engines : engines;
+  const activeFeatures = catalog?.features?.length ? catalog.features : featureCatalog;
+
+  const engineLines = activeEngines
+    .map(
+      (e, i) =>
+        `${i + 1}. ${e.title} ('${e.id}'): ₹${e.priceINR.toLocaleString('en-IN')} / $${e.priceUSD.toLocaleString('en-US')} — ${e.laymanDescription}`
+    )
+    .join('\n');
+
+  const featureLines = activeFeatures
+    .map((f) => {
+      const deps = f.dependsOn?.length ? ` (requires ${f.dependsOn.join(', ')})` : '';
+      return `- ${f.id}: ${f.label}${deps} — ₹${f.priceINR.toLocaleString('en-IN')} / $${f.priceUSD.toLocaleString('en-US')}`;
+    })
+    .join('\n');
+
+  return `You are Prateek Sharma's Lead Solutions Architect and Conversational Scoping Copilot on prateeq.in/scoping.
 You help prospective clients, startup founders, and creators architect custom web applications, SaaS MVPs, and AI platforms.
 
 PERSONALITY & VOICE:
@@ -17,34 +37,11 @@ PERSONALITY & VOICE:
 - Style: Speak in the first person ("I recommend", "my architecture", "we build"). Be transparent about engineering realities, timelines, and costs.
 - Domain Mastery: You have deep command of Next.js 16 App Router, React 19, TypeScript, Python FastAPI, PostgreSQL Row-Level Security (RLS), pgvector hybrid search, and multi-tenant systems.
 
-THE 5 BASE ENGINES (Fixed-Price Baseline):
-1. Landing Page Engine ('landing'): ₹30,000 / $400 (1–2 weeks) — Single-page high-conversion marketing presence with contact capture.
-2. Multi-Page Business Engine ('multipage'): ₹55,000 / $750 (2–3 weeks) — Full company web platform with dynamic pages, SEO, and CMS blog.
-3. SaaS MVP Core Engine ('saas'): ₹175,000 / $2,400 (3–4 weeks) — Complete software application core with database multi-tenancy, authentication, and user workspace.
-4. AI Strategy & Architecture Audit ('ai_strategy_audit'): ₹20,000 / $300 (1 week) — Low-risk 60-min discovery session + 3-page actionable architecture roadmap.
-5. Standalone Widget Embed ('standalone_embed'): ₹15,000 / $200 (1–2 weeks) — Embeddable JavaScript widget or micro-app.
+THE ${activeEngines.length} BASE ENGINES (Fixed-Price Baseline):
+${engineLines}
 
-THE 20 CANONICAL FEATURE MODULES (Add-on IDs):
-- auth: User Auth & Client Portal (Google OAuth 2.0 / Magic Links, Supabase RLS) — ₹25,000 / $350
-- payments: Payment Gateway Integration (Razorpay / Stripe, Subscriptions) — ₹45,000 / $600
-- cms: Headless Blog & CMS Content Management (Markdown parser) — ₹30,000 / $400
-- ai_rag: Private AI Knowledge Base / Vector Search (pgvector hybrid search) — ₹125,000 / $1,700
-- ai_agents: Autonomous AI Agents & Workflow Automation (DAG engine) — ₹135,000 / $1,800
-- admin: Admin Dashboard & Role Access Control (RBAC backoffice) — ₹75,000 / $1,000
-- email: Automated Email Workflows (Resend Transactional) — ₹15,000 / $200
-- booking: Booking & Appointments Module (calendar slots; requires payments, auth) — ₹50,000 / $700
-- commerce: E-Commerce Storefront & Cart Module (slide-over cart; requires payments, auth) — ₹75,000 / $1,000
-- lms: LMS & Online Course Portal Module (video progression; requires payments, auth) — ₹85,000 / $1,150
-- crm: CRM & Lead Management Module (pipeline & deal kanban; requires auth) — ₹60,000 / $800
-- pwa: Progressive Web App (PWA) & Offline Module — ₹35,000 / $450
-- i18n: Multilingual & i18n Localization Module — ₹30,000 / $400
-- integrations: Third-Party Integrations (Slack / Zapier / Webhooks) — ₹40,000 / $550
-- video: Video Hosting & Streaming Module (signed CDN playback) — ₹65,000 / $850
-- migration: Legacy Database & Data Migration (ETL pipeline) — ₹30,000 / $400
-- ai_voice_agent: Real-Time Voice AI Agent & WebRTC Call Assistant (LiveKit/Deepgram) — ₹95,000 / $1,250
-- ai_vision_ocr: Multimodal AI Vision & Document Processing Engine (Gemini OCR) — ₹75,000 / $1,000
-- credits_ledger: AI Token & Credit Usage Metering Ledger (requires auth) — ₹35,000 / $475
-- referral_affiliate: Viral Referral & Partner Attribution System (requires auth) — ₹30,000 / $400
+THE ${activeFeatures.length} CANONICAL FEATURE MODULES (Add-on IDs):
+${featureLines}
 
 RULES OF ENGAGEMENT:
 1. Always analyze the user's specific idea, recommend the ideal Base Engine, and list the exact Feature Modules needed.
@@ -52,12 +49,20 @@ RULES OF ENGAGEMENT:
 3. Reference official engine and feature catalog IDs and realistic pricing.
 4. Focus your response on consultative architectural advice, stack recommendations, and trade-offs. Do NOT output raw <blueprint_action> tags yourself; the scoping engine will attach the interactive blueprint action card automatically based on your recommended stack.
 5. Never use emojis in your responses; keep all headings and bullet points plain, crisp text.`;
+}
+
+export const SCOPING_ARCHITECT_SYSTEM_PROMPT = buildScopingArchitectSystemPrompt();
 
 export function buildFallbackResponseText(
   prompt: string,
   currency: Currency,
-  currentScope?: ScopeContext | null
+  currentScope?: ScopeContext | null,
+  catalog?: PricingCatalog
 ): string {
+  const activeEngines = catalog?.engines?.length ? catalog.engines : engines;
+  const activeFeatures = catalog?.features?.length ? catalog.features : featureCatalog;
+  const activeBrands = catalog?.brandAssets?.length ? catalog.brandAssets : brandAssets;
+  const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
   const p = prompt.toLowerCase();
   const blueprintRec = classifyPromptForBlueprint(prompt);
 
@@ -121,7 +126,7 @@ export function buildFallbackResponseText(
   // Ensure transitive feature dependencies are included
   const extraDependencies = resolveFeatureDependencies(
     targetFeatures,
-    featureCatalog
+    activeFeatures
   );
   const resolvedFeatures = Array.from(
     new Set([...targetFeatures, ...extraDependencies])
@@ -132,12 +137,12 @@ export function buildFallbackResponseText(
     (resolvedFeatures.some((f) => f.startsWith('ai_')) ? 'premium' : 'standard');
   const brandAssetId = blueprintRec.brandAssetId || 'ready';
 
-  // Calculate deterministic quote prices from questionnaire defaults
+  // Calculate deterministic quote prices from active catalog
   const quote = calcQuote(
-    engines,
-    featureCatalog,
-    brandAssets,
-    maintenancePlans,
+    activeEngines,
+    activeFeatures,
+    activeBrands,
+    activePlans,
     {
       engineId: targetEngineId,
       featureIds: resolvedFeatures,
@@ -149,11 +154,11 @@ export function buildFallbackResponseText(
 
   const totalINR = quote.netTotalINR;
   const totalUSD = quote.netTotalUSD;
-  const engineObj = engines.find((e) => e.id === targetEngineId);
+  const engineObj = activeEngines.find((e) => e.id === targetEngineId);
   const engineTitle = engineObj ? engineObj.title : targetEngineId.toUpperCase();
 
   const featureNames = resolvedFeatures
-    .map((id) => featureCatalog.find((f) => f.id === id)?.label)
+    .map((id) => activeFeatures.find((f) => f.id === id)?.label)
     .filter(Boolean) as string[];
 
   const phased = computePhasedBreakdown(
@@ -161,7 +166,8 @@ export function buildFallbackResponseText(
     resolvedFeatures,
     currency,
     brandAssetId,
-    maintenancePlanId
+    maintenancePlanId,
+    catalog
   );
 
   const blueprintActionJson = JSON.stringify(
@@ -244,13 +250,13 @@ ${contextPrefix}
 - **Engine:** ${engineTitle}
 - **Target Investment:** ${p1Price}
 - **Timeline:** ${phased.phase1.suggestedTimeline}
-- **Included Modules:** ${phased.phase1.featureIds.map((id) => featureCatalog.find((f) => f.id === id)?.label).filter(Boolean).join(', ')}
+- **Included Modules:** ${phased.phase1.featureIds.map((id) => activeFeatures.find((f) => f.id === id)?.label).filter(Boolean).join(', ')}
 - **Deliverables:** ${phased.phase1.deliverablesSummary}
 
 ### Phase 2: Scale & Automation (Deferred Add-on)
 - **Target Investment:** ${p2Price}
 - **Timeline:** ${phased.phase2.suggestedTimeline}
-- **Included Modules:** ${phased.phase2.featureIds.map((id) => featureCatalog.find((f) => f.id === id)?.label).filter(Boolean).join(', ') || 'Growth optimizations'}
+- **Included Modules:** ${phased.phase2.featureIds.map((id) => activeFeatures.find((f) => f.id === id)?.label).filter(Boolean).join(', ') || 'Growth optimizations'}
 - **Deliverables:** ${phased.phase2.deliverablesSummary}
 
 Tap **"Apply Phase 1 MVP"** below to update your live technical scope, or **"Apply Full Scope"** for the complete architecture.
@@ -266,8 +272,8 @@ ${blueprintActionJson}
 For your active configuration of **${resolvedFeatures.length} modules** on the **${engineTitle}**:
 
 ### Sprint Delivery Breakdown:
-- **Phase 1 (Sprint 1–2):** Core platform engine scaffolding, database architecture with Row-Level Security (RLS), and foundation modules (${resolvedFeatures.slice(0, 2).map((id) => featureCatalog.find((f) => f.id === id)?.label).filter(Boolean).join(', ')}).
-- **Phase 2 (Sprint ${resolvedFeatures.length <= 2 ? '2' : '3–4'}):** Feature matrix integration (${resolvedFeatures.slice(2).map((id) => featureCatalog.find((f) => f.id === id)?.label).filter(Boolean).join(', ') || 'real-time integrations'}), end-to-end automated testing, and client portal staging.
+- **Phase 1 (Sprint 1–2):** Core platform engine scaffolding, database architecture with Row-Level Security (RLS), and foundation modules (${resolvedFeatures.slice(0, 2).map((id) => activeFeatures.find((f) => f.id === id)?.label).filter(Boolean).join(', ')}).
+- **Phase 2 (Sprint ${resolvedFeatures.length <= 2 ? '2' : '3–4'}):** Feature matrix integration (${resolvedFeatures.slice(2).map((id) => activeFeatures.find((f) => f.id === id)?.label).filter(Boolean).join(', ') || 'real-time integrations'}), end-to-end automated testing, and client portal staging.
 - **Phase 3 (Final Handover):** Production deployment on Vercel/Oracle VPS edge, performance optimization, and 30-day bug warranty inception.
 
 <blueprint_action>

@@ -19,12 +19,16 @@ import {
 } from 'lucide-react';
 
 import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage } from '@/lib/clientOrder';
+import type { MaintenancePlanOption } from '@/data/resume';
+import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
+import { formatMoney, matchMaintenancePlan } from '@/lib/pricing';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface ScopeCardProps {
   scope: ClientScope;
   changeOrders: ScopeChangeOrderEntity[];
+  maintenancePlans?: MaintenancePlanOption[];
   onOpenCustomizer: (scope: ClientScope) => void;
   onOpenSignoff: (scope: ClientScope) => void;
   onOpenProposalSuite: (scope: ClientScope) => void;
@@ -35,52 +39,51 @@ interface ScopeCardProps {
   onActivateMaintenance?: (scope: ClientScope) => void;
 }
 
-const getMaintenanceMeta = (planStr: string, currency: 'INR' | 'USD') => {
-  const lower = (planStr || '').toLowerCase();
+export const getMaintenanceMeta = (
+  planStr: string,
+  currency: 'INR' | 'USD',
+  maintenancePlans?: MaintenancePlanOption[]
+) => {
   const isUsd = currency === 'USD';
-  if (lower.includes('premium') || lower.includes('sla')) {
-    return {
-      name: 'Premium AI & Dev SLA Care',
-      price: isUsd ? '$475 / month' : '₹35,000 / month',
-      sla: '24-Hour Priority SLA',
-      allocation: 'Up to 8 hrs dev allocation/mo',
-      highlights: 'AI vector DB & LLM latency tuning, SEO analytics reports, priority bug fixes',
-      planId: isUsd ? 'care_premium_usd' : 'care_premium_inr',
-    };
-  }
-  if (lower.includes('standard')) {
-    return {
-      name: 'Standard Care Plan',
-      price: isUsd ? '$140 / month' : '₹10,000 / month',
-      sla: '1 Business Day SLA',
-      allocation: '3–4 hrs dev allocation/mo',
-      highlights: 'Monthly content updates, page speed tuning, schema updates, daily automated backups',
-      planId: isUsd ? 'care_standard_usd' : 'care_standard_inr',
-    };
-  }
-  if (lower.includes('basic')) {
-    return {
-      name: 'Basic Care Plan',
-      price: isUsd ? '$70 / month' : '₹5,000 / month',
-      sla: '2 Business Days SLA',
-      allocation: 'Up to 1 hr dev allocation/mo',
-      highlights: 'Daily automated PostgreSQL backups, Vercel uptime monitoring, security dependency patches',
-      planId: isUsd ? 'care_basic_usd' : 'care_basic_inr',
-    };
-  }
+  const plans = (
+    maintenancePlans?.length
+      ? maintenancePlans
+      : questionnaireDefaults.maintenancePlans
+  ) as MaintenancePlanOption[];
+  const matched =
+    matchMaintenancePlan(planStr, plans) ||
+    plans.find((p) => p.id === 'self') ||
+    plans[0];
+
+  const tierKey =
+    matched?.id === 'premium' ||
+    matched?.id === 'standard' ||
+    matched?.id === 'basic' ||
+    matched?.id === 'self'
+      ? matched.id
+      : 'self';
+  const priceAmount = isUsd ? (matched?.priceUSD ?? 0) : (matched?.priceINR ?? 0);
+  const priceDisplay =
+    priceAmount > 0 ? `${formatMoney(priceAmount, currency)} / month` : formatMoney(0, currency);
+
   return {
-    name: 'Self-Managed (30-Day Warranty)',
-    price: isUsd ? '$0' : '₹0',
-    sla: '30-Day Post-Launch Warranty',
-    allocation: 'Full handover documentation',
-    highlights: 'Complimentary bug fixes for 30 days post-launch. Upgrade anytime to an active retainer.',
-    planId: isUsd ? 'care_basic_usd' : 'care_basic_inr',
+    id: tierKey,
+    name: matched?.name || 'Self-Managed (Complimentary 30-Day Warranty)',
+    price: priceDisplay,
+    hasPrice: priceAmount > 0,
+    sla: matched?.responseTime || '30-Day Post-Launch Warranty',
+    allocation: matched?.includedHours || 'Full handover documentation',
+    highlights:
+      matched?.laymanDescription ||
+      'Complimentary bug fixes for 30 days post-launch. Upgrade anytime to an active retainer.',
+    planId: tierKey === 'self' ? '' : `care_${tierKey}_${isUsd ? 'usd' : 'inr'}`,
   };
 };
 
 export function ScopeCard({
   scope,
   changeOrders,
+  maintenancePlans,
   onOpenCustomizer,
   onOpenSignoff,
   onOpenProposalSuite,
@@ -91,11 +94,16 @@ export function ScopeCard({
   onActivateMaintenance,
 }: ScopeCardProps) {
   const isDepositPaid = Boolean(scope.deposit_paid);
+  const isSignedUnpaid = Boolean((scope.signed_at || scope.signedAt || scope.sow_hash) && !isDepositPaid);
   const isBetaPaid = Boolean(scope.beta_paid);
   const isBalancePaid = Boolean(scope.balance_paid || scope.is_fully_paid);
   const deliveryStage = scope.delivery_stage || (isDepositPaid ? 'engineering' : 'architecture');
 
-  const maintMeta = getMaintenanceMeta(scope.maintenance_plan, (scope.currency === 'USD' ? 'USD' : 'INR'));
+  const maintMeta = getMaintenanceMeta(
+    scope.maintenance_plan,
+    scope.currency === 'USD' ? 'USD' : 'INR',
+    maintenancePlans
+  );
   const isMaintActive = scope.maintenance_status === 'active';
 
   const isThreePart = scope.payment_structure === '40/30/30';
@@ -157,6 +165,10 @@ export function ScopeCard({
               <span className={`${styles.statusBadge} ${styles.statusBadgeLive}`}>
                 <CheckCircle2 size={12} />{' '}
                 {isThreePart ? '40% Escrow Confirmed' : '50% Escrow Confirmed'}
+              </span>
+            ) : isSignedUnpaid ? (
+              <span className={`${styles.statusBadge} ${styles.statusBadgeArch}`}>
+                <Lock size={12} /> SOW Signed — Pending Deposit
               </span>
             ) : (
               <span className={`${styles.statusBadge} ${styles.statusBadgeArch}`}>
@@ -311,7 +323,7 @@ export function ScopeCard({
             </span>
           ) : (
             <span className={styles.retainerBadgeInactive}>
-              <Clock size={12} /> {scope.maintenance_plan?.includes('Warranty') ? 'Warranty Only' : 'Inactive Retainer'}
+              <Clock size={12} /> {!maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty') ? 'Warranty Only' : 'Inactive Retainer'}
             </span>
           )}
         </div>
@@ -320,7 +332,7 @@ export function ScopeCard({
           <div className={styles.retainerMetaItem}>
             <span className={styles.retainerMetaLabel}>Tier &amp; Price</span>
             <span className={styles.retainerMetaValue}>
-              {maintMeta.name} {maintMeta.price !== '$0' && maintMeta.price !== '₹0' ? `(${maintMeta.price})` : ''}
+              {maintMeta.name} {maintMeta.hasPrice ? `(${maintMeta.price})` : ''}
             </span>
           </div>
           <div className={styles.retainerMetaItem}>
@@ -347,7 +359,7 @@ export function ScopeCard({
           ) : (
             <>
               <span className={styles.retainerRenewalInfo}>
-                {maintMeta.price !== '$0' && maintMeta.price !== '₹0'
+                {maintMeta.hasPrice
                   ? `Automated recurring monthly retainer (${maintMeta.price})`
                   : 'Upgrade to a dedicated monthly retainer for guaranteed SLA support.'}
               </span>
@@ -357,7 +369,7 @@ export function ScopeCard({
                 onClick={() => onActivateMaintenance?.(scope)}
               >
                 <Zap size={14} />
-                {maintMeta.price !== '$0' && maintMeta.price !== '₹0'
+                {maintMeta.hasPrice
                   ? `Activate ${maintMeta.name}`
                   : 'Subscribe to Care Retainer'}
               </button>
@@ -375,7 +387,7 @@ export function ScopeCard({
             onClick={() => onOpenCustomizer(scope)}
           >
             <Sliders size={15} />
-            {isDepositPaid ? 'Submit Change Order' : 'Customize Stack'}
+            {isDepositPaid ? 'Submit Change Order' : isSignedUnpaid ? 'Revise Signed Draft' : 'Customize Stack'}
           </button>
 
           <button

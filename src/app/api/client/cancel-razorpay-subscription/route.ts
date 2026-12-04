@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     if (scopeCode) {
       const { data: scope } = await supabase
         .from('client_scopes')
-        .select('client_email, metadata')
+        .select('client_email, maintenance_subscription_id, metadata')
         .eq('scope_code', scopeCode)
         .maybeSingle();
 
@@ -77,15 +77,64 @@ export async function POST(req: Request) {
         );
       }
 
-      const careSubId = scope?.metadata?.razorpay_care_subscription_id;
+      const careSubId =
+        scope?.maintenance_subscription_id ||
+        (scope?.metadata as Record<string, unknown> | undefined)?.razorpay_care_subscription_id;
       if (careSubId) {
         resolvedSubId = careSubId;
       }
       isCarePlanSubscription = true;
     }
 
+    // 2b. Verify ownership when only raw subscriptionId is provided (prevent cross-tenant IDOR)
+    if (!tenantId && !scopeCode && resolvedSubId) {
+      const { data: matchingScope } = await supabase
+        .from('client_scopes')
+        .select('scope_code, client_email')
+        .eq('maintenance_subscription_id', resolvedSubId)
+        .maybeSingle();
+
+      if (matchingScope) {
+        if (!isAdmin && (!matchingScope.client_email || matchingScope.client_email.toLowerCase() !== sessionEmail.toLowerCase())) {
+          return NextResponse.json(
+            { error: 'Forbidden: subscription belongs to another client account.' },
+            { status: 403 }
+          );
+        }
+        isCarePlanSubscription = true;
+      } else {
+        const { data: matchingRagSub } = await supabase
+          .from('rag_subscriptions')
+          .select('tenant_id')
+          .eq('razorpay_subscription_id', resolvedSubId)
+          .maybeSingle();
+
+        if (matchingRagSub?.tenant_id) {
+          const { data: member } = await supabase
+            .from('rag_tenant_members')
+            .select('role')
+            .eq('tenant_id', matchingRagSub.tenant_id)
+            .or(`user_id.eq.${sessionUser.id},email.eq.${sessionEmail}`)
+            .maybeSingle();
+
+          if (!isAdmin && (!member || member.role !== 'owner')) {
+            return NextResponse.json(
+              { error: 'Forbidden: only workspace owners or admins can cancel subscriptions.' },
+              { status: 403 }
+            );
+          }
+          isSaaSSubscription = true;
+        } else if (!isAdmin) {
+          return NextResponse.json(
+            { error: 'Forbidden: subscription not found or not owned by this account.' },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     // 3. Call Razorpay API to cancel subscription if keys exist
-    const KEY_ID = process.env.RAZORPAY_KEY_ID?.trim();
+    const KEY_ID = (process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || '').trim();
     const KEY_SECRET = process.env.RAZORPAY_KEY_SECRET?.trim();
 
     if (KEY_ID && KEY_SECRET && resolvedSubId) {
@@ -154,6 +203,14 @@ export async function POST(req: Request) {
             updated_at: nowIso,
           })
           .eq('scope_code', scopeCode);
+      } else if (resolvedSubId) {
+        await supabase
+          .from('client_scopes')
+          .update({
+            maintenance_status: 'cancelled',
+            updated_at: nowIso,
+          })
+          .eq('maintenance_subscription_id', resolvedSubId);
       }
     }
 

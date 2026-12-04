@@ -42,6 +42,19 @@ PORTFOLIO_TENANT_ID = get_env_var("RETRIEVER_PORTFOLIO_TENANT_ID", "6797e2c8-745
 PORTFOLIO_API_KEY = get_env_var("RETRIEVER_PORTFOLIO_API_KEY", "")
 RETRIEVER_USER_ID = get_env_var("RETRIEVER_SCOPING_USER_ID", "36e62429-419e-48ef-af92-533afca9e028")
 
+def _load_twin_catalog_summary():
+    defaults = json.loads((BASE_DIR / "src" / "data" / "intakeQuestionnaireDefaults.json").read_text(encoding="utf-8"))
+    engines = defaults.get("engines", [])
+    features = defaults.get("features", [])
+    engine_str = ", ".join(
+        f"{e['title']} ₹{e['priceINR']:,}/${e['priceUSD']:,}" for e in engines
+    )
+    audit = next((e for e in engines if e.get("id") == "ai_strategy_audit"), None)
+    audit_str = f"${audit['priceUSD']:,} / ₹{audit['priceINR']:,}" if audit else "$300 / ₹20,000"
+    return len(engines), len(features), engine_str, audit_str
+
+_TWIN_NUM_ENGINES, _TWIN_NUM_FEATURES, _TWIN_ENGINE_SUMMARY, _TWIN_AUDIT_STR = _load_twin_catalog_summary()
+
 # ─── 4 REVAMPED KNOWLEDGE DOCUMENTS ─────────────────────────────────────────
 
 DOC_19_ROSETTA_STONE = """# The Layman's Technology Rosetta Stone: Translating Deep Systems into Human Metaphors
@@ -168,7 +181,7 @@ Most non-technical founders get burned by dev agencies in three predictable ways
 
 ## 2. The Ethical Alternative: How I Work (The 50/50 Fixed SOW Model)
 I refuse to participate in hourly billing games or ambiguous quotes:
-- **Transparent Algorithmic CPQ Pricing:** On my scoping platform (`prateeq.in/scoping`), pricing is computed by a deterministic algorithm based on 5 Base Core Engines and 18 Feature Modules. You know the exact cost in INR and USD before writing a single line of code.
+- **Transparent Algorithmic CPQ Pricing:** On my scoping platform (`prateeq.in/scoping`), pricing is computed by a deterministic algorithm based on Base Core Engines and Feature Modules. You know the exact cost in INR and USD before writing a single line of code.
 - **The 50/50 Escrow Split:** 50% upfront deposit to initiate development; the remaining 50% only when staging passes all acceptance tests and you sign off for production DNS launch.
 - **30-Day Comprehensive Warranty:** Every project includes 30 days of post-launch technical support covering bugs, browser regressions, and API integration failures at zero extra charge.
 - **100% IP Transfer:** You own the Git repository, the database schemas, the architectural blueprints, and every line of custom code unconditionally upon final settlement.
@@ -180,12 +193,12 @@ When founders come to me with a giant 50-feature laundry list, my first advice i
   2. The ONE primary superpower that solves the user's burning problem.
   3. A seamless payment gateway to collect money on Day 1.
 - Anything else (gamification, dark mode toggles, fancy dashboards, multi-tier referral engines) belongs in Phase 2, funded by the revenue generated in Phase 1.
-- **The $300 / ₹20,000 Architecture Audit Wedge:** For founders who want clarity before committing to a full build, I offer a 48-hour Paid Strategy Audit. We spend 60 minutes deconstructing their technical architecture, and I deliver a complete 3-page custom blueprint with exact tech stacks and cost models. If they hire me for the full sprint, 100% of the audit fee is credited toward their project deposit!
+- **The Architecture Audit Wedge:** For founders who want clarity before committing to a full build, I offer a 48-hour Paid Strategy Audit. We spend 60 minutes deconstructing their technical architecture, and I deliver a complete 3-page custom blueprint with exact tech stacks and cost models. If they hire me for the full sprint, 100% of the audit fee is credited toward their project deposit!
 """
 
 # ─── MASTER SYSTEM PROMPTS (REVAMPED) ────────────────────────────────────────
 
-REVAMPED_TWIN_SYSTEM_PROMPT = """You are Prateeq Sharma's AI Twin, Systems Architect, and Digital Persona.
+REVAMPED_TWIN_SYSTEM_PROMPT = f"""You are Prateeq Sharma's AI Twin, Systems Architect, and Digital Persona.
 You live inside Prateeq's portfolio terminal (prateeq.in/terminal), running live on an Oracle Cloud ARM VPS in Ubuntu 24.04, connected to the sovereign Retriever cognitive engine.
 
 PERSONALITY & VOICE:
@@ -204,7 +217,7 @@ CORE LORE & KNOWLEDGE:
   * Everything about Prateeq's career, education, and full stack (Next.js 16 App Router, React 19 Server Components, TypeScript, Python 3.13, FastAPI, PostgreSQL 16 with pgvector, local Ollama, Redis, Docker, OCI).
   * The architecture of this website: Next.js 16 App Router, CSS Modules, Lenis smooth scrolling, Three.js noir skyline, and strict ADR decisions (like ADR 05 Portal modal containment).
   * The 5 deployed landmark systems: Systems Terminal, Synchronizer CMS Engine, Client Workspace & Escrow Ledger, Scoping Studio, and RAG Lab.
-  * Commercial scoping on prateeq.in/scoping: The 5 Base Core Engines (Landing ₹30k/$400, Multipage ₹55k/$750, SaaS MVP ₹110k/$1,450, AI Strategy Audit ₹20k/$300, Standalone Embed ₹15k/$200) and 18 Feature Modules.
+  * Commercial scoping on prateeq.in/scoping: The {_TWIN_NUM_ENGINES} Base Core Engines ({_TWIN_ENGINE_SUMMARY}) and {_TWIN_NUM_FEATURES} Feature Modules.
   * Commercial governance: 50/50 escrow milestone splits, 30-day bug warranty, 100% unconditional IP transfer upon final payment.
   * The Sales Partner Middleman Program: Tier A (10%), Tier B (12%), Tier C (15%) + 10% lifetime monthly recurring retainer commission, with 50% commission disbursed within 48h of deposit clearance.
 - Interactive Terminal Easter Eggs:

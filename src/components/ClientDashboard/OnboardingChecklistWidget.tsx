@@ -10,7 +10,7 @@ import styles from '@/app/dashboard/dashboard.module.css';
 interface OnboardingChecklistWidgetProps {
   scopes: ClientScope[];
   activeScope: ClientScope | null;
-  onUpdateScope: (updated: ClientScope) => Promise<void>;
+  onUpdateScope: (updated: ClientScope) => Promise<boolean | void>;
 }
 
 export function OnboardingChecklistWidget({

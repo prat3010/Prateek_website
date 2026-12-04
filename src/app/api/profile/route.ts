@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { supabase } from '@/data/supabase';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,29 @@ export async function GET() {
     if (error || !data) {
       return NextResponse.json(null);
     }
-    return NextResponse.json(data.data);
+    const profile = data.data as Record<string, unknown>;
+    if (profile && typeof profile === 'object' && profile.intake && typeof profile.intake === 'object') {
+      const catalog = await getActivePricingCatalog();
+      return NextResponse.json({
+        ...profile,
+        intake: {
+          ...(profile.intake as Record<string, unknown>),
+          engines: catalog.engines,
+          features: catalog.features,
+          brandAssets: catalog.brandAssets,
+          maintenancePlans: catalog.maintenancePlans,
+          goals: catalog.goals,
+          quickServices: catalog.quickServices,
+          ...(catalog.termsAndConditions?.length
+            ? { termsAndConditions: catalog.termsAndConditions }
+            : {}),
+          ...(catalog.timelineOptions?.length
+            ? { timelineOptions: catalog.timelineOptions }
+            : {}),
+        },
+      });
+    }
+    return NextResponse.json(profile);
   } catch (err) {
     console.error('Profile GET error:', err);
     return NextResponse.json({ error: 'Failed to fetch profile' }, { status: 500 });
@@ -47,6 +70,7 @@ export async function PUT(request: Request) {
     }
     revalidateTag('portfolio-data', 'max');
     revalidateTag('profile', 'max');
+    revalidateTag('pricing-catalog', 'max');
     return NextResponse.json(data.data);
   } catch (err) {
     console.error('Profile PUT error:', err);

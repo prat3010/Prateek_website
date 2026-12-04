@@ -1,16 +1,21 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
-import { resolvePlanSpec } from '@/app/api/client/create-razorpay-subscription/route';
+import {
+  getCanonicalSubscriptionPlans,
+  resolvePlanSpecAsync as resolvePlanSpec,
+} from '@/lib/subscriptionPlans';
 import {
   sendRetrieverSubscriptionNotifications,
   sendPaymentConfirmationNotifications,
 } from '@/lib/emailNotification';
 import { ensureRetrieverEngineTenant } from '@/lib/retrieverProvision';
+import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
 import { getVerifiedSessionUser } from '@/lib/sessionVerify';
 
 export async function POST(req: Request) {
   try {
+    const KEY_ID = (process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || '').trim();
     const KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
     const payload = await req.json().catch(() => ({}));
     const {
@@ -71,13 +76,106 @@ export async function POST(req: Request) {
       );
     }
 
-    const planSpec = resolvePlanSpec(planId);
-    const planTier = planSpec.tier;
+    // Authoritatively bind verified subscription plan from Razorpay when credentials are configured
+    let verifiedPlanIdentifier = String(planId || 'pro_inr');
+    let verifiedScopeCode = String(scopeCode || '');
+    let verifiedSubType = String(subscriptionType || '');
+
+    if (KEY_ID && KEY_SECRET) {
+      const authHeader = `Basic ${Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64')}`;
+      try {
+        const subRes = await fetch(
+          `https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(String(razorpaySubscriptionId))}`,
+          {
+            method: 'GET',
+            headers: { Authorization: authHeader },
+          }
+        );
+
+        if (!subRes.ok) {
+          return NextResponse.json(
+            { error: 'Unable to verify subscription status with Razorpay.' },
+            { status: 400 }
+          );
+        }
+
+        const subData = await subRes.json().catch(() => null);
+        if (subData && typeof subData === 'object') {
+          const notes = (subData.notes && typeof subData.notes === 'object' ? subData.notes : {}) as Record<string, string>;
+          if (
+            notes.client_email &&
+            notes.client_email !== 'guest@prateeq.in' &&
+            notes.client_email.toLowerCase() !== sessionUser.email.toLowerCase()
+          ) {
+            return NextResponse.json(
+              { error: 'Forbidden: subscription belongs to another account.' },
+              { status: 403 }
+            );
+          }
+
+          if (notes.scope_code) verifiedScopeCode = notes.scope_code;
+          if (notes.subscription_type) verifiedSubType = notes.subscription_type;
+
+          const careHint =
+            verifiedSubType === 'care_plan' ||
+            Boolean(verifiedScopeCode) ||
+            String(notes.plan_id || '').startsWith('care_');
+
+          if (notes.plan_id) {
+            verifiedPlanIdentifier = notes.plan_id;
+          } else if (subData.plan_id) {
+            const planRes = await fetch(
+              `https://api.razorpay.com/v1/plans/${encodeURIComponent(String(subData.plan_id))}`,
+              { method: 'GET', headers: { Authorization: authHeader } }
+            ).catch(() => null);
+            let resolvedFromPlan = false;
+            if (planRes?.ok) {
+              const rzpPlan = await planRes.json().catch(() => null);
+              const notePlanKey = rzpPlan?.notes?.plan_key ? String(rzpPlan.notes.plan_key) : '';
+              const rzpAmount = Number(rzpPlan?.item?.amount);
+              const rzpCurrency = String(rzpPlan?.item?.currency || '').toUpperCase();
+              const allPlans = await getCanonicalSubscriptionPlans();
+              const matchedPlan =
+                (notePlanKey
+                  ? Object.values(allPlans).find((p) => p.planKey === notePlanKey)
+                  : undefined) ||
+                Object.values(allPlans).find(
+                  (p) =>
+                    p.amount === rzpAmount &&
+                    p.currency === rzpCurrency &&
+                    Boolean(p.isCarePlan) === careHint
+                ) ||
+                Object.values(allPlans).find(
+                  (p) => p.amount === rzpAmount && p.currency === rzpCurrency
+                );
+              if (matchedPlan) {
+                verifiedPlanIdentifier = matchedPlan.planKey;
+                resolvedFromPlan = true;
+              }
+            }
+            if (!resolvedFromPlan && notes.tier) {
+              verifiedPlanIdentifier = notes.tier;
+            }
+          } else if (notes.tier) {
+            verifiedPlanIdentifier = notes.tier;
+          }
+        }
+      } catch (fetchErr) {
+        console.warn('Razorpay subscription verification fetch failed:', fetchErr);
+        return NextResponse.json(
+          { error: 'Unable to verify subscription with Razorpay gateway.' },
+          { status: 502 }
+        );
+      }
+    }
+
+    let planSpec = await resolvePlanSpec(verifiedPlanIdentifier);
+    let planTier = planSpec.tier;
     const isCarePlan =
-      subscriptionType === 'care_plan' ||
+      verifiedSubType === 'care_plan' ||
       Boolean(planSpec.isCarePlan) ||
-      Boolean(scopeCode) ||
-      planId.startsWith('care_');
+      Boolean(verifiedScopeCode) ||
+      verifiedPlanIdentifier.startsWith('care_');
 
     if (isCarePlan) {
       if (!supabase) {
@@ -96,13 +194,15 @@ export async function POST(req: Request) {
         client_id: string | null;
         client_email?: string | null;
         company_name: string;
+        maintenance_plan?: string | null;
+        currency?: string | null;
       } | null = null;
 
-      if (scopeCode) {
+      if (verifiedScopeCode) {
         const { data } = await supabase
           .from('client_scopes')
-          .select('id, scope_code, client_id, client_email, company_name')
-          .eq('scope_code', scopeCode)
+          .select('id, scope_code, client_id, client_email, company_name, maintenance_plan, currency')
+          .eq('scope_code', verifiedScopeCode)
           .maybeSingle();
         if (data && (!data.client_email || data.client_email.toLowerCase() !== sessionUser.email.toLowerCase())) {
           return NextResponse.json(
@@ -114,7 +214,7 @@ export async function POST(req: Request) {
       } else {
         const { data } = await supabase
           .from('client_scopes')
-          .select('id, scope_code, client_id, company_name')
+          .select('id, scope_code, client_id, company_name, maintenance_plan, currency')
           .eq('client_email', sessionUser.email.toLowerCase())
           .order('created_at', { ascending: false })
           .limit(1)
@@ -122,14 +222,23 @@ export async function POST(req: Request) {
         targetScope = data;
       }
 
+      if (!planSpec.isCarePlan) {
+        const curr: 'INR' | 'USD' = targetScope?.currency === 'USD' ? 'USD' : 'INR';
+        const fallbackCareKey = resolveMaintenancePlanKey(targetScope?.maintenance_plan || '', curr);
+        planSpec = await resolvePlanSpec(fallbackCareKey);
+        planTier = planSpec.tier;
+      }
+
       if (targetScope) {
+        const canonicalMaintPlan =
+          planSpec.canonicalName || targetScope.maintenance_plan || planSpec.name;
         await supabase
           .from('client_scopes')
           .update({
             maintenance_subscription_id: razorpaySubscriptionId,
             maintenance_status: 'active',
             maintenance_current_period_end: currentPeriodEnd,
-            maintenance_plan: planSpec.name,
+            maintenance_plan: canonicalMaintPlan,
             updated_at: nowIso,
           })
           .eq('id', targetScope.id);
@@ -165,7 +274,7 @@ export async function POST(req: Request) {
       sendPaymentConfirmationNotifications({
         clientEmail: sessionUser.email,
         clientName: targetScope?.company_name || sessionUser.email.split('@')[0],
-        scopeCode: targetScope?.scope_code || scopeCode || 'RETAINER',
+        scopeCode: targetScope?.scope_code || verifiedScopeCode || 'RETAINER',
         projectName: targetScope?.company_name || 'Project Care Plan',
         invoiceNumber,
         milestoneName: `Monthly Maintenance Retainer (${planSpec.name})`,
@@ -178,7 +287,7 @@ export async function POST(req: Request) {
         success: true,
         subscriptionType: 'care_plan',
         planTier,
-        scopeCode: targetScope?.scope_code || scopeCode,
+        scopeCode: targetScope?.scope_code || verifiedScopeCode,
         currentPeriodEnd,
         message: 'Monthly maintenance care retainer successfully activated.',
       });

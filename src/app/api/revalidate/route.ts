@@ -13,7 +13,9 @@ export async function POST(request: NextRequest) {
 
   revalidateTag('portfolio-data', 'max');
   revalidateTag('projects', 'max');
-  console.log('Revalidated cache tags: portfolio-data, projects');
+  revalidateTag('pricing-catalog', 'max');
+  revalidateTag('retriever-pricing', 'max');
+  console.log('Revalidated cache tags: portfolio-data, projects, pricing-catalog, retriever-pricing');
   return NextResponse.json({ revalidated: true, method: 'POST', now: Date.now() });
 }
 
@@ -26,6 +28,8 @@ export async function GET(request: NextRequest) {
 
   revalidateTag('portfolio-data', 'max');
   revalidateTag('projects', 'max');
-  console.log('Revalidated cache tags: portfolio-data, projects (via GET)');
+  revalidateTag('pricing-catalog', 'max');
+  revalidateTag('retriever-pricing', 'max');
+  console.log('Revalidated cache tags: portfolio-data, projects, pricing-catalog, retriever-pricing (via GET)');
   return NextResponse.json({ revalidated: true, method: 'GET', now: Date.now() });
 }

@@ -1,0 +1,164 @@
+{
+  "inr": {
+    "currency": "INR",
+    "symbol": "₹",
+    "plans": [
+      {
+        "id": "starter_inr",
+        "tier": "starter",
+        "name": "Starter",
+        "price": "1,999",
+        "priceNumeric": 1999,
+        "period": "/month",
+        "popular": false,
+        "description": "Ideal for small websites, blogs, and personal projects.",
+        "summary": "1 Workspace, 20 Docs, 1,000 Queries/mo",
+        "features": [
+          "1 Workspace / Tenant",
+          "20 Documents (~50MB)",
+          "1,000 Chat Queries / mo",
+          "Gemini 2.5 Flash & Local Ollama",
+          "Standard Support"
+        ],
+        "cta": "Launch Free Sandbox (No CC)",
+        "planId": "plan_starter_inr",
+        "envKey": "RAZORPAY_PLAN_STARTER_INR"
+      },
+      {
+        "id": "pro_inr",
+        "tier": "pro",
+        "name": "Pro",
+        "price": "5,999",
+        "priceNumeric": 5999,
+        "period": "/month",
+        "popular": true,
+        "description": "For growing businesses, legal teams, and e-commerce stores.",
+        "summary": "5 Workspaces, 100 Docs, 5,000 Queries/mo",
+        "features": [
+          "5 Workspaces / Tenants",
+          "100 Documents (~500MB)",
+          "5,000 Chat Queries / mo",
+          "Remove 'Powered by' Branding",
+          "Presigned Citation PDF Downloads",
+          "Priority Hybrid Search & Re-ranking"
+        ],
+        "cta": "Upgrade to Pro",
+        "planId": "plan_pro_inr",
+        "envKey": "RAZORPAY_PLAN_PRO_INR"
+      },
+      {
+        "id": "business_inr",
+        "tier": "business",
+        "name": "Business",
+        "price": "14,999",
+        "priceNumeric": 14999,
+        "period": "/month",
+        "popular": false,
+        "description": "For agencies, medical networks, and high-traffic platforms.",
+        "summary": "Unlimited Workspaces, 500 Docs, 20,000 Queries/mo",
+        "features": [
+          "Unlimited Workspaces",
+          "500 Documents (~2.5GB)",
+          "20,000 Chat Queries / mo",
+          "Dedicated Private Tenant RLS Isolation",
+          "Custom Domain Mapping",
+          "99.9% Uptime SLA & 24/7 Support"
+        ],
+        "cta": "Get Business Plan",
+        "planId": "plan_business_inr",
+        "envKey": "RAZORPAY_PLAN_BUSINESS_INR"
+      }
+    ]
+  },
+  "usd": {
+    "currency": "USD",
+    "symbol": "$",
+    "plans": [
+      {
+        "id": "starter_usd",
+        "tier": "starter",
+        "name": "Starter",
+        "price": "29",
+        "priceNumeric": 29,
+        "period": "/month",
+        "popular": false,
+        "description": "Ideal for small websites, blogs, and personal projects.",
+        "summary": "1 Workspace, 20 Docs, 1,000 Queries/mo",
+        "features": [
+          "1 Workspace / Tenant",
+          "20 Documents (~50MB)",
+          "1,000 Chat Queries / mo",
+          "Gemini 2.5 Flash & Local Ollama",
+          "Standard Support"
+        ],
+        "cta": "Launch Free Sandbox (No CC)",
+        "planId": "plan_starter_usd",
+        "envKey": "RAZORPAY_PLAN_STARTER_USD"
+      },
+      {
+        "id": "pro_usd",
+        "tier": "pro",
+        "name": "Pro",
+        "price": "79",
+        "priceNumeric": 79,
+        "period": "/month",
+        "popular": true,
+        "description": "For growing businesses, legal teams, and e-commerce stores.",
+        "summary": "5 Workspaces, 100 Docs, 5,000 Queries/mo",
+        "features": [
+          "5 Workspaces / Tenants",
+          "100 Documents (~500MB)",
+          "5,000 Chat Queries / mo",
+          "Remove 'Powered by' Branding",
+          "Presigned Citation PDF Downloads",
+          "Priority Hybrid Search & Re-ranking"
+        ],
+        "cta": "Upgrade to Pro",
+        "planId": "plan_pro_usd",
+        "envKey": "RAZORPAY_PLAN_PRO_USD"
+      },
+      {
+        "id": "business_usd",
+        "tier": "business",
+        "name": "Business",
+        "price": "199",
+        "priceNumeric": 199,
+        "period": "/month",
+        "popular": false,
+        "description": "For agencies, medical networks, and high-traffic platforms.",
+        "summary": "Unlimited Workspaces, 500 Docs, 20,000 Queries/mo",
+        "features": [
+          "Unlimited Workspaces",
+          "500 Documents (~2.5GB)",
+          "20,000 Chat Queries / mo",
+          "Dedicated Private Tenant RLS Isolation",
+          "Custom Domain Mapping",
+          "99.9% Uptime SLA & 24/7 Support"
+        ],
+        "cta": "Get Business Plan",
+        "planId": "plan_business_usd",
+        "envKey": "RAZORPAY_PLAN_BUSINESS_USD"
+      }
+    ]
+  },
+  "licenses": [
+    {
+      "id": "builder",
+      "name": "Builder",
+      "priceINR": 16900,
+      "priceUSD": 199
+    },
+    {
+      "id": "agency",
+      "name": "Agency",
+      "priceINR": 42000,
+      "priceUSD": 499
+    },
+    {
+      "id": "sovereign",
+      "name": "Enterprise",
+      "priceINR": 127000,
+      "priceUSD": 1499
+    }
+  ]
+}

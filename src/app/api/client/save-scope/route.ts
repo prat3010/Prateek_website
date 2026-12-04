@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
@@ -8,7 +9,14 @@ import {
   sendClientMilestoneStageAdvancedNotification,
 } from '@/lib/emailNotification';
 import { saveScopeSchema } from '@/lib/clientOrder';
-import { recalculateCanonicalScopeQuote, type PromoDiscountInfo } from '@/lib/pricing';
+import {
+  buildPricingSnapshot,
+  recalculateCanonicalScopeQuote,
+  type PricingSnapshot,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
+import { validatePromoCodeServer } from '@/lib/promo';
 
 const CHECKLIST_KEYS = [
   'brand_assets_uploaded',
@@ -56,7 +64,9 @@ export async function POST(req: Request) {
     // Check existing in normalized table first so we know ownership & prior state
     const { data: existingScope, error: selectErr } = await supabase
       .from('client_scopes')
-      .select('id, scope_code, client_email, company_name, base_engine, total_cost_inr, signed_at, onboarding_checklist, delivery_stage')
+      .select(
+        'id, scope_code, client_email, company_name, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, signed_at, signed_by_email, sow_hash, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, metadata'
+      )
       .eq('scope_code', scopeCode)
       .maybeSingle();
 
@@ -130,19 +140,184 @@ export async function POST(req: Request) {
       ...(payload.inspirationLinks ? { inspiration_links: payload.inspirationLinks } : {}),
     };
 
-    // Recalculate canonical pricing when engine matches catalog
-    const canonical = recalculateCanonicalScopeQuote({
-      baseEngineTitle: payload.baseEngineTitle,
-      selectedFeatures: payload.selectedFeatures || [],
-      brandAssetOption: payload.brandAssetOption,
-      maintenancePlan: payload.maintenancePlan,
-      promoCode: (payload.metadata?.promoCode as PromoDiscountInfo | undefined) ?? null,
-      fallbackINR: Number(payload.totalCostINR) || 0,
-      fallbackUSD: Number(payload.totalCostUSD) || 0,
-    });
+    const existingMeta = (existingScope?.metadata && typeof existingScope.metadata === 'object'
+      ? existingScope.metadata
+      : {}) as Record<string, unknown>;
+    const rawIncomingMeta = (payload.metadata || {}) as Record<string, unknown>;
+    const rawIncomingPromo =
+      (rawIncomingMeta.promoCode as Partial<PromoDiscountInfo> | undefined) ??
+      (rawIncomingMeta.appliedPromoCode as Partial<PromoDiscountInfo> | undefined) ??
+      null;
+    const incomingPromoCode =
+      typeof rawIncomingPromo?.code === 'string' ? rawIncomingPromo.code.trim().toUpperCase() : '';
 
-    const verifiedCostINR = canonical.matched ? canonical.totalINR : (Number(payload.totalCostINR) || 0);
-    const verifiedCostUSD = canonical.matched ? canonical.totalUSD : (Number(payload.totalCostUSD) || 0);
+    const hasPaidMilestones = Boolean(
+      existingScope?.deposit_paid || existingScope?.beta_paid || existingScope?.balance_paid
+    );
+    const isSignedOnly = Boolean(
+      existingScope && !hasPaidMilestones && (existingScope.signed_at || existingScope.sow_hash)
+    );
+    const shouldResetSignature = Boolean(payload.resetSignature && isSignedOnly);
+    const lockedExisting = existingScope
+      ? hasPaidMilestones || (isSignedOnly && !shouldResetSignature)
+      : false;
+
+    if (shouldResetSignature) {
+      const checklistMutable = onboardingChecklistMerged as Record<string, unknown>;
+      checklistMutable.sow_accepted = false;
+      delete checklistMutable.signed_at;
+      delete checklistMutable.signed_by_email;
+    }
+
+    let verifiedCostINR = 0;
+    let verifiedCostUSD = 0;
+    let resolvedCatalogVersion: number | undefined;
+    let pricingSnapshot: PricingSnapshot | null = null;
+    let validatedPromo: PromoDiscountInfo | null = null;
+    let computedSowHash: string | undefined = shouldResetSignature
+      ? undefined
+      : payload.sowHash || existingScope?.sow_hash || undefined;
+
+    if (lockedExisting && existingScope) {
+      const normalizeList = (arr: unknown): string[] =>
+        Array.isArray(arr) ? arr.map((x) => String(x).trim().toLowerCase()).sort() : [];
+
+      const existingEngine = String(existingScope.base_engine || '').trim().toLowerCase();
+      const incomingEngine = String(payload.baseEngineTitle || existingScope.base_engine || '').trim().toLowerCase();
+      const existingBrand = String(existingScope.brand_asset || '').trim().toLowerCase();
+      const incomingBrand = String(payload.brandAssetOption || existingScope.brand_asset || '').trim().toLowerCase();
+      const existingMaint = String(existingScope.maintenance_plan || '').trim().toLowerCase();
+      const incomingMaint = String(payload.maintenancePlan || existingScope.maintenance_plan || '').trim().toLowerCase();
+      const existingCurrency = String(existingScope.currency || 'INR').toUpperCase();
+      const incomingCurrency = String(payload.currency || existingCurrency).toUpperCase();
+      const existingPromoCode = String(
+        ((existingMeta.promoCode || existingMeta.appliedPromoCode) as { code?: string } | undefined)?.code || ''
+      )
+        .trim()
+        .toUpperCase();
+
+      const commercialMutationAttempted =
+        (hasPaidMilestones && Boolean(payload.resetSignature)) ||
+        (existingEngine && incomingEngine !== existingEngine) ||
+        (Array.isArray(existingScope.features) &&
+          JSON.stringify(normalizeList(payload.selectedFeatures || [])) !==
+            JSON.stringify(normalizeList(existingScope.features))) ||
+        (existingBrand && incomingBrand !== existingBrand) ||
+        (existingMaint && incomingMaint !== existingMaint) ||
+        (existingScope.currency && incomingCurrency !== existingCurrency) ||
+        (incomingPromoCode !== existingPromoCode);
+
+      if (commercialMutationAttempted && !isAdmin) {
+        return NextResponse.json(
+          {
+            error:
+              'This scope is signed or deposit-paid. Commercial modifications require an approved Change Order.',
+          },
+          { status: 409 }
+        );
+      }
+
+      verifiedCostINR = Number(existingScope.total_cost_inr) || 0;
+      verifiedCostUSD = Number(existingScope.total_cost_usd) || 0;
+      resolvedCatalogVersion =
+        typeof existingScope.catalog_version === 'number' ? existingScope.catalog_version : undefined;
+      pricingSnapshot = (existingScope.pricing_snapshot as PricingSnapshot | null) || null;
+      validatedPromo =
+        ((existingMeta.promoCode || existingMeta.appliedPromoCode) as PromoDiscountInfo | undefined) || null;
+    } else {
+      const catalog = await getActivePricingCatalog();
+      const currency = payload.currency === 'USD' ? 'USD' : 'INR';
+
+      // First compute gross subtotal without promo so client cannot forge discount amounts
+      const grossCanonical = recalculateCanonicalScopeQuote(
+        {
+          baseEngineTitle: payload.baseEngineTitle,
+          selectedFeatures: payload.selectedFeatures || [],
+          brandAssetOption: payload.brandAssetOption,
+          maintenancePlan: payload.maintenancePlan,
+          promoCode: null,
+          fallbackINR: Number(payload.totalCostINR) || 0,
+          fallbackUSD: Number(payload.totalCostUSD) || 0,
+        },
+        catalog
+      );
+
+      if (incomingPromoCode) {
+        const grossSubtotal =
+          currency === 'USD'
+            ? (grossCanonical.grossTotalUSD ?? grossCanonical.totalUSD)
+            : (grossCanonical.grossTotalINR ?? grossCanonical.totalINR);
+        const promoValidation = await validatePromoCodeServer({
+          code: incomingPromoCode,
+          currency,
+          subtotal: grossSubtotal,
+        });
+        if (promoValidation.valid) {
+          validatedPromo = promoValidation.promo;
+        }
+      }
+
+      const canonical = recalculateCanonicalScopeQuote(
+        {
+          baseEngineTitle: payload.baseEngineTitle,
+          selectedFeatures: payload.selectedFeatures || [],
+          brandAssetOption: payload.brandAssetOption,
+          maintenancePlan: payload.maintenancePlan,
+          promoCode: validatedPromo,
+          fallbackINR: Number(payload.totalCostINR) || 0,
+          fallbackUSD: Number(payload.totalCostUSD) || 0,
+        },
+        catalog
+      );
+
+      verifiedCostINR = canonical.matched ? canonical.totalINR : (Number(payload.totalCostINR) || 0);
+      verifiedCostUSD = canonical.matched ? canonical.totalUSD : (Number(payload.totalCostUSD) || 0);
+      resolvedCatalogVersion = typeof catalog.version === 'number' && catalog.version > 0 ? catalog.version : undefined;
+      if (canonical.quote) {
+        pricingSnapshot = buildPricingSnapshot(canonical.quote, {
+          catalogVersion: catalog.version ?? 0,
+          catalogChecksum: catalog.checksum,
+        });
+      }
+
+      if (payload.signedAt && !computedSowHash && !shouldResetSignature) {
+        computedSowHash = crypto
+          .createHash('sha256')
+          .update(
+            JSON.stringify({
+              scopeCode,
+              base_engine: payload.baseEngineTitle || 'Full-Stack Web Engine',
+              features: payload.selectedFeatures || [],
+              brand_asset: payload.brandAssetOption || 'Standard',
+              maintenance_plan: payload.maintenancePlan || 'Self-Managed (30-Day Warranty)',
+              total_cost_inr: verifiedCostINR,
+              total_cost_usd: verifiedCostUSD,
+              currency,
+              payment_structure: payload.paymentStructure || '50/50',
+              signed_at: payload.signedAt,
+              pricing_snapshot: pricingSnapshot,
+            })
+          )
+          .digest('hex');
+      }
+    }
+
+    const sanitizedMetadata: Record<string, unknown> = {
+      ...(lockedExisting ? existingMeta : {}),
+      ...rawIncomingMeta,
+      ...((payload.chatSessionId || typeof rawObj.chatSessionId === 'string')
+        ? { chatSessionId: payload.chatSessionId || rawObj.chatSessionId }
+        : {}),
+      ...((payload.chatTranscript || Array.isArray(rawObj.chatTranscript))
+        ? { chatTranscript: payload.chatTranscript || rawObj.chatTranscript }
+        : {}),
+    };
+    delete sanitizedMetadata.appliedPromoCode;
+    if (validatedPromo) {
+      sanitizedMetadata.promoCode = validatedPromo;
+    } else {
+      delete sanitizedMetadata.promoCode;
+    }
 
     // 3. Target normalized `client_scopes` table
     const scopeData: Record<string, unknown> = {
@@ -151,29 +326,40 @@ export async function POST(req: Request) {
       client_email: clientEmail,
       company_name: payload.companyName || 'My Custom Project',
       client_phone: payload.contactPhone || '',
-      base_engine: payload.baseEngineTitle || 'Full-Stack Web Engine',
-      features: payload.selectedFeatures || [],
-      brand_asset: payload.brandAssetOption || 'Standard',
-      maintenance_plan: payload.maintenancePlan || 'Self-Managed (30-Day Warranty)',
+      base_engine: lockedExisting && existingScope?.base_engine
+        ? existingScope.base_engine
+        : payload.baseEngineTitle || 'Full-Stack Web Engine',
+      features: lockedExisting && Array.isArray(existingScope?.features)
+        ? existingScope.features
+        : payload.selectedFeatures || [],
+      brand_asset: lockedExisting && existingScope?.brand_asset
+        ? existingScope.brand_asset
+        : payload.brandAssetOption || 'Standard',
+      maintenance_plan: lockedExisting && existingScope?.maintenance_plan
+        ? existingScope.maintenance_plan
+        : payload.maintenancePlan || 'Self-Managed (30-Day Warranty)',
       total_cost_inr: verifiedCostINR,
       total_cost_usd: verifiedCostUSD,
-      currency: payload.currency || 'INR',
+      currency: lockedExisting && existingScope?.currency
+        ? existingScope.currency
+        : payload.currency || 'INR',
       timeline: payload.timeline || 'Standard Turnaround',
       business_kpi: payload.businessKPI || '',
-      payment_structure: payload.paymentStructure || '50/50',
-      signed_at: payload.signedAt || undefined,
-      signed_by_email: payload.signedByEmail || undefined,
+      payment_structure:
+        lockedExisting && existingScope?.deposit_paid && existingScope?.payment_structure
+          ? existingScope.payment_structure
+          : payload.paymentStructure || '50/50',
+      signed_at: shouldResetSignature
+        ? null
+        : existingScope?.signed_at || payload.signedAt || undefined,
+      signed_by_email: shouldResetSignature
+        ? ''
+        : existingScope?.signed_by_email || payload.signedByEmail || undefined,
       onboarding_checklist: onboardingChecklistMerged,
-      sow_hash: payload.sowHash || undefined,
-      metadata: {
-        ...(payload.metadata || {}),
-        ...((payload.chatSessionId || typeof rawObj.chatSessionId === 'string')
-          ? { chatSessionId: payload.chatSessionId || rawObj.chatSessionId }
-          : {}),
-        ...((payload.chatTranscript || Array.isArray(rawObj.chatTranscript))
-          ? { chatTranscript: payload.chatTranscript || rawObj.chatTranscript }
-          : {}),
-      },
+      sow_hash: shouldResetSignature ? '' : computedSowHash,
+      ...(resolvedCatalogVersion !== undefined ? { catalog_version: resolvedCatalogVersion } : {}),
+      ...(pricingSnapshot ? { pricing_snapshot: pricingSnapshot } : {}),
+      metadata: sanitizedMetadata,
       updated_at: new Date().toISOString(),
     };
 
@@ -322,6 +508,11 @@ export async function POST(req: Request) {
         scope_code: scopeCode,
         total_cost_inr: verifiedCostINR,
         total_cost_usd: verifiedCostUSD,
+        signed_at: scopeData.signed_at ?? null,
+        signed_by_email: scopeData.signed_by_email ?? '',
+        sow_hash: scopeData.sow_hash ?? '',
+        ...(resolvedCatalogVersion !== undefined ? { catalog_version: resolvedCatalogVersion } : {}),
+        ...(pricingSnapshot ? { pricing_snapshot: pricingSnapshot } : {}),
       },
     });
   } catch (err: unknown) {

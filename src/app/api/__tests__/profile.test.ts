@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
+const cacheMocks = vi.hoisted(() => ({
+  revalidateTag: vi.fn(),
+}));
+
+vi.mock('next/cache', () => ({ revalidateTag: cacheMocks.revalidateTag }));
 
 function createMockChain(result: unknown) {
   const chain: Record<string, unknown> = {};
@@ -61,6 +65,17 @@ describe('GET /api/profile', () => {
     const body = await res.json();
     expect(body).toEqual({ name: 'Prateek' });
   });
+
+  it('hydrates default termsAndConditions when intake omits them', async () => {
+    mockChain.single.mockImplementationOnce(() =>
+      Promise.resolve({ data: { data: { name: 'Prateek', intake: { engines: [] } } }, error: null })
+    );
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.intake?.termsAndConditions)).toBe(true);
+    expect(body.intake.termsAndConditions.length).toBeGreaterThan(0);
+  });
 });
 
 describe('PUT /api/profile', () => {
@@ -84,7 +99,7 @@ describe('PUT /api/profile', () => {
     expect(res.status).toBe(401);
   });
 
-  it('returns 200 on success', async () => {
+  it('returns 200 on success and revalidates pricing-catalog', async () => {
     const req = new Request('http://localhost/api/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'x-api-key': 'test-key' },
@@ -92,5 +107,6 @@ describe('PUT /api/profile', () => {
     });
     const res = await PUT(req);
     expect(res.status).toBe(200);
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('pricing-catalog', 'max');
   });
 });

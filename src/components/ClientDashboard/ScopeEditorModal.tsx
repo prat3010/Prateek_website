@@ -11,13 +11,22 @@ import { DependencyCascadeModal } from '@/components/Intake/DependencyCascadeMod
 import intakeDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import {
   calcQuote,
+  calculateChangeOrderDelta,
   findDependentFeatures,
+  matchMaintenancePlan,
   resolveFeatureDependencies,
   formatPricePair,
   type Currency,
+  type PricingCatalog,
+  type PricingSnapshot,
   type PromoDiscountInfo,
 } from '@/lib/pricing';
-import type { FeatureItem } from '@/data/resume';
+import type {
+  BaseEngineItem,
+  BrandAssetOption,
+  FeatureItem,
+  MaintenancePlanOption,
+} from '@/data/resume';
 import type { ClientScope } from '@/lib/clientOrder';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
@@ -25,8 +34,9 @@ import styles from '@/app/dashboard/dashboard.module.css';
 interface ScopeEditorModalProps {
   scope: ClientScope | null;
   isOpen: boolean;
+  catalog?: Pick<PricingCatalog, 'engines' | 'features' | 'brandAssets' | 'maintenancePlans'>;
   onClose: () => void;
-  onSaveDraft: (updatedScope: ClientScope) => Promise<void>;
+  onSaveDraft: (updatedScope: ClientScope & { resetSignature?: boolean }) => Promise<boolean | void>;
   onSubmitChangeOrder: (
     scope: ClientScope,
     addedFeatures: string[],
@@ -37,42 +47,64 @@ interface ScopeEditorModalProps {
   isSubmittingChangeOrder: boolean;
 }
 
-function getInitialEngine(scope: ClientScope): string {
+export function getInitialEngine(
+  scope: ClientScope,
+  engines: BaseEngineItem[] = intakeDefaults.engines as BaseEngineItem[]
+): string {
+  const raw = (scope.base_engine || '').toLowerCase().trim();
   const matched =
-    intakeDefaults.engines.find(
+    engines.find(
       (e) =>
-        e.title.toLowerCase() === scope.base_engine.toLowerCase() ||
-        scope.base_engine.toLowerCase().includes(e.title.toLowerCase())
-    ) || intakeDefaults.engines[1];
-  return matched.id;
+        e.id.toLowerCase() === raw ||
+        e.title.toLowerCase() === raw ||
+        (raw.length > 0 && raw.includes(e.title.toLowerCase()))
+    ) || engines[1] || engines[0];
+  return matched?.id || 'multipage';
 }
 
-function getInitialFeatures(scope: ClientScope): string[] {
-  return intakeDefaults.features
+export function getInitialFeatures(
+  scope: ClientScope,
+  features: FeatureItem[] = intakeDefaults.features as FeatureItem[]
+): string[] {
+  return features
     .filter((f) =>
-      scope.features.some(
-        (featStr) =>
-          featStr.toLowerCase().includes(f.label.toLowerCase()) ||
-          f.label.toLowerCase().includes(featStr.toLowerCase())
-      )
+      scope.features.some((featStr) => {
+        const lower = featStr.toLowerCase().trim();
+        return (
+          lower === f.id.toLowerCase() ||
+          lower === f.label.toLowerCase() ||
+          (lower.length > 0 &&
+            (lower.includes(f.label.toLowerCase()) || f.label.toLowerCase().includes(lower)))
+        );
+      })
     )
     .map((f) => f.id);
 }
 
-function getInitialBrand(scope: ClientScope): string {
+export function getInitialBrand(
+  scope: ClientScope,
+  brandAssets: BrandAssetOption[] = intakeDefaults.brandAssets as BrandAssetOption[]
+): string {
+  const raw = (scope.brand_asset || '').toLowerCase().trim();
   const matched =
-    intakeDefaults.brandAssets.find((b) =>
-      b.label.toLowerCase().includes((scope.brand_asset || '').toLowerCase())
-    ) || intakeDefaults.brandAssets[0];
-  return matched.id;
+    brandAssets.find(
+      (b) =>
+        b.id.toLowerCase() === raw ||
+        b.label.toLowerCase() === raw ||
+        (raw.length > 0 && b.label.toLowerCase().includes(raw))
+    ) || brandAssets[0];
+  return matched?.id || 'ready';
 }
 
-function getInitialMaintenance(scope: ClientScope): string {
+export function getInitialMaintenance(
+  scope: ClientScope,
+  maintenancePlans: MaintenancePlanOption[] = intakeDefaults.maintenancePlans as MaintenancePlanOption[]
+): string {
   const matched =
-    intakeDefaults.maintenancePlans.find((m) =>
-      m.name.toLowerCase().includes((scope.maintenance_plan || '').toLowerCase())
-    ) || intakeDefaults.maintenancePlans[0];
-  return matched.id;
+    matchMaintenancePlan(scope.maintenance_plan || '', maintenancePlans) ||
+    maintenancePlans.find((m) => m.id === 'self') ||
+    maintenancePlans[0];
+  return matched?.id || 'self';
 }
 
 export function ScopeEditorModal(props: ScopeEditorModalProps) {
@@ -82,19 +114,64 @@ export function ScopeEditorModal(props: ScopeEditorModalProps) {
 
 function ScopeEditorModalInner({
   scope,
+  catalog,
   onClose,
   onSaveDraft,
   onSubmitChangeOrder,
   isSubmittingChangeOrder,
 }: ScopeEditorModalProps & { scope: ClientScope }) {
-  const [custEngineId, setCustEngineId] = useState<string>(() => getInitialEngine(scope));
-  const [custFeatureIds, setCustFeatureIds] = useState<string[]>(() => getInitialFeatures(scope));
-  const [custBrandId, setCustBrandId] = useState<string>(() => getInitialBrand(scope));
-  const [custMaintenanceId, setCustMaintenanceId] = useState<string>(() => getInitialMaintenance(scope));
+  const activeEngines = useMemo(
+    () =>
+      (catalog?.engines?.length
+        ? catalog.engines
+        : intakeDefaults.engines) as BaseEngineItem[],
+    [catalog]
+  );
+  const activeFeatures = useMemo(
+    () =>
+      (catalog?.features?.length
+        ? catalog.features
+        : intakeDefaults.features) as FeatureItem[],
+    [catalog]
+  );
+  const activeBrandAssets = useMemo(
+    () =>
+      (catalog?.brandAssets?.length
+        ? catalog.brandAssets
+        : intakeDefaults.brandAssets) as BrandAssetOption[],
+    [catalog]
+  );
+  const activeMaintenancePlans = useMemo(
+    () =>
+      (catalog?.maintenancePlans?.length
+        ? catalog.maintenancePlans
+        : intakeDefaults.maintenancePlans) as MaintenancePlanOption[],
+    [catalog]
+  );
+
+  const isSignedUnpaid = Boolean(
+    (scope.signed_at || scope.signedAt || scope.sow_hash) && !scope.deposit_paid
+  );
+
+  const [custEngineId, setCustEngineId] = useState<string>(() =>
+    getInitialEngine(scope, activeEngines)
+  );
+  const [custFeatureIds, setCustFeatureIds] = useState<string[]>(() =>
+    getInitialFeatures(scope, activeFeatures)
+  );
+  const [custBrandId, setCustBrandId] = useState<string>(() =>
+    getInitialBrand(scope, activeBrandAssets)
+  );
+  const [custMaintenanceId, setCustMaintenanceId] = useState<string>(() =>
+    getInitialMaintenance(scope, activeMaintenancePlans)
+  );
 
   const [custCurrency, setCustCurrency] = useState<Currency>(() => (scope.currency === 'USD' ? 'USD' : 'INR') as Currency);
   const [custPromoCode, setCustPromoCode] = useState<PromoDiscountInfo | null>(
-    () => (scope.metadata?.appliedPromoCode as PromoDiscountInfo | undefined) || null
+    () =>
+      ((scope.metadata?.promoCode || scope.metadata?.appliedPromoCode) as
+        | PromoDiscountInfo
+        | undefined) || null
   );
   const [promoInput, setPromoInput] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
@@ -163,10 +240,10 @@ function ScopeEditorModalInner({
 
   const custQuote = useMemo(() => {
     return calcQuote(
-      intakeDefaults.engines,
-      intakeDefaults.features,
-      intakeDefaults.brandAssets,
-      intakeDefaults.maintenancePlans,
+      activeEngines,
+      activeFeatures,
+      activeBrandAssets,
+      activeMaintenancePlans,
       {
         engineId: custEngineId,
         featureIds: custFeatureIds,
@@ -176,21 +253,21 @@ function ScopeEditorModalInner({
       },
       custCurrency
     );
-  }, [custEngineId, custFeatureIds, custBrandId, custMaintenanceId, custPromoCode, custCurrency]);
+  }, [activeEngines, activeFeatures, activeBrandAssets, activeMaintenancePlans, custEngineId, custFeatureIds, custBrandId, custMaintenanceId, custPromoCode, custCurrency]);
 
 
   const handleToggleCustomizerFeature = (featureId: string) => {
     if (custFeatureIds.includes(featureId)) {
-      const dependents = findDependentFeatures(featureId, custFeatureIds, intakeDefaults.features);
+      const dependents = findDependentFeatures(featureId, custFeatureIds, activeFeatures);
       if (dependents.length > 0) {
-        const target = intakeDefaults.features.find((f) => f.id === featureId) || null;
+        const target = activeFeatures.find((f) => f.id === featureId) || null;
         setCascadeTarget(target);
         setCascadeDependents(dependents);
         return;
       }
       setCustFeatureIds((prev) => prev.filter((id) => id !== featureId));
     } else {
-      const resolvedExtra = resolveFeatureDependencies([featureId], intakeDefaults.features);
+      const resolvedExtra = resolveFeatureDependencies([featureId], activeFeatures);
       setCustFeatureIds((prev) => Array.from(new Set([...prev, featureId, ...resolvedExtra])));
     }
   };
@@ -245,7 +322,18 @@ function ScopeEditorModalInner({
     if (!scope.deposit_paid) {
       setIsSavingDraft(true);
       try {
-        const updatedScope: ClientScope = {
+        const cleanedChecklist: Record<string, boolean | string> | undefined = isSignedUnpaid
+          ? (() => {
+              const next: Record<string, boolean | string> = {
+                ...(scope.onboarding_checklist || {}),
+                sow_accepted: false,
+              };
+              delete next.signed_at;
+              delete next.signed_by_email;
+              return next;
+            })()
+          : scope.onboarding_checklist;
+        const updatedScope: ClientScope & { resetSignature?: boolean } = {
           ...scope,
           base_engine: custQuote.engine?.title || scope.base_engine,
           features: custQuote.features.map((f) => f.label),
@@ -254,17 +342,36 @@ function ScopeEditorModalInner({
           total_cost_inr: custQuote.netTotalINR,
           total_cost_usd: custQuote.netTotalUSD,
           currency: custCurrency,
+          onboarding_checklist: cleanedChecklist,
+          ...(isSignedUnpaid
+            ? {
+                signed_at: undefined,
+                signedAt: undefined,
+                signed_by_email: undefined,
+                signedByEmail: undefined,
+                sow_hash: undefined,
+                resetSignature: true,
+              }
+            : {}),
           metadata: {
             ...scope.metadata,
             engineId: custEngineId,
             featureIds: custFeatureIds,
             brandAssetOption: custQuote.brandAsset?.label || scope.brand_asset,
             maintenancePlan: custQuote.maintenancePlan?.name || scope.maintenance_plan,
-            ...(custPromoCode ? { appliedPromoCode: custPromoCode } : {}),
+            ...(custPromoCode ? { promoCode: custPromoCode } : {}),
           },
         };
-        await onSaveDraft(updatedScope);
-        toast.success('Scope architecture draft saved successfully!');
+        const saved = await onSaveDraft(updatedScope);
+        if (saved === false) {
+          toast.error('Could not save scope architecture changes. Please verify and try again.');
+          return;
+        }
+        toast.success(
+          isSignedUnpaid
+            ? 'Prior SOW signature voided and revised draft saved! Please re-sign before paying the deposit.'
+            : 'Scope architecture draft saved successfully!'
+        );
         onClose();
       } catch (err) {
         console.error('Failed to save scope draft:', err);
@@ -273,28 +380,38 @@ function ScopeEditorModalInner({
         setIsSavingDraft(false);
       }
     } else {
-      const baselineFeatureIds = intakeDefaults.features
-        .filter((f) =>
-          scope.features.some(
-            (featStr) =>
-              featStr.toLowerCase().includes(f.label.toLowerCase()) ||
-              f.label.toLowerCase().includes(featStr.toLowerCase())
-          )
-        )
-        .map((f) => f.id);
+      const baselineFeatureIds = getInitialFeatures(scope, activeFeatures);
 
       const addedIds = custFeatureIds.filter((id) => !baselineFeatureIds.includes(id));
       const removedIds = baselineFeatureIds.filter((id) => !custFeatureIds.includes(id));
+      const addedLabels = addedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
+      const removedLabels = removedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
 
-      const deltaINR = Math.max(0, custQuote.netTotalINR - scope.total_cost_inr);
-      const deltaUSD = Math.max(0, custQuote.netTotalUSD - scope.total_cost_usd);
+      const coDelta = calculateChangeOrderDelta({
+        baseEngineTitle: scope.base_engine,
+        currentFeatures: scope.features,
+        addedFeatures: addedLabels,
+        removedFeatures: removedLabels,
+        brandAssetOption: scope.brand_asset,
+        maintenancePlan: scope.maintenance_plan,
+        promoCode: custPromoCode,
+        snapshot: (scope.pricing_snapshot as PricingSnapshot | null) || null,
+        catalog: {
+          engines: activeEngines,
+          features: activeFeatures,
+          brandAssets: activeBrandAssets,
+          maintenancePlans: activeMaintenancePlans,
+          goals: [],
+          quickServices: [],
+        },
+      });
 
       await onSubmitChangeOrder(
         scope,
-        addedIds.map((id) => intakeDefaults.features.find((f) => f.id === id)?.label || id),
-        removedIds.map((id) => intakeDefaults.features.find((f) => f.id === id)?.label || id),
-        deltaINR,
-        deltaUSD
+        addedLabels,
+        removedLabels,
+        coDelta.deltaINR,
+        coDelta.deltaUSD
       );
     }
   };
@@ -337,11 +454,27 @@ function ScopeEditorModalInner({
           </div>
 
           <div className={styles.customizerBody} data-lenis-prevent>
+            {isSignedUnpaid && (
+              <div
+                role="status"
+                style={{
+                  padding: '0.75rem 1rem',
+                  borderRadius: '8px',
+                  background: 'rgba(245, 158, 11, 0.12)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  color: 'var(--color-text)',
+                  fontSize: '0.85rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                <strong>SOW Signed (Deposit Unpaid):</strong> Modifying your architecture stack will void your prior SOW signature so you can review and re-sign the updated agreement before paying the deposit.
+              </div>
+            )}
             {/* 1. Base Engine */}
             <div className={styles.customizerSection}>
               <h4 className={styles.customizerSectionTitle}>1. Base Architecture Engine</h4>
               <div className={styles.engineGrid}>
-                {intakeDefaults.engines.map((eng) => {
+                {activeEngines.map((eng) => {
                   const isSelected = custEngineId === eng.id;
                   return (
                     <button
@@ -387,7 +520,7 @@ function ScopeEditorModalInner({
               </div>
 
               <div className={styles.featuresListGrid}>
-                {intakeDefaults.features.map((feat) => {
+                {activeFeatures.map((feat) => {
                   const isChecked = custFeatureIds.includes(feat.id);
                   return (
                     <label
@@ -420,7 +553,7 @@ function ScopeEditorModalInner({
               <div className={styles.customizerSection}>
                 <h4 className={styles.customizerSectionTitle}>3. Brand Assets & Care Plan</h4>
                 <div className={styles.engineGrid} style={{ marginBottom: '0.75rem' }}>
-                  {intakeDefaults.brandAssets.map((brand) => {
+                  {activeBrandAssets.map((brand) => {
                     const isSelected = custBrandId === brand.id;
                     return (
                       <button
@@ -442,7 +575,7 @@ function ScopeEditorModalInner({
                   })}
                 </div>
                 <div className={styles.engineGrid}>
-                  {intakeDefaults.maintenancePlans.map((plan) => {
+                  {activeMaintenancePlans.map((plan) => {
                     const isSelected = custMaintenanceId === plan.id;
                     return (
                       <button
@@ -560,6 +693,10 @@ function ScopeEditorModalInner({
               ) : scope.deposit_paid ? (
                 <>
                   <Sparkles size={16} /> Submit Phase 2 Change Order
+                </>
+              ) : isSignedUnpaid ? (
+                <>
+                  <CheckCircle2 size={16} /> Void Signature &amp; Save Revised Draft
                 </>
               ) : (
                 <>

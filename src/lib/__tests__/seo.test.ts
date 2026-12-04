@@ -219,8 +219,9 @@ describe('SEO Architecture & Client-Acquisition Surface', () => {
   });
 
   describe('/services commercial landing hub', () => {
-    it('renders SSoT pricing, deep links to /scoping, and ProfessionalService + FAQPage JSON-LD', () => {
-      const { container } = render(React.createElement(ServicesPage));
+    it('renders SSoT pricing, deep links to /scoping, and ProfessionalService + FAQPage JSON-LD', async () => {
+      const ui = await ServicesPage();
+      const { container } = render(ui);
 
       expect(
         screen.getByRole('heading', {

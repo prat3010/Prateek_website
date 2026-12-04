@@ -55,14 +55,15 @@ const mocks = vi.hoisted(() => {
 
   const insertFn = vi.fn().mockResolvedValue({ data: null, error: null });
   const upsertFn = vi.fn().mockResolvedValue({ data: null, error: null });
+  const mockUpdateFn = vi.fn(() => makeUpdateQuery());
   const fromFn = vi.fn((table: string) => ({
     select: vi.fn(() => makeSelectQuery(table === 'invoices' ? mockInvoiceRow : mockScopeRow)),
     insert: insertFn,
-    update: vi.fn(() => makeUpdateQuery()),
+    update: mockUpdateFn,
     upsert: upsertFn,
   }));
 
-  return { state, fromFn, insertFn, upsertFn, mockScopeRow, mockInvoiceRow };
+  return { state, fromFn, insertFn, upsertFn, mockUpdateFn, mockScopeRow, mockInvoiceRow };
 });
 
 vi.mock('@/data/supabase', () => ({
@@ -220,8 +221,28 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
   });
 
   describe('POST /api/client/verify-razorpay-subscription', () => {
-    it('verifies care plan subscription, updates client_scopes, and skips Retriever engine provisioning', async () => {
+    const stubRazorpaySubscriptionFetch = (overrideNotes?: Record<string, string>) =>
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: 'sub_care_123',
+            plan_id: 'plan_RzpCareStd123',
+            notes: {
+              scope_code: 'SCOPE-10001',
+              subscription_type: 'care_plan',
+              plan_id: 'care_standard_inr',
+              client_email: 'client@example.com',
+              ...overrideNotes,
+            },
+          }),
+          { status: 200 }
+        )
+      );
+
+    it('verifies care plan subscription, updates client_scopes preserving canonical maintenance_plan, and skips Retriever engine provisioning', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
       vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = stubRazorpaySubscriptionFetch();
       const validSig = crypto
         .createHmac('sha256', 'test_secret_mock_key')
         .update('pay_care_456|sub_care_123')
@@ -249,6 +270,14 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       expect(json.planTier).toBe('standard');
       expect(json.scopeCode).toBe('SCOPE-10001');
 
+      expect(mocks.mockUpdateFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          maintenance_plan: 'Standard Care Plan',
+          maintenance_status: 'active',
+          maintenance_subscription_id: 'sub_care_123',
+        })
+      );
+
       // Verify Retriever engine tenant was NOT provisioned
       expect(ensureRetrieverEngineTenant).not.toHaveBeenCalled();
 
@@ -264,12 +293,191 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
           currency: 'INR',
         })
       );
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    });
+
+    it('binds planTier to verified Razorpay subscription notes instead of tampered client payload.planId', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = stubRazorpaySubscriptionFetch({ plan_id: 'care_basic_inr' });
+      const validSig = crypto
+        .createHmac('sha256', 'test_secret_mock_key')
+        .update('pay_care_456|sub_care_123')
+        .digest('hex');
+
+      const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({
+          razorpaySubscriptionId: 'sub_care_123',
+          razorpayPaymentId: 'pay_care_456',
+          razorpaySignature: validSig,
+          planId: 'care_premium_inr',
+          scopeCode: 'SCOPE-10001',
+          subscriptionType: 'care_plan',
+        }),
+      });
+
+      const res = await verifySubPOST(req);
+      const json = await res.json();
+      expect(res.status).toBe(200);
+      expect(json.planTier).toBe('basic');
+      expect(mocks.mockUpdateFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          maintenance_plan: 'Basic Care Plan',
+        })
+      );
+
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    });
+
+    it('rejects verification when Razorpay GET /v1/subscriptions fails', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({ error: { description: 'Not found' } }), { status: 404 })
+      );
+      const validSig = crypto
+        .createHmac('sha256', 'test_secret_mock_key')
+        .update('pay_care_456|sub_care_123')
+        .digest('hex');
+
+      const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({
+          razorpaySubscriptionId: 'sub_care_123',
+          razorpayPaymentId: 'pay_care_456',
+          razorpaySignature: validSig,
+          planId: 'care_standard_inr',
+          scopeCode: 'SCOPE-10001',
+          subscriptionType: 'care_plan',
+        }),
+      });
+
+      const res = await verifySubPOST(req);
+      expect(res.status).toBe(400);
+
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    });
+
+    it('resolves plan via Razorpay /v1/plans/{id} when notes.plan_id is absent even if notes.tier is set, and falls back to scope maintenance_plan for care plans', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/v1/subscriptions/')) {
+          return new Response(
+            JSON.stringify({
+              id: 'sub_usd_tier_only',
+              plan_id: 'plan_RzpProUsd123',
+              notes: {
+                tier: 'pro',
+                subscription_type: 'rag_saas',
+                client_email: 'client@example.com',
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/v1/plans/plan_RzpProUsd123')) {
+          return new Response(
+            JSON.stringify({
+              id: 'plan_RzpProUsd123',
+              item: { amount: 7900, currency: 'USD' },
+              notes: { plan_key: 'pro_usd' },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+      const validSigUsd = crypto
+        .createHmac('sha256', 'test_secret_mock_key')
+        .update('pay_usd_1|sub_usd_tier_only')
+        .digest('hex');
+
+      const usdReq = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({
+          razorpaySubscriptionId: 'sub_usd_tier_only',
+          razorpayPaymentId: 'pay_usd_1',
+          razorpaySignature: validSigUsd,
+        }),
+      });
+      const usdRes = await verifySubPOST(usdReq);
+      expect(usdRes.status).toBe(200);
+      expect(mocks.upsertFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          currency: 'USD',
+          amount: 79,
+        }),
+        expect.anything()
+      );
+      fetchSpy.mockRestore();
+
+      mocks.upsertFn.mockClear();
+      const careFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/v1/subscriptions/')) {
+          return new Response(
+            JSON.stringify({
+              id: 'sub_care_no_plan',
+              plan_id: 'plan_Unknown123456',
+              notes: {
+                scope_code: 'SCOPE-10001',
+                subscription_type: 'care_plan',
+                client_email: 'client@example.com',
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      });
+
+      const validSigCare = crypto
+        .createHmac('sha256', 'test_secret_mock_key')
+        .update('pay_care_fb|sub_care_no_plan')
+        .digest('hex');
+
+      const careReq = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({
+          razorpaySubscriptionId: 'sub_care_no_plan',
+          razorpayPaymentId: 'pay_care_fb',
+          razorpaySignature: validSigCare,
+          scopeCode: 'SCOPE-10001',
+          subscriptionType: 'care_plan',
+        }),
+      });
+      const careRes = await verifySubPOST(careReq);
+      const careJson = await careRes.json();
+      expect(careRes.status).toBe(200);
+      expect(careJson.planTier).toBe('standard');
+      expect(mocks.upsertFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 10000,
+          currency: 'INR',
+        }),
+        expect.anything()
+      );
+      careFetchSpy.mockRestore();
       vi.unstubAllEnvs();
     });
 
     it('fails closed with 503 when supabase is unavailable in production on care-plan verify', async () => {
       vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
       vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = stubRazorpaySubscriptionFetch();
       vi.doMock('@/data/supabase', () => ({ supabase: null }));
       vi.resetModules();
       const { POST: verifyWithNullDb } = await import('../client/verify-razorpay-subscription/route');
@@ -295,12 +503,15 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       const res = await verifyWithNullDb(req);
       expect(res.status).toBe(503);
 
+      fetchSpy.mockRestore();
       vi.doUnmock('@/data/supabase');
       vi.unstubAllEnvs();
     });
 
     it('rejects attaching a care plan subscription to an unclaimed scope without client_email', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
       vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = stubRazorpaySubscriptionFetch();
       const validSig = crypto
         .createHmac('sha256', 'test_secret_mock_key')
         .update('pay_care_456|sub_care_123')
@@ -324,6 +535,7 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
         const res = await verifySubPOST(req);
         expect(res.status).toBe(403);
       } finally {
+        fetchSpy.mockRestore();
         mocks.mockScopeRow.client_email = originalEmail;
         vi.unstubAllEnvs();
       }
@@ -440,6 +652,45 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       expect(res.status).toBe(200);
       expect(json.subscription_type).toBe('care_plan');
       expect(json.maintenance_status).toBe('paused');
+    });
+
+    it('falls back cleanly to existing scope maintenance_plan when webhook notes.plan_id is absent', async () => {
+      const webhookPayload = {
+        event: 'subscription.charged',
+        event_id: 'evt_care_charged_no_plan_id',
+        payload: {
+          subscription: {
+            entity: {
+              id: 'sub_care_test_999',
+              current_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+              notes: {
+                subscription_type: 'care_plan',
+                scope_code: 'SCOPE-10001',
+                client_email: 'client@example.com',
+              },
+            },
+          },
+          payment: {
+            entity: {
+              id: 'pay_care_test_no_plan_888',
+            },
+          },
+        },
+      };
+
+      const req = generateWebhookRequest('subscription.charged', webhookPayload);
+      const res = await webhookPOST(req);
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(json.subscription_type).toBe('care_plan');
+      expect(json.maintenance_status).toBe('active');
+      expect(mocks.mockUpdateFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          maintenance_plan: 'Standard Care Plan',
+          maintenance_status: 'active',
+        })
+      );
     });
   });
 });

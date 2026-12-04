@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { supabase } from '@/data/supabase';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import type { Project } from '@/data/projects';
 import type { Skill } from '@/data/skills';
 import type { Certificate } from '@/data/certificates';
@@ -110,10 +111,31 @@ export const getCertificates = unstable_cache(
   { tags: ['portfolio-data', 'certificates'] }
 );
 
+async function hydrateIntakeFromCatalog(profile: ResumeData | null): Promise<ResumeData | null> {
+  if (!profile || !profile.intake) {
+    return profile;
+  }
+  const catalog = await getActivePricingCatalog();
+  return {
+    ...profile,
+    intake: {
+      ...profile.intake,
+      engines: catalog.engines,
+      features: catalog.features,
+      brandAssets: catalog.brandAssets,
+      maintenancePlans: catalog.maintenancePlans,
+      goals: catalog.goals,
+      quickServices: catalog.quickServices,
+      ...(catalog.termsAndConditions?.length ? { termsAndConditions: catalog.termsAndConditions } : {}),
+      ...(catalog.timelineOptions?.length ? { timelineOptions: catalog.timelineOptions } : {}),
+    },
+  };
+}
+
 export const getProfile = unstable_cache(
   async (): Promise<ResumeData | null> => {
     if (!supabase) {
-      return resumeFallback as ResumeData;
+      return hydrateIntakeFromCatalog(resumeFallback as ResumeData);
     }
     try {
       const { data, error } = await supabase
@@ -122,14 +144,14 @@ export const getProfile = unstable_cache(
         .eq('id', 1)
         .single();
       if (error || !data) throw error || new Error('No data');
-      return data.data as ResumeData;
+      return hydrateIntakeFromCatalog(data.data as ResumeData);
     } catch (err) {
       console.warn('Profile data notice (using local fallback):', getErrorMessage(err));
-      return resumeFallback as ResumeData;
+      return hydrateIntakeFromCatalog(resumeFallback as ResumeData);
     }
   },
   ['getProfile'],
-  { tags: ['portfolio-data', 'profile'] }
+  { tags: ['portfolio-data', 'profile', 'pricing-catalog'] }
 );
 
 

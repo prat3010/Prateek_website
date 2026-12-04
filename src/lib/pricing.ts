@@ -13,6 +13,49 @@ export type Currency = 'INR' | 'USD';
 /** Canonical default USD to INR currency conversion rate across pricing, quoting, and invoicing. */
 export const USD_TO_INR_RATE = 85;
 
+/** Settlement FX rate (configurable via USD_TO_INR_RATE env with safety floor >= 85). */
+export function getSettlementFxRate(): number {
+  const envRate = Number(process.env.USD_TO_INR_RATE);
+  if (Number.isFinite(envRate) && envRate >= USD_TO_INR_RATE) {
+    return envRate;
+  }
+  return USD_TO_INR_RATE;
+}
+
+export interface PricingCatalog {
+  version?: number;
+  checksum?: string;
+  engines: BaseEngineItem[];
+  features: FeatureItem[];
+  brandAssets: BrandAssetOption[];
+  maintenancePlans: MaintenancePlanOption[];
+  goals: GoalArchetype[];
+  quickServices: QuickServiceItem[];
+  timelineOptions?: string[];
+  termsAndConditions?: string[];
+}
+
+export interface PricingSnapshot {
+  catalogVersion: number;
+  catalogChecksum?: string;
+  engine: { id: string; title: string; tier: string; priceINR: number; priceUSD: number } | null;
+  features: Array<{ id: string; label: string; priceINR: number; priceUSD: number }>;
+  brandAsset: { id: string; label: string; priceINR: number; priceUSD: number } | null;
+  maintenancePlan: { id: string; name: string; priceINR: number; priceUSD: number } | null;
+  bundleDiscountPercent: number;
+  bundleDiscountAmountINR: number;
+  bundleDiscountAmountUSD: number;
+  promoCode: PromoDiscountInfo | null;
+  promoDiscountAmountINR: number;
+  promoDiscountAmountUSD: number;
+  grossTotalINR: number;
+  grossTotalUSD: number;
+  netTotalINR: number;
+  netTotalUSD: number;
+  settlementFxRate: number;
+  quotedAt: string;
+}
+
 export const ESTIMATE_DISCLAIMER =
   'All listed prices are starting prices for the stated baseline scope. Final pricing may vary based on ' +
   'functionality, integrations, content volume, data migration, compliance requirements, delivery timeline, ' +
@@ -612,35 +655,348 @@ export interface CanonicalScopeQuoteInput {
 export interface CanonicalScopeQuoteResult {
   totalINR: number;
   totalUSD: number;
+  grossTotalINR?: number;
+  grossTotalUSD?: number;
   maintenanceINR: number;
   maintenanceUSD: number;
+  matched: boolean;
+  quote?: QuoteResult;
+}
+
+/**
+ * Validates a raw pricing catalog payload for structural and referential integrity.
+ */
+export function validatePricingCatalog(raw: unknown): {
+  valid: boolean;
+  errors: string[];
+  catalog: PricingCatalog | null;
+} {
+  const errors: string[] = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, errors: ['Catalog must be a JSON object.'], catalog: null };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const requiredSections = ['engines', 'features', 'brandAssets', 'maintenancePlans', 'goals', 'quickServices'] as const;
+  for (const sec of requiredSections) {
+    if (!Array.isArray(obj[sec])) {
+      errors.push(`Section '${sec}' must be an array.`);
+    }
+  }
+  if (errors.length > 0) {
+    return { valid: false, errors, catalog: null };
+  }
+
+  const priceSections = ['engines', 'features', 'brandAssets', 'maintenancePlans', 'quickServices'] as const;
+  for (const sec of priceSections) {
+    const items = obj[sec] as Array<Record<string, unknown>>;
+    const seen = new Set<string>();
+    for (const item of items) {
+      const id = typeof item?.id === 'string' ? item.id.trim() : '';
+      if (!id) {
+        errors.push(`Section '${sec}' contains an item missing a non-empty 'id'.`);
+        continue;
+      }
+      if (seen.has(id)) {
+        errors.push(`Section '${sec}' contains duplicate id '${id}'.`);
+      }
+      seen.add(id);
+
+      for (const pk of ['priceINR', 'priceUSD'] as const) {
+        const val = item[pk];
+        if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+          errors.push(`Section '${sec}' item '${id}' has invalid ${pk}: ${String(val)}`);
+        }
+      }
+    }
+  }
+
+  const engineIds = new Set((obj.engines as Array<{ id: string }>).map((e) => e.id));
+  const featureIds = new Set((obj.features as Array<{ id: string }>).map((f) => f.id));
+
+  for (const feat of obj.features as Array<{ id: string; dependsOn?: unknown }>) {
+    if (Array.isArray(feat.dependsOn)) {
+      for (const dep of feat.dependsOn) {
+        if (typeof dep !== 'string' || !featureIds.has(dep)) {
+          errors.push(`Feature '${feat.id}' references unknown dependsOn '${String(dep)}'.`);
+        }
+      }
+    }
+  }
+
+  for (const goal of obj.goals as Array<{ id?: string; recommendedEngineId?: unknown }>) {
+    if (typeof goal.recommendedEngineId !== 'string' || !engineIds.has(goal.recommendedEngineId)) {
+      errors.push(`Goal '${String(goal.id)}' references unknown recommendedEngineId '${String(goal.recommendedEngineId)}'.`);
+    }
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors, catalog: null };
+  }
+
+  return {
+    valid: true,
+    errors: [],
+    catalog: raw as PricingCatalog,
+  };
+}
+
+/**
+ * Builds an immutable pricing snapshot from a QuoteResult for storage on client_scopes.
+ */
+export function buildPricingSnapshot(
+  quote: QuoteResult,
+  meta: { catalogVersion?: number; catalogChecksum?: string; quotedAt?: string } = {}
+): PricingSnapshot {
+  return {
+    catalogVersion: meta.catalogVersion ?? 0,
+    catalogChecksum: meta.catalogChecksum,
+    engine: quote.engine
+      ? {
+          id: quote.engine.id,
+          title: quote.engine.title,
+          tier: quote.engine.tier,
+          priceINR: quote.enginePriceINR,
+          priceUSD: quote.enginePriceUSD,
+        }
+      : null,
+    features: quote.features.map((f) => ({
+      id: f.id,
+      label: f.label,
+      priceINR: f.priceINR,
+      priceUSD: f.priceUSD,
+    })),
+    brandAsset: quote.brandAsset
+      ? {
+          id: quote.brandAsset.id,
+          label: quote.brandAsset.label,
+          priceINR: quote.brandPriceINR,
+          priceUSD: quote.brandPriceUSD,
+        }
+      : null,
+    maintenancePlan: quote.maintenancePlan
+      ? {
+          id: quote.maintenancePlan.id,
+          name: quote.maintenancePlan.name,
+          priceINR: quote.maintenancePriceINR,
+          priceUSD: quote.maintenancePriceUSD,
+        }
+      : null,
+    bundleDiscountPercent: quote.bundleDiscountPercent,
+    bundleDiscountAmountINR: quote.bundleDiscountAmountINR,
+    bundleDiscountAmountUSD: quote.bundleDiscountAmountUSD,
+    promoCode: quote.promoDiscount,
+    promoDiscountAmountINR: quote.promoDiscountAmountINR,
+    promoDiscountAmountUSD: quote.promoDiscountAmountUSD,
+    grossTotalINR: quote.grossTotalINR,
+    grossTotalUSD: quote.grossTotalUSD,
+    netTotalINR: quote.netTotalINR,
+    netTotalUSD: quote.netTotalUSD,
+    settlementFxRate: getSettlementFxRate(),
+    quotedAt: meta.quotedAt || new Date().toISOString(),
+  };
+}
+
+export function matchFeatureFromList(raw: string, list: FeatureItem[]): FeatureItem | undefined {
+  const lower = raw.toLowerCase().trim();
+  if (!lower) return undefined;
+  return list.find(
+    (f) =>
+      f.id.toLowerCase() === lower ||
+      f.label.toLowerCase() === lower ||
+      lower.includes(f.label.toLowerCase()) ||
+      f.label.toLowerCase().includes(lower)
+  );
+}
+
+export function matchMaintenancePlan(
+  raw: string,
+  list: MaintenancePlanOption[]
+): MaintenancePlanOption | undefined {
+  const lower = (raw || '').toLowerCase().trim();
+  if (!lower) return undefined;
+  return list.find(
+    (m) =>
+      m.id.toLowerCase() === lower ||
+      m.name.toLowerCase() === lower ||
+      (lower.length > 3 && m.name.toLowerCase().includes(lower)) ||
+      (lower.includes('self') && m.id === 'self') ||
+      (lower.includes('warranty') && m.id === 'self') ||
+      (lower.includes('premium') && m.id === 'premium') ||
+      (lower.includes('sla') && m.id === 'premium') ||
+      (lower.includes('standard') && m.id === 'standard') ||
+      (lower.includes('basic') && m.id === 'basic')
+  );
+}
+
+export interface ChangeOrderDeltaInput {
+  baseEngineTitle?: string;
+  currentFeatures?: string[];
+  addedFeatures?: string[];
+  removedFeatures?: string[];
+  brandAssetOption?: string;
+  maintenancePlan?: string;
+  promoCode?: PromoDiscountInfo | null;
+  snapshot?: PricingSnapshot | null;
+  catalog?: PricingCatalog;
+}
+
+export interface ChangeOrderDeltaResult {
+  deltaINR: number;
+  deltaUSD: number;
+  matchedAddedIds: string[];
+  matchedRemovedIds: string[];
   matched: boolean;
 }
 
 /**
- * Recalculates canonical INR and USD scope totals directly from intakeQuestionnaireDefaults.json
+ * Calculates net Change Order price delta accounting for added features, removed features,
+ * bundle discounts, and existing snapshot unit prices where available.
+ */
+export function calculateChangeOrderDelta(
+  input: ChangeOrderDeltaInput
+): ChangeOrderDeltaResult {
+  const activeCatalog: PricingCatalog = input.catalog ?? (questionnaireDefaults as unknown as PricingCatalog);
+  const catalogFeatures = activeCatalog.features || [];
+
+  // Prefer snapshot prices for already-contracted features, live catalog for new features
+  const snapshotFeatureMap = new Map(
+    (input.snapshot?.features || []).map((f) => [f.id, f])
+  );
+  const mergedFeatures: FeatureItem[] = catalogFeatures.map((cf) => {
+    const snap = snapshotFeatureMap.get(cf.id);
+    return snap
+      ? { ...cf, priceINR: snap.priceINR, priceUSD: snap.priceUSD }
+      : cf;
+  });
+
+  const currentIds = Array.from(
+    new Set(
+      (input.currentFeatures || [])
+        .map((s) => matchFeatureFromList(s, mergedFeatures)?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  const addedIds = Array.from(
+    new Set(
+      (input.addedFeatures || [])
+        .map((s) => matchFeatureFromList(s, mergedFeatures)?.id)
+        .filter((id): id is string => typeof id === 'string' && !currentIds.includes(id))
+    )
+  );
+  const removedIds = Array.from(
+    new Set(
+      (input.removedFeatures || [])
+        .map((s) => matchFeatureFromList(s, mergedFeatures)?.id)
+        .filter((id): id is string => typeof id === 'string' && currentIds.includes(id))
+    )
+  );
+
+  if (addedIds.length === 0 && removedIds.length === 0) {
+    return { deltaINR: 0, deltaUSD: 0, matchedAddedIds: [], matchedRemovedIds: [], matched: false };
+  }
+
+  const rawEngine = (input.baseEngineTitle || input.snapshot?.engine?.title || '').trim();
+  const matchedEngine = activeCatalog.engines.find(
+    (e) =>
+      e.id.toLowerCase() === rawEngine.toLowerCase() ||
+      e.title.toLowerCase() === rawEngine.toLowerCase() ||
+      (rawEngine.length > 3 && (rawEngine.toLowerCase().includes(e.title.toLowerCase()) || e.title.toLowerCase().includes(rawEngine.toLowerCase())))
+  );
+
+  if (matchedEngine) {
+    const enginesWithSnapshot = activeCatalog.engines.map((e) =>
+      input.snapshot?.engine && e.id === input.snapshot.engine.id
+        ? { ...e, priceINR: input.snapshot.engine.priceINR, priceUSD: input.snapshot.engine.priceUSD }
+        : e
+    );
+    const rawBrand = (input.brandAssetOption || input.snapshot?.brandAsset?.label || '').trim();
+    const matchedBrand =
+      activeCatalog.brandAssets.find(
+        (b) => b.id.toLowerCase() === rawBrand.toLowerCase() || b.label.toLowerCase() === rawBrand.toLowerCase()
+      ) || activeCatalog.brandAssets[0];
+
+    const promo = input.promoCode ?? input.snapshot?.promoCode ?? null;
+    const beforeQuote = calcQuote(
+      enginesWithSnapshot,
+      mergedFeatures,
+      activeCatalog.brandAssets,
+      activeCatalog.maintenancePlans,
+      {
+        engineId: matchedEngine.id,
+        featureIds: currentIds,
+        brandAssetId: matchedBrand?.id,
+        promoCode: promo,
+      },
+      'INR'
+    );
+
+    const nextFeatureIds = Array.from(
+      new Set([
+        ...currentIds.filter((id) => !removedIds.includes(id)),
+        ...addedIds,
+        ...resolveFeatureDependencies(addedIds, mergedFeatures),
+      ])
+    );
+
+    const afterQuote = calcQuote(
+      enginesWithSnapshot,
+      mergedFeatures,
+      activeCatalog.brandAssets,
+      activeCatalog.maintenancePlans,
+      {
+        engineId: matchedEngine.id,
+        featureIds: nextFeatureIds,
+        brandAssetId: matchedBrand?.id,
+        promoCode: promo,
+      },
+      'INR'
+    );
+
+    return {
+      deltaINR: Math.max(0, afterQuote.netTotalINR - beforeQuote.netTotalINR),
+      deltaUSD: Math.max(0, afterQuote.netTotalUSD - beforeQuote.netTotalUSD),
+      matchedAddedIds: addedIds,
+      matchedRemovedIds: removedIds,
+      matched: true,
+    };
+  }
+
+  const addedSumINR = addedIds.reduce((s, id) => s + (mergedFeatures.find((f) => f.id === id)?.priceINR || 0), 0);
+  const addedSumUSD = addedIds.reduce((s, id) => s + (mergedFeatures.find((f) => f.id === id)?.priceUSD || 0), 0);
+  const removedSumINR = removedIds.reduce((s, id) => s + (mergedFeatures.find((f) => f.id === id)?.priceINR || 0), 0);
+  const removedSumUSD = removedIds.reduce((s, id) => s + (mergedFeatures.find((f) => f.id === id)?.priceUSD || 0), 0);
+
+  return {
+    deltaINR: Math.max(0, addedSumINR - removedSumINR),
+    deltaUSD: Math.max(0, addedSumUSD - removedSumUSD),
+    matchedAddedIds: addedIds,
+    matchedRemovedIds: removedIds,
+    matched: true,
+  };
+}
+
+/**
+ * Recalculates canonical INR and USD scope totals from the active pricing catalog
  * so URL parameters and client POST bodies cannot tamper with commercial quotes.
  */
 export function recalculateCanonicalScopeQuote(
-  input: CanonicalScopeQuoteInput
+  input: CanonicalScopeQuoteInput,
+  catalog?: PricingCatalog
 ): CanonicalScopeQuoteResult {
-  const engines = questionnaireDefaults.engines as BaseEngineItem[];
-  const features = questionnaireDefaults.features as FeatureItem[];
-  const brandAssets = questionnaireDefaults.brandAssets as BrandAssetOption[];
-  const maintenancePlans = questionnaireDefaults.maintenancePlans as MaintenancePlanOption[];
-  const quickServices = (questionnaireDefaults.quickServices || []) as QuickServiceItem[];
+  const activeCatalog = catalog ?? (questionnaireDefaults as unknown as PricingCatalog);
+  const engines = activeCatalog.engines as BaseEngineItem[];
+  const features = activeCatalog.features as FeatureItem[];
+  const brandAssets = activeCatalog.brandAssets as BrandAssetOption[];
+  const maintenancePlans = activeCatalog.maintenancePlans as MaintenancePlanOption[];
+  const quickServices = (activeCatalog.quickServices || []) as QuickServiceItem[];
 
   const rawEngine = (input.baseEngineTitle || '').trim();
   const rawFeatures = Array.isArray(input.selectedFeatures) ? input.selectedFeatures : [];
   const rawBrand = (input.brandAssetOption || '').trim();
   const rawMaint = (input.maintenancePlan || '').trim();
 
-  const resolvedMaintPlan = maintenancePlans.find(
-    (m) =>
-      m.id.toLowerCase() === rawMaint.toLowerCase() ||
-      m.name.toLowerCase() === rawMaint.toLowerCase() ||
-      (rawMaint.length > 3 && m.name.toLowerCase().includes(rawMaint.toLowerCase()))
-  );
+  const resolvedMaintPlan = matchMaintenancePlan(rawMaint, maintenancePlans);
   const defaultMaintINR = resolvedMaintPlan?.priceINR ?? 0;
   const defaultMaintUSD = resolvedMaintPlan?.priceUSD ?? 0;
 
@@ -656,26 +1012,113 @@ export function recalculateCanonicalScopeQuote(
 
   // 1. Check Quick Service Package
   if (rawEngine.toLowerCase().startsWith('quick service')) {
-    const matchedQuickIds = quickServices
-      .filter((qs) =>
-        rawFeatures.some(
-          (f) =>
-            f.toLowerCase() === qs.id.toLowerCase() ||
-            f.toLowerCase() === qs.label.toLowerCase() ||
-            qs.label.toLowerCase().includes(f.toLowerCase()) ||
-            f.toLowerCase().includes(qs.label.toLowerCase())
-        )
+    const matchedQuickItems = quickServices.filter((qs) =>
+      rawFeatures.some(
+        (f) =>
+          f.toLowerCase() === qs.id.toLowerCase() ||
+          f.toLowerCase() === qs.label.toLowerCase() ||
+          qs.label.toLowerCase().includes(f.toLowerCase()) ||
+          f.toLowerCase().includes(qs.label.toLowerCase())
       )
-      .map((qs) => qs.id);
+    );
+    const matchedQuickIds = matchedQuickItems.map((qs) => qs.id);
 
     if (matchedQuickIds.length > 0) {
       const qQuote = calcQuickServiceQuote(quickServices, matchedQuickIds, 'INR');
+      const grossINR = qQuote.totalINR;
+      const grossUSD = qQuote.totalUSD;
+      const promo = input.promoCode ?? null;
+      let promoDiscountAmountINR = 0;
+      let promoDiscountAmountUSD = 0;
+
+      if (promo) {
+        if (promo.discountType === 'percentage') {
+          promoDiscountAmountINR = Math.round((grossINR * promo.discountValue) / 100);
+          promoDiscountAmountUSD = Math.round((grossUSD * promo.discountValue) / 100);
+        } else if (promo.discountType === 'fixed') {
+          promoDiscountAmountINR = promo.discountAmountINR ?? promo.discountValue;
+          promoDiscountAmountUSD = promo.discountAmountUSD ?? promo.discountValue;
+        }
+      }
+
+      const netINR = Math.max(0, grossINR - promoDiscountAmountINR);
+      const netUSD = Math.max(0, grossUSD - promoDiscountAmountUSD);
+      const breakdown = calculateMilestoneBreakdown(netINR, netUSD, 'INR');
+
+      const quickQuoteResult: QuoteResult = {
+        currency: 'INR',
+        engine: {
+          id: 'quick_service',
+          title: rawEngine,
+          tier: 'Quick Sprint',
+          priceINR: 0,
+          priceUSD: 0,
+          laymanDescription: 'Standalone Quick Engineering Sprint',
+          techSpecs: matchedQuickItems.map((q) => q.techSpecs).filter(Boolean).join('; '),
+        },
+        features: matchedQuickItems.map((q) => ({
+          id: q.id,
+          label: q.label,
+          priceINR: q.priceINR,
+          priceUSD: q.priceUSD,
+          laymanDescription: q.laymanDescription,
+          techSpecs: q.techSpecs,
+        })),
+        brandAsset: null,
+        maintenancePlan: resolvedMaintPlan ?? null,
+        enginePrice: 0,
+        featuresPrice: grossINR,
+        brandPrice: 0,
+        maintenancePrice: 0,
+        enginePriceINR: 0,
+        enginePriceUSD: 0,
+        featuresPriceINR: grossINR,
+        featuresPriceUSD: grossUSD,
+        brandPriceINR: 0,
+        brandPriceUSD: 0,
+        maintenancePriceINR: 0,
+        maintenancePriceUSD: 0,
+        bundleDiscountPercent: 0,
+        bundleDiscountAmountINR: 0,
+        bundleDiscountAmountUSD: 0,
+        promoDiscount: promo,
+        promoDiscountAmountINR,
+        promoDiscountAmountUSD,
+        grossTotal: grossINR,
+        grossTotalINR: grossINR,
+        grossTotalUSD: grossUSD,
+        netTotal: netINR,
+        netTotalINR: netINR,
+        netTotalUSD: netUSD,
+        total: netINR,
+        totalINR: netINR,
+        totalUSD: netUSD,
+        paymentStructure: breakdown.paymentStructure,
+        deposit: breakdown.deposit,
+        depositINR: breakdown.depositINR,
+        depositUSD: breakdown.depositUSD,
+        beta: breakdown.beta,
+        betaINR: breakdown.betaINR,
+        betaUSD: breakdown.betaUSD,
+        balance: breakdown.balance,
+        balanceINR: breakdown.balanceINR,
+        balanceUSD: breakdown.balanceUSD,
+        itemized: matchedQuickItems.map((q) => ({
+          label: q.label,
+          priceINR: q.priceINR,
+          priceUSD: q.priceUSD,
+        })),
+      };
+
       return {
-        totalINR: qQuote.totalINR,
-        totalUSD: qQuote.totalUSD,
+        totalINR: netINR,
+        totalUSD: netUSD,
+        grossTotalINR: grossINR,
+        grossTotalUSD: grossUSD,
         maintenanceINR: 0,
         maintenanceUSD: 0,
         matched: true,
+        quote: quickQuoteResult,
       };
     }
   }
@@ -740,9 +1183,155 @@ export function recalculateCanonicalScopeQuote(
   return {
     totalINR: quote.netTotalINR,
     totalUSD: quote.netTotalUSD,
+    grossTotalINR: Math.max(0, quote.grossTotalINR - quote.bundleDiscountAmountINR),
+    grossTotalUSD: Math.max(0, quote.grossTotalUSD - quote.bundleDiscountAmountUSD),
     maintenanceINR: quote.maintenancePriceINR,
     maintenanceUSD: quote.maintenancePriceUSD,
     matched: true,
+    quote,
+  };
+}
+
+/**
+ * Merges a settled Change Order into an existing scope:
+ * - Resolves transitive `dependsOn` prerequisites for added catalog features
+ * - Removes dropped features
+ * - Updates total INR/USD and refreshes `pricing_snapshot` cleanly
+ */
+export function mergeChangeOrderIntoScope(input: {
+  scope: {
+    base_engine?: string;
+    features?: unknown;
+    brand_asset?: string;
+    maintenance_plan?: string;
+    total_cost_inr?: number | string;
+    total_cost_usd?: number | string;
+    pricing_snapshot?: PricingSnapshot | null;
+    catalog_version?: number;
+    metadata?: Record<string, unknown>;
+  };
+  addedFeatures: string[];
+  removedFeatures: string[];
+  priceDeltaINR: number;
+  priceDeltaUSD: number;
+  catalog?: PricingCatalog;
+}): {
+  mergedFeatures: string[];
+  nextTotalINR: number;
+  nextTotalUSD: number;
+  nextSnapshot: PricingSnapshot | null;
+} {
+  const activeCatalog: PricingCatalog = input.catalog ?? (questionnaireDefaults as unknown as PricingCatalog);
+  const catalogFeatures = activeCatalog.features || [];
+
+  const currentFeatures = Array.isArray(input.scope.features)
+    ? input.scope.features.map((f) => String(f))
+    : [];
+
+  const removedRawSet = new Set(
+    (input.removedFeatures || []).map((f) => String(f).trim().toLowerCase()).filter(Boolean)
+  );
+  const removedIdSet = new Set(
+    (input.removedFeatures || [])
+      .map((f) => matchFeatureFromList(String(f), catalogFeatures)?.id)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  const survivingFeatures = currentFeatures.filter((featStr) => {
+    if (removedRawSet.has(featStr.trim().toLowerCase())) return false;
+    const matchedId = matchFeatureFromList(featStr, catalogFeatures)?.id;
+    if (matchedId && removedIdSet.has(matchedId)) return false;
+    return true;
+  });
+
+  const addedMatchedIds: string[] = [];
+  const customAddedLabels: string[] = [];
+  for (const rawAdded of input.addedFeatures || []) {
+    const str = String(rawAdded).trim();
+    if (!str) continue;
+    const matched = matchFeatureFromList(str, catalogFeatures);
+    if (matched) {
+      if (!addedMatchedIds.includes(matched.id)) addedMatchedIds.push(matched.id);
+    } else {
+      customAddedLabels.push(str);
+    }
+  }
+
+  const extraDeps = resolveFeatureDependencies(addedMatchedIds, catalogFeatures);
+  const allAddedIds = Array.from(new Set([...addedMatchedIds, ...extraDeps]));
+  const addedCatalogLabels = allAddedIds
+    .map((id) => catalogFeatures.find((f) => f.id === id)?.label)
+    .filter((lbl): lbl is string => Boolean(lbl));
+
+  const mergedFeatures = Array.from(
+    new Set([...survivingFeatures, ...addedCatalogLabels, ...customAddedLabels])
+  );
+
+  const nextTotalINR = Math.max(0, (Number(input.scope.total_cost_inr) || 0) + (Number(input.priceDeltaINR) || 0));
+  const nextTotalUSD = Math.max(0, (Number(input.scope.total_cost_usd) || 0) + (Number(input.priceDeltaUSD) || 0));
+
+  const prevSnap = input.scope.pricing_snapshot ?? null;
+  const snapshotFeatureMap = new Map((prevSnap?.features || []).map((f) => [f.id, f]));
+  const mergedFeaturesWithPrices: FeatureItem[] = catalogFeatures.map((cf) => {
+    const snap = snapshotFeatureMap.get(cf.id);
+    return snap ? { ...cf, priceINR: snap.priceINR, priceUSD: snap.priceUSD } : cf;
+  });
+  const catalogWithSnapPrices: PricingCatalog = {
+    ...activeCatalog,
+    engines: activeCatalog.engines.map((e) =>
+      prevSnap?.engine && e.id === prevSnap.engine.id
+        ? { ...e, priceINR: prevSnap.engine.priceINR, priceUSD: prevSnap.engine.priceUSD }
+        : e
+    ),
+    features: mergedFeaturesWithPrices,
+    brandAssets: activeCatalog.brandAssets.map((b) =>
+      prevSnap?.brandAsset && b.id === prevSnap.brandAsset.id
+        ? { ...b, priceINR: prevSnap.brandAsset.priceINR, priceUSD: prevSnap.brandAsset.priceUSD }
+        : b
+    ),
+  };
+
+  const scopeMeta = (input.scope.metadata && typeof input.scope.metadata === 'object'
+    ? input.scope.metadata
+    : {}) as Record<string, unknown>;
+  const promo =
+    prevSnap?.promoCode ??
+    ((scopeMeta.promoCode || scopeMeta.appliedPromoCode) as PromoDiscountInfo | undefined) ??
+    null;
+
+  const canonical = recalculateCanonicalScopeQuote(
+    {
+      baseEngineTitle: input.scope.base_engine || prevSnap?.engine?.title,
+      selectedFeatures: mergedFeatures,
+      brandAssetOption: input.scope.brand_asset || prevSnap?.brandAsset?.label,
+      maintenancePlan: input.scope.maintenance_plan || prevSnap?.maintenancePlan?.name,
+      promoCode: promo,
+    },
+    catalogWithSnapPrices
+  );
+
+  let nextSnapshot: PricingSnapshot | null = prevSnap;
+  if (canonical.quote) {
+    nextSnapshot = buildPricingSnapshot(canonical.quote, {
+      catalogVersion: prevSnap?.catalogVersion ?? input.scope.catalog_version ?? activeCatalog.version ?? 0,
+      catalogChecksum: prevSnap?.catalogChecksum ?? activeCatalog.checksum,
+    });
+    nextSnapshot.netTotalINR = nextTotalINR;
+    nextSnapshot.netTotalUSD = nextTotalUSD;
+  } else if (prevSnap) {
+    nextSnapshot = {
+      ...prevSnap,
+      netTotalINR: nextTotalINR,
+      netTotalUSD: nextTotalUSD,
+      quotedAt: new Date().toISOString(),
+    };
+  }
+
+  return {
+    mergedFeatures,
+    nextTotalINR,
+    nextTotalUSD,
+    nextSnapshot,
   };
 }
 

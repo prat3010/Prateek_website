@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
+const cacheMocks = vi.hoisted(() => ({
+  revalidateTag: vi.fn(),
+}));
+
+vi.mock('next/cache', () => ({ revalidateTag: cacheMocks.revalidateTag }));
 
 import { POST, GET } from '@/app/api/revalidate/route';
 
@@ -52,7 +56,10 @@ describe('GET /api/revalidate', () => {
   });
 
   it('returns 200 with correct secret', async () => {
+    cacheMocks.revalidateTag.mockClear();
     const res = await GET(makeNextRequest('http://localhost/api/revalidate?secret=my-secret', 'GET'));
     expect(res.status).toBe(200);
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('pricing-catalog', 'max');
+    expect(cacheMocks.revalidateTag).toHaveBeenCalledWith('retriever-pricing', 'max');
   });
 });

@@ -3,6 +3,7 @@ import ScopingHeader from './ScopingHeader';
 import IntakeForm from '@/components/Intake/IntakeForm';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { getProfile } from '@/lib/data';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import styles from './scoping.module.css';
 
 export const metadata: Metadata = {
@@ -53,7 +54,10 @@ interface ScopingPageProps {
 
 export default async function ScopingPage({ searchParams }: ScopingPageProps) {
   const params = searchParams ? await searchParams : null;
-  const profile = await getProfile();
+  const [profile, catalog] = await Promise.all([getProfile(), getActivePricingCatalog()]);
+  const offerEngines = (catalog.engines || []).filter(
+    (e) => !e.hideFromFullProject || e.id === 'ai_strategy_audit'
+  );
 
   let preset: {
     goalId?: string;
@@ -102,36 +106,16 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
         'hasOfferCatalog': {
           '@type': 'OfferCatalog',
           'name': 'Fixed-Scope Software & AI Engineering Catalog',
-          'itemListElement': [
-            {
-              '@type': 'Offer',
-              'name': 'Landing Page Core Engine',
-              'price': '400',
-              'priceCurrency': 'USD',
-              'url': 'https://prateeq.in/scoping?engine=landing',
-            },
-            {
-              '@type': 'Offer',
-              'name': 'Multi-Page Web App Core Engine',
-              'price': '750',
-              'priceCurrency': 'USD',
-              'url': 'https://prateeq.in/scoping?engine=multipage',
-            },
-            {
-              '@type': 'Offer',
-              'name': 'Full-Stack SaaS MVP Core Engine',
-              'price': '2400',
-              'priceCurrency': 'USD',
-              'url': 'https://prateeq.in/scoping?engine=saas',
-            },
-            {
-              '@type': 'Offer',
-              'name': 'AI Strategy & Architecture Audit',
-              'price': '300',
-              'priceCurrency': 'USD',
-              'url': 'https://prateeq.in/scoping?goal=ai_strategy_consulting',
-            },
-          ],
+          'itemListElement': offerEngines.map((engine) => ({
+            '@type': 'Offer',
+            'name': engine.title,
+            'price': String(engine.priceUSD),
+            'priceCurrency': 'USD',
+            'url':
+              engine.id === 'ai_strategy_audit'
+                ? 'https://prateeq.in/scoping?goal=ai_strategy_consulting'
+                : `https://prateeq.in/scoping?engine=${engine.id}`,
+          })),
         },
       },
       {

@@ -4,12 +4,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import type { ClientScope, ScopeChangeOrderEntity } from '@/lib/clientOrder';
 import { dbToClientScope } from '@/lib/clientOrder';
-import { recalculateCanonicalScopeQuote } from '@/lib/pricing';
+import { recalculateCanonicalScopeQuote, type PricingCatalog } from '@/lib/pricing';
+import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 
 interface UseDashboardScopesProps {
   userEmail?: string | null;
   getAccessToken: () => Promise<string | null>;
   setAuthGateError: (err: boolean) => void;
+  catalog?: PricingCatalog;
 }
 
 // Storage & Cookie Fallback Reader for Safari ITP protection
@@ -24,8 +26,18 @@ const getPendingScopeFromStorage = (): string | null => {
 };
 
 // Unified reader that extracts a pending scope from storage, cookies, or URL search params
-const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
+const parsePendingScopeFromStorageOrUrl = (catalog?: PricingCatalog): ClientScope | null => {
   if (typeof window === 'undefined') return null;
+
+  const defaultPlans = (catalog?.maintenancePlans || questionnaireDefaults.maintenancePlans) as Array<{ id: string; name: string }>;
+  const defaultSelfPlanName =
+    defaultPlans.find((m) => m.id === 'self')?.name || 'Self-Managed (Complimentary 30-Day Warranty)';
+  const defaultEngineTitle =
+    (catalog?.engines || questionnaireDefaults.engines)?.find((e) => e.id === 'saas')?.title ||
+    'Full-Stack SaaS MVP Core Engine';
+  const defaultBrandLabel =
+    (catalog?.brandAssets || questionnaireDefaults.brandAssets)?.[0]?.label ||
+    'All Brand Assets Ready (Figma, Adobe XD, Logo & Copy)';
 
   // 1. Storage & Cookie inspection
   const raw = getPendingScopeFromStorage();
@@ -35,17 +47,18 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
       const code = parsed.scopeCode || parsed.scope_code || `SCOPE-${Math.floor(10000 + Math.random() * 90000)}`;
       const company = (parsed.companyName || parsed.company_name)?.trim() || 'My Custom Project';
       const phone = parsed.contactPhone || parsed.client_phone || '';
-      const engine = parsed.baseEngineTitle || parsed.base_engine || 'Full-Stack Web Engine';
+      const engine = parsed.baseEngineTitle || parsed.base_engine || defaultEngineTitle;
       const features = Array.isArray(parsed.selectedFeatures)
         ? parsed.selectedFeatures
         : Array.isArray(parsed.features)
         ? parsed.features
         : [];
-      const brand = parsed.brandAssetOption || parsed.brand_asset || 'Standard';
-      const plan = parsed.maintenancePlan || parsed.maintenance_plan || 'Self-Managed (30-Day Warranty)';
+      const brand = parsed.brandAssetOption || parsed.brand_asset || defaultBrandLabel;
+      const plan = parsed.maintenancePlan || parsed.maintenance_plan || defaultSelfPlanName;
       const curr = parsed.currency === 'USD' ? 'USD' : 'INR';
       const timeline = parsed.timeline || 'Standard Turnaround (2-4 Weeks)';
       const businessKpi = parsed.businessKPI || parsed.business_kpi || '';
+      const resolvedPromo = parsed.promoCode || parsed.appliedPromoCode || null;
       const metadata: Record<string, unknown> = {
         ...(typeof parsed.metadata === 'object' && parsed.metadata ? parsed.metadata : {}),
         brandAssetOption: brand,
@@ -56,18 +69,21 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
         taxInvoicingPreference: parsed.taxInvoicingPreference || '',
         inspirationLinks: parsed.inspirationLinks || '',
         additionalNotes: parsed.additionalNotes || '',
-        ...(parsed.appliedPromoCode ? { appliedPromoCode: parsed.appliedPromoCode } : {}),
+        ...(resolvedPromo ? { promoCode: resolvedPromo } : {}),
       };
 
-      const canonical = recalculateCanonicalScopeQuote({
-        baseEngineTitle: engine,
-        selectedFeatures: features,
-        brandAssetOption: brand,
-        maintenancePlan: plan,
-        promoCode: parsed.appliedPromoCode || null,
-        fallbackINR: Number(parsed.totalCostINR ?? parsed.total_cost_inr) || 175000,
-        fallbackUSD: Number(parsed.totalCostUSD ?? parsed.total_cost_usd) || 2500,
-      });
+      const canonical = recalculateCanonicalScopeQuote(
+        {
+          baseEngineTitle: engine,
+          selectedFeatures: features,
+          brandAssetOption: brand,
+          maintenancePlan: plan,
+          promoCode: resolvedPromo,
+          fallbackINR: Number(parsed.totalCostINR ?? parsed.total_cost_inr) || 0,
+          fallbackUSD: Number(parsed.totalCostUSD ?? parsed.total_cost_usd) || 0,
+        },
+        catalog
+      );
 
       return {
         id: `scope-${Date.now()}`,
@@ -99,13 +115,13 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
   // 2. URL search parameters fallback (Safari ITP / private browsing / fast-pass)
   const searchParams = new URLSearchParams(window.location.search);
   if (searchParams.get('imported') === 'true' || searchParams.get('engine') || searchParams.get('scopeCode')) {
-    const engine = searchParams.get('engine') || 'Full-Stack Web Engine';
+    const engine = searchParams.get('engine') || defaultEngineTitle;
     const features = searchParams.get('features') ? searchParams.get('features')!.split(',').filter(Boolean) : [];
     const curr = searchParams.get('currency') === 'USD' ? 'USD' : 'INR';
     const code = searchParams.get('scopeCode') || `SCOPE-${Math.floor(10000 + Math.random() * 90000)}`;
     const company = searchParams.get('company')?.trim() || 'My Custom Project';
-    const brand = searchParams.get('brand') || 'Standard';
-    const plan = searchParams.get('plan') || 'Self-Managed (30-Day Warranty)';
+    const brand = searchParams.get('brand') || defaultBrandLabel;
+    const plan = searchParams.get('plan') || defaultSelfPlanName;
     const timeline = searchParams.get('timeline') || 'Standard Turnaround (2-4 Weeks)';
     const paymentStructure = searchParams.get('paymentStructure') === '40/30/30' ? '40/30/30' : '50/50';
     const metadata: Record<string, unknown> = {
@@ -113,12 +129,15 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
       maintenancePlan: plan,
     };
 
-    const canonical = recalculateCanonicalScopeQuote({
-      baseEngineTitle: engine,
-      selectedFeatures: features,
-      brandAssetOption: brand,
-      maintenancePlan: plan,
-    });
+    const canonical = recalculateCanonicalScopeQuote(
+      {
+        baseEngineTitle: engine,
+        selectedFeatures: features,
+        brandAssetOption: brand,
+        maintenancePlan: plan,
+      },
+      catalog
+    );
 
     return {
       id: `scope-${Date.now()}`,
@@ -146,8 +165,8 @@ const parsePendingScopeFromStorageOrUrl = (): ClientScope | null => {
   return null;
 };
 
-const getInitialScopes = (): ClientScope[] => {
-  const pending = parsePendingScopeFromStorageOrUrl();
+const getInitialScopes = (catalog?: PricingCatalog): ClientScope[] => {
+  const pending = parsePendingScopeFromStorageOrUrl(catalog);
   return pending ? [pending] : [];
 };
 
@@ -155,8 +174,9 @@ export function useDashboardScopes({
   userEmail,
   getAccessToken,
   setAuthGateError,
+  catalog,
 }: UseDashboardScopesProps) {
-  const [scopes, setScopes] = useState<ClientScope[]>(() => getInitialScopes());
+  const [scopes, setScopes] = useState<ClientScope[]>(() => getInitialScopes(catalog));
   const [scopeChangeOrders, setScopeChangeOrders] = useState<Record<string, ScopeChangeOrderEntity[]>>({});
   const [isLoading, setIsLoading] = useState(() => Boolean(userEmail));
 
@@ -167,7 +187,7 @@ export function useDashboardScopes({
   };
 
   const saveScopeToDatabase = useCallback(
-    async (updatedScope: ClientScope): Promise<boolean> => {
+    async (updatedScope: ClientScope & { resetSignature?: boolean }): Promise<boolean> => {
       if (!userEmail) return false;
       const accessToken = await getAccessToken();
       if (!accessToken) {
@@ -197,6 +217,7 @@ export function useDashboardScopes({
             paymentStructure: updatedScope.payment_structure || '50/50',
             signedAt: updatedScope.signedAt || updatedScope.signed_at,
             signedByEmail: updatedScope.signedByEmail || updatedScope.signed_by_email,
+            resetSignature: Boolean(updatedScope.resetSignature),
             onboardingChecklist: updatedScope.onboarding_checklist || {},
             sowHash: updatedScope.sow_hash,
             retrieverTenantId: updatedScope.retriever_tenant_id,
@@ -215,6 +236,17 @@ export function useDashboardScopes({
                       id: data.scope.id,
                       total_cost_inr: data.scope.total_cost_inr ?? s.total_cost_inr,
                       total_cost_usd: data.scope.total_cost_usd ?? s.total_cost_usd,
+                      signed_at: 'signed_at' in data.scope ? (data.scope.signed_at ?? undefined) : s.signed_at,
+                      signedAt: 'signed_at' in data.scope ? (data.scope.signed_at ?? undefined) : s.signedAt,
+                      signed_by_email:
+                        'signed_by_email' in data.scope ? (data.scope.signed_by_email ?? undefined) : s.signed_by_email,
+                      signedByEmail:
+                        'signed_by_email' in data.scope ? (data.scope.signed_by_email ?? undefined) : s.signedByEmail,
+                      sow_hash: 'sow_hash' in data.scope ? (data.scope.sow_hash ?? undefined) : s.sow_hash,
+                      pricing_snapshot:
+                        'pricing_snapshot' in data.scope ? data.scope.pricing_snapshot : s.pricing_snapshot,
+                      catalog_version:
+                        'catalog_version' in data.scope ? data.scope.catalog_version : s.catalog_version,
                     }
                   : s
               )
@@ -287,7 +319,7 @@ export function useDashboardScopes({
           loadChangeOrders(s.scope_code);
         });
 
-        const freshPendingScope = parsePendingScopeFromStorageOrUrl();
+        const freshPendingScope = parsePendingScopeFromStorageOrUrl(catalog);
 
         setScopes((prev) => {
           const existingCodes = new Set(dbScopes.map((s) => s.scope_code));
@@ -327,7 +359,7 @@ export function useDashboardScopes({
     return () => {
       mounted = false;
     };
-  }, [userEmail, getAccessToken, saveScopeToDatabase, loadChangeOrders, setAuthGateError]);
+  }, [userEmail, getAccessToken, saveScopeToDatabase, loadChangeOrders, setAuthGateError, catalog]);
 
   const handleDeleteScope = async (scopeCode: string) => {
     const accessToken = await getAccessToken();
@@ -363,9 +395,19 @@ export function useDashboardScopes({
     }
   };
 
-  const updateScope = async (updatedScope: ClientScope) => {
-    setScopes((prev) => prev.map((s) => (s.id === updatedScope.id ? updatedScope : s)));
-    await saveScopeToDatabase(updatedScope);
+  const updateScope = async (
+    updatedScope: ClientScope & { resetSignature?: boolean }
+  ): Promise<boolean> => {
+    let previousScopes: ClientScope[] = [];
+    setScopes((prev) => {
+      previousScopes = prev;
+      return prev.map((s) => (s.id === updatedScope.id ? updatedScope : s));
+    });
+    const ok = await saveScopeToDatabase(updatedScope);
+    if (!ok) {
+      setScopes(previousScopes);
+    }
+    return ok;
   };
 
   return {

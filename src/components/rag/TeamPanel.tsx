@@ -3,7 +3,19 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import retrieverPricingDefaults from "@/data/retrieverPricing.json";
 import styles from "./ragStyles";
+
+function formatTierLabel(
+  tier: "starter" | "pro" | "business",
+  pricing: typeof retrieverPricingDefaults = retrieverPricingDefaults
+): string {
+  const inr = pricing.inr.plans.find((p) => p.tier === tier || p.id.toLowerCase().includes(tier));
+  const usd = pricing.usd.plans.find((p) => p.tier === tier || p.id.toLowerCase().includes(tier));
+  const inrStr = inr ? `${pricing.inr.symbol}${inr.price}` : "";
+  const usdStr = usd ? `${pricing.usd.symbol}${usd.price}` : "";
+  return `${inrStr} / mo (${usdStr}/mo)`;
+}
 
 interface TeamPanelProps {
   hidden?: boolean;
@@ -38,6 +50,26 @@ export function TeamPanel({
 
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState<boolean>(false);
+  const [livePricing, setLivePricing] = useState(retrieverPricingDefaults);
+
+  useEffect(() => {
+    if (hidden) return;
+    let active = true;
+    fetch("https://rag.prateeq.in/v1/config/pricing")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.inr?.plans?.length && data?.usd?.plans?.length) {
+          setLivePricing({
+            ...retrieverPricingDefaults,
+            ...data,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [hidden]);
 
   useEffect(() => {
     let isMounted = true;
@@ -290,7 +322,7 @@ export function TeamPanel({
             }}
           >
             <strong>Starter Tier {planTier === "starter" && <span style={{ color: "#5A8EB6", fontSize: "0.75rem" }}>(Current)</span>}</strong>
-            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>₹1,999 / mo ($29/mo)</p>
+            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>{formatTierLabel("starter", livePricing)}</p>
             <Link
               href="/rag?upgrade=true&plan=starter_inr#pricing"
               className="comic-btn comic-btn-blue"
@@ -310,7 +342,7 @@ export function TeamPanel({
             }}
           >
             <strong>Pro Tier {planTier === "pro" ? <span style={{ color: "#00E676", fontSize: "0.75rem" }}>(Active)</span> : "(Recommended)"}</strong>
-            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>₹5,999 / mo ($79/mo)</p>
+            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>{formatTierLabel("pro", livePricing)}</p>
             <Link
               href="/rag?upgrade=true&plan=pro_inr#pricing"
               className="comic-btn comic-btn-blue"
@@ -330,7 +362,7 @@ export function TeamPanel({
             }}
           >
             <strong>Business Tier {planTier === "business" && <span style={{ color: "#8b5cf6", fontSize: "0.75rem" }}>(Active)</span>}</strong>
-            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>₹14,999 / mo ($199/mo)</p>
+            <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>{formatTierLabel("business", livePricing)}</p>
             <Link
               href="/rag?upgrade=true&plan=business_inr#pricing"
               className="comic-btn comic-btn-outline"

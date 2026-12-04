@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Cpu, Layers, ShieldCheck, Zap } from 'lucide-react';
-import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
-import { formatMoney, packageTotalForArchetype } from '@/lib/pricing';
+import { formatMoney, packageTotalForArchetype, type PricingCatalog } from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import type {
   BaseEngineItem,
   FeatureItem,
@@ -45,30 +45,47 @@ export const metadata: Metadata = {
   },
 };
 
-const FAQ_ITEMS = [
-  {
-    q: 'How much does a custom Next.js SaaS MVP or AI RAG platform cost?',
-    a: 'Core Landing Page builds start at ₹30,000 ($400 USD), Multi-Page web apps at ₹55,000 ($750 USD), Full-Stack SaaS MVP foundations at ₹1,75,000 ($2,400 USD), and fixed-price quick sprints (such as an embedded AI chatbot widget or Core Web Vitals overhaul) start at ₹15,000 ($200 USD). Configure exact modules in the Project Scoping Lab for an instant itemized quote.',
-  },
-  {
-    q: 'How do payments, milestones, and IP ownership work?',
-    a: 'All custom engineering engagements run on a 50/50 milestone escrow split (50% upfront deposit to initiate architecture and sprint delivery, 50% upon completion prior to production cutover). Upon final settlement, 100% of the custom codebase, design tokens, and database schemas transfer irrevocably to you.',
-  },
-  {
-    q: 'Why build RAG on PostgreSQL + pgvector instead of Pinecone or LangChain wrappers?',
-    a: 'Consolidating vectors alongside relational business data in PostgreSQL + pgvector enables strict database-level Row-Level Security (RLS) multi-tenancy, zero extra vector DB SaaS fees, local $0 embeddings via Ollama, and hybrid HNSW + BM25 retrieval.',
-  },
-  {
-    q: 'Can I start with a small sprint or audit before committing to a full SaaS build?',
-    a: 'Yes. You can book a 60-minute AI Strategy & Architecture Audit (₹20,000 / $300 USD) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.',
-  },
-];
+function buildFaqItems(catalog: PricingCatalog) {
+  const byId = new Map(catalog.engines.map((e) => [e.id, e]));
+  const landing = byId.get('landing');
+  const multipage = byId.get('multipage');
+  const saas = byId.get('saas');
+  const audit = byId.get('ai_strategy_audit');
+  const minQuickINR = catalog.quickServices.reduce((m, q) => Math.min(m, q.priceINR), Infinity);
+  const minQuickUSD = catalog.quickServices.reduce((m, q) => Math.min(m, q.priceUSD), Infinity);
+  const quickInrText = Number.isFinite(minQuickINR) ? formatMoney(minQuickINR, 'INR') : '';
+  const quickUsdText = Number.isFinite(minQuickUSD) ? formatMoney(minQuickUSD, 'USD') : '';
 
-export default function ServicesPage() {
-  const engines = questionnaireDefaults.engines as BaseEngineItem[];
-  const features = questionnaireDefaults.features as FeatureItem[];
-  const goals = (questionnaireDefaults.goals as GoalArchetype[]).filter((g) => g.id !== 'custom');
-  const quickServices = questionnaireDefaults.quickServices as QuickServiceItem[];
+  const fmt = (e?: BaseEngineItem) =>
+    e ? `${formatMoney(e.priceINR, 'INR')} (${formatMoney(e.priceUSD, 'USD')} USD)` : 'custom scope';
+
+  return [
+    {
+      q: 'How much does a custom Next.js SaaS MVP or AI RAG platform cost?',
+      a: `Core Landing Page builds start at ${fmt(landing)}, Multi-Page web apps at ${fmt(multipage)}, Full-Stack SaaS MVP foundations at ${fmt(saas)}, and fixed-price quick sprints (such as an embedded AI chatbot widget or Core Web Vitals overhaul) start at ${quickInrText} (${quickUsdText} USD). Configure exact modules in the Project Scoping Lab for an instant itemized quote.`,
+    },
+    {
+      q: 'How do payments, milestones, and IP ownership work?',
+      a: 'All custom engineering engagements run on a 50/50 milestone escrow split (50% upfront deposit to initiate architecture and sprint delivery, 50% upon completion prior to production cutover). Upon final settlement, 100% of the custom codebase, design tokens, and database schemas transfer irrevocably to you.',
+    },
+    {
+      q: 'Why build RAG on PostgreSQL + pgvector instead of Pinecone or LangChain wrappers?',
+      a: 'Consolidating vectors alongside relational business data in PostgreSQL + pgvector enables strict database-level Row-Level Security (RLS) multi-tenancy, zero extra vector DB SaaS fees, local $0 embeddings via Ollama, and hybrid HNSW + BM25 retrieval.',
+    },
+    {
+      q: 'Can I start with a small sprint or audit before committing to a full SaaS build?',
+      a: `Yes. You can book a 60-minute AI Strategy & Architecture Audit (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'fixed-scope'}) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.`,
+    },
+  ];
+}
+
+export default async function ServicesPage() {
+  const catalog = await getActivePricingCatalog();
+  const engines = catalog.engines as BaseEngineItem[];
+  const features = catalog.features as FeatureItem[];
+  const goals = (catalog.goals as GoalArchetype[]).filter((g) => g.id !== 'custom');
+  const quickServices = catalog.quickServices as QuickServiceItem[];
+  const FAQ_ITEMS = buildFaqItems(catalog);
 
   const coreEngines = engines.filter((e) => !e.hideFromFullProject || e.id === 'ai_strategy_audit');
 

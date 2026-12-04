@@ -1,10 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import pako from 'pako';
-import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { resolveFeatureDependencies } from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import type { FeatureItem } from '@/data/resume';
 import { RetrieverClient, type ParseIntentResponse } from '@/lib/rag-client';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
+
+function normalizeBrandAssetId(raw?: string): string {
+  const lower = (raw || '').toLowerCase().trim();
+  if (lower === 'scratch' || lower === 'comprehensive') return 'scratch';
+  if (lower === 'copy' || lower === 'basic') return 'copy';
+  return 'ready';
+}
+
+function normalizeMaintenancePlanId(raw?: string): string {
+  const lower = (raw || '').toLowerCase().trim();
+  if (lower === 'premium') return 'premium';
+  if (lower === 'standard' || lower === 'growth') return 'standard';
+  if (lower === 'basic' || lower === 'essential') return 'basic';
+  if (lower === 'self') return 'self';
+  return 'standard';
+}
 
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 
@@ -67,9 +83,6 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string {
 
   return allText.join(' ').replace(/\s+/g, ' ').trim();
 }
-
-const { features: rawFeatures } = questionnaireDefaults;
-const featureCatalog = rawFeatures as FeatureItem[];
 
 export async function POST(req: NextRequest) {
   const startTime = performance.now();
@@ -216,8 +229,8 @@ export async function POST(req: NextRequest) {
             archetypeId: d.archetype_id || 'saas_app',
             baseEngineId: d.base_engine_id || 'saas',
             featureIds: Array.isArray(d.feature_ids) ? d.feature_ids : ['auth', 'payments', 'admin', 'email'],
-            brandAssetId: d.brand_asset_id || 'comprehensive',
-            maintenancePlanId: d.maintenance_plan_id || 'growth',
+            brandAssetId: normalizeBrandAssetId(d.brand_asset_id || 'scratch'),
+            maintenancePlanId: normalizeMaintenancePlanId(d.maintenance_plan_id),
             suggestedTimeline: d.suggested_timeline || '4 Weeks',
             confidenceScore: typeof d.confidence_score === 'number' ? d.confidence_score : 0.95,
             summaryRationale: d.summary_rationale || `RFP parsed successfully from "${filename}". Configured by Retriever Cognitive Engine.`,
@@ -239,8 +252,8 @@ export async function POST(req: NextRequest) {
       let archetypeId = 'saas_app';
       let baseEngineId = 'saas';
       let featureIds: string[] = ['auth', 'payments', 'admin', 'email'];
-      let brandAssetId = 'comprehensive';
-      let maintenancePlanId = 'growth';
+      let brandAssetId = 'scratch';
+      let maintenancePlanId = 'standard';
       let suggestedTimeline = '4 Weeks';
       let confidenceScore = 0.95;
       let summaryRationale = `RFP parsed successfully from "${filename}". Configured based on identified specifications.`;
@@ -250,7 +263,7 @@ export async function POST(req: NextRequest) {
         archetypeId = 'voice_ai_agent_app';
         baseEngineId = 'saas';
         featureIds = ['ai_voice_agent', 'ai_rag', 'auth', 'admin', 'email'];
-        brandAssetId = 'comprehensive';
+        brandAssetId = 'scratch';
         maintenancePlanId = 'premium';
         suggestedTimeline = '4 to 5 Weeks';
         confidenceScore = 0.97;
@@ -260,7 +273,7 @@ export async function POST(req: NextRequest) {
         archetypeId = 'autonomous_agents';
         baseEngineId = 'saas';
         featureIds = ['ai_agents', 'ai_rag', 'auth', 'admin', 'email', 'integrations'];
-        brandAssetId = 'comprehensive';
+        brandAssetId = 'scratch';
         maintenancePlanId = 'premium';
         suggestedTimeline = '4 to 5 Weeks';
         confidenceScore = 0.96;
@@ -270,7 +283,7 @@ export async function POST(req: NextRequest) {
         archetypeId = 'ai_rag_app';
         baseEngineId = 'saas';
         featureIds = ['ai_rag', 'auth', 'admin', 'email'];
-        brandAssetId = 'basic';
+        brandAssetId = 'copy';
         maintenancePlanId = 'premium';
         suggestedTimeline = '4 Weeks';
         confidenceScore = 0.98;
@@ -280,7 +293,7 @@ export async function POST(req: NextRequest) {
         archetypeId = 'vision_ocr_saas';
         baseEngineId = 'saas';
         featureIds = ['ai_vision_ocr', 'auth', 'payments', 'admin', 'email'];
-        brandAssetId = 'basic';
+        brandAssetId = 'copy';
         maintenancePlanId = 'standard';
         suggestedTimeline = '3 to 4 Weeks';
         confidenceScore = 0.95;
@@ -290,7 +303,7 @@ export async function POST(req: NextRequest) {
         archetypeId = 'lms_portal';
         baseEngineId = 'saas';
         featureIds = ['lms', 'auth', 'payments', 'cms', 'email'];
-        brandAssetId = 'comprehensive';
+        brandAssetId = 'scratch';
         maintenancePlanId = 'standard';
         suggestedTimeline = '4 Weeks';
         confidenceScore = 0.94;
@@ -299,8 +312,8 @@ export async function POST(req: NextRequest) {
         archetypeId = 'ecommerce';
         baseEngineId = 'multipage';
         featureIds = ['commerce', 'payments', 'auth', 'email', 'integrations'];
-        brandAssetId = 'comprehensive';
-        maintenancePlanId = 'growth';
+        brandAssetId = 'scratch';
+        maintenancePlanId = 'standard';
         suggestedTimeline = '2 to 3 Weeks';
         confidenceScore = 0.96;
         summaryRationale = `RFP "${filename}" outlines an E-Commerce storefront with online cart, payments, customer accounts, and automated invoicing.`;
@@ -308,7 +321,7 @@ export async function POST(req: NextRequest) {
         archetypeId = 'booking_appointments';
         baseEngineId = 'multipage';
         featureIds = ['booking', 'payments', 'auth', 'email'];
-        brandAssetId = 'basic';
+        brandAssetId = 'copy';
         maintenancePlanId = 'standard';
         suggestedTimeline = '2 to 3 Weeks';
         confidenceScore = 0.95;
@@ -317,8 +330,8 @@ export async function POST(req: NextRequest) {
         archetypeId = 'landing_page';
         baseEngineId = 'landing';
         featureIds = ['email'];
-        brandAssetId = 'basic';
-        maintenancePlanId = 'standard';
+        brandAssetId = 'copy';
+        maintenancePlanId = 'basic';
         suggestedTimeline = '1 Week';
         confidenceScore = 0.98;
         summaryRationale = `RFP "${filename}" requests a high-converting single-page Landing Core Engine with lead capture and SEO schema.`;
@@ -337,8 +350,12 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    // Transitive dependency resolution
-    const extraDependencies = resolveFeatureDependencies(classification.featureIds, featureCatalog);
+    // Transitive dependency resolution against active catalog
+    const catalog = await getActivePricingCatalog();
+    const extraDependencies = resolveFeatureDependencies(
+      classification.featureIds,
+      catalog.features as FeatureItem[]
+    );
     const resolvedFeatures = Array.from(new Set([...classification.featureIds, ...extraDependencies]));
 
     const endTime = performance.now();

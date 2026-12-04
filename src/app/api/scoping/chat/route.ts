@@ -7,13 +7,13 @@ import { logScopingChatTrace } from '@/lib/scopingObservability';
 import {
   buildCanonicalBlueprintBlock,
   classifyPromptForBlueprint,
-  featureCatalog,
   type ScopeContext,
 } from '@/lib/scoping/blueprintCatalog';
 import {
   buildFallbackResponseText,
-  SCOPING_ARCHITECT_SYSTEM_PROMPT,
+  buildScopingArchitectSystemPrompt,
 } from '@/lib/scoping/promptBuilder';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import {
   createBlueprintTagFilter,
   createTextStream,
@@ -133,10 +133,12 @@ export async function POST(req: NextRequest) {
       cookieSessionId ||
       `scoping_session_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
+    const catalog = await getActivePricingCatalog();
+
     let promptWithContext = prompt;
     if (currentScope?.selectedFeatures?.length) {
       const activeLabels = currentScope.selectedFeatures
-        .map((id) => featureCatalog.find((f) => f.id === id)?.label || id)
+        .map((id) => catalog.features.find((f) => f.id === id)?.label || id)
         .join(', ');
       promptWithContext = `[Client Step ${currentScope.currentStep || 2} Context: Engine=${currentScope.baseEngineId}, Modules=${activeLabels}, Total=${currency === 'USD' ? `$${currentScope.totalUSD}` : `₹${currentScope.totalINR}`}]\n\nUser Question: ${prompt}`;
     }
@@ -186,8 +188,9 @@ export async function POST(req: NextRequest) {
         userId,
       });
 
+      const systemPrompt = buildScopingArchitectSystemPrompt(catalog);
       const messages = [
-        { role: 'system', content: SCOPING_ARCHITECT_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         ...history.map((m: { role: string; content: string }) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
           content: String(m.content || ''),
@@ -286,7 +289,7 @@ export async function POST(req: NextRequest) {
 
     // 4. Graceful Fallback Mode: Local Heuristic Rule-Based Blueprint Engine
     if (!usedRetriever || !upstreamReader) {
-      const fallbackText = buildFallbackResponseText(prompt, currency, currentScope);
+      const fallbackText = buildFallbackResponseText(prompt, currency, currentScope, catalog);
       const fallbackStream = createTextStream(fallbackText, 6, req.signal);
 
       logTrace(fallbackText, Math.round(performance.now() - startTime), {
@@ -375,7 +378,8 @@ export async function POST(req: NextRequest) {
             targetFeatures,
             blueprintRec,
             currency,
-            hasExistingScope
+            hasExistingScope,
+            catalog
           );
           if (blueprintBlock) emit(blueprintBlock);
           finalText = proseText + blueprintBlock;
@@ -389,7 +393,7 @@ export async function POST(req: NextRequest) {
           console.warn('Retriever token stream interrupted:', err);
 
           if (!proseText.trim()) {
-            const fallbackText = buildFallbackResponseText(prompt, currency, currentScope);
+            const fallbackText = buildFallbackResponseText(prompt, currency, currentScope, catalog);
             servedFallback = true;
             finalText = fallbackText;
             emit(fallbackText);
@@ -402,7 +406,8 @@ export async function POST(req: NextRequest) {
               targetFeatures,
               blueprintRec,
               currency,
-              hasExistingScope
+              hasExistingScope,
+              catalog
             );
             finalText = proseText + interruption + blueprintBlock;
             emit(interruption);

@@ -424,6 +424,60 @@ def upload_storage_file(bucket, path, file_bytes, content_type='application/zip'
         return False, str(e)
 
 
+def publish_pricing_catalog(catalog_dict, published_by='synchronizer', notes='CMS update'):
+    """Archives any active pricing catalog version and inserts a new active version."""
+    if not _has_config():
+        return None
+    import hashlib
+    canonical = json.dumps({
+        'engines': catalog_dict.get('engines', []),
+        'features': catalog_dict.get('features', []),
+        'brandAssets': catalog_dict.get('brandAssets', []),
+        'maintenancePlans': catalog_dict.get('maintenancePlans', []),
+        'goals': catalog_dict.get('goals', []),
+        'quickServices': catalog_dict.get('quickServices', []),
+    }, separators=(',', ':'), sort_keys=False, ensure_ascii=False)
+    checksum = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+
+    # Check if current active version already has the identical checksum
+    existing = _supabase_rest(
+        'pricing_catalog_versions',
+        method='GET',
+        params=[('status', 'eq.active'), ('select', 'version,checksum_sha256'), ('limit', '1')],
+    )
+    if existing and isinstance(existing, list) and existing[0].get('checksum_sha256') == checksum:
+        return existing[0]
+
+    prev_version = existing[0].get('version') if existing and isinstance(existing, list) else None
+
+    # Archive existing active rows
+    _supabase_rest(
+        'pricing_catalog_versions?status=eq.active',
+        method='PATCH',
+        body={'status': 'archived'},
+    )
+    # Insert new active version
+    inserted = _supabase_rest(
+        'pricing_catalog_versions',
+        method='POST',
+        body=[{
+            'status': 'active',
+            'catalog_json': catalog_dict,
+            'checksum_sha256': checksum,
+            'published_by': published_by,
+            'notes': notes,
+        }],
+    )
+    if inserted is None and prev_version is not None:
+        _supabase_rest(
+            f'pricing_catalog_versions?version=eq.{prev_version}',
+            method='PATCH',
+            body={'status': 'active'},
+        )
+    return inserted
+
+
+
 
 
 

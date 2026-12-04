@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
-import { resolvePlanSpec } from '@/app/api/client/create-razorpay-subscription/route';
+import { resolvePlanSpecAsync as resolvePlanSpec } from '@/lib/subscriptionPlans';
+import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
+import { mergeChangeOrderIntoScope, type PricingSnapshot } from '@/lib/pricing';
+import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import {
   sendPaymentConfirmationNotifications,
   sendRetrieverSubscriptionNotifications,
@@ -288,6 +291,7 @@ export async function POST(req: Request) {
         beta_paid?: boolean;
         balance_paid?: boolean;
         payment_structure?: string;
+        pricing_snapshot?: PricingSnapshot | null;
         retriever_tenant_id?: string;
         metadata?: Record<string, unknown>;
       } | null = null;
@@ -301,20 +305,25 @@ export async function POST(req: Request) {
         try {
           const { data: targetScope } = await supabase
             .from('client_scopes')
-            .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, retriever_tenant_id, metadata')
+            .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata')
             .eq('id', invoice.scope_id)
             .maybeSingle();
 
           if (targetScope) {
             targetScopeRow = targetScope;
-            const snapshot = {
-              ...targetScope,
-              deposit_paid_at: nowIso,
-              razorpay_order_id: razorpayOrderId,
-              razorpay_invoice_id: razorpayInvoiceId,
-              razorpay_payment_id: razorpayPaymentId,
-            };
-            sowHash = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+            const existingSowHash = (targetScope as { sow_hash?: string | null }).sow_hash;
+            if (existingSowHash) {
+              sowHash = existingSowHash;
+            } else {
+              const snapshot = {
+                ...targetScope,
+                deposit_paid_at: nowIso,
+                razorpay_order_id: razorpayOrderId,
+                razorpay_invoice_id: razorpayInvoiceId,
+                razorpay_payment_id: razorpayPaymentId,
+              };
+              sowHash = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+            }
           }
         } catch (hashErr) {
           console.warn('Could not generate SOW hash on payment capture:', hashErr);
@@ -336,18 +345,22 @@ export async function POST(req: Request) {
               .eq('id', coRow.id);
 
             if (targetScopeRow) {
-              const currentFeatures = Array.isArray(targetScopeRow.features) ? targetScopeRow.features : [];
-              const added = Array.isArray(coRow.added_features) ? coRow.added_features : [];
-              const removed = new Set(Array.isArray(coRow.removed_features) ? coRow.removed_features : []);
-              const mergedFeatures = Array.from(
-                new Set([...currentFeatures.filter((f) => !removed.has(f)), ...added])
-              );
+              const catalog = await getActivePricingCatalog();
+              const merged = mergeChangeOrderIntoScope({
+                scope: targetScopeRow,
+                addedFeatures: Array.isArray(coRow.added_features) ? coRow.added_features : [],
+                removedFeatures: Array.isArray(coRow.removed_features) ? coRow.removed_features : [],
+                priceDeltaINR: Number(coRow.price_delta_inr) || 0,
+                priceDeltaUSD: Number(coRow.price_delta_usd) || 0,
+                catalog,
+              });
               await supabase
                 .from('client_scopes')
                 .update({
-                  features: mergedFeatures,
-                  total_cost_inr: (Number(targetScopeRow.total_cost_inr) || 0) + (Number(coRow.price_delta_inr) || 0),
-                  total_cost_usd: (Number(targetScopeRow.total_cost_usd) || 0) + (Number(coRow.price_delta_usd) || 0),
+                  features: merged.mergedFeatures,
+                  total_cost_inr: merged.nextTotalINR,
+                  total_cost_usd: merged.nextTotalUSD,
+                  ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
                   updated_at: nowIso,
                 })
                 .eq('id', invoice.scope_id);
@@ -516,6 +529,22 @@ export async function POST(req: Request) {
             console.error('Webhook scope deposit update failure:', updateScopeError);
             return NextResponse.json({ error: 'Could not activate payment scope.' }, { status: 500 });
           }
+
+          // Atomically increment promo_codes.used_count on verified deposit capture
+          const promoObj =
+            ((targetScopeRow?.metadata?.promoCode || targetScopeRow?.metadata?.appliedPromoCode) as
+              | { code?: string }
+              | undefined) || null;
+          if (promoObj?.code && typeof (supabase as unknown as { rpc?: unknown }).rpc === 'function') {
+            try {
+              await (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> }).rpc(
+                'increment_promo_code_usage',
+                { p_code: promoObj.code }
+              );
+            } catch (promoErr) {
+              console.warn('Promo usage increment warning:', promoErr);
+            }
+          }
         }
       }
 
@@ -581,23 +610,45 @@ export async function POST(req: Request) {
       const clientEmail = notes?.client_email || notes?.email;
       const scopeCode = notes?.scope_code;
       let targetTenantId = notes?.tenant_id;
-      const rawPlanIdentifier = notes?.plan_id || notes?.tier || subEntity?.plan_id || 'starter_inr';
-      const planSpec = resolvePlanSpec(rawPlanIdentifier);
-      const planTier = planSpec.tier;
+      const explicitPlanHint = notes?.plan_id || notes?.tier || '';
+      const rawPlanIdentifier = explicitPlanHint || subEntity?.plan_id || 'starter_inr';
+      let planSpec = await resolvePlanSpec(rawPlanIdentifier);
+      let planTier = planSpec.tier;
       const nowIso = new Date().toISOString();
       const isActive =
         event !== 'subscription.cancelled' &&
         event !== 'subscription.halted' &&
         event !== 'subscription.paused';
-      const tokenLimit =
-        planTier === 'business' ? 10_000_000 : planTier === 'pro' ? 1_500_000 : 250_000;
 
-      const isCarePlan =
+      let prematchedCareScope: {
+        id: string;
+        scope_code: string;
+        client_id: string | null;
+        company_name: string;
+        client_email: string;
+        maintenance_plan?: string | null;
+        currency?: string | null;
+        maintenance_subscription_id?: string | null;
+      } | null = null;
+
+      let isCarePlan =
         notes?.subscription_type === 'care_plan' ||
         Boolean(scopeCode) ||
         Boolean(planSpec.isCarePlan) ||
-        notes?.plan_id?.startsWith('care_') ||
-        rawPlanIdentifier.startsWith('care_');
+        Boolean(notes?.plan_id?.startsWith('care_')) ||
+        Boolean(rawPlanIdentifier.startsWith('care_'));
+
+      if (!isCarePlan && !notes?.subscription_type && !targetTenantId && subId) {
+        const { data: matchedBySub } = await supabase
+          .from('client_scopes')
+          .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency, maintenance_subscription_id')
+          .eq('maintenance_subscription_id', subId)
+          .maybeSingle();
+        if (matchedBySub && matchedBySub.maintenance_subscription_id === subId) {
+          prematchedCareScope = matchedBySub;
+          isCarePlan = true;
+        }
+      }
 
       if (isCarePlan && subId) {
         let newStatus: 'active' | 'paused' | 'cancelled' = 'active';
@@ -611,18 +662,12 @@ export async function POST(req: Request) {
           ? new Date(subEntity.current_end * 1000).toISOString()
           : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-        let targetScope: {
-          id: string;
-          scope_code: string;
-          client_id: string | null;
-          company_name: string;
-          client_email: string;
-        } | null = null;
+        let targetScope = prematchedCareScope;
 
-        if (scopeCode) {
+        if (!targetScope && scopeCode) {
           const { data } = await supabase
             .from('client_scopes')
-            .select('id, scope_code, client_id, company_name, client_email')
+            .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
             .eq('scope_code', scopeCode)
             .maybeSingle();
           targetScope = data;
@@ -631,7 +676,7 @@ export async function POST(req: Request) {
         if (!targetScope && subId) {
           const { data } = await supabase
             .from('client_scopes')
-            .select('id, scope_code, client_id, company_name, client_email')
+            .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
             .eq('maintenance_subscription_id', subId)
             .maybeSingle();
           targetScope = data;
@@ -640,7 +685,7 @@ export async function POST(req: Request) {
         if (!targetScope && clientEmail) {
           const { data } = await supabase
             .from('client_scopes')
-            .select('id, scope_code, client_id, company_name, client_email')
+            .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
             .eq('client_email', clientEmail)
             .order('created_at', { ascending: false })
             .limit(1)
@@ -648,14 +693,29 @@ export async function POST(req: Request) {
           targetScope = data;
         }
 
+        // Fall back cleanly to scope's maintenance_plan when notes.plan_id is absent or unresolved
+        if (!planSpec.isCarePlan) {
+          const curr: 'INR' | 'USD' = targetScope?.currency === 'USD' ? 'USD' : 'INR';
+          const fallbackCareKey = resolveMaintenancePlanKey(targetScope?.maintenance_plan || '', curr);
+          planSpec = await resolvePlanSpec(fallbackCareKey);
+          planTier = planSpec.tier;
+        }
+
         if (targetScope) {
+          const canonicalMaintPlan =
+            (explicitPlanHint && planSpec.isCarePlan
+              ? planSpec.canonicalName
+              : targetScope.maintenance_plan) ||
+            planSpec.canonicalName ||
+            targetScope.maintenance_plan ||
+            planSpec.name;
           await supabase
             .from('client_scopes')
             .update({
               maintenance_subscription_id: subId,
               maintenance_status: newStatus,
               maintenance_current_period_end: currentPeriodEnd,
-              maintenance_plan: planSpec.name,
+              maintenance_plan: canonicalMaintPlan,
               updated_at: nowIso,
             })
             .eq('id', targetScope.id);
@@ -715,6 +775,8 @@ export async function POST(req: Request) {
       }
 
       if (subId) {
+        const tokenLimit =
+          planTier === 'business' ? 10_000_000 : planTier === 'pro' ? 1_500_000 : 250_000;
         let clientId: string | null = null;
         if (clientEmail) {
           try {

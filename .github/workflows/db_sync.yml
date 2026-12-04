@@ -9,6 +9,8 @@ on:
       - 'src/data/skills.json'
       - 'src/data/certificates.json'
       - 'src/data/resume.json'
+      - 'src/data/intakeQuestionnaireDefaults.json'
+      - 'src/data/retrieverPricing.json'
       - 'src/**/*.tsx'
       - 'src/**/*.ts'
       - 'public/images/**'

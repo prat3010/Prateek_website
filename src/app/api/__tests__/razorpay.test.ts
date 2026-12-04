@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const state = {
     invalidToken: false,
     invalidSignature: false,
+    catalogRow: null as Record<string, unknown> | null,
   };
 
   const mockScopeRow: Record<string, unknown> = {
@@ -38,12 +39,14 @@ const mocks = vi.hoisted(() => {
       eq: vi.fn(),
       ilike: vi.fn(),
       or: vi.fn(),
+      order: vi.fn(),
       limit: vi.fn(),
       maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
     };
     query.eq.mockReturnValue(query);
     query.ilike.mockReturnValue(query);
     query.or.mockReturnValue(query);
+    query.order.mockReturnValue(query);
     query.limit.mockReturnValue(query);
     return query;
   };
@@ -67,6 +70,7 @@ const mocks = vi.hoisted(() => {
     let rowData: unknown = null;
     if (table === 'invoices') rowData = mockInvoiceRow;
     else if (table === 'client_scopes') rowData = mockScopeRow;
+    else if (table === 'pricing_catalog_versions') rowData = state.catalogRow;
     return {
       select: vi.fn(() => makeSelectQuery(rowData)),
       insert: insertFn,
@@ -173,6 +177,48 @@ describe('POST /api/client/create-razorpay-order', () => {
     expect(json.keyId).toBe('rzp_test_TNlzrkOYoHQLxv');
 
     vi.unstubAllGlobals();
+  });
+
+  it('enforces canonical catalog pricing for 0-feature engine-only unsigned drafts', async () => {
+    const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body || '{}'));
+      return new Response(
+        JSON.stringify({
+          id: 'order_zero_feat_123',
+          amount: payload.amount,
+          currency: payload.currency,
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const originalFeatures = mocks.mockScopeRow.features;
+    const originalEngine = mocks.mockScopeRow.base_engine;
+    const originalTotalInr = mocks.mockScopeRow.total_cost_inr;
+    mocks.mockScopeRow.features = [];
+    mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
+    mocks.mockScopeRow.total_cost_inr = 12345; // Tampered / stale non-canonical total
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      // Landing Page base INR is 30,000 => 50% deposit = 15,000 INR = 1,500,000 paise
+      expect(json.amount).toBe(1500000);
+      expect(fetchSpy).toHaveBeenCalled();
+    } finally {
+      mocks.mockScopeRow.features = originalFeatures;
+      mocks.mockScopeRow.base_engine = originalEngine;
+      mocks.mockScopeRow.total_cost_inr = originalTotalInr;
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -397,6 +443,76 @@ describe('POST /api/webhooks/razorpay', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('charges the signed snapshot total and logs pricing_drift_events when live catalog changes after sign-off', async () => {
+    const questionnaireDefaults = (await import('@/data/intakeQuestionnaireDefaults.json')).default;
+    const inflatedCatalog = structuredClone(questionnaireDefaults);
+    // Double the Landing Page price from ₹30,000 -> ₹60,000 in live catalog v2
+    inflatedCatalog.engines[0].priceINR = 60000;
+    inflatedCatalog.engines[0].priceUSD = 800;
+
+    mocks.state.catalogRow = {
+      version: 2,
+      catalog_json: inflatedCatalog,
+      checksum_sha256: 'v2-checksum',
+    };
+    mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
+    mocks.mockScopeRow.features = ['User Auth & Client Portal (Google/Magic Link)'];
+    mocks.mockScopeRow.brand_asset = 'Standard';
+    mocks.mockScopeRow.maintenance_plan = 'Self-Managed (30-Day Warranty)';
+    mocks.mockScopeRow.total_cost_inr = 55000; // Signed at ₹30k + ₹25k
+    mocks.mockScopeRow.total_cost_usd = 750;
+    mocks.mockScopeRow.payment_structure = '50/50';
+    mocks.mockScopeRow.deposit_paid = false;
+    mocks.mockScopeRow.signed_at = '2026-10-20T10:30:00.000Z';
+    mocks.mockScopeRow.sow_hash = 'signed-hash-v1';
+
+    try {
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
+      process.env.RAZORPAY_KEY_SECRET = 'test_secret';
+
+      const fetchStub = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'order_locked_snapshot_1',
+          amount: 2750000, // 50% of ₹55,000 in paise
+          currency: 'INR',
+        }),
+      });
+      vi.stubGlobal('fetch', fetchStub);
+
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid-token',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+      const rzpCallBody = JSON.parse(String(fetchStub.mock.calls[0]?.[1]?.body));
+      expect(rzpCallBody.amount).toBe(2750000); // Locked ₹27,500 deposit, NOT inflated ₹42,500
+      expect(mocks.insertFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope_code: 'SCOPE-10001',
+          signed_total_inr: 55000,
+          catalog_total_inr: 85000,
+          catalog_version: 2,
+        })
+      );
+    } finally {
+      mocks.state.catalogRow = null;
+      delete mocks.mockScopeRow.signed_at;
+      delete mocks.mockScopeRow.sow_hash;
+      delete mocks.mockScopeRow.base_engine;
+      delete mocks.mockScopeRow.features;
+      mocks.mockScopeRow.total_cost_inr = 175000;
+      mocks.mockScopeRow.total_cost_usd = 2500;
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 import { POST as createSubPOST } from '@/app/api/client/create-razorpay-subscription/route';
@@ -442,6 +558,22 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     const secret = process.env.RAZORPAY_KEY_SECRET || 'ocJs7m0Gr5GxIm4cMnyNT0pK';
     const sig = crypto.createHmac('sha256', secret).update(`${payId}|${subId}`).digest('hex');
 
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: subId,
+          plan_id: 'plan_RzpProInr123',
+          notes: {
+            plan_id: 'pro_inr',
+            client_email: 'client@example.com',
+            subscription_type: 'rag_saas',
+          },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+
     const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
       method: 'POST',
       headers: {
@@ -461,5 +593,51 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.planTier).toBe('pro');
+    vi.unstubAllGlobals();
+  });
+
+  it('binds subscription tier to Razorpay verified notes.plan_id instead of tampered client payload.planId', async () => {
+    const subId = 'sub_live_tamper_1';
+    const payId = 'pay_live_tamper_1';
+    const secret = process.env.RAZORPAY_KEY_SECRET || 'ocJs7m0Gr5GxIm4cMnyNT0pK';
+    const sig = crypto.createHmac('sha256', secret).update(`${payId}|${subId}`).digest('hex');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: subId,
+            plan_id: 'plan_RzpStarterInr1',
+            notes: {
+              plan_id: 'starter_inr',
+              client_email: 'client@example.com',
+              subscription_type: 'rag_saas',
+            },
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer valid-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        razorpaySubscriptionId: subId,
+        razorpayPaymentId: payId,
+        razorpaySignature: sig,
+        planId: 'business_inr', // Tampered higher tier
+      }),
+    });
+
+    const res = await verifySubPOST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.planTier).toBe('starter');
+    vi.unstubAllGlobals();
   });
 });

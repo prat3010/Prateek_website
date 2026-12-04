@@ -52,7 +52,7 @@ def parse_local_schema():
         for line in body.split('\n'):
             line = line.strip()
             # Skip empty lines, constraints, and check constraints
-            if not line or line.upper().startswith(('PRIMARY KEY', 'FOREIGN KEY', 'CONSTRAINT', 'UNIQUE', 'CHECK', ')')):
+            if not line or re.match(r'^(PRIMARY\s+KEY|FOREIGN\s+KEY|CONSTRAINT|UNIQUE|CHECK\s*\(|\))', line, re.IGNORECASE):
                 continue
             # First word (optionally double-quoted) is column name
             m_col = re.match(r'^"?(\w+)"?\s', line)

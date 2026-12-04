@@ -231,6 +231,35 @@ if resume_data:
     for key, fallback in questionnaire_defaults.items():
         intake[key] = fallback
 
+    # Seed pricing_catalog_versions if empty or checksum changed
+    if questionnaire_defaults:
+        import hashlib
+        canonical_catalog = json.dumps({
+            'engines': questionnaire_defaults.get('engines', []),
+            'features': questionnaire_defaults.get('features', []),
+            'brandAssets': questionnaire_defaults.get('brandAssets', []),
+            'maintenancePlans': questionnaire_defaults.get('maintenancePlans', []),
+            'goals': questionnaire_defaults.get('goals', []),
+            'quickServices': questionnaire_defaults.get('quickServices', []),
+        }, separators=(',', ':'), sort_keys=False, ensure_ascii=False)
+        checksum = hashlib.sha256(canonical_catalog.encode('utf-8')).hexdigest()
+        try:
+            active_rows = supabase_rest('GET', 'pricing_catalog_versions?status=eq.active&select=version,checksum_sha256&limit=1')
+            if active_rows is not None:
+                if not active_rows or active_rows[0].get('checksum_sha256') != checksum:
+                    if active_rows:
+                        supabase_rest('PATCH', 'pricing_catalog_versions?status=eq.active', {'status': 'archived'})
+                    supabase_rest('POST', 'pricing_catalog_versions', [{
+                        'status': 'active',
+                        'catalog_json': questionnaire_defaults,
+                        'checksum_sha256': checksum,
+                        'published_by': 'seed_supabase.py',
+                        'notes': 'Auto-seeded from src/data/intakeQuestionnaireDefaults.json',
+                    }])
+                    print('  pricing_catalog_versions active row synced')
+        except Exception as e:
+            print(f'  pricing_catalog_versions sync skipped: {e}')
+
     row = {'id': 1, 'data': resume_data}
     res = upsert('profile', [row], 'id')
     if res is None:

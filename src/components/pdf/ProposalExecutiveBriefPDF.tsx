@@ -1,8 +1,15 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
-import type { ResumeData } from '@/data/resume';
+import type {
+  BaseEngineItem,
+  BrandAssetOption,
+  FeatureItem,
+  MaintenancePlanOption,
+  ResumeData,
+} from '@/data/resume';
 import type { QuestionnaireData } from '@/utils/pdfGenerator';
-import { formatPricePair, normalizePaymentStructure, type Currency } from '@/lib/pricing';
+import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
+import { calcQuote, formatPricePair, normalizePaymentStructure, type Currency } from '@/lib/pricing';
 import { getPdfTheme, cleanPDFText, type PDFThemeConfig } from './pdfTheme';
 import { PdfBrandHeader } from './PdfBrandHeader';
 import { PdfFooter } from './PdfFooter';
@@ -238,8 +245,23 @@ export function ProposalExecutiveBriefPDF({
   const timeline = cleanPDFText(data?.timeline || '3-4 Weeks Turnaround');
   const maintenancePlan = cleanPDFText(data?.maintenancePlan || 'Managed 99.9% Production SLA');
 
-  const totalBuildINR = data?.totalBuildCostINR || 250000;
-  const totalBuildUSD = data?.totalBuildCostUSD || 3000;
+  const intakeConfig = resumeData?.intake;
+  const engines = (intakeConfig?.engines?.length ? intakeConfig.engines : questionnaireDefaults.engines) as BaseEngineItem[];
+  const featuresList = (intakeConfig?.features?.length ? intakeConfig.features : questionnaireDefaults.features) as FeatureItem[];
+  const brandAssets = (intakeConfig?.brandAssets?.length ? intakeConfig.brandAssets : questionnaireDefaults.brandAssets) as BrandAssetOption[];
+  const maintenancePlans = (intakeConfig?.maintenancePlans?.length ? intakeConfig.maintenancePlans : questionnaireDefaults.maintenancePlans) as MaintenancePlanOption[];
+
+  const defaultQuote = calcQuote(
+    engines,
+    featuresList,
+    brandAssets,
+    maintenancePlans,
+    { engineId: engines.find((e) => e.id === 'saas')?.id ?? engines[0]?.id ?? '', featureIds: [] },
+    currency
+  );
+
+  const totalBuildINR = data?.totalBuildCostINR || defaultQuote.totalINR;
+  const totalBuildUSD = data?.totalBuildCostUSD || defaultQuote.totalUSD;
   const careCostINR = data?.maintenanceCostINR ?? 0;
   const careCostUSD = data?.maintenanceCostUSD ?? 0;
 

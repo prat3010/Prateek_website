@@ -16,6 +16,14 @@ CREATE TABLE IF NOT EXISTS promo_codes (
 -- Index for case-insensitive lookup
 CREATE INDEX IF NOT EXISTS idx_promo_codes_upper ON promo_codes (UPPER(code));
 
+-- Server-only table: validation and redemption happen in API routes using the
+-- service role key. Without RLS the anon key could read or rewrite promo codes.
+ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow service role full access promo_codes" ON promo_codes;
+CREATE POLICY "Allow service role full access promo_codes"
+  ON promo_codes TO service_role USING (true) WITH CHECK (true);
+
 -- Seed baseline promo codes
 INSERT INTO promo_codes (code, discount_type, discount_value, currency, is_active)
 VALUES 

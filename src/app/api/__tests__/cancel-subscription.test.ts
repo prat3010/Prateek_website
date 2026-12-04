@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => {
     sessionUser: { id: 'u1', email: 'client@example.com' } as Record<string, unknown> | null,
     scopeOwnerEmail: 'client@example.com',
     memberRole: 'owner',
+    maintenanceSubId: 'sub_care_col_999' as string | null,
+    legacyMetaSubId: 'sub_care_legacy_123' as string | null,
   };
 
   const updateFn = vi.fn().mockReturnValue({
@@ -29,7 +31,10 @@ const mocks = vi.hoisted(() => {
             return {
               data: {
                 client_email: state.scopeOwnerEmail,
-                metadata: { razorpay_care_subscription_id: 'sub_care_123' },
+                maintenance_subscription_id: state.maintenanceSubId,
+                metadata: state.legacyMetaSubId
+                  ? { razorpay_care_subscription_id: state.legacyMetaSubId }
+                  : {},
               },
               error: null,
             };
@@ -70,10 +75,14 @@ vi.mock('@/lib/sessionVerify', () => ({
 describe('POST /api/client/cancel-razorpay-subscription', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     mocks.state.unauthorized = false;
     mocks.state.sessionUser = { id: 'u1', email: 'client@example.com' };
     mocks.state.scopeOwnerEmail = 'client@example.com';
     mocks.state.memberRole = 'owner';
+    mocks.state.maintenanceSubId = 'sub_care_col_999';
+    mocks.state.legacyMetaSubId = 'sub_care_legacy_123';
   });
 
   it('rejects unauthorized requests with 401', async () => {
@@ -97,7 +106,12 @@ describe('POST /api/client/cancel-razorpay-subscription', () => {
     expect(res.status).toBe(400);
   });
 
-  it('cancels care plan subscription by scopeCode and marks maintenance_status cancelled', async () => {
+  it('cancels care plan subscription by scopeCode using maintenance_subscription_id and NEXT_PUBLIC_RAZORPAY_KEY_ID', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_pub_key');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_key');
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+
     const req = new Request('http://localhost/api/client/cancel-razorpay-subscription', {
       method: 'POST',
       body: JSON.stringify({ scopeCode: 'SCOPE-101' }),
@@ -108,6 +122,30 @@ describe('POST /api/client/cancel-razorpay-subscription', () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(mocks.fromFn).toHaveBeenCalledWith('client_scopes');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://api.razorpay.com/v1/subscriptions/sub_care_col_999/cancel',
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
+
+  it('falls back to legacy metadata.razorpay_care_subscription_id when maintenance_subscription_id is absent', async () => {
+    mocks.state.maintenanceSubId = null;
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_pub_key');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_key');
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const req = new Request('http://localhost/api/client/cancel-razorpay-subscription', {
+      method: 'POST',
+      body: JSON.stringify({ scopeCode: 'SCOPE-101' }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://api.razorpay.com/v1/subscriptions/sub_care_legacy_123/cancel',
+      expect.objectContaining({ method: 'POST' })
+    );
   });
 
   it('cancels SaaS workspace subscription by tenantId for owner', async () => {
@@ -150,5 +188,40 @@ describe('POST /api/client/cancel-razorpay-subscription', () => {
     });
     const unclaimedRes = await POST(unclaimedReq);
     expect(unclaimedRes.status).toBe(403);
+  });
+
+  it('prevents cross-account IDOR when only subscriptionId is provided without tenantId or scopeCode', async () => {
+    mocks.state.scopeOwnerEmail = 'other@example.com';
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_pub_key');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_key');
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const req = new Request('http://localhost/api/client/cancel-razorpay-subscription', {
+      method: 'POST',
+      body: JSON.stringify({ subscriptionId: 'sub_victim_999' }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('cancels owned care subscription when only matching subscriptionId is provided', async () => {
+    mocks.state.scopeOwnerEmail = 'client@example.com';
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_pub_key');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_key');
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const req = new Request('http://localhost/api/client/cancel-razorpay-subscription', {
+      method: 'POST',
+      body: JSON.stringify({ subscriptionId: 'sub_care_col_999' }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://api.razorpay.com/v1/subscriptions/sub_care_col_999/cancel',
+      expect.objectContaining({ method: 'POST' })
+    );
   });
 });

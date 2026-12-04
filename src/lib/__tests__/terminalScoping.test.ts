@@ -179,4 +179,59 @@ describe('terminalScoping Domain Module', () => {
     expect(serialized.scopeCode).toBe('SCOPE-99999');
     expect(serialized.totalCostUSD).toBeGreaterThan(0);
   });
+
+  it('initializes with canonical brandAssetId "ready" and maintenancePlanId "self"', () => {
+    const initial = createInitialTerminalScopeSession('INR');
+    expect(initial.selectedBrandAssetId).toBe('ready');
+    expect(initial.selectedMaintenancePlanId).toBe('self');
+  });
+
+  it('sends { code, subtotal, currency } to /api/scoping/validate-promo and parses error messages', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          valid: true,
+          code: 'PRATEEQ10',
+          discountType: 'percentage',
+          discountValue: 10,
+          discountAmountINR: 7000,
+          discountAmountUSD: 95,
+          label: '10% Off',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        json: async () => ({ valid: false, error: 'Promo code expired' }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const okResult = await handleTerminalScopeCommand(
+      'scope promo PRATEEQ10',
+      session,
+      engines,
+      features,
+      brandAssets,
+      maintenancePlans
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/scoping/validate-promo',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ code: 'PRATEEQ10', subtotal: 70000, currency: 'INR' }),
+      })
+    );
+    expect(okResult.nextSession.appliedPromo?.code).toBe('PRATEEQ10');
+
+    const failResult = await handleTerminalScopeCommand(
+      'scope promo EXPIRED',
+      session,
+      engines,
+      features,
+      brandAssets,
+      maintenancePlans
+    );
+    expect(failResult.lines.some((l) => l.text.includes('Promo code expired'))).toBe(true);
+  });
 });

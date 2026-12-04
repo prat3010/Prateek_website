@@ -1,6 +1,7 @@
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import {
   calcQuote,
+  matchMaintenancePlan,
   resolveFeatureDependencies,
   findDependentFeatures,
   formatPricePair,
@@ -59,11 +60,16 @@ const {
 };
 
 export function createInitialTerminalScopeSession(currency: Currency = 'INR'): TerminalScopeSession {
+  const defaultBrandId = defaultBrandAssets[0]?.id || 'ready';
+  const defaultMaintId =
+    defaultMaintenancePlans.find((m) => m.id === 'self')?.id ??
+    defaultMaintenancePlans[0]?.id ??
+    'self';
   return {
     selectedEngineId: 'landing',
     selectedFeatures: ['auth', 'email'],
-    selectedBrandAssetId: 'none',
-    selectedMaintenancePlanId: 'essential',
+    selectedBrandAssetId: defaultBrandId,
+    selectedMaintenancePlanId: defaultMaintId,
     appliedPromo: null,
     currency,
     companyName: 'Terminal Architect',
@@ -112,7 +118,8 @@ export function sessionFromPendingScope(
   // Maintenance Plan resolution
   const rawPlan = (rawScope.maintenancePlan || rawScope.maintenance_plan || rawScope.selectedMaintenanceId || '') as string;
   const matchedPlan =
-    maintenancePlans.find((m) => m.id === rawPlan || m.name.toLowerCase() === rawPlan.toLowerCase()) ||
+    matchMaintenancePlan(rawPlan, maintenancePlans) ||
+    maintenancePlans.find((m) => m.id === 'self') ||
     maintenancePlans[0];
 
   const currency: Currency = rawScope.currency === 'USD' ? 'USD' : (rawScope.currency === 'INR' ? 'INR' : defaultCurrency);
@@ -128,8 +135,12 @@ export function sessionFromPendingScope(
   return {
     selectedEngineId: matchedEngine?.id || 'landing',
     selectedFeatures: selectedFeatures.length > 0 ? selectedFeatures : ['auth', 'email'],
-    selectedBrandAssetId: matchedBrand?.id || 'none',
-    selectedMaintenancePlanId: matchedPlan?.id || 'essential',
+    selectedBrandAssetId: matchedBrand?.id || brandAssets[0]?.id || 'ready',
+    selectedMaintenancePlanId:
+      matchedPlan?.id ||
+      maintenancePlans.find((m) => m.id === 'self')?.id ||
+      maintenancePlans[0]?.id ||
+      'self',
     appliedPromo,
     currency,
     companyName,
@@ -600,8 +611,8 @@ export async function handleTerminalScopeCommand(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          promoCode,
-          grossTotal: quote.grossTotal,
+          code: promoCode,
+          subtotal: quote.grossTotal,
           currency: session.currency,
         }),
       });
@@ -609,7 +620,7 @@ export async function handleTerminalScopeCommand(
       const data = await res.json();
       if (!res.ok || !data.valid) {
         return {
-          lines: [{ text: `Invalid promo code: ${data.message || 'Code not recognized.'}`, type: 'error' }],
+          lines: [{ text: `Invalid promo code: ${data.error || data.message || 'Code not recognized.'}`, type: 'error' }],
           nextSession: session,
         };
       }

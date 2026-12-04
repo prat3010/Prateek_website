@@ -3,7 +3,10 @@ import os
 import streamlit as st
 from streamlit.column_config import NumberColumn, SelectboxColumn, TextColumn
 
-from sync_tabs.shared import SCRIPTS_DIR, write_resume_file, git_commit_push_file
+from sync_tabs.shared import SCRIPTS_DIR, trigger_revalidation, write_resume_file
+from sync_git import commit_and_push_paths
+from sync_json import atomic_write_json
+from sync_supabase import publish_pricing_catalog
 from sync_validation import validate_questionnaire
 
 DEFAULTS_PATH = os.path.join(
@@ -22,7 +25,7 @@ def _ensure_sections(intake):
     defaults = _load_defaults()
     for key, fallback in defaults.items():
         if not isinstance(intake.get(key), list) or not intake.get(key):
-            intake[key] = [dict(item) for item in fallback]
+            intake[key] = [dict(item) if isinstance(item, dict) else item for item in fallback]
     if not isinstance(intake.get("timelineOptions"), list) or not intake["timelineOptions"]:
         intake["timelineOptions"] = [
             "Express Delivery Sprint (7–10 Days - Rush Fee Applies)",
@@ -266,7 +269,10 @@ def render_questionnaire_tab():
     with col_reset:
         if st.button("🔄 Reset to Defaults", key="btn_reset_questionnaire", use_container_width=True):
             for key, value in _load_defaults().items():
-                intake[key] = [dict(item) for item in value]
+                if isinstance(value, list):
+                    intake[key] = [dict(item) if isinstance(item, dict) else item for item in value]
+                else:
+                    intake[key] = value
             for widget_key in (
                 "qe_engines", "qe_features", "qe_goals", "qe_brand_assets",
                 "qe_maintenance_plans", "qe_timeline", "qe_terms_conditions",
@@ -297,16 +303,43 @@ def render_questionnaire_tab():
                     st.markdown(f"- {issue}")
             else:
                 try:
+                    catalog_payload = {
+                        "engines": intake["engines"],
+                        "features": intake["features"],
+                        "goals": intake["goals"],
+                        "brandAssets": intake["brandAssets"],
+                        "maintenancePlans": intake["maintenancePlans"],
+                        "quickServices": intake.get("quickServices", []),
+                        "termsAndConditions": intake.get("termsAndConditions", []),
+                    }
+                    if intake.get("timelineOptions"):
+                        catalog_payload["timelineOptions"] = intake["timelineOptions"]
+                    atomic_write_json(DEFAULTS_PATH, catalog_payload)
+                    pub_res = publish_pricing_catalog(
+                        catalog_payload,
+                        published_by="synchronizer",
+                        notes="Updated via Synchronizer Scoping Questionnaire tab",
+                    )
                     write_resume_file(res)
-                    st.success("Questionnaire saved to Supabase + src/data/resume.json!")
+                    trigger_revalidation()
+                    if pub_res is None:
+                        st.warning(
+                            "Saved intakeQuestionnaireDefaults.json and resume.json locally, "
+                            "but publishing to Supabase pricing_catalog_versions failed or Supabase is not configured."
+                        )
+                    else:
+                        st.success("Catalog published to pricing_catalog_versions + intakeQuestionnaireDefaults.json + resume.json!")
                     if not dry_run:
-                        st.info("🚀 Pushing changes to GitHub...")
-                        git_ok, git_msg = git_commit_push_file(
-                            "src/data/resume.json",
-                            "chore(resume): update scoping questionnaire config",
+                        st.info("🚀 Pushing catalog and mirror changes to GitHub...")
+                        git_ok, git_msg = commit_and_push_paths(
+                            [
+                                "src/data/intakeQuestionnaireDefaults.json",
+                                "src/data/resume.json",
+                            ],
+                            "chore(pricing): publish updated canonical scoping catalog",
                         )
                         if git_ok:
-                            st.toast(f"📝 Questionnaire saved and {git_msg}")
+                            st.toast(f"📝 Catalog published and {git_msg}")
                         else:
                             st.error(f"❌ Git failed: {git_msg}")
                 except Exception as e:

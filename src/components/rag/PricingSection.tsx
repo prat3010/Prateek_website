@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { m } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { useAuth } from "@/context/AuthContext";
-import { resolveDefaultCurrency } from "@/lib/pricing";
+import { formatMoney, resolveDefaultCurrency } from "@/lib/pricing";
+import retrieverPricingDefaults from "@/data/retrieverPricing.json";
 import MagneticButton from "@/components/ui/MagneticButton";
 import styles from "./ragStyles";
 
@@ -28,131 +29,34 @@ interface CurrencyGroup {
   plans: PlanItem[];
 }
 
+interface LicenseTier {
+  id: string;
+  name: string;
+  priceINR: number;
+  priceUSD: number;
+}
+
 interface PricingPayload {
   inr: CurrencyGroup;
   usd: CurrencyGroup;
+  licenses?: LicenseTier[];
 }
 
 const DEFAULT_PRICING_FALLBACK: PricingPayload = {
-  inr: {
-    currency: "INR",
-    symbol: "₹",
-    plans: [
-      {
-        id: "starter_inr",
-        name: "Starter",
-        price: "1,999",
-        period: "/month",
-        popular: false,
-        description: "Ideal for small websites, blogs, and personal projects.",
-        features: [
-          "1 Workspace / Tenant",
-          "20 Documents (~50MB)",
-          "1,000 Chat Queries / mo",
-          "Gemini 2.5 Flash & Local Ollama",
-          "Standard Support",
-        ],
-        cta: "Launch Free Sandbox (No CC)",
-        planId: "plan_starter_inr",
-      },
-      {
-        id: "pro_inr",
-        name: "Pro",
-        price: "5,999",
-        period: "/month",
-        popular: true,
-        description: "For growing businesses, legal teams, and e-commerce stores.",
-        features: [
-          "5 Workspaces / Tenants",
-          "100 Documents (~500MB)",
-          "5,000 Chat Queries / mo",
-          "Remove 'Powered by' Branding",
-          "Presigned Citation PDF Downloads",
-          "Priority Hybrid Search & Re-ranking",
-        ],
-        cta: "Upgrade to Pro",
-        planId: "plan_pro_inr",
-      },
-      {
-        id: "business_inr",
-        name: "Business",
-        price: "14,999",
-        period: "/month",
-        popular: false,
-        description: "For agencies, medical networks, and high-traffic platforms.",
-        features: [
-          "Unlimited Workspaces",
-          "500 Documents (~2.5GB)",
-          "20,000 Chat Queries / mo",
-          "Dedicated Private Tenant RLS Isolation",
-          "Custom Domain Mapping",
-          "99.9% Uptime SLA & 24/7 Support",
-        ],
-        cta: "Get Business Plan",
-        planId: "plan_business_inr",
-      },
-    ],
-  },
-  usd: {
-    currency: "USD",
-    symbol: "$",
-    plans: [
-      {
-        id: "starter_usd",
-        name: "Starter",
-        price: "29",
-        period: "/month",
-        popular: false,
-        description: "Ideal for small websites, blogs, and personal projects.",
-        features: [
-          "1 Workspace / Tenant",
-          "20 Documents (~50MB)",
-          "1,000 Chat Queries / mo",
-          "Gemini 2.5 Flash & Local Ollama",
-          "Standard Support",
-        ],
-        cta: "Launch Free Sandbox (No CC)",
-        planId: "plan_starter_usd",
-      },
-      {
-        id: "pro_usd",
-        name: "Pro",
-        price: "79",
-        period: "/month",
-        popular: true,
-        description: "For growing businesses, legal teams, and e-commerce stores.",
-        features: [
-          "5 Workspaces / Tenants",
-          "100 Documents (~500MB)",
-          "5,000 Chat Queries / mo",
-          "Remove 'Powered by' Branding",
-          "Presigned Citation PDF Downloads",
-          "Priority Hybrid Search & Re-ranking",
-        ],
-        cta: "Upgrade to Pro",
-        planId: "plan_pro_usd",
-      },
-      {
-        id: "business_usd",
-        name: "Business",
-        price: "199",
-        period: "/month",
-        popular: false,
-        description: "For agencies, medical networks, and high-traffic platforms.",
-        features: [
-          "Unlimited Workspaces",
-          "500 Documents (~2.5GB)",
-          "20,000 Chat Queries / mo",
-          "Dedicated Private Tenant RLS Isolation",
-          "Custom Domain Mapping",
-          "99.9% Uptime SLA & 24/7 Support",
-        ],
-        cta: "Get Business Plan",
-        planId: "plan_business_usd",
-      },
-    ],
-  },
+  inr: retrieverPricingDefaults.inr,
+  usd: retrieverPricingDefaults.usd,
+  licenses: retrieverPricingDefaults.licenses || [],
 };
+
+function formatLicenseSummary(currencyMode: "inr" | "usd", licenses?: LicenseTier[]): string {
+  const curr = currencyMode === "inr" ? "INR" : "USD";
+  const tiers = licenses && licenses.length > 0 ? licenses : retrieverPricingDefaults.licenses || [];
+  if (tiers.length === 0) return "";
+  const parts = tiers.map(
+    (t) => `${t.name} ${formatMoney(curr === "INR" ? t.priceINR : t.priceUSD, curr)}`
+  );
+  return `${parts.join(" · ")} (one-time).`;
+}
 
 export function PricingSection() {
   const router = useRouter();
@@ -179,6 +83,7 @@ export function PricingSection() {
           setPricing({
             inr: enrichGroup(data.inr),
             usd: enrichGroup(data.usd),
+            licenses: Array.isArray(data.licenses) ? data.licenses : DEFAULT_PRICING_FALLBACK.licenses,
           });
         }
       })
@@ -432,9 +337,7 @@ export function PricingSection() {
           </h3>
           <p style={{ margin: "0.35rem 0 0", opacity: 0.8, fontSize: "0.95rem" }}>
             Own the full hexagonal FastAPI + pgvector + Ollama stack with 1-click Docker deployment.{" "}
-            {currencyMode === "inr"
-              ? "Builder ₹16,900 · Agency ₹42,000 · Enterprise ₹1,27,000 (one-time)."
-              : "Builder $199 · Agency $499 · Enterprise $1,499 (one-time)."}
+            {formatLicenseSummary(currencyMode, pricing.licenses)}
           </p>
         </div>
         <MagneticButton strength={0.2}>
