@@ -60,8 +60,9 @@ export type PromoValidationResult =
     };
 
 /**
- * Authoritatively validates a promo code against Supabase `promo_codes`
- * (with offline fallback) and computes server-verified INR/USD discount amounts.
+ * Authoritatively validates a promo code against Supabase `promo_codes` and
+ * computes server-verified INR/USD discount amounts. The bundled fallback is
+ * development-only so a deleted or inactive production code cannot still work.
  */
 export async function validatePromoCodeServer(input: {
   code: string;
@@ -96,7 +97,8 @@ export async function validatePromoCodeServer(input: {
     }
   }
 
-  if (!promoData && FALLBACK_PROMO_CODES[rawCode]) {
+  const allowBundledFallback = process.env.NODE_ENV !== 'production';
+  if (!promoData && allowBundledFallback && FALLBACK_PROMO_CODES[rawCode]) {
     const fb = FALLBACK_PROMO_CODES[rawCode];
     promoData = {
       ...fb,
