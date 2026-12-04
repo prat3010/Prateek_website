@@ -61,6 +61,10 @@ venv/
 # Local agent config/plans
 .opencode/
 .agents/scripts
+.agents/skills.json
+
+# Local Supabase CLI state
+supabase/.temp/
 
 # Security audit runs
 strix_runs/
