@@ -1280,11 +1280,12 @@ CREATE OR REPLACE FUNCTION increment_promo_code_usage(p_code TEXT)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = ''
 AS $$
 DECLARE
   v_updated INTEGER;
 BEGIN
-  UPDATE promo_codes
+  UPDATE public.promo_codes
   SET used_count = COALESCE(used_count, 0) + 1,
       updated_at = timezone('utc'::text, now())
   WHERE UPPER(code) = UPPER(p_code)
