@@ -76,7 +76,8 @@ BEGIN
 END;
 $$;
 
--- SECURITY DEFINER functions are executable by PUBLIC by default. Restrict this
--- one to the service role so anon clients cannot burn a promo code's max_uses.
-REVOKE ALL ON FUNCTION increment_promo_code_usage(TEXT) FROM PUBLIC;
+-- SECURITY DEFINER functions are executable by PUBLIC by default, and Supabase
+-- also grants EXECUTE directly to anon/authenticated. Restrict this one to the
+-- service role so clients cannot burn a promo code's max_uses.
+REVOKE ALL ON FUNCTION increment_promo_code_usage(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION increment_promo_code_usage(TEXT) TO service_role;

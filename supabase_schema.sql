@@ -1297,7 +1297,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION increment_promo_code_usage(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION increment_promo_code_usage(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION increment_promo_code_usage(TEXT) TO service_role;
 
 
