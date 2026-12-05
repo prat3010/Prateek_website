@@ -38,15 +38,18 @@ CREATE POLICY "Allow public select access"
 -- 90-day log retention / pruning trigger
 -- Deletes page visit logs older than 90 days automatically on new inserts.
 CREATE OR REPLACE FUNCTION purge_old_page_visits()
-RETURNS trigger AS $$
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
 BEGIN
   -- Only execute the purge delete query on ~1% of inserts to reduce CPU & lock overhead
   IF random() < 0.01 THEN
-    DELETE FROM page_visits WHERE created_at < NOW() - INTERVAL '90 days';
+    DELETE FROM public.page_visits WHERE created_at < NOW() - INTERVAL '90 days';
   END IF;
   RETURN NULL;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 DROP TRIGGER IF EXISTS trg_purge_old_visits ON page_visits;
 CREATE TRIGGER trg_purge_old_visits
@@ -220,7 +223,7 @@ CREATE TABLE IF NOT EXISTS clients (
 ALTER TABLE clients ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Clients can select own profile" ON clients;
 CREATE POLICY "Clients can select own profile" ON clients FOR SELECT
-  USING (auth.jwt() ->> 'email' = email);
+  USING (email = ((SELECT auth.jwt()) ->> 'email'));
 
 CREATE INDEX IF NOT EXISTS idx_clients_email ON clients (email);
 
@@ -300,15 +303,16 @@ CREATE INDEX IF NOT EXISTS idx_client_scopes_maint_status ON client_scopes (main
 ALTER TABLE client_scopes ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Clients can select own client_scopes" ON client_scopes;
 CREATE POLICY "Clients can select own client_scopes" ON client_scopes FOR SELECT
-  USING (auth.jwt() ->> 'email' = client_email);
+  USING (client_email = ((SELECT auth.jwt()) ->> 'email'));
 
 DROP POLICY IF EXISTS "Clients can delete own unpaid client_scopes" ON client_scopes;
 CREATE POLICY "Clients can delete own unpaid client_scopes" ON client_scopes FOR DELETE
-  USING (auth.jwt() ->> 'email' = client_email AND deposit_paid = false);
+  USING (((SELECT auth.jwt()) ->> 'email') = client_email AND deposit_paid = false);
 
 CREATE INDEX IF NOT EXISTS idx_client_scopes_email ON client_scopes (client_email);
 CREATE INDEX IF NOT EXISTS idx_client_scopes_code ON client_scopes (scope_code);
 CREATE INDEX IF NOT EXISTS idx_client_scopes_client ON client_scopes (client_id);
+CREATE INDEX IF NOT EXISTS idx_client_scopes_catalog_version ON client_scopes (catalog_version);
 
 -- 8c. Invoices & Payment Ledger
 CREATE TABLE IF NOT EXISTS invoices (
@@ -349,8 +353,8 @@ ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Clients can select own invoices" ON invoices;
 CREATE POLICY "Clients can select own invoices" ON invoices FOR SELECT
   USING (
-    (auth.jwt() ->> 'email') = customer_email
-    OR (auth.jwt() ->> 'email') = (SELECT email FROM clients WHERE id = invoices.client_id)
+    ((SELECT auth.jwt()) ->> 'email') = customer_email
+    OR ((SELECT auth.jwt()) ->> 'email') = (SELECT email FROM clients WHERE id = invoices.client_id)
   );
 
 CREATE INDEX IF NOT EXISTS idx_invoices_client ON invoices (client_id);
@@ -375,9 +379,10 @@ CREATE TABLE IF NOT EXISTS scope_change_orders (
 );
 
 ALTER TABLE scope_change_orders ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read policy on scope_change_orders" ON scope_change_orders;
 DROP POLICY IF EXISTS "Clients can select own scope_change_orders" ON scope_change_orders;
 CREATE POLICY "Clients can select own scope_change_orders" ON scope_change_orders FOR SELECT
-  USING (auth.jwt() ->> 'email' = requested_by_email);
+  USING (requested_by_email = ((SELECT auth.jwt()) ->> 'email'));
 
 CREATE INDEX IF NOT EXISTS idx_scope_change_orders_scope ON scope_change_orders (scope_id);
 CREATE INDEX IF NOT EXISTS idx_scope_change_orders_email ON scope_change_orders (requested_by_email);
@@ -401,7 +406,7 @@ ALTER TABLE project_deliverables ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Clients can select own deliverables" ON project_deliverables;
 CREATE POLICY "Clients can select own deliverables" ON project_deliverables FOR SELECT
   USING (
-    auth.jwt() ->> 'email' = (SELECT client_email FROM client_scopes WHERE id = project_deliverables.scope_id)
+    ((SELECT auth.jwt()) ->> 'email') = (SELECT client_email FROM client_scopes WHERE id = project_deliverables.scope_id)
   );
 
 -- 8e. RAG & AI Subscriptions
@@ -425,7 +430,7 @@ ALTER TABLE rag_subscriptions ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Clients can select own RAG subscriptions" ON rag_subscriptions;
 CREATE POLICY "Clients can select own RAG subscriptions" ON rag_subscriptions FOR SELECT
   USING (
-    auth.jwt() ->> 'email' = (SELECT email FROM clients WHERE id = rag_subscriptions.client_id)
+    ((SELECT auth.jwt()) ->> 'email') = (SELECT email FROM clients WHERE id = rag_subscriptions.client_id)
   );
 
 -- 8f. RAG Multi-Tenant Schemas & Team Memberships
@@ -461,8 +466,8 @@ ALTER TABLE rag_tenant_members ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can select own memberships" ON rag_tenant_members;
 CREATE POLICY "Users can select own memberships" ON rag_tenant_members FOR SELECT
   USING (
-    user_id = auth.uid() 
-    OR email = auth.jwt() ->> 'email'
+    user_id = (SELECT auth.uid())
+    OR email = ((SELECT auth.jwt()) ->> 'email')
   );
 
 DROP POLICY IF EXISTS "Members can select matching rag_tenants" ON rag_tenants;
@@ -470,7 +475,7 @@ CREATE POLICY "Members can select matching rag_tenants" ON rag_tenants FOR SELEC
   USING (
     tenant_id IN (
       SELECT tenant_id FROM rag_tenant_members
-      WHERE user_id = auth.uid() OR email = auth.jwt() ->> 'email'
+      WHERE user_id = (SELECT auth.uid()) OR email = ((SELECT auth.jwt()) ->> 'email')
     )
   );
 
@@ -497,7 +502,7 @@ CREATE POLICY "Only owners can select credentials" ON rag_tenant_credentials FOR
   USING (
     tenant_id IN (
       SELECT tenant_id FROM rag_tenant_members
-      WHERE (user_id = auth.uid() OR email = auth.jwt() ->> 'email')
+      WHERE (user_id = (SELECT auth.uid()) OR email = ((SELECT auth.jwt()) ->> 'email'))
       AND role = 'owner'
     )
   );
@@ -533,7 +538,7 @@ ALTER TABLE client_orders ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow public select client_orders" ON client_orders;
 DROP POLICY IF EXISTS "Clients can select own scopes" ON client_orders;
 CREATE POLICY "Clients can select own scopes" ON client_orders FOR SELECT
-  USING (auth.jwt() ->> 'email' = client_email);
+  USING (client_email = ((SELECT auth.jwt()) ->> 'email'));
 
 CREATE INDEX IF NOT EXISTS idx_client_orders_email ON client_orders (client_email);
 CREATE INDEX IF NOT EXISTS idx_client_orders_scope ON client_orders (scope_code);
@@ -544,7 +549,11 @@ CREATE INDEX IF NOT EXISTS idx_client_orders_scope ON client_orders (scope_code)
 -- Returns aggregated telemetry statistics in a single query pass
 -- to minimize database connection hits and JSON transfer size.
 CREATE OR REPLACE FUNCTION get_analytics_summary(cutoff_time TIMESTAMPTZ)
-RETURNS JSON AS $$
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
   result JSON;
 BEGIN
@@ -556,13 +565,13 @@ BEGIN
       COUNT(*) FILTER (WHERE is_bot = FALSE AND device = 'desktop') as desktop_count,
       COUNT(*) FILTER (WHERE is_bot = FALSE AND device = 'mobile') as mobile_count,
       COUNT(*) FILTER (WHERE is_bot = FALSE AND device = 'tablet') as tablet_count
-    FROM page_visits
+    FROM public.page_visits
     WHERE created_at >= cutoff_time
   ),
   pages AS (
     SELECT COALESCE(json_agg(p), '[]'::json) as popular_pages FROM (
       SELECT path, COUNT(*) as count
-      FROM page_visits
+      FROM public.page_visits
       WHERE is_bot = FALSE AND created_at >= cutoff_time
       GROUP BY path
       ORDER BY count DESC
@@ -572,7 +581,7 @@ BEGIN
   referrers AS (
     SELECT COALESCE(json_agg(r), '[]'::json) as top_referrers FROM (
       SELECT referrer as name, COUNT(*) as count
-      FROM page_visits
+      FROM public.page_visits
       WHERE is_bot = FALSE AND created_at >= cutoff_time
       GROUP BY referrer
       ORDER BY count DESC
@@ -582,7 +591,7 @@ BEGIN
   countries AS (
     SELECT COALESCE(json_agg(c), '[]'::json) as top_countries FROM (
       SELECT country as code, COUNT(*) as count
-      FROM page_visits
+      FROM public.page_visits
       WHERE is_bot = FALSE AND created_at >= cutoff_time
       GROUP BY country
       ORDER BY count DESC
@@ -594,7 +603,7 @@ BEGIN
       SELECT 
         DATE_TRUNC('day', created_at AT TIME ZONE 'UTC')::DATE::TEXT as date_str,
         COUNT(*) as count
-      FROM page_visits
+      FROM public.page_visits
       WHERE is_bot = FALSE AND created_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '14 days'
       GROUP BY DATE_TRUNC('day', created_at AT TIME ZONE 'UTC')
       ORDER BY date_str ASC
@@ -621,7 +630,10 @@ BEGIN
   
   RETURN result;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
+
+REVOKE ALL ON FUNCTION get_analytics_summary(TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_analytics_summary(TIMESTAMPTZ) TO service_role;
 
 
 -- ============================================================
@@ -705,7 +717,12 @@ CREATE OR REPLACE FUNCTION convert_draft_lead_to_scope(
   p_draft_token TEXT,
   p_client_email TEXT,
   p_full_name TEXT DEFAULT ''
-) RETURNS JSON AS $$
+)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
   v_lead RECORD;
   v_client_id UUID;
@@ -713,7 +730,7 @@ DECLARE
 BEGIN
   -- 1. Locate intake lead by draft token or email
   SELECT * INTO v_lead
-  FROM intake_leads
+  FROM public.intake_leads
   WHERE (draft_token IS NOT NULL AND draft_token = p_draft_token AND draft_token != '')
      OR (contact_email = p_client_email AND status = 'new')
   ORDER BY created_at DESC
@@ -724,16 +741,16 @@ BEGIN
   END IF;
 
   -- 2. Upsert client record
-  INSERT INTO clients (email, full_name, company_name, phone)
+  INSERT INTO public.clients AS c (email, full_name, company_name, phone)
   VALUES (p_client_email, COALESCE(p_full_name, ''), v_lead.company_name, COALESCE(v_lead.contact_phone, ''))
   ON CONFLICT (email) DO UPDATE SET
     company_name = EXCLUDED.company_name,
-    phone = CASE WHEN clients.phone = '' THEN EXCLUDED.phone ELSE clients.phone END,
+    phone = CASE WHEN c.phone = '' THEN EXCLUDED.phone ELSE c.phone END,
     updated_at = NOW()
   RETURNING id INTO v_client_id;
 
   -- 3. Insert converted scope
-  INSERT INTO client_scopes (
+  INSERT INTO public.client_scopes (
     scope_code,
     client_id,
     client_email,
@@ -766,7 +783,7 @@ BEGIN
   RETURNING id INTO v_scope_id;
 
   -- 4. Mark lead as converted
-  UPDATE intake_leads
+  UPDATE public.intake_leads
   SET status = 'converted',
       notes_internal = 'Converted to client_scope ' || COALESCE(v_scope_id::text, '')
   WHERE id = v_lead.id;
@@ -778,7 +795,10 @@ BEGIN
     'scope_code', v_lead.scope_code
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
+
+REVOKE ALL ON FUNCTION convert_draft_lead_to_scope(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION convert_draft_lead_to_scope(TEXT, TEXT, TEXT) TO service_role;
 
 
 -- ============================================================
@@ -804,14 +824,17 @@ CREATE INDEX IF NOT EXISTS idx_rag_subscriptions_active
 
 -- Webhook idempotency ledger auto-pruning (60-day retention window)
 CREATE OR REPLACE FUNCTION purge_old_webhooks()
-RETURNS trigger AS $$
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
 BEGIN
   IF random() < 0.05 THEN
-    DELETE FROM processed_webhooks WHERE processed_at < NOW() - INTERVAL '60 days';
+    DELETE FROM public.processed_webhooks WHERE processed_at < NOW() - INTERVAL '60 days';
   END IF;
   RETURN NULL;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 DROP TRIGGER IF EXISTS trg_purge_webhooks ON processed_webhooks;
 CREATE TRIGGER trg_purge_webhooks
@@ -1196,7 +1219,7 @@ CREATE POLICY "Service role manages playground_orders"
 DROP POLICY IF EXISTS "Allow users to read their own licenses" ON playground_licenses;
 CREATE POLICY "Allow users to read their own licenses"
   ON playground_licenses FOR SELECT
-  USING (auth.jwt() ->> 'email' = customer_email);
+  USING (customer_email = ((SELECT auth.jwt()) ->> 'email'));
 
 DROP POLICY IF EXISTS "Service role manages playground_licenses" ON playground_licenses;
 CREATE POLICY "Service role manages playground_licenses"
@@ -1269,6 +1292,7 @@ CREATE TABLE IF NOT EXISTS pricing_drift_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pricing_drift_events_scope ON pricing_drift_events (scope_code, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pricing_drift_events_scope_id ON pricing_drift_events (scope_id);
 
 ALTER TABLE pricing_drift_events ENABLE ROW LEVEL SECURITY;
 
