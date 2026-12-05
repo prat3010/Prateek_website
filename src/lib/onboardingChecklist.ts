@@ -217,29 +217,62 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
     });
   }
 
-  // 5. Governance & Kickoff
+  // 5. Governance & Async Kickoff
   items.push(
     {
       id: 'stakeholder_contact',
       title: 'Confirm Primary Project Stakeholder & Approver',
-      description: 'Name, email, and phone of the single contact with final deliverable sign-off authority.',
+      description: 'Name and email of the single contact with final deliverable sign-off authority.',
       category: 'governance',
       isMandatory: true,
       inputType: 'text',
-      placeholder: 'Full Name & Direct Phone / Email...',
+      placeholder: 'Full Name & Email...',
     },
     {
-      id: 'kickoff_call',
-      title: 'Schedule 30-Minute Architecture & Discovery Kickoff Call',
-      description: 'Align project team, confirm milestone target dates, and review architecture setup.',
+      id: 'async_kickoff_brief',
+      title: 'Share the Async Kickoff Brief (5-minute Loom or Written Note)',
+      description: 'Record a short walkthrough or write down the goals, must-haves, references, and launch constraints. No call needed.',
       category: 'governance',
       isMandatory: true,
-      inputType: 'checkbox',
-      actionLabel: 'Book Kickoff Call',
+      inputType: 'link',
+      actionLabel: 'Share Kickoff Brief',
+      placeholder: 'https://loom.com/share/... or paste your written brief...',
     }
   );
 
   return items;
+}
+
+const PAYMENT_ITEM_IDS = new Set(['deposit_upfront', 'milestone_beta', 'balance_final']);
+
+/**
+ * True when every mandatory non-payment checklist item has a value.
+ * Financial milestones are driven by verified payment flags instead.
+ */
+export function isOnboardingChecklistComplete(scope: ClientScope): boolean {
+  const checklist = scope.onboarding_checklist || {};
+  // save-scope can pass a partial row (id + code only); normalize before generating.
+  const normalized: ClientScope = {
+    ...scope,
+    company_name: scope.company_name || '',
+    base_engine: scope.base_engine || '',
+    features: Array.isArray(scope.features) ? scope.features : [],
+    brand_asset: scope.brand_asset || '',
+    maintenance_plan: scope.maintenance_plan || '',
+    timeline: scope.timeline || '',
+    currency: scope.currency || 'INR',
+    total_cost_inr: Number(scope.total_cost_inr) || 0,
+    total_cost_usd: Number(scope.total_cost_usd) || 0,
+    payment_structure: scope.payment_structure || '50/50',
+    onboarding_checklist: checklist,
+  };
+  return generateOnboardingChecklist(normalized)
+    .filter((item) => item.isMandatory && !PAYMENT_ITEM_IDS.has(item.id))
+    .every((item) => {
+      // Preserve completion for clients who already finished the old kickoff step.
+      const value = checklist[item.id] ?? (item.id === 'async_kickoff_brief' ? checklist.kickoff_call : undefined);
+      return typeof value === 'boolean' ? value : typeof value === 'string' && value.trim().length > 0;
+    });
 }
 
 export function calcOnboardingReadiness(scope: ClientScope): { total: number; completed: number; percent: number } {

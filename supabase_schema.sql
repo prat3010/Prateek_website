@@ -409,7 +409,57 @@ CREATE POLICY "Clients can select own deliverables" ON project_deliverables FOR 
     ((SELECT auth.jwt()) ->> 'email') = (SELECT client_email FROM client_scopes WHERE id = project_deliverables.scope_id)
   );
 
--- 8e. RAG & AI Subscriptions
+-- 8e. Async Client <-> Operator Project Messages
+CREATE TABLE IF NOT EXISTS project_messages (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  scope_id UUID NOT NULL REFERENCES client_scopes(id) ON DELETE CASCADE,
+  sender_role TEXT NOT NULL CHECK (sender_role IN ('client', 'admin')),
+  sender_email TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_messages_scope_created
+  ON project_messages (scope_id, created_at DESC);
+
+ALTER TABLE project_messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Clients can select own project_messages" ON project_messages;
+CREATE POLICY "Clients can select own project_messages"
+  ON project_messages FOR SELECT
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM client_scopes
+      WHERE client_scopes.id = project_messages.scope_id
+        AND client_scopes.client_email = ((SELECT auth.jwt()) ->> 'email')
+    )
+  );
+
+DROP POLICY IF EXISTS "Clients can insert own project_messages" ON project_messages;
+CREATE POLICY "Clients can insert own project_messages"
+  ON project_messages FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    sender_role = 'client'
+    AND sender_email = ((SELECT auth.jwt()) ->> 'email')
+    AND EXISTS (
+      SELECT 1 FROM client_scopes
+      WHERE client_scopes.id = project_messages.scope_id
+        AND client_scopes.client_email = ((SELECT auth.jwt()) ->> 'email')
+    )
+  );
+
+DROP POLICY IF EXISTS "Service role manages project_messages" ON project_messages;
+CREATE POLICY "Service role manages project_messages"
+  ON project_messages TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON project_messages FROM anon;
+GRANT SELECT, INSERT ON project_messages TO authenticated;
+GRANT ALL ON project_messages TO service_role;
+
+-- 8f. RAG & AI Subscriptions
 CREATE TABLE IF NOT EXISTS rag_subscriptions (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
@@ -510,6 +560,12 @@ CREATE POLICY "Only owners can select credentials" ON rag_tenant_credentials FOR
 DROP POLICY IF EXISTS "Service role manages credentials" ON rag_tenant_credentials;
 CREATE POLICY "Service role manages credentials" ON rag_tenant_credentials
   TO service_role USING (true) WITH CHECK (true);
+
+-- New tables inherit Supabase default privileges (GRANT ALL to anon/authenticated).
+-- Revoke them; RLS stays the row-level gate.
+REVOKE ALL ON rag_tenant_credentials FROM anon, authenticated;
+GRANT SELECT ON rag_tenant_credentials TO authenticated;
+GRANT ALL ON rag_tenant_credentials TO service_role;
 
 
 -- Legacy client_orders Table (preserves backward compatibility for legacy queries)
@@ -1037,6 +1093,9 @@ CREATE POLICY "Service role manages contact submissions" ON contact_submissions 
 CREATE INDEX IF NOT EXISTS idx_contact_submissions_email ON contact_submissions (email);
 CREATE INDEX IF NOT EXISTS idx_contact_submissions_created ON contact_submissions (created_at DESC);
 
+REVOKE ALL ON contact_submissions FROM anon, authenticated;
+GRANT ALL ON contact_submissions TO service_role;
+
 -- 15. Scoping Promo Codes & Referral Engine (RSK-05)
 -- Zero public SELECT policies: validation occurs strictly server-side via service role client
 CREATE TABLE IF NOT EXISTS promo_codes (
@@ -1073,6 +1132,9 @@ CREATE TABLE IF NOT EXISTS email_logs (
 ALTER TABLE email_logs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Service role manages email logs" ON email_logs;
 CREATE POLICY "Service role manages email logs" ON email_logs TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON email_logs FROM anon, authenticated;
+GRANT ALL ON email_logs TO service_role;
 
 -- ============================================================
 -- 17. The Playground: Products, Digital Goods & Orders Schema
@@ -1170,7 +1232,7 @@ CREATE INDEX IF NOT EXISTS idx_playground_orders_email ON playground_orders (cus
 CREATE INDEX IF NOT EXISTS idx_playground_orders_rzp_order ON playground_orders (razorpay_order_id);
 CREATE INDEX IF NOT EXISTS idx_playground_orders_status ON playground_orders (status);
 CREATE INDEX IF NOT EXISTS idx_playground_orders_referral ON playground_orders (referral_code);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_playground_orders_download_token ON playground_orders (download_token);
+CREATE INDEX IF NOT EXISTS idx_playground_orders_product_id ON playground_orders (product_id);
 
 -- 17.3 Digital Licenses Table
 CREATE TABLE IF NOT EXISTS playground_licenses (
@@ -1190,7 +1252,6 @@ CREATE TABLE IF NOT EXISTS playground_licenses (
 
 CREATE INDEX IF NOT EXISTS idx_playground_licenses_key ON playground_licenses (license_key);
 CREATE INDEX IF NOT EXISTS idx_playground_licenses_email ON playground_licenses (customer_email);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_playground_licenses_order_id ON playground_licenses (order_id);
 
 -- Row Level Security (RLS) Policies
 ALTER TABLE playground_products ENABLE ROW LEVEL SECURITY;
@@ -1224,6 +1285,19 @@ CREATE POLICY "Allow users to read their own licenses"
 DROP POLICY IF EXISTS "Service role manages playground_licenses" ON playground_licenses;
 CREATE POLICY "Service role manages playground_licenses"
   ON playground_licenses TO service_role USING (true) WITH CHECK (true);
+
+-- Grants: products are the public catalog; orders stay service-role only;
+-- licenses expose only the caller's own rows via RLS.
+REVOKE ALL ON playground_products FROM anon, authenticated;
+GRANT SELECT ON playground_products TO anon, authenticated;
+GRANT ALL ON playground_products TO service_role;
+
+REVOKE ALL ON playground_orders FROM anon, authenticated;
+GRANT ALL ON playground_orders TO service_role;
+
+REVOKE ALL ON playground_licenses FROM anon, authenticated;
+GRANT SELECT ON playground_licenses TO authenticated;
+GRANT ALL ON playground_licenses TO service_role;
 
 -- 17.4 Private Supabase Storage Bucket for Digital Goods Releases
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

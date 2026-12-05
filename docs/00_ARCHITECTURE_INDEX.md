@@ -1,5 +1,5 @@
 # 🏛️ Master Architecture Knowledge Graph Index
-**Total Registered Architecture Nodes:** 142 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
+**Total Registered Architecture Nodes:** 144 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
 
 ## ⚡ Quick Navigation
 - [Master Architecture Visual Canvas](MASTER_ARCHITECTURE_MAP.canvas)
@@ -61,7 +61,7 @@
 | `UI_ClientWorkspaceDashboard` | **UI: `ClientWorkspaceDashboard.tsx`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_ClientWorkspaceDashboard.md](architecture_nodes/UI_ClientWorkspaceDashboard.md) |
 | `UI_RAGLabPlayground` | **UI: `RAGLabPlayground.tsx` (Retriever SaaS Studio Views)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_RAGLabPlayground.md](architecture_nodes/UI_RAGLabPlayground.md) |
 
-### 🔹 4. API GATEWAY: Next.js 16 Edge & REST Layer (40 Nodes)
+### 🔹 4. API GATEWAY: Next.js 16 Edge & REST Layer (41 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
@@ -82,6 +82,7 @@
 | `API_client_verify_razorpay_subscription` | **API: `POST /api/client/verify-razorpay-subscription`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_subscription.md](architecture_nodes/API_client_verify_razorpay_subscription.md) |
 | `API_contact` | **API: `POST /api/contact` (Contact Form Gateway)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_contact.md](architecture_nodes/API_contact.md) |
 | `API_git_log` | **API: `GET /api/git-log`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_git_log.md](architecture_nodes/API_git_log.md) |
+| `API_messages` | **API: `/api/messages`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_messages.md](architecture_nodes/API_messages.md) |
 | `API_ml_classify_visitor` | **API: `POST /api/ml/classify-visitor`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_ml_classify_visitor.md](architecture_nodes/API_ml_classify_visitor.md) |
 | `API_outreach_dispatch` | **API: `POST /api/outreach/dispatch`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_outreach_dispatch.md](architecture_nodes/API_outreach_dispatch.md) |
 | `API_outreach_get_leads` | **API: `GET /api/outreach/get-leads`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/API_outreach_get_leads.md](architecture_nodes/API_outreach_get_leads.md) |
@@ -178,7 +179,7 @@
 | `Engine_Dogfooding_Tenant_prateeq_scoping` | **Engine: Dogfooding Tenant (`prateeq_scoping`)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Engine_Dogfooding_Tenant_prateeq_scoping.md](architecture_nodes/Engine_Dogfooding_Tenant_prateeq_scoping.md) |
 | `Engine_Envelope_Encryption` | **Engine: Zero-Trust Envelope Encryption (Milestone 50)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Engine_Envelope_Encryption.md](architecture_nodes/Engine_Envelope_Encryption.md) |
 
-### 🔹 8. DUAL PERSISTENCE: Supabase Relational + pgvector HNSW Store (12 Nodes)
+### 🔹 8. DUAL PERSISTENCE: Supabase Relational + pgvector HNSW Store (13 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
@@ -189,6 +190,7 @@
 | `Schema_outreach_leads` | **Schema: `outreach_leads` (Autonomous CRM)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_outreach_leads.md](architecture_nodes/Schema_outreach_leads.md) |
 | `Schema_page_visits` | **Schema: `page_visits` (Visitor Telemetry)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_page_visits.md](architecture_nodes/Schema_page_visits.md) |
 | `Schema_pgvector_store` | **Schema: `pgvector_embeddings` (HNSW Vector Index)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_pgvector_store.md](architecture_nodes/Schema_pgvector_store.md) |
+| `Schema_project_messages` | **Schema: `project_messages`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/Schema_project_messages.md](architecture_nodes/Schema_project_messages.md) |
 | `Schema_projects` | **Schema: `projects` (Portfolio Work)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_projects.md](architecture_nodes/Schema_projects.md) |
 | `Schema_promo_codes` | **Schema: `promo_codes`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_promo_codes.md](architecture_nodes/Schema_promo_codes.md) |
 | `Schema_rag_tenants` | **Schema: `rag_tenants` (Multi-Tenant Workspaces)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_rag_tenants.md](architecture_nodes/Schema_rag_tenants.md) |

@@ -28,6 +28,7 @@ import styles from './admin.module.css';
 import { OutreachQueueTab } from '@/components/admin/OutreachQueueTab';
 import { ClientsLedgerTab } from '@/components/admin/ClientsLedgerTab';
 import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
+import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
 import { stripEmojis } from '@/lib/text';
 
 export interface IntakeLeadRecord {
@@ -213,7 +214,7 @@ export interface AdminScopingTraceRecord {
 
 export default function AdminControlCenter() {
   const { user, loading: authLoading, loginWithGoogle, logout, getAccessToken } = useAuth();
-  const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'subscribers' | 'leads'>('prospects');
+  const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'messages' | 'subscribers' | 'leads'>('prospects');
   
   // Leads state
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -729,6 +730,20 @@ export default function AdminControlCenter() {
             <span style={{ position: 'relative', zIndex: 1 }}>Client Scopes &amp; Ledgers ({clients.length})</span>
           </button>
           <button
+            onClick={() => setActiveTab('messages')}
+            className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabActive : ''}`}
+          >
+            {activeTab === 'messages' && (
+              <m.span
+                layoutId="adminTabPill"
+                className={styles.tabPill}
+                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              />
+            )}
+            <MessageSquare size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <span style={{ position: 'relative', zIndex: 1 }}>Project Messages</span>
+          </button>
+          <button
             onClick={() => setActiveTab('subscribers')}
             className={`${styles.tabBtn} ${activeTab === 'subscribers' ? styles.tabActive : ''}`}
           >
@@ -772,6 +787,10 @@ export default function AdminControlCenter() {
 
         {activeTab === 'clients' && (
           <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+        )}
+
+        {activeTab === 'messages' && (
+          <MessagesInboxTab getAccessToken={getAccessToken} />
         )}
 
         {activeTab === 'subscribers' && (

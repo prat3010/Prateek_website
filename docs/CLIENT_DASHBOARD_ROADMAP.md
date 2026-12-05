@@ -79,9 +79,11 @@ The **Client Dashboard Ecosystem** on `prateeq.in` serves as the primary commerc
   * **[`ProposalSuiteModal.tsx`](../src/components/ClientDashboard/ProposalSuiteModal.tsx):** Dual-format commercial PDF exporter (1-Page Executive Pitch Brief vs 3-Page Master SOW Contract).
   * **[`StagingPreviewModal.tsx`](../src/components/ClientDashboard/StagingPreviewModal.tsx):** Desktop and mobile viewport staging sandbox with live URL sharing.
   * **[`InvoiceCreatorModal.tsx`](../src/components/ClientDashboard/InvoiceCreatorModal.tsx) & [`InvoiceLedgerTable.tsx`](../src/components/ClientDashboard/InvoiceLedgerTable.tsx):** GST-compliant tax invoicing, itemized line items, PDF generation, and Razorpay checkout actions.
-  * **[`OnboardingChecklistWidget.tsx`](../src/components/ClientDashboard/OnboardingChecklistWidget.tsx):** Categorized technical, financial, and governance prerequisite tracker with real-time readiness scoring.
+  * **[`OnboardingChecklistWidget.tsx`](../src/components/ClientDashboard/OnboardingChecklistWidget.tsx):** Categorized technical, financial, and governance prerequisite tracker with real-time readiness scoring. The mandatory kickoff item is now an **Async Kickoff Brief** (Loom or written); phone is optional.
+  * **[`ProjectMessagesPanel.tsx`](../src/components/ClientDashboard/ProjectMessagesPanel.tsx):** Client↔operator message thread per scope with unread indicators, plain-text composer, and Resend email alerts. No attachments/realtime/polling.
   * **[`ClientProjectCopilot.tsx`](../src/components/ClientDashboard/ClientProjectCopilot.tsx):** Persistent floating AI copilot querying the client's dedicated Retriever tenant (`RetrieverClient`) with grounded semantic citations and live SLA status.
 * **4-Stage Progress Tracker:** Visual milestone progression: `architecture` ➔ `engineering` (unlocked on 50% deposit) ➔ `staging` ➔ `live`.
+* **Webhook-Confirmed Payments:** `verify-razorpay-payment` returns `202` and never mutates paid flags. The UI shows a pending state, polls database truth for up to 90s, and only then shows success. USD scopes surface a mailto fallback for native USD invoice or Wise/bank transfer.
 * **Runtime Schema Safety:** All client API mutations validated at runtime via Zod schemas (`saveScopeSchema`, `copilotQuerySchema`, `intakeDraftSchema`).
 
 ### Portal B: RAG SaaS Studio Workspace (`/rag/app`)
@@ -258,6 +260,7 @@ timeline
 | `scope_change_orders` | Supabase DB Table | Post-deposit scope deltas & Phase 2 add-on milestones (`CO-2026-XXXX-XX`) |
 | `promo_codes` | Supabase DB Table | Coupon discount rules & Sales Partner middleman attribution |
 | `invoices` | Supabase DB Table | Itemized milestone invoices, GST tax ledger, and Razorpay payment tracking |
+| `project_messages` | Supabase DB Table | Client↔operator project thread anchored on `client_scopes.id`, with client-ownership RLS and a single `read_at` state |
 | `sprint_capacity` | Supabase DB Table | Quarterly engineering slots & fast-track rush capacity limits |
 | `rag_tenants` | Supabase DB Table | RAG tenant registry mapping client to `retriever` `tenant_id` |
 | `rag_tenant_credentials` | Supabase DB Table | Isolated tenant master API keys with owner-only RLS policies |

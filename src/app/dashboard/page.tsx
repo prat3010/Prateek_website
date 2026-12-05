@@ -17,6 +17,7 @@ import {
   UserCheck,
   ArrowRight,
   Settings,
+  MessageSquare,
 } from 'lucide-react';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { generateQuestionnairePDF, generateExecutiveBriefPDF } from '@/utils/pdfGenerator';
@@ -36,6 +37,7 @@ import { StagingPreviewModal } from '@/components/ClientDashboard/StagingPreview
 import { InvoiceCreatorModal } from '@/components/ClientDashboard/InvoiceCreatorModal';
 import { InvoiceLedgerTable } from '@/components/ClientDashboard/InvoiceLedgerTable';
 import { OnboardingChecklistWidget } from '@/components/ClientDashboard/OnboardingChecklistWidget';
+import { ProjectMessagesPanel } from '@/components/ClientDashboard/ProjectMessagesPanel';
 import { useDashboardScopes } from '@/hooks/dashboard/useDashboardScopes';
 import { useDashboardInvoices } from '@/hooks/dashboard/useDashboardInvoices';
 import styles from './dashboard.module.css';
@@ -45,6 +47,8 @@ declare global {
     Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
   }
 }
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function ClientDashboardPage() {
   const router = useRouter();
@@ -161,7 +165,7 @@ export default function ClientDashboardPage() {
     }
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'scopes' | 'onboarding' | 'invoices' | 'settings'>('scopes');
+  const [activeTab, setActiveTab] = useState<'scopes' | 'onboarding' | 'messages' | 'invoices' | 'settings'>('scopes');
   const [authGateError, setAuthGateError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [cancellingScopeCode, setCancellingScopeCode] = useState<string | null>(null);
@@ -203,6 +207,10 @@ export default function ClientDashboardPage() {
   const [stagingPreviewScope, setStagingPreviewScope] = useState<ClientScope | null>(null);
   const [isSubmittingChangeOrder, setIsSubmittingChangeOrder] = useState(false);
   const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
+  const [pendingPayment, setPendingPayment] = useState<{
+    scopeCode: string;
+    milestone: 'deposit' | 'beta' | 'balance';
+  } | null>(null);
 
   // Scopes & Invoices Data Hooks
   const {
@@ -212,6 +220,7 @@ export default function ClientDashboardPage() {
     isLoading: isScopesLoading,
     saveScopeToDatabase,
     loadChangeOrders,
+    refreshScopes,
     handleDeleteScope,
     updateScope,
   } = useDashboardScopes({
@@ -223,7 +232,6 @@ export default function ClientDashboardPage() {
 
   const {
     invoices,
-    setInvoices,
     isInvoiceLoading,
     showInvoiceModal,
     setShowInvoiceModal,
@@ -257,7 +265,68 @@ export default function ClientDashboardPage() {
     });
   };
 
+  const waitForScopePayment = async (
+    scopeCode: string,
+    milestone: 'deposit' | 'beta' | 'balance'
+  ) => {
+    setPendingPayment({ scopeCode, milestone });
+    const deadline = Date.now() + 90_000;
+
+    while (Date.now() < deadline) {
+      await delay(3000);
+      const freshScopes = await refreshScopes({ silent: true });
+      const freshScope = freshScopes?.find((s) => s.scope_code === scopeCode);
+      const settled =
+        milestone === 'deposit'
+          ? Boolean(freshScope?.deposit_paid)
+          : milestone === 'beta'
+          ? Boolean(freshScope?.beta_paid)
+          : Boolean(freshScope?.balance_paid || freshScope?.is_fully_paid);
+
+      if (settled) {
+        setPendingPayment(null);
+        await loadInvoices();
+        toast.success(
+          milestone === 'deposit'
+            ? 'Deposit confirmed! Sprint milestone is now unlocked.'
+            : milestone === 'beta'
+            ? '30% staging beta tranche confirmed. Production launch is next.'
+            : 'Final balance confirmed! Your project is cleared for handover.'
+        );
+        return;
+      }
+    }
+
+    toast.info(
+      'Payment received — the provider is still confirming. Refresh in a minute; the ledger updates only after the signed webhook is processed.'
+    );
+  };
+
+  const waitForInvoicePayment = async (invoice: InvoiceEntity) => {
+    const deadline = Date.now() + 90_000;
+
+    while (Date.now() < deadline) {
+      await delay(3000);
+      const freshInvoices = await loadInvoices();
+      const freshInvoice = freshInvoices?.find(
+        (inv) => inv.id === invoice.id || inv.invoice_number === invoice.invoice_number
+      );
+      if (freshInvoice?.payment_status === 'paid') {
+        toast.success(`Invoice #${invoice.invoice_number} payment confirmed.`);
+        return;
+      }
+    }
+
+    toast.info(
+      `Payment received for invoice #${invoice.invoice_number} — still confirming with the provider. Refresh in a minute.`
+    );
+  };
+
   const handleRazorpayCheckout = async (scope: ClientScope, paymentStructure?: '50/50' | '40/30/30') => {
+    if (pendingPayment?.scopeCode === scope.scope_code && pendingPayment.milestone === 'deposit') {
+      toast.info('Your deposit payment is already being confirmed.');
+      return;
+    }
     try {
       // Ensure scope is persisted to database before initiating payment
       await saveScopeToDatabase(scope);
@@ -333,26 +402,13 @@ export default function ClientDashboardPage() {
               }),
             });
 
-            if (verifyRes.ok) {
-              const verifyData = await verifyRes.json();
-              setScopes((prev) =>
-                prev.map((s) =>
-                  s.id === scope.id
-                    ? {
-                        ...s,
-                        deposit_paid: true,
-                        payment_structure: selectedStructure,
-                        delivery_stage: 'engineering',
-                        status: 'Active Sprint — In Engineering',
-                        sow_hash: verifyData.sowHash || s.sow_hash,
-                      }
-                    : s
-                )
-              );
-              await loadInvoices();
-              toast.success('Deposit captured! Sprint milestone is now unlocked.');
+            if (verifyRes.ok || verifyRes.status === 409) {
+              await waitForScopePayment(scope.scope_code, 'deposit');
             } else {
-              toast.error('Payment signature verification failed. Please contact engineering support.');
+              const verifyData = await verifyRes.json().catch(() => ({}));
+              toast.error(
+                verifyData?.error || 'Payment signature verification failed. Please contact engineering support.'
+              );
             }
           } catch (verErr) {
             console.error('Verification network error:', verErr);
@@ -379,6 +435,10 @@ export default function ClientDashboardPage() {
 
   const launchMilestoneCheckout = async (scope: ClientScope, milestoneType: 'beta' | 'balance') => {
     const isBeta = milestoneType === 'beta';
+    if (pendingPayment?.scopeCode === scope.scope_code && pendingPayment.milestone === milestoneType) {
+      toast.info('This milestone payment is already being confirmed.');
+      return;
+    }
     if (isBeta && scope.beta_paid) {
       toast.info('The staging beta tranche for this scope has already been settled.');
       return;
@@ -453,35 +513,13 @@ export default function ClientDashboardPage() {
               }),
             });
 
-            if (verifyRes.ok) {
-              setScopes((prev) =>
-                prev.map((s) =>
-                  s.id === scope.id
-                    ? isBeta
-                      ? {
-                          ...s,
-                          beta_paid: true,
-                          delivery_stage: 'staging',
-                          status: 'Staging Review — Beta Paid',
-                        }
-                      : {
-                          ...s,
-                          balance_paid: true,
-                          is_fully_paid: true,
-                          delivery_stage: 'live',
-                          status: 'Project Settled — Production Live',
-                        }
-                    : s
-                )
-              );
-              await loadInvoices();
-              toast.success(
-                isBeta
-                  ? '30% staging beta tranche settled! Proceeding toward final production launch.'
-                  : 'Final balance settled! Your project is fully cleared for production live handover.'
-              );
+            if (verifyRes.ok || verifyRes.status === 409) {
+              await waitForScopePayment(scope.scope_code, isBeta ? 'beta' : 'balance');
             } else {
-              toast.error('Payment signature verification failed. Please contact engineering support.');
+              const verifyData = await verifyRes.json().catch(() => ({}));
+              toast.error(
+                verifyData?.error || 'Payment signature verification failed. Please contact engineering support.'
+              );
             }
           } catch (verErr) {
             console.error('Verification network error:', verErr);
@@ -686,18 +724,13 @@ export default function ClientDashboardPage() {
               }),
             });
 
-            if (verifyRes.ok) {
-              setInvoices((prev) =>
-                prev.map((inv) =>
-                  inv.id === invoice.id || inv.invoice_number === invoice.invoice_number
-                    ? { ...inv, payment_status: 'paid' }
-                    : inv
-                )
-              );
-              await loadInvoices();
-              toast.success(`Invoice #${invoice.invoice_number} paid successfully!`);
+            if (verifyRes.ok || verifyRes.status === 409) {
+              await waitForInvoicePayment(invoice);
             } else {
-              toast.error('Payment signature verification failed. Please contact engineering support.');
+              const verifyData = await verifyRes.json().catch(() => ({}));
+              toast.error(
+                verifyData?.error || 'Payment signature verification failed. Please contact engineering support.'
+              );
             }
           } catch (verErr) {
             console.error('Invoice verification network error:', verErr);
@@ -1031,6 +1064,26 @@ export default function ClientDashboardPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'messages'}
+          className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabBtnActive : ''}`}
+          onClick={() => setActiveTab('messages')}
+        >
+          {activeTab === 'messages' && (
+            <motion.span
+              layoutId="activeDashboardTabPill"
+              className={styles.tabPill}
+              transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+            />
+          )}
+          <span className={styles.tabLabel}>
+            <MessageSquare size={18} />
+            <span>Project Messages</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'invoices'}
           className={`${styles.tabBtn} ${activeTab === 'invoices' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('invoices')}
@@ -1110,6 +1163,9 @@ export default function ClientDashboardPage() {
                 onDeleteScope={handleDeleteScope}
                 onPayBeta={handlePayBeta}
                 onPayBalance={handlePayBalance}
+                paymentPending={
+                  pendingPayment?.scopeCode === scope.scope_code ? pendingPayment.milestone : null
+                }
                 onActivateMaintenance={handleActivateMaintenance}
               />
             ))
@@ -1123,6 +1179,10 @@ export default function ClientDashboardPage() {
           activeScope={scopes[0] || null}
           onUpdateScope={updateScope}
         />
+      )}
+
+      {activeTab === 'messages' && (
+        <ProjectMessagesPanel scopes={scopes} getAccessToken={getAccessToken} />
       )}
 
       {activeTab === 'invoices' && (

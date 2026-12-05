@@ -201,3 +201,36 @@ Before completing any task modifying domain logic or API routes:
 
 
 
+
+---
+
+## 10. Supabase Migration & Checklist Completion Quirks
+
+### Quirk: Supabase Default Table Privileges Survive a `GRANT`
+- **Context / Framework**: Supabase Postgres (`anon` / `authenticated` / `service_role`)
+- **Symptom**: After creating a table and running `GRANT SELECT ON <table> TO authenticated`, `has_table_privilege('authenticated', '<table>', 'INSERT')` still returns `true`.
+- **Root Cause**: Supabase's default privileges grant `ALL` on new tables in `public` to `anon` and `authenticated`. A `GRANT` adds privileges but does not remove the inherited default ones.
+- **Anti-Pattern**:
+  ```sql
+  -- BAD: INSERT/UPDATE/DELETE remain granted by default
+  GRANT SELECT ON public.example TO authenticated;
+  ```
+- **Enforced Solution**: Revoke first, then grant only the intended statements:
+  ```sql
+  REVOKE ALL ON public.example FROM anon, authenticated;
+  GRANT SELECT ON public.example TO authenticated;
+  GRANT ALL ON public.example TO service_role;
+  ```
+  Verify with `has_table_privilege(...)`, not just `information_schema.role_table_grants`.
+
+### Quirk: MCP `apply_migration` Timestamps Differ from Local Filenames
+- **Context / Framework**: Supabase MCP (`apply_migration`) + `supabase/migrations/`
+- **Symptom**: Local migration filename `20261205201000_name.sql` does not match the live history version `20261205195709`.
+- **Root Cause**: The MCP assigns its own UTC version at apply time.
+- **Enforced Solution**: After applying, call `list_migrations`, then rename the local file to the live version so history and files match exactly. Never edit an applied migration; add a follow-up migration instead.
+
+### Quirk: Checklist Completion Helper Receiving a Partial Scope Row
+- **Context / Framework**: `save-scope` API + `lib/onboardingChecklist.ts`
+- **Symptom**: `TypeError: Cannot read properties of undefined (reading 'toLowerCase')` in `generateOnboardingChecklist`, causing `save-scope` to return 500.
+- **Root Cause**: `isOnboardingChecklistComplete(scope)` was called with a partial row (id + scope code only), but the generator assumes fields like `base_engine`, `features`, and totals exist.
+- **Enforced Solution**: Normalize the partial scope inside `isOnboardingChecklistComplete` before generating (empty strings, empty arrays, zero totals, `INR` default). Keep the API passing only the fields it actually has.

@@ -284,18 +284,16 @@ export function useDashboardScopes({
     [getAccessToken]
   );
 
-  // Fetch client's persisted scopes from Supabase DB
-  useEffect(() => {
-    if (!userEmail) return;
-
-    let mounted = true;
-
-    const loadScopes = async () => {
-      setIsLoading(true);
+  // Fetch client's persisted scopes from Supabase DB.
+  // Returns the DB-truth scopes so payment confirmation can poll them.
+  const refreshScopes = useCallback(
+    async (options?: { silent?: boolean }): Promise<ClientScope[] | null> => {
+      if (!userEmail) return null;
+      if (!options?.silent) setIsLoading(true);
       const accessToken = await getAccessToken();
-      if (!mounted || !accessToken) {
+      if (!accessToken) {
         setIsLoading(false);
-        return;
+        return null;
       }
 
       try {
@@ -303,14 +301,14 @@ export function useDashboardScopes({
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         if (res.status === 401) {
-          if (mounted) setAuthGateError(true);
+          setAuthGateError(true);
           setIsLoading(false);
-          return;
+          return null;
         }
         const data = await res.json();
-        if (!mounted || !data?.scopes) {
+        if (!data?.scopes) {
           setIsLoading(false);
-          return;
+          return null;
         }
 
         const dbScopes: ClientScope[] = data.scopes.map(dbToClientScope);
@@ -347,19 +345,23 @@ export function useDashboardScopes({
 
           return merged;
         });
+
+        return dbScopes;
       } catch (err) {
         console.warn('Failed to fetch client scopes from Supabase:', err);
+        return null;
       } finally {
-        if (mounted) setIsLoading(false);
+        setIsLoading(false);
       }
-    };
+    },
+    [userEmail, getAccessToken, saveScopeToDatabase, loadChangeOrders, setAuthGateError, catalog]
+  );
 
-    loadScopes();
-
-    return () => {
-      mounted = false;
-    };
-  }, [userEmail, getAccessToken, saveScopeToDatabase, loadChangeOrders, setAuthGateError, catalog]);
+  // Initial load only. Later refreshes (payment polling) call refreshScopes directly.
+  useEffect(() => {
+    if (!userEmail) return;
+    void Promise.resolve().then(() => refreshScopes());
+  }, [userEmail, refreshScopes]);
 
   const handleDeleteScope = async (scopeCode: string) => {
     const accessToken = await getAccessToken();
@@ -417,6 +419,7 @@ export function useDashboardScopes({
     isLoading: Boolean(userEmail) && isLoading,
     saveScopeToDatabase,
     loadChangeOrders,
+    refreshScopes,
     handleDeleteScope,
     updateScope,
   };

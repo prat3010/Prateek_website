@@ -8,7 +8,8 @@ import {
   sendAdminOnboardingCompletedNotification,
   sendClientMilestoneStageAdvancedNotification,
 } from '@/lib/emailNotification';
-import { saveScopeSchema } from '@/lib/clientOrder';
+import { saveScopeSchema, type ClientScope } from '@/lib/clientOrder';
+import { isOnboardingChecklistComplete } from '@/lib/onboardingChecklist';
 import {
   buildPricingSnapshot,
   recalculateCanonicalScopeQuote,
@@ -17,18 +18,6 @@ import {
 } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import { validatePromoCodeServer } from '@/lib/promo';
-
-const CHECKLIST_KEYS = [
-  'brand_assets_uploaded',
-  'domain_dns_ready',
-  'repo_collaborator_added',
-  'kickoff_call_scheduled',
-];
-
-function isChecklistComplete(checklist: Record<string, unknown> | null | undefined): boolean {
-  if (!checklist || typeof checklist !== 'object') return false;
-  return CHECKLIST_KEYS.every((k) => Boolean(checklist[k]));
-}
 
 export async function POST(req: Request) {
   try {
@@ -444,10 +433,16 @@ export async function POST(req: Request) {
     }
 
     // Determine whether to fire admin email notification (avoid spamming on individual checklist toggles)
-    const wasChecklistComplete = isChecklistComplete(
-      existingScope?.onboarding_checklist as Record<string, unknown> | undefined
-    );
-    const nowChecklistComplete = isChecklistComplete(onboardingChecklistMerged);
+    const wasChecklistComplete = existingScope
+      ? isOnboardingChecklistComplete({
+          ...existingScope,
+          onboarding_checklist: (existingScope.onboarding_checklist || {}) as Record<string, boolean | string>,
+        } as unknown as ClientScope)
+      : false;
+    const nowChecklistComplete = isOnboardingChecklistComplete({
+      ...scopeData,
+      onboarding_checklist: onboardingChecklistMerged as Record<string, boolean | string>,
+    } as unknown as ClientScope);
 
     if (!wasChecklistComplete && nowChecklistComplete) {
       const summaryLines = Object.entries(onboardingChecklistMerged)

@@ -52,13 +52,13 @@ export function useDashboardInvoices({
     };
   }, [userEmail, getAccessToken]);
 
-  const loadInvoices = async () => {
-    if (!userEmail) return;
+  const loadInvoices = async (): Promise<InvoiceEntity[] | null> => {
+    if (!userEmail) return null;
     setIsInvoiceLoading(true);
     const accessToken = await getAccessToken();
     if (!accessToken) {
       setIsInvoiceLoading(false);
-      return;
+      return null;
     }
     try {
       const res = await fetch('/api/client/get-invoices', {
@@ -67,9 +67,12 @@ export function useDashboardInvoices({
       const data = await res.json();
       if (data?.invoices) {
         setInvoices(data.invoices);
+        return data.invoices as InvoiceEntity[];
       }
+      return null;
     } catch (err) {
       console.warn('Failed to load invoices:', err);
+      return null;
     } finally {
       setIsInvoiceLoading(false);
     }

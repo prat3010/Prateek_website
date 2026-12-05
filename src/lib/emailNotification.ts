@@ -1358,3 +1358,77 @@ export async function sendPlaygroundFulfillmentEmail(params: PlaygroundFulfillme
 
 
 
+
+export interface ProjectMessageAlertParams {
+  recipientRole: 'admin' | 'client';
+  clientEmail: string;
+  companyName: string;
+  scopeCode: string;
+  senderEmail: string;
+  body: string;
+}
+
+/**
+ * Notifies the other side of a project message thread. Admin messages alert
+ * the client; client messages alert the admin inbox.
+ */
+export async function sendProjectMessageNotification(
+  params: ProjectMessageAlertParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return false;
+
+  const adminRecipient = process.env.CONTACT_EMAIL_TO?.trim() || '3010prateeksharma@gmail.com';
+  const to = params.recipientRole === 'admin' ? adminRecipient : params.clientEmail;
+  if (!to) return false;
+
+  const isAdminRecipient = params.recipientRole === 'admin';
+  const company = escapeHtml(params.companyName || 'Client Project');
+  const scope = escapeHtml(params.scopeCode);
+  const sender = escapeHtml(params.senderEmail);
+  const preview = escapeHtml(params.body.slice(0, 800));
+  const subject = isAdminRecipient
+    ? `New project message: ${params.companyName || params.scopeCode} (#${params.scopeCode})`
+    : `Prateek replied in your workspace (#${params.scopeCode})`;
+  const heading = isAdminRecipient ? 'New Client Message' : 'New Message from Prateek';
+  const ctaLabel = isAdminRecipient ? 'Open Admin Inbox' : 'Open Client Dashboard';
+  const ctaUrl = isAdminRecipient ? 'https://prateeq.in/admin' : 'https://prateeq.in/dashboard';
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to,
+      subject,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0; font-size: 20px;">${heading}</h2>
+              <p style="color: #94a3b8; font-size: 14px; margin: 0 0 12px;">
+                <strong style="color: #cbd5e1;">${company}</strong> · Scope #${scope}
+              </p>
+              <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
+                <p style="margin: 0 0 8px; color: #94a3b8; font-size: 12px; text-transform: uppercase;">From ${sender}</p>
+                <p style="margin: 0; color: #f8fafc; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${preview}</p>
+              </div>
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="${ctaUrl}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none; font-size: 14px;">${ctaLabel}</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendProjectMessageNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendProjectMessageNotification exception:', err);
+    return false;
+  }
+}

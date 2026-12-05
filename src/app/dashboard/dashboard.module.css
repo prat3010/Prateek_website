@@ -203,6 +203,7 @@
 
 .tabNav {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.75rem;
   background: var(--surface-secondary);
@@ -2358,3 +2359,260 @@
 
 
 
+
+/* Project Messages */
+.messagesPanel {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.messagesHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.messagesTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+  color: var(--color-text);
+}
+
+.messagesSubtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  max-width: 52ch;
+}
+
+.messagesHeaderActions {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.messagesScopePicker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.messagesScopePicker select {
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  color: var(--color-text);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.85rem;
+  min-width: 12rem;
+}
+
+.messagesRefreshBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+  color: var(--color-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.messagesRefreshBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.messagesError {
+  border: 1px solid var(--badge-danger-border, #ef4444);
+  background: var(--badge-danger-bg, rgba(239, 68, 68, 0.08));
+  color: var(--badge-danger-text, #ef4444);
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+.messagesThread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 28rem;
+  overflow-y: auto;
+  padding: 0.25rem;
+  scrollbar-width: thin;
+}
+
+.messagesEmpty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+}
+
+.messagesEmptyState {
+  background: var(--surface-card);
+  border: 1px dashed var(--surface-glass-border);
+  border-radius: 12px;
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.messageBubbleRow {
+  display: flex;
+}
+
+.messageBubbleRowClient {
+  justify-content: flex-end;
+}
+
+.messageBubbleRowAdmin {
+  justify-content: flex-start;
+}
+
+.messageBubble {
+  max-width: min(85%, 42rem);
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--surface-glass-border);
+}
+
+.messageBubbleClient {
+  background: var(--badge-active-bg, rgba(90, 142, 182, 0.14));
+  border-color: var(--badge-active-border, var(--surface-glass-border));
+}
+
+.messageBubbleAdmin {
+  background: var(--surface-elevated);
+}
+
+.messageMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  margin-bottom: 0.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.messageBody {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.messagesComposer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-top: 1px solid var(--surface-glass-border);
+  padding-top: 1rem;
+}
+
+.messagesComposer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 5rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 8px;
+  color: var(--color-text);
+  padding: 0.75rem 0.85rem;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.messagesComposer textarea:focus-visible {
+  outline: 2px solid var(--color-primary, #38bdf8);
+  outline-offset: 1px;
+}
+
+.messagesComposerFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.messagesCharCount {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  font-family: var(--font-code);
+}
+
+.messagesComposerFooter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 1.1rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.messagesComposerFooter button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.messagesSrOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.internationalPaymentNote {
+  margin: 0.9rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px dashed var(--surface-glass-border);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  background: var(--surface-elevated);
+}
+
+.internationalPaymentNote a {
+  color: var(--color-primary, #38bdf8);
+  text-decoration: underline;
+}
+
+.internationalPaymentNote strong {
+  color: var(--color-text);
+}

@@ -144,15 +144,14 @@ The **Client Workspace & Escrow Ledger Engine** (`/dashboard`) transforms custom
     "invoiceNumber": "INV-2026-09-001"
   }
   ```
-* **Response (200 OK):**
+* **Response (202 Accepted):**
   ```json
   {
-    "verified": true,
-    "scopeStatus": "in_development",
-    "milestoneStatus": "deposit_locked",
-    "tenant_id": "tn_client_8f3b2810"
+    "success": true,
+    "message": "Payment signature verified. Your workspace will activate once the provider webhook is processed."
   }
   ```
+* **Truth model:** HMAC verification only proves the browser saw a Razorpay response. It never mutates `invoices.status`, `deposit_paid`, or `delivery_stage`. Those flags are written exclusively by `POST /api/webhooks/razorpay` (`payment.captured`). The dashboard enters a pending state, polls the database (3s interval, 90s cap), and shows success only after the webhook-persisted flags appear.
 
 ### 4.3 Phase 2 Change Orders
 * **Endpoint:** `POST /api/client/change-orders`
@@ -177,9 +176,17 @@ The **Client Workspace & Escrow Ledger Engine** (`/dashboard`) transforms custom
   }
   ```
 
+### 4.4 Project Messages
+* **Endpoint:** `/api/messages` (`GET` thread/summaries, `POST` message, `PATCH` read receipt)
+* **Auth:** Bearer Supabase JWT. Sender role and email are derived from the verified token, never from the request body.
+* **Access:** Clients read/write only scopes where `client_scopes.client_email` matches their token email. `GET ?all=true` summaries are admin-only.
+* **Limits:** Plain text only, 1–4000 characters. No attachments, reactions, realtime, or polling. New messages trigger a Resend alert to the other party.
+
 ---
 
 ## 5. Database Schema & Tables
+
+> **Canonical source:** `supabase_schema.sql` and `supabase/migrations/`. The excerpt below is illustrative and may lag the canonical schema; verify column names before writing queries.
 
 ```sql
 -- Client Scopes Master Table
@@ -235,10 +242,22 @@ CREATE TABLE IF NOT EXISTS client_change_orders (
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- Project Messages (client <-> operator thread; migration 20261205193907)
+CREATE TABLE IF NOT EXISTS project_messages (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    scope_id UUID NOT NULL REFERENCES client_scopes(id) ON DELETE CASCADE,
+    sender_role TEXT NOT NULL CHECK (sender_role IN ('client', 'admin')),
+    sender_email TEXT NOT NULL,
+    body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- RLS Enforcement
 ALTER TABLE client_scopes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE client_change_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_messages ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Clients can view own scopes" ON client_scopes
     FOR SELECT USING (auth.jwt() ->> 'email' = client_email);
@@ -250,6 +269,24 @@ CREATE POLICY "Clients can view own change orders" ON client_change_orders
     FOR SELECT USING (EXISTS (
         SELECT 1 FROM client_scopes WHERE client_scopes.scope_code = client_change_orders.scope_code AND client_scopes.client_email = auth.jwt() ->> 'email'
     ));
+
+CREATE POLICY "Clients can select own project_messages" ON project_messages
+    FOR SELECT USING (EXISTS (
+        SELECT 1 FROM client_scopes
+        WHERE client_scopes.id = project_messages.scope_id
+          AND client_scopes.client_email = (SELECT auth.jwt() ->> 'email')
+    ));
+
+CREATE POLICY "Clients can insert own project_messages" ON project_messages
+    FOR INSERT WITH CHECK (
+        sender_role = 'client'
+        AND sender_email = (SELECT auth.jwt() ->> 'email')
+        AND EXISTS (
+            SELECT 1 FROM client_scopes
+            WHERE client_scopes.id = project_messages.scope_id
+              AND client_scopes.client_email = (SELECT auth.jwt() ->> 'email')
+        )
+    );
 ```
 
 ---
@@ -260,14 +297,18 @@ CREATE POLICY "Clients can view own change orders" ON client_change_orders
 2. **Interactive Financials:** Milestone payments and totals rendered with `@number-flow/react` for smooth numeric roll-ups.
 3. **Responsive Sticky Bar:** Sticky actions bar on mobile (<640px) ensuring "Pay 50% Deposit" and "Download PDF Brief" buttons remain within ergonomic thumb zone.
 4. **Instant Executive Brief Download:** 1-click generation of `ProposalExecutiveBriefPDF` using client-side `@react-pdf/renderer` v4.
+5. **Project Messages:** Dashboard tab for the client↔operator thread, with unread indicators and a plain-text composer. Email alerts are the only push channel.
+6. **Honest Payment Pending State:** After Razorpay checkout, the affected milestone button shows "Confirming…" and the UI polls DB truth. On timeout it says the payment is still confirming rather than claiming success.
+7. **USD International Note:** USD scopes surface a mailto path for a native USD invoice or Wise/bank transfer; settlement is recorded only after manual verification. No invented wire details and no Stripe/Paddle dependency.
 
 ---
 
 ## 7. Verification & Automated Test Plan
 
-1. **API Integration Tests (`src/app/api/__tests__/razorpay.test.ts`):**
+1. **API Integration Tests (`src/app/api/__tests__/razorpay.test.ts`, `messages.test.ts`):**
    - Assert HMAC-SHA256 signature calculation rejects corrupted signatures.
-   - Assert `verify-razorpay-payment` marks invoice status as `paid` and advances `client_scopes.status` to `in_development`.
+   - Assert `verify-razorpay-payment` returns `202` and does **not** mark invoices or scopes paid; only the signed webhook path writes paid flags.
    - Assert webhook idempotency prevents multiple deposit recordings for the same order ID.
+   - Assert `/api/messages` rejects missing/invalid tokens, isolates clients by scope ownership, restricts `?all=true` to admins, validates body length, and enforces read receipts.
 2. **Pricing Integrity Tests (`src/lib/__tests__/pricing.test.ts`):**
    - Assert quote calculation matches server-side constraints for all base engines and feature add-ons.

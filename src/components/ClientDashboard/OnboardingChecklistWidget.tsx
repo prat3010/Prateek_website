@@ -87,14 +87,20 @@ export function OnboardingChecklistWidget({
   };
 
   const getNotePlaceholder = (itemId: string) => {
-    if (itemId === 'brand_assets_uploaded') {
+    if (itemId === 'brand_palette' || itemId === 'figma_access') {
       return 'Paste Figma file, Google Drive, or Notion brand kit URL...';
     }
-    if (itemId === 'domain_dns_ready') {
-      return 'Enter target domain (e.g. app.acme.com) & DNS registrar...';
+    if (itemId === 'dns_access' || itemId === 'hosting_credentials') {
+      return 'Enter target domain (e.g. app.acme.com) & DNS / hosting details...';
     }
-    if (itemId === 'api_keys_provisioned') {
-      return 'Enter GitHub username or 1Password / Doppler vault reference...';
+    if (itemId === 'async_kickoff_brief') {
+      return 'Paste a Loom link or write your kickoff brief...';
+    }
+    if (itemId === 'stakeholder_contact') {
+      return 'Name and email of the final approver...';
+    }
+    if (itemId.includes('credentials') || itemId.includes('access')) {
+      return 'Enter the access reference or invite email...';
     }
     return 'Add reference note or link (optional)...';
   };
@@ -123,7 +129,7 @@ export function OnboardingChecklistWidget({
         <div>
           <h3 className={styles.tabHeading}>Client Onboarding & Project Readiness</h3>
           <p className={styles.tabSubheading}>
-            Complete key prerequisites, access credentials, and technical assets to unlock kickoff.
+            Complete key prerequisites, access credentials, and technical assets to start the async kickoff.
           </p>
         </div>
 
@@ -182,7 +188,7 @@ export function OnboardingChecklistWidget({
             />
           </div>
           <div className={styles.profileInputGroup}>
-            <label>Contact Phone (WhatsApp / Signal)</label>
+            <label>Contact Phone (optional — payment receipts)</label>
             <input
               type="tel"
               value={phoneInputs[currentScope.scope_code] ?? currentScope.client_phone ?? ''}

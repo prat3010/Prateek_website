@@ -21,6 +21,7 @@ import {
 import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage } from '@/lib/clientOrder';
 import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
+import sellerData from '@/data/seller.json';
 import { formatMoney, matchMaintenancePlan } from '@/lib/pricing';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
@@ -36,6 +37,7 @@ interface ScopeCardProps {
   onDeleteScope: (scopeCode: string) => void;
   onPayBeta?: (scope: ClientScope) => void;
   onPayBalance?: (scope: ClientScope) => void;
+  paymentPending?: 'deposit' | 'beta' | 'balance' | null;
   onActivateMaintenance?: (scope: ClientScope) => void;
 }
 
@@ -92,6 +94,7 @@ export function ScopeCard({
   onPayBeta,
   onPayBalance,
   onActivateMaintenance,
+  paymentPending = null,
 }: ScopeCardProps) {
   const isDepositPaid = Boolean(scope.deposit_paid);
   const isSignedUnpaid = Boolean((scope.signed_at || scope.signedAt || scope.sow_hash) && !isDepositPaid);
@@ -410,7 +413,11 @@ export function ScopeCard({
         </div>
 
         <div className={styles.scopeActionGroupRight}>
-          {!isDepositPaid ? (
+          {paymentPending === 'deposit' ? (
+            <div className={styles.settledNotice} role="status">
+              <Clock size={14} /> Confirming deposit…
+            </div>
+          ) : !isDepositPaid ? (
             <>
               <button
                 type="button"
@@ -433,21 +440,33 @@ export function ScopeCard({
               <CheckCircle2 size={14} /> Project Settled & Live
             </div>
           ) : isThreePart && !isBetaPaid && deliveryStage === 'staging' ? (
-            <button
-              type="button"
-              className={styles.balanceCtaBtn}
-              onClick={() => onPayBeta?.(scope)}
-            >
-              <CreditCard size={15} /> Pay Staging Beta ({betaDisplay})
-            </button>
+            paymentPending === 'beta' ? (
+              <div className={styles.settledNotice} role="status">
+                <Clock size={14} /> Confirming beta payment…
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={styles.balanceCtaBtn}
+                onClick={() => onPayBeta?.(scope)}
+              >
+                <CreditCard size={15} /> Pay Staging Beta ({betaDisplay})
+              </button>
+            )
           ) : deliveryStage === 'staging' || deliveryStage === 'live' ? (
-            <button
-              type="button"
-              className={styles.balanceCtaBtn}
-              onClick={() => onPayBalance?.(scope)}
-            >
-              <CreditCard size={15} /> Pay Final Balance ({balanceDisplay})
-            </button>
+            paymentPending === 'balance' ? (
+              <div className={styles.settledNotice} role="status">
+                <Clock size={14} /> Confirming final balance…
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={styles.balanceCtaBtn}
+                onClick={() => onPayBalance?.(scope)}
+              >
+                <CreditCard size={15} /> Pay Final Balance ({balanceDisplay})
+              </button>
+            )
           ) : (
             <div className={styles.sprintActiveNotice}>
               <Activity size={14} className={styles.pulsingIcon} /> Sprint In Progress
@@ -455,6 +474,22 @@ export function ScopeCard({
           )}
         </div>
       </div>
+
+      {scope.currency === 'USD' && (
+        <p className={styles.internationalPaymentNote}>
+          Paying from outside India? Razorpay may convert USD charges to INR. For a native USD
+          invoice or Wise/bank transfer, email{' '}
+          <a
+            href={`mailto:${sellerData.email}?subject=${encodeURIComponent(
+              `USD payment for scope ${scope.scope_code}`
+            )}`}
+          >
+            {sellerData.email}
+          </a>{' '}
+          with scope <strong>#{scope.scope_code}</strong>. No payment is marked settled until the
+          transfer is verified.
+        </p>
+      )}
     </div>
   );
 }

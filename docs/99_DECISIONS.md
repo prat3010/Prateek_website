@@ -886,6 +886,21 @@ This document serves as the registry of critical architectural design decisions 
 
 ---
 
+# **ADR 52: Async-First Client Communication and Webhook-Confirmed Payments**
+
+* **Status**: Approved & Implemented (working tree; pending commit/deploy)
+* **Context**: The client portal required a scheduled kickoff call, exposed no asynchronous question channel, and optimistically marked milestones paid in the browser before Razorpay's signed webhook persisted them. USD clients also had no honest fallback when international card processing converted the charge to INR.
+* **Decision**:
+  1. **No-call onboarding**: Replaced the mandatory kickoff call with an `async_kickoff_brief` item (Loom or written brief). Stakeholder contact no longer requires a phone number. Onboarding completion is derived from the generated checklist's mandatory non-payment items instead of a stale hardcoded key list; legacy `kickoff_call` completion is honored.
+  2. **Project messages**: Added `project_messages` with client-ownership RLS and a single `/api/messages` route (GET thread/summaries, POST message, PATCH read receipts). Client and admin identities come from the verified token. New messages trigger a Resend notification to the other party.
+  3. **Payment truth**: Removed optimistic `*_paid` / `delivery_stage` / invoice-paid mutations from the dashboard. Signature verification returns `202`; the UI enters a pending state, polls the database for webhook-persisted flags for up to 90 seconds, and only then shows success or an explicit "still confirming" message.
+  4. **USD fallback**: USD scopes display a mailto path for a native USD invoice or Wise/bank transfer, stating that settlement is only recorded after verification. Razorpay's native-USD attempt and INR conversion remain, labelled in the checkout toast.
+* **Consequences**:
+  * **Pros**: Clients can start work without a call, questions stay attached to a project, and payment state always matches the database ledger.
+  * **Cons**: `project_messages` must be applied to each Supabase environment (migration `20261205193907_create_project_messages.sql`; applied live on the website project 2026-12-06); message email delivery depends on `RESEND_API_KEY`.
+
+---
+
 # **Acceptance Criteria**
 - Registry records cover the core v2 architectural choices.
 - Format follows standard ADR structures (Context, Decision, Consequences).

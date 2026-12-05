@@ -85,6 +85,7 @@
 
 .tabContainer {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--surface-glass-border);
@@ -804,3 +805,230 @@
   background: rgba(255, 255, 255, 0.04);
 }
 
+
+/* Project Messages Inbox */
+.inboxLayout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .inboxLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.inboxList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 34rem;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.inboxListItem {
+  text-align: left;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  color: var(--color-text);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.inboxListItem:hover {
+  border-color: var(--color-primary);
+}
+
+.inboxListItemActive {
+  border-color: var(--badge-active-border);
+  background: var(--badge-active-bg);
+}
+
+.inboxListTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.inboxUnreadBadge {
+  background: var(--badge-active-bg);
+  border: 1px solid var(--badge-active-border);
+  color: var(--badge-active-text);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inboxListMeta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-family: var(--font-code);
+}
+
+.inboxListPreview {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.inboxThreadPane {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 24rem;
+}
+
+.inboxThreadHeader h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: var(--color-text);
+}
+
+.inboxThreadHeader p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-family: var(--font-code);
+}
+
+.inboxThreadScroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 26rem;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.inboxEmpty {
+  margin: 0;
+  padding: 32px 12px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.inboxMessageRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.inboxMessageRowAdmin {
+  justify-content: flex-end;
+}
+
+.inboxMessage {
+  max-width: min(85%, 42rem);
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 10px;
+  padding: 10px 13px;
+}
+
+.inboxMessageAdmin {
+  background: var(--badge-active-bg);
+  border-color: var(--badge-active-border);
+}
+
+.inboxMessageMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.inboxMessage p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.inboxComposer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--surface-glass-border);
+  padding-top: 12px;
+}
+
+.inboxComposer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 4.5rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 8px;
+  color: var(--color-text);
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.inboxComposerFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.inboxComposerFooter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 16px;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.inboxComposerFooter button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.inboxSrOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

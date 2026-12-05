@@ -21,7 +21,7 @@ A highly interactive, storyteller-driven personal portfolio website designed wit
 | `/` | Home page — all portfolio sections (hero, about, skills, projects, resume, blog, contact) |
 | `/terminal` | Interactive diagnostics terminal console (supports commands like `git-info`, `qrcode`, `projects`, `system`, `analytics`) |
 | `/scoping` | Project Scoping Lab & Instant Quote wizard page (deep-linkable via `?engine=landing\|multipage\|saas` or `?goal=<archetype id>`) |
-| `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, milestone progress tracker, invoice ledger, PDF proposal exporter, and direct scope confirmation CTA) |
+| `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, milestone progress tracker, invoice ledger, project messages, PDF proposal exporter, and direct scope confirmation CTA) |
 | `/admin` | Master Admin Control Center (Google OAuth auth gate, Autonomous Outreach queue, client scopes & ledgers) |
 | `/analytics` | Visitor analytics dashboard |
 | `/rag` | Retriever AI SaaS Product Landing Page — Hero, live mini-RAG sandbox, feature grid, 1-line embed snippet, and dynamic Geo-IP pricing (INR vs. USD) |
@@ -55,9 +55,10 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/client/delete-scope` | DELETE | Delete draft/unpaid scope (session-gated) |
 | `/api/client/copilot` | POST | Grounded AI copilot querying client's Retriever RAG tenant (40s budget; `502`/`504` on upstream failure) |
 | `/api/client/change-orders` | POST, GET | Submit and list Phase 2 Change Orders for active sprint scopes |
+| `/api/messages` | GET, POST, PATCH | Session-gated client↔operator project messages; role derived from the verified token (`?all=true` is admin-only) |
 | `/api/client/intake-draft` | POST | Save unauthenticated scoping draft to intake_leads with Zod validation |
 | `/api/client/create-razorpay-order` | POST | Initiate 50% scope deposit Razorpay order |
-| `/api/client/verify-razorpay-payment`| POST | Verify Razorpay payment signature & update scope status |
+| `/api/client/verify-razorpay-payment`| POST | Verify Razorpay payment signature and return `202`; the signed webhook is the sole authority that marks the ledger paid |
 | `/api/client/create-razorpay-subscription` | POST | Initiate RAG SaaS recurring subscription |
 | `/api/client/create-razorpay-invoice` | POST | Generate Razorpay invoice for milestones |
 | `/api/client/get-invoices` | GET | Retrieve itemized invoice ledger for client |
@@ -146,6 +147,8 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 > **First time setup:** Run the SQL from `supabase_schema.sql` in your Supabase dashboard SQL Editor (this creates all tables, indexes, and stored procedures for analytics aggregation), then seed data with `npm run db:seed`.
+>
+> **Existing project:** Apply files under `supabase/migrations/` in timestamp order through the Supabase MCP `apply_migration` tool (or the Supabase CLI), then verify with `npm run db:audit`. Do not run `supabase db push` unless the live migration history matches the local filenames.
 > 
 > **Backup/Pull live data:** If you edit data in the Supabase Dashboard directly, pull down live database entries and update local fallback JSON files by running `npm run db:backup`.
 

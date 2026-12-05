@@ -65,8 +65,30 @@ def get_node_invariants_and_blast(nid: str):
     invariants = []
     test_suites = []
     runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
-    
-    if any(k in nid.lower() for k in ["razorpay", "invoices", "payment"]):
+
+    if nid == "API_messages":
+        blast_radius = "high"
+        invariants = [
+            "Sender role and email MUST be derived from the verified Bearer token, never from request parameters.",
+            "Clients MUST only read/write scopes where client_scopes.client_email matches the verified token email.",
+            "GET ?all=true summaries MUST be restricted to admin emails.",
+            "project_messages MUST NOT be readable by anon; RLS and grants mirror client ownership."
+        ]
+        test_suites = ["src/app/api/__tests__/messages.test.ts"]
+        runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
+
+    elif nid == "Schema_project_messages":
+        blast_radius = "high"
+        invariants = [
+            "A message scope_id MUST reference client_scopes(id) with ON DELETE CASCADE.",
+            "Clients may INSERT only as sender_role='client' with sender_email equal to the verified JWT email.",
+            "Clients may SELECT only messages whose scope belongs to their verified email.",
+            "anon MUST have no privileges; authenticated gets SELECT/INSERT only; service_role manages admin replies."
+        ]
+        test_suites = ["src/app/api/__tests__/messages.test.ts"]
+        runbook = "docs/runbooks/RUNBOOK_DATABASE_MIGRATION.md"
+
+    elif any(k in nid.lower() for k in ["razorpay", "invoices", "payment"]):
         blast_radius = "critical"
         invariants = [
             "Client email MUST be extracted from verified JWT session, NEVER accepted from request parameters.",
@@ -165,7 +187,10 @@ def extract_metadata(filename: str, body: str) -> dict:
         tier = "4_api_gateway"
         domain = "telemetry"
     elif stem.startswith("API_"):
-        if any(k in stem for k in ["scoping", "create_razorpay", "verify_razorpay", "intake", "save_scope", "get_scopes", "delete_scope", "invoices"]):
+        if stem == "API_messages":
+            tier = "4_api_gateway"
+            domain = "client_communication"
+        elif any(k in stem for k in ["scoping", "create_razorpay", "verify_razorpay", "intake", "save_scope", "get_scopes", "delete_scope", "invoices"]):
             tier = "4_api_gateway"
             domain = "commerce"
         elif "outreach" in stem:
@@ -221,7 +246,9 @@ def extract_metadata(filename: str, body: str) -> dict:
 
     # Auth Level
     lower_body = body.lower()
-    if "bearer" in lower_body or "oauth" in lower_body or stem.startswith("API_client_") or stem in ["Route_dashboard", "Route_admin", "Route_rag_app"]:
+    if stem in ["API_messages", "Schema_project_messages"]:
+        auth_level = "bearer_jwt"
+    elif "bearer" in lower_body or "oauth" in lower_body or stem.startswith("API_client_") or stem in ["Route_dashboard", "Route_admin", "Route_rag_app"]:
         auth_level = "bearer_jwt"
     elif "service_role" in lower_body or "sync_api_key" in lower_body or stem in ["API_revalidate", "Proxy_telemetry", "API_outreach_dispatch", "Tool_Synchronizer"]:
         auth_level = "service_role"
