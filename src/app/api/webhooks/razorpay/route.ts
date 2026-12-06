@@ -22,6 +22,7 @@ import {
 import { getPlaygroundItemBySlug, type PlaygroundItem } from '@/data/playgroundItems';
 
 export async function POST(req: Request) {
+  let releaseEventClaim: (() => Promise<void>) | null = null;
   try {
     const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '';
     const rawBody = await req.text();
@@ -68,6 +69,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ status: 'ok', mode: 'degraded' });
     }
 
+    const db = supabase;
+
     // Insert into the unique event ledger before processing. If Razorpay
     // retries the same event, the database uniqueness constraint blocks it.
     const { error: idempotencyError } = await supabase.from('processed_webhooks').insert({
@@ -82,6 +85,22 @@ export async function POST(req: Request) {
       console.error('Webhook idempotency ledger failure:', idempotencyError);
       return NextResponse.json({ error: 'Could not record webhook event.' }, { status: 500 });
     }
+
+    // The ledger row is a claim, not proof of settlement. If any mutation
+    // below fails, release the claim so Razorpay's retry can settle it.
+    releaseEventClaim = async () => {
+      try {
+        const { error: releaseError } = await db
+          .from('processed_webhooks')
+          .delete()
+          .eq('event_id', eventId);
+        if (releaseError) {
+          console.error('Webhook ledger release failure:', releaseError);
+        }
+      } catch (releaseError) {
+        console.error('Webhook ledger release failure:', releaseError);
+      }
+    };
 
     if (event === 'payment.captured' || event === 'order.paid' || event === 'invoice.paid') {
       const paymentEntity = payload.payload?.payment?.entity;
@@ -270,6 +289,7 @@ export async function POST(req: Request) {
 
         if (updateInvoiceError) {
           console.error('Webhook invoice update failure:', updateInvoiceError);
+          await releaseEventClaim?.();
           return NextResponse.json({ error: 'Could not update payment invoice.' }, { status: 500 });
         }
       }
@@ -412,6 +432,7 @@ export async function POST(req: Request) {
 
           if (updateScopeBetaError) {
             console.error('Webhook scope beta update failure:', updateScopeBetaError);
+            await releaseEventClaim?.();
             return NextResponse.json({ error: 'Could not update beta milestone.' }, { status: 500 });
           }
         } else if (isBalanceMilestone && !isChangeOrder) {
@@ -432,6 +453,7 @@ export async function POST(req: Request) {
 
           if (updateScopeError) {
             console.error('Webhook scope balance update failure:', updateScopeError);
+            await releaseEventClaim?.();
             return NextResponse.json({ error: 'Could not update scope balance.' }, { status: 500 });
           }
         } else if (!targetScopeRow?.deposit_paid && !isChangeOrder) {
@@ -527,6 +549,7 @@ export async function POST(req: Request) {
 
           if (updateScopeError) {
             console.error('Webhook scope deposit update failure:', updateScopeError);
+            await releaseEventClaim?.();
             return NextResponse.json({ error: 'Could not activate payment scope.' }, { status: 500 });
           }
 
@@ -976,6 +999,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: 'ok', event });
   } catch (err: unknown) {
     console.error('Razorpay webhook error:', err);
+    await releaseEventClaim?.();
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal Server Error' },
       { status: 500 }

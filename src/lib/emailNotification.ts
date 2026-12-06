@@ -1432,3 +1432,95 @@ export async function sendProjectMessageNotification(
     return false;
   }
 }
+
+export interface WeeklyDigestProject {
+  companyName: string;
+  scopeCode: string;
+  stage: string;
+  updates: string[];
+  nextStep?: string;
+}
+
+export interface ClientWeeklyDigestParams {
+  clientEmail: string;
+  clientName?: string;
+  weekOf: string;
+  projects: WeeklyDigestProject[];
+}
+
+/**
+ * Sends the Friday written digest: a compact summary of what shipped, what is
+ * next, and what needs client attention across active projects.
+ */
+export async function sendClientWeeklyDigestNotification(
+  params: ClientWeeklyDigestParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.clientEmail || !params.clientEmail.includes('@')) return false;
+  if (params.projects.length === 0) return false;
+
+  const name = escapeHtml(params.clientName || 'Partner');
+  const weekOf = escapeHtml(params.weekOf);
+
+  const projectBlocks = params.projects
+    .map((project) => {
+      const updates = project.updates.length
+        ? project.updates.map((line) => `<li style="margin: 0 0 6px; color: #f8fafc;">${escapeHtml(line)}</li>`).join('')
+        : '<li style="margin: 0; color: #94a3b8;">No new build log entries this week.</li>';
+      const nextStep = project.nextStep
+        ? `<p style="margin: 12px 0 0; color: #94a3b8; font-size: 13px;"><strong style="color: #cbd5e1;">Next:</strong> ${escapeHtml(project.nextStep)}</p>`
+        : '';
+      return `
+        <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 0 0 14px; border: 1px solid #334155;">
+          <p style="margin: 0 0 2px; color: #38bdf8; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
+            ${escapeHtml(project.stage || 'In progress')}
+          </p>
+          <h3 style="margin: 0 0 10px; color: #f8fafc; font-size: 16px;">
+            ${escapeHtml(project.companyName)} <span style="color: #94a3b8; font-weight: 400;">#${escapeHtml(project.scopeCode)}</span>
+          </h3>
+          <ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6;">${updates}</ul>
+          ${nextStep}
+        </div>
+      `;
+    })
+    .join('');
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.clientEmail,
+      subject: `Friday build digest — week of ${params.weekOf}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 600px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0; font-size: 20px;">Friday build digest</h2>
+              <p style="color: #94a3b8; font-size: 14px; margin: 0 0 18px;">
+                Hi ${name}, here is the written summary for <strong style="color: #cbd5e1;">${weekOf}</strong>.
+                No call needed — reply in your workspace if anything needs a decision.
+              </p>
+              ${projectBlocks}
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none; font-size: 14px;">Open Client Workspace</a>
+              </div>
+              <p style="color: #64748b; font-size: 12px; margin: 18px 0 0; text-align: center;">
+                You can turn this digest off under Profile &amp; Subscriptions in your dashboard.
+              </p>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendClientWeeklyDigestNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientWeeklyDigestNotification exception:', err);
+    return false;
+  }
+}

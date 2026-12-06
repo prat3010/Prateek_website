@@ -3,6 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { sendProjectMessageNotification } from '@/lib/emailNotification';
+import { shouldSendClientEmail } from '@/lib/notificationPreferences';
 
 const MAX_MESSAGE_LENGTH = 4000;
 
@@ -194,14 +195,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
 
-    sendProjectMessageNotification({
-      recipientRole: admin ? 'client' : 'admin',
-      clientEmail: scope.client_email,
-      companyName: scope.company_name,
-      scopeCode: scope.scope_code,
-      senderEmail: email,
-      body: messageBody,
-    }).catch((err) => console.warn('Project message email warning:', err));
+    if (
+      senderRole !== 'admin' ||
+      (await shouldSendClientEmail(scope.client_email, 'message_email'))
+    ) {
+      sendProjectMessageNotification({
+        recipientRole: admin ? 'client' : 'admin',
+        clientEmail: scope.client_email,
+        companyName: scope.company_name,
+        scopeCode: scope.scope_code,
+        senderEmail: email,
+        body: messageBody,
+      }).catch((err) => console.warn('Project message email warning:', err));
+    }
 
     return NextResponse.json({ message }, { status: 201 });
   } catch (err) {

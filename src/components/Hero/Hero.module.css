@@ -489,6 +489,34 @@
   flex-wrap: wrap;
 }
 
+.noCallNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  font-family: var(--font-code);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.noCallNote a {
+  color: var(--pop-blue);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.noCallDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pop-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pop-green) 20%, transparent);
+  flex-shrink: 0;
+}
+
 .telemetryBadge {
   display: inline-flex;
   align-items: center;

@@ -96,9 +96,31 @@ export default function Navbar({ items, className }: NavbarProps) {
       return [
         { label: 'Home', href: '/' },
         { label: 'Services', href: '/services' },
+        { label: 'Async Process', href: '/async' },
         { label: 'Scoping Lab', href: '/scoping' },
         { label: 'Retriever AI', href: '/rag' },
         { label: 'Blog', href: '/blog' },
+        { label: 'Contact', href: '/#contact' },
+      ];
+    }
+    if (pathname?.startsWith('/async')) {
+      return [
+        { label: 'Home', href: '/' },
+        { label: 'Services', href: '/services' },
+        { label: 'Async Process', href: '/async' },
+        { label: 'Demo Workspace', href: '/demo/dashboard' },
+        { label: 'Scoping Lab', href: '/scoping' },
+        { label: 'Client Dashboard', href: '/dashboard' },
+        { label: 'Contact', href: '/#contact' },
+      ];
+    }
+    if (pathname?.startsWith('/demo')) {
+      return [
+        { label: 'Home', href: '/' },
+        { label: 'Services', href: '/services' },
+        { label: 'Async Process', href: '/async' },
+        { label: 'Scoping Lab', href: '/scoping' },
+        { label: 'Client Dashboard', href: '/dashboard' },
         { label: 'Contact', href: '/#contact' },
       ];
     }

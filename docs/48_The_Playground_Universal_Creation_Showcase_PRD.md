@@ -207,7 +207,7 @@ Playground catalog items, pricing tiers, and binary distribution archives are ma
 | Verification Gate | Command | Acceptance Standard |
 |---|---|---|
 | **TypeScript Typecheck** | `npx tsc --noEmit` | Clean run with 0 errors across all playground interfaces and schemas. |
-| **Unit & Integration Tests** | `npm test` | All test files pass (104 files / 888 tests as of 2026-12-06), including `playground.test.ts`, `playground-commerce.test.ts`, and `messages.test.ts`. |
+| **Unit & Integration Tests** | `npm test` | All test files pass (111 files / 941 tests as of 2026-12-06), including `playground.test.ts`, `playground-commerce.test.ts`, `messages.test.ts`, `files.test.ts`, `admin-promo-codes.test.ts`, `admin-accounts.test.ts`, `async-updates.test.ts`, and `weekly-digest.test.ts`. |
 | **Linting & Code Hygiene** | `npm run lint` | 0 ESLint warnings or errors; no unused variables or React hook warnings. |
 | **Production Build** | `npm run build` | Successful Next.js static generation of `/playground` and all dynamic `/playground/[slug]` routes. |
 | **Production Truth Audit** | Manual Inspection | 0 simulated CLIs (`setTimeout` logs), 0 fake customer testimonials, 0 empty-string checksums. |

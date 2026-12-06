@@ -1,7 +1,7 @@
 // Data fetching and aggregation logic for the analytics dashboard
 
 import { supabase } from '@/data/supabase';
-import type { PageVisit, AggregatedStats, TimeRange } from './types';
+import type { PageVisit, AggregatedStats, TimeRange, AcquisitionFunnelStage } from './types';
 import { getCountryName, classifyReferrer } from './utils';
 
 const QUERY_LIMIT = 2000;
@@ -291,4 +291,77 @@ export async function getAnalyticsData(range: TimeRange): Promise<{
   }
   const stats = aggregateVisits(visits);
   return { visits, stats, error: null };
+}
+
+const FUNNEL_PAGES = [
+  { key: 'async', path: '/async', label: 'Async page', note: 'unique visitors' },
+  { key: 'demo', path: '/demo/dashboard', label: 'Demo workspace', note: 'unique visitors' },
+  { key: 'scoping', path: '/scoping', label: 'Scoping lab', note: 'unique visitors' },
+] as const;
+
+/**
+ * No-call acquisition funnel: traffic through the async surfaces plus the
+ * actual scope outcomes recorded in the database. Traffic stages are unique
+ * visitors; outcome stages are project counts.
+ */
+export async function getAcquisitionFunnel(range: TimeRange): Promise<{
+  stages: AcquisitionFunnelStage[];
+  error: string | null;
+}> {
+  if (!supabase) {
+    return { stages: [], error: 'Supabase is not configured.' };
+  }
+
+  const cutoffDateStr = new Date(
+    Date.now() - RANGE_TO_DAYS[range] * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  try {
+    const [visitsResult, scopesResult] = await Promise.all([
+      supabase
+        .from('page_visits')
+        .select('path, ip_hash, is_bot')
+        .in('path', FUNNEL_PAGES.map((page) => page.path))
+        .gte('created_at', cutoffDateStr),
+      supabase
+        .from('client_scopes')
+        .select('created_at, signed_at, deposit_paid, status')
+        .gte('created_at', cutoffDateStr)
+        .neq('status', 'cancelled'),
+    ]);
+
+    if (visitsResult.error) throw visitsResult.error;
+
+    const uniqueByPath = new Map<string, Set<string>>();
+    for (const visit of visitsResult.data || []) {
+      if (visit.is_bot) continue;
+      const bucket = uniqueByPath.get(visit.path) || new Set<string>();
+      bucket.add(visit.ip_hash || `row-${bucket.size}-${visit.path}`);
+      uniqueByPath.set(visit.path, bucket);
+    }
+
+    const scopes = scopesResult.error ? [] : scopesResult.data || [];
+    const signedCount = scopes.filter((scope) => Boolean(scope.signed_at)).length;
+    const depositCount = scopes.filter((scope) => scope.deposit_paid === true).length;
+
+    return {
+      stages: [
+        ...FUNNEL_PAGES.map((page) => ({
+          key: page.key,
+          label: page.label,
+          value: uniqueByPath.get(page.path)?.size || 0,
+          note: page.note,
+        })),
+        { key: 'scopes', label: 'Scopes created', value: scopes.length, note: 'projects' },
+        { key: 'signed', label: 'Scopes signed', value: signedCount, note: 'projects' },
+        { key: 'deposit', label: 'Deposits settled', value: depositCount, note: 'projects' },
+      ],
+      error: null,
+    };
+  } catch (err) {
+    return {
+      stages: [],
+      error: err instanceof Error ? err.message : 'Failed to build acquisition funnel.',
+    };
+  }
 }

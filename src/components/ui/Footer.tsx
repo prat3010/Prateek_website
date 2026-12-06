@@ -84,6 +84,7 @@ export default function Footer({ socials, profile, className }: FooterProps) {
   const navItems = useMemo(() => [
     { label: 'Home', href: '/#home' },
     { label: 'Services', href: '/services' },
+    { label: 'Async Process', href: '/async' },
     { label: 'Scoping Lab', href: '/scoping' },
     { label: 'Retriever AI', href: '/rag' },
     { label: 'Deployments', href: '/#deployments' },

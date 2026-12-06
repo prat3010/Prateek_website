@@ -21,8 +21,8 @@ A highly interactive, storyteller-driven personal portfolio website designed wit
 | `/` | Home page — all portfolio sections (hero, about, skills, projects, resume, blog, contact) |
 | `/terminal` | Interactive diagnostics terminal console (supports commands like `git-info`, `qrcode`, `projects`, `system`, `analytics`) |
 | `/scoping` | Project Scoping Lab & Instant Quote wizard page (deep-linkable via `?engine=landing\|multipage\|saas` or `?goal=<archetype id>`) |
-| `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, milestone progress tracker, invoice ledger, project messages, PDF proposal exporter, and direct scope confirmation CTA) |
-| `/admin` | Master Admin Control Center (Google OAuth auth gate, Autonomous Outreach queue, client scopes & ledgers) |
+| `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, milestone progress tracker, invoice ledger, project messages, project file uploads, PDF proposal exporter, and direct scope confirmation CTA) |
+| `/admin` | Master Admin Control Center (Google OAuth auth gate, Autonomous Outreach queue, client scopes & ledgers, signed-up accounts, project messages, promo codes) |
 | `/analytics` | Visitor analytics dashboard |
 | `/rag` | Retriever AI SaaS Product Landing Page — Hero, live mini-RAG sandbox, feature grid, 1-line embed snippet, and dynamic Geo-IP pricing (INR vs. USD) |
 | `/rag/app` | Login-required SaaS App Studio Workspace — Chat Studio, Document Library, Search Inspector, Embed Configurator, Vector Sharding, ZKP Verifiable Grounding, Enterprise Identity Federation & RB-VAC, Continuous DPO / ORPO Tuning, and role-gated admin link |
@@ -56,6 +56,10 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/client/copilot` | POST | Grounded AI copilot querying client's Retriever RAG tenant (40s budget; `502`/`504` on upstream failure) |
 | `/api/client/change-orders` | POST, GET | Submit and list Phase 2 Change Orders for active sprint scopes |
 | `/api/messages` | GET, POST, PATCH | Session-gated client↔operator project messages; role derived from the verified token (`?all=true` is admin-only) |
+| `/api/events` | GET, POST | Session-gated build log; clients read visible entries for their own scopes, admins post shipped/milestone/decision/blocker/note entries |
+| `/api/milestone-approvals` | GET, POST | Session-gated milestone sign-off; only the scope owner can approve and approval never changes payment flags |
+| `/api/notification-preferences` | GET, PUT | Session-gated email toggles for project messages, milestone changes, and the Friday digest |
+| `/api/files` | GET, POST, PUT | Session-gated project file registry; mints signed upload URLs and 10-minute download URLs for the private `project-files` bucket |
 | `/api/client/intake-draft` | POST | Save unauthenticated scoping draft to intake_leads with Zod validation |
 | `/api/client/create-razorpay-order` | POST | Initiate 50% scope deposit Razorpay order |
 | `/api/client/verify-razorpay-payment`| POST | Verify Razorpay payment signature and return `202`; the signed webhook is the sole authority that marks the ledger paid |
@@ -69,10 +73,13 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/webhooks/razorpay` | POST | Verify webhook signature and process payment/subscription events |
 | `/api/revalidate` | POST, GET | Purge Next.js cache (requires `SYNC_API_KEY`) |
 | `/api/cron/warmup` | POST, GET | Warm Retriever embedding/vector/Redis pools and generation path (requires `CRON_SECRET`; returns `200` only when every configured tenant is warm, `503` on any failure or when none are configured) |
+| `/api/cron/weekly-digest` | GET | Friday written digest for clients with a settled deposit; honors `digest_email`, logs to `email_logs`, requires `CRON_SECRET` |
 | `/api/scoping/chat` | POST | Stream live Retriever tokens for the scoping copilot with a local blueprint fallback |
 | `/api/scoping/parse-intent` | POST | AI intent classification for scoping copilot |
 | `/api/scoping/parse-rfp` | POST | AI extraction of scope from uploaded RFP documents |
 | `/api/scoping/validate-promo` | POST | Validate promotional discount codes |
+| `/api/admin/promo-codes` | GET, POST, PATCH | Admin-only promo code management (create, edit, activate/deactivate; no hard delete) |
+| `/api/admin/accounts` | GET | Admin-only view of signed-up accounts merged with client profiles and project scopes |
 | `/api/rag/tenant` | GET, POST | Manage RAG tenant workspace configuration |
 | `/api/outreach/prospect` | POST | Generate AI outreach prospect leads |
 | `/api/outreach/get-leads` | GET | Retrieve stored outreach leads |

@@ -189,6 +189,12 @@ export default async function ServicesPage() {
             <Link href="/rag" className="comic-btn comic-btn-outline">
               Test Live Retriever AI Engine
             </Link>
+            <Link href="/async" className="comic-btn comic-btn-outline">
+              See the No-Call Process
+            </Link>
+            <Link href="/demo/dashboard" className="comic-btn comic-btn-outline">
+              Tour the Client Dashboard
+            </Link>
             <Link href="/#contact" className="comic-btn comic-btn-outline">
               Book Direct Intro
             </Link>
@@ -398,6 +404,9 @@ export default async function ServicesPage() {
             </Link>
             <Link href="/rag" className="comic-btn comic-btn-outline">
               Explore Retriever AI SaaS
+            </Link>
+            <Link href="/async" className="comic-btn comic-btn-outline">
+              How the Async Process Works
             </Link>
             <Link href="/blog" className="comic-btn comic-btn-outline">
               Read Architecture Case Studies

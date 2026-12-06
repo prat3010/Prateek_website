@@ -3,9 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 type Row = Record<string, unknown>;
 
 const db = vi.hoisted(() => {
-  const state: { scopes: Row[]; messages: Row[] } = {
+  const state: { scopes: Row[]; messages: Row[]; preferences: Row[] } = {
     scopes: [],
     messages: [],
+    preferences: [],
   };
   return state;
 });
@@ -20,7 +21,7 @@ vi.mock('@/data/supabase', () => {
   type Filter = (row: Row) => boolean;
 
   class FakeQuery {
-    table: 'client_scopes' | 'project_messages';
+    table: 'client_scopes' | 'project_messages' | 'notification_preferences';
     op: 'select' | 'insert' | 'update' = 'select';
     filters: Filter[] = [];
     orders: Array<{ col: string; ascending: boolean }> = [];
@@ -29,7 +30,7 @@ vi.mock('@/data/supabase', () => {
     insertRow: Row | null = null;
     patch: Row | null = null;
 
-    constructor(table: 'client_scopes' | 'project_messages') {
+    constructor(table: 'client_scopes' | 'project_messages' | 'notification_preferences') {
       this.table = table;
     }
 
@@ -85,7 +86,9 @@ vi.mock('@/data/supabase', () => {
     }
 
     private rows(): Row[] {
-      return this.table === 'client_scopes' ? db.scopes : db.messages;
+      if (this.table === 'client_scopes') return db.scopes;
+      if (this.table === 'notification_preferences') return db.preferences;
+      return db.messages;
     }
 
     private matching(): Row[] {
@@ -217,6 +220,7 @@ beforeEach(() => {
       created_at: '2026-12-04T00:00:00.000Z',
     },
   ];
+  db.preferences = [];
 });
 
 describe('GET /api/messages', () => {
@@ -323,6 +327,28 @@ describe('POST /api/messages', () => {
     expect(notifyMock).toHaveBeenCalledWith(
       expect.objectContaining({ recipientRole: 'client', scopeCode: 'SCOPE-2' })
     );
+  });
+
+  it('suppresses the client email when message_email is disabled', async () => {
+    asEmail(ADMIN);
+    db.preferences = [
+      {
+        client_email: OTHER,
+        message_email: false,
+        milestone_email: true,
+        digest_email: true,
+      },
+    ];
+
+    const res = await POST(
+      authedRequest('http://localhost/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({ scopeCode: 'SCOPE-2', body: 'Admin reply' }),
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(notifyMock).not.toHaveBeenCalled();
   });
 });
 

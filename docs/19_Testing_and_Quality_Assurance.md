@@ -15,7 +15,7 @@ Executes a comprehensive, non-interactive suite ensuring zero runtime failures:
 1. **Cache Cleansing**: Clears `.next` compilation caches.
 2. **Type Checking**: Runs `npx tsc --noEmit` to verify type safety.
 3. **Lint Quality**: Runs `npm run lint` for ESLint Next.js 16 & React 19 standards.
-4. **Unit & Integration Suite**: Runs `npm test` (Vitest: 104 test files, 888 tests as of 2026-12-06).
+4. **Unit & Integration Suite**: Runs `npm test` (Vitest: 111 test files, 941 tests as of 2026-12-06).
 5. **Dead Code & Dependency Pruning**: Runs `npx knip` to detect unused exports, orphaned files, and bloated dependencies.
 6. **Portal Containing-Block Safety (ADR 05)**: Runs `python3 scripts/audit_portal_safety.py` to ensure overlays escape `ScrollSection` containing blocks.
 7. **Secret & Credential Leak Audit**: Runs `python3 scripts/audit_secrets.py` to scan diffs for leaked API keys, tokens, or private certificates.

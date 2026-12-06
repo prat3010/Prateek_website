@@ -24,6 +24,8 @@ import sitemap from '@/app/sitemap';
 import robots from '@/app/robots';
 import { getAllPosts, getPostBySlug } from '@/lib/markdown';
 import ServicesPage from '@/app/services/page';
+import AsyncPage from '@/app/async/page';
+import DemoDashboardPage from '@/app/demo/dashboard/page';
 import BlogListing from '@/app/blog/page';
 import BenchmarksPage from '@/app/rag/benchmarks/page';
 import PrivacyPage from '@/app/privacy/page';
@@ -63,6 +65,8 @@ describe('SEO Architecture & Client-Acquisition Surface', () => {
 
       expect(urls).toContain('https://prateeq.in');
       expect(urls).toContain('https://prateeq.in/services');
+      expect(urls).toContain('https://prateeq.in/async');
+      expect(urls).toContain('https://prateeq.in/demo/dashboard');
       expect(urls).toContain('https://prateeq.in/scoping');
       expect(urls).toContain('https://prateeq.in/rag');
       expect(urls).toContain('https://prateeq.in/rag/benchmarks');
@@ -78,8 +82,9 @@ describe('SEO Architecture & Client-Acquisition Surface', () => {
         'https://prateeq.in/blog/embedding-a-zero-hallucination-ai-chatbot-in-60-seconds'
       );
 
+      const paths = urls.map((u) => new URL(u).pathname);
       for (const disallowed of ['/admin', '/dashboard', '/login', '/rag/app', '/analytics']) {
-        expect(urls.some((u) => u.includes(disallowed))).toBe(false);
+        expect(paths.some((p) => p === disallowed || p.startsWith(`${disallowed}/`))).toBe(false);
       }
 
       const servicesEntry = entries.find((e) => e.url === 'https://prateeq.in/services');
@@ -251,6 +256,52 @@ describe('SEO Architecture & Client-Acquisition Surface', () => {
       const offerUrls = serviceNode.hasOfferCatalog.itemListElement.map((o: { url: string }) => o.url);
       expect(offerUrls).toContain('https://prateeq.in/scoping?goal=ai_strategy_consulting');
       expect(offerUrls).not.toContain('https://prateeq.in/scoping?engine=ai_strategy_audit');
+    });
+  });
+
+  describe('/async no-call landing page', () => {
+    it('renders a single H1, async process steps, and FAQ JSON-LD', async () => {
+      const ui = await AsyncPage();
+      const { container } = render(ui);
+
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+      expect(
+        screen.getByRole('heading', { level: 1, name: /Build your product without a single meeting/i })
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Kick off asynchronously/i)).toBeInTheDocument();
+      expect(screen.getByText(/No discovery calls required/i)).toBeInTheDocument();
+
+      const scopingLinks = screen.getAllByRole('link', { name: /Start a Written Scope|Build My Instant Quote/i });
+      expect(scopingLinks.length).toBeGreaterThan(0);
+      scopingLinks.forEach((link) => expect(link).toHaveAttribute('href', '/scoping'));
+
+      const ldScripts = container.querySelectorAll('script[type="application/ld+json"]');
+      expect(ldScripts.length).toBeGreaterThan(0);
+      const parsed = JSON.parse(ldScripts[0].textContent || '[]');
+      const types = parsed.map((node: { '@type': string }) => node['@type']);
+      expect(types).toEqual(expect.arrayContaining(['FAQPage', 'ProfessionalService']));
+    });
+  });
+
+  describe('/demo/dashboard sample workspace', () => {
+    it('renders a read-only synthetic workspace without login', async () => {
+      const ui = DemoDashboardPage();
+      const { container } = render(ui);
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: /Lena Ortiz/i })
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Every name, project, invoice, and message on this page is synthetic/i)).toBeInTheDocument();
+      expect(screen.getByText(/Messaging is disabled in the sample/i)).toBeInTheDocument();
+      expect(screen.getAllByText('SAMPLE').length).toBeGreaterThanOrEqual(3);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Build My Instant Quote/i })).toHaveAttribute(
+        'href',
+        '/scoping'
+      );
+
+      const ldScripts = container.querySelectorAll('script[type="application/ld+json"]');
+      expect(ldScripts).toHaveLength(0);
     });
   });
 

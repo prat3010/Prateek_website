@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { MessageSquare, RefreshCw, Send, Inbox } from 'lucide-react';
+import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
+import { AdminBuildLogComposer } from '@/components/admin/AdminBuildLogComposer';
 import styles from '@/app/admin/admin.module.css';
 
 interface MessageThreadSummary {
@@ -261,6 +263,17 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
                     })
                   )}
                 </div>
+
+                <ProjectFilesPanel
+                  scopeCode={selectedThread.scopeCode}
+                  getAccessToken={getAccessToken}
+                  heading="Client Files"
+                />
+
+                <AdminBuildLogComposer
+                  scopeCode={selectedThread.scopeCode}
+                  getAccessToken={getAccessToken}
+                />
 
                 <form className={styles.inboxComposer} onSubmit={handleReply}>
                   <label className={styles.inboxSrOnly} htmlFor="admin-message-reply">

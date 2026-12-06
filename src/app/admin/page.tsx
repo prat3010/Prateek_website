@@ -22,13 +22,17 @@ import {
   Clock,
   Copy,
   Check,
+  TicketPercent,
+  UserRound,
 } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import styles from './admin.module.css';
 import { OutreachQueueTab } from '@/components/admin/OutreachQueueTab';
 import { ClientsLedgerTab } from '@/components/admin/ClientsLedgerTab';
+import { AccountsTab } from '@/components/admin/AccountsTab';
 import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
+import { PromoCodesTab } from '@/components/admin/PromoCodesTab';
 import { stripEmojis } from '@/lib/text';
 
 export interface IntakeLeadRecord {
@@ -214,7 +218,7 @@ export interface AdminScopingTraceRecord {
 
 export default function AdminControlCenter() {
   const { user, loading: authLoading, loginWithGoogle, logout, getAccessToken } = useAuth();
-  const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'messages' | 'subscribers' | 'leads'>('prospects');
+  const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'>('prospects');
   
   // Leads state
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -730,6 +734,20 @@ export default function AdminControlCenter() {
             <span style={{ position: 'relative', zIndex: 1 }}>Client Scopes &amp; Ledgers ({clients.length})</span>
           </button>
           <button
+            onClick={() => setActiveTab('accounts')}
+            className={`${styles.tabBtn} ${activeTab === 'accounts' ? styles.tabActive : ''}`}
+          >
+            {activeTab === 'accounts' && (
+              <m.span
+                layoutId="adminTabPill"
+                className={styles.tabPill}
+                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              />
+            )}
+            <UserRound size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <span style={{ position: 'relative', zIndex: 1 }}>Accounts</span>
+          </button>
+          <button
             onClick={() => setActiveTab('messages')}
             className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabActive : ''}`}
           >
@@ -742,6 +760,20 @@ export default function AdminControlCenter() {
             )}
             <MessageSquare size={16} style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Project Messages</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('promos')}
+            className={`${styles.tabBtn} ${activeTab === 'promos' ? styles.tabActive : ''}`}
+          >
+            {activeTab === 'promos' && (
+              <m.span
+                layoutId="adminTabPill"
+                className={styles.tabPill}
+                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+              />
+            )}
+            <TicketPercent size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <span style={{ position: 'relative', zIndex: 1 }}>Promo Codes</span>
           </button>
           <button
             onClick={() => setActiveTab('subscribers')}
@@ -789,8 +821,16 @@ export default function AdminControlCenter() {
           <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
         )}
 
+        {activeTab === 'accounts' && (
+          <AccountsTab getAccessToken={getAccessToken} />
+        )}
+
         {activeTab === 'messages' && (
           <MessagesInboxTab getAccessToken={getAccessToken} />
+        )}
+
+        {activeTab === 'promos' && (
+          <PromoCodesTab getAccessToken={getAccessToken} />
         )}
 
         {activeTab === 'subscribers' && (

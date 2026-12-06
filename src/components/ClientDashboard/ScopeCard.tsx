@@ -23,6 +23,7 @@ import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
 import { formatMoney, matchMaintenancePlan } from '@/lib/pricing';
+import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
 
@@ -30,6 +31,7 @@ interface ScopeCardProps {
   scope: ClientScope;
   changeOrders: ScopeChangeOrderEntity[];
   maintenancePlans?: MaintenancePlanOption[];
+  getAccessToken?: () => Promise<string | null>;
   onOpenCustomizer: (scope: ClientScope) => void;
   onOpenSignoff: (scope: ClientScope) => void;
   onOpenProposalSuite: (scope: ClientScope) => void;
@@ -86,6 +88,7 @@ export function ScopeCard({
   scope,
   changeOrders,
   maintenancePlans,
+  getAccessToken,
   onOpenCustomizer,
   onOpenSignoff,
   onOpenProposalSuite,
@@ -258,6 +261,11 @@ export function ScopeCard({
             ))}
           </div>
         </div>
+      )}
+
+      {/* Client Project Files */}
+      {getAccessToken && scope.id && (
+        <ProjectFilesPanel scopeCode={scope.scope_code} getAccessToken={getAccessToken} />
       )}
 
       {/* Cryptographic Hash & Retriever Tenant Info */}

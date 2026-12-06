@@ -8,6 +8,7 @@ import {
   sendAdminOnboardingCompletedNotification,
   sendClientMilestoneStageAdvancedNotification,
 } from '@/lib/emailNotification';
+import { shouldSendClientEmail } from '@/lib/notificationPreferences';
 import { saveScopeSchema, type ClientScope } from '@/lib/clientOrder';
 import { isOnboardingChecklistComplete } from '@/lib/onboardingChecklist';
 import {
@@ -479,7 +480,7 @@ export async function POST(req: Request) {
     const newDeliveryStage = (typeof rawObj.deliveryStage === 'string' ? rawObj.deliveryStage : '').toLowerCase();
     const isStageAdvanced = isAdmin && Boolean(newDeliveryStage) && newDeliveryStage !== previousDeliveryStage;
 
-    if (isStageAdvanced) {
+    if (isStageAdvanced && (await shouldSendClientEmail(clientEmail, 'milestone_email'))) {
       const deliv = (rawObj.deliverables && typeof rawObj.deliverables === 'object')
         ? (rawObj.deliverables as Record<string, unknown>)
         : {};

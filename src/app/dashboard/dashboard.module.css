@@ -200,6 +200,15 @@
   color: var(--color-text-muted);
 }
 
+.noCallHint {
+  display: block;
+  margin-top: 0.2rem;
+  font-family: var(--font-code);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: var(--pop-green);
+}
+
 
 .tabNav {
   display: flex;

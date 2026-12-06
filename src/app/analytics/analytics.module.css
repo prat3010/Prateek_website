@@ -817,3 +817,108 @@
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* --- No-call acquisition funnel --- */
+.funnelSection {
+  background-color: var(--surface-primary);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  padding: 24px;
+  margin-bottom: 32px;
+  border-radius: 12px;
+}
+
+.funnelHeader {
+  font-family: var(--font-headline);
+  font-size: 24px;
+  text-transform: uppercase;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid var(--pop-black);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.funnelSub {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  max-width: 780px;
+  margin-bottom: 20px;
+}
+
+.funnelStages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+.funnelStage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background-color: var(--surface-secondary, rgba(0, 0, 0, 0.03));
+}
+
+.funnelStageTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.funnelStageIndex {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--pop-blue);
+  color: #fff;
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.funnelStageLabel {
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+}
+
+.funnelStageValue {
+  margin-left: auto;
+  font-family: var(--font-headline);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--color-text);
+}
+
+.funnelBarTrack {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--color-border);
+  overflow: hidden;
+}
+
+.funnelBar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pop-blue), var(--pop-green));
+}
+
+.funnelStageNote {
+  font-family: var(--font-code);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}

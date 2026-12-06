@@ -205,6 +205,12 @@ export default function HeroClient({ taglines }: HeroClientProps) {
             </Link>
           </MagneticButton>
         </div>
+
+        <p className={styles.noCallNote}>
+          <span className={styles.noCallDot} aria-hidden="true" />
+          Async-first: written scope, written updates, no discovery calls.{' '}
+          <Link href="/async">See the process →</Link>
+        </p>
       </div>
 
       <div className={styles.imageSide}>

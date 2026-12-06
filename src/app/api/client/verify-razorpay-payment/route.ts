@@ -47,7 +47,7 @@ export async function POST(req: Request) {
       expBuf.byteLength !== sigBuf.byteLength ||
       !crypto.timingSafeEqual(expBuf, sigBuf)
     ) {
-      console.warn('Razorpay signature mismatch:', { expectedSignature, razorpaySignature });
+      console.warn('Razorpay signature mismatch on payment verification.');
       return NextResponse.json({ error: 'Payment signature verification failed.' }, { status: 400 });
     }
 

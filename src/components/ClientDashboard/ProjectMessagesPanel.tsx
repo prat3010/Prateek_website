@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquare, RefreshCw, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ClientScope } from '@/lib/clientOrder';
+import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface ProjectMessage {
@@ -183,6 +184,12 @@ export function ProjectMessagesPanel({ scopes, getAccessToken }: ProjectMessages
           {error}
         </div>
       )}
+
+      <ProjectFilesPanel
+        scopeCode={activeScopeCode}
+        getAccessToken={getAccessToken}
+        heading="Project Attachments"
+      />
 
       <div className={styles.messagesThread} role="log" aria-live="polite">
         {isLoading && messages.length === 0 ? (

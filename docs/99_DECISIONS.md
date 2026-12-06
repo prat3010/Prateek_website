@@ -901,6 +901,71 @@ This document serves as the registry of critical architectural design decisions 
 
 ---
 
+# **ADR 53: Private Project File Uploads via Signed Storage URLs**
+
+* **Status**: Approved & Implemented
+* **Context**: Clients could only paste links into a scope; brand kits, logos, screenshots, and PDFs had to move over email. `project_messages` deliberately has no attachments. A server-side multipart route would also hit Vercel's ~4.5 MB request-body ceiling, which is below a realistic brand-kit archive.
+* **Decision**:
+  1. **Metadata table**: `project_files` stores scope_id, uploader role/email, storage path, original file name, MIME type, size, and timestamp. It references `client_scopes(id)` with `ON DELETE CASCADE`, has client-ownership SELECT RLS, and grants SELECT only to `authenticated`; all writes go through the service role.
+  2. **Private bucket**: `project-files` is private, capped at 25 MB per object, limited to image/document/archive MIME types, denies public SELECT on `storage.objects`, and allows management by `service_role` only.
+  3. **Three-step API flow**: `GET /api/files?scopeCode=` lists rows with 10-minute signed download URLs; `POST` validates type/size and mints a Supabase signed upload URL whose path is `${scope.id}/${uuid}${ext}`; `PUT` re-checks the signed-in actor owns the scope, rejects any path outside that folder, verifies the object through Storage's listing metadata, and persists the verified size/MIME. Uploader role and email always come from the verified token.
+  4. **One shared UI**: `ProjectFilesPanel` renders in the client scope card, the client Project Messages tab, and the admin Messages inbox. Downloads are short-lived signed URLs; the browser never receives a bucket key.
+  5. **Messages stay text-only**: files are scope-level assets, not message attachments, preserving the no-realtime/no-attachment decision for `project_messages`.
+* **Consequences**:
+  * **Pros**: Real brand assets can be delivered in-portal, uploads bypass the Vercel body limit, the bucket is never public, and the same panel serves client and admin.
+  * **Cons**: `project_files` and the bucket must be applied to each Supabase environment (migration `20261205202053_create_project_files.sql`, applied live 2026-12-06). An uploaded object whose metadata confirmation never completes remains private but orphaned until manually removed; there is no delete UI yet.
+
+---
+
+# **ADR 54: Admin-Managed Promo Codes and Read-Only Account Visibility**
+
+* **Status**: Approved & Implemented
+* **Context**: `promo_codes` could only be changed in the Supabase SQL editor, which is error-prone and violates the “no manual database editing” operating goal. There was also no single place to see everyone who signed in, especially accounts with a client profile but no project scope. Client scopes, payments, deliverables, change orders, and messages were already manageable in `/admin`.
+* **Decision**:
+  1. **Admin-only API**: `/api/admin/promo-codes` supports `GET`, `POST`, and `PATCH`. Every request re-verifies the Supabase Bearer token and requires `isAdminEmail`. All database writes use the service role.
+  2. **Soft-disable, no hard delete**: Codes can be deactivated but not deleted, preserving redemption history and preventing a paid discount from disappearing from the audit trail.
+  3. **Server-side validation**: Code format, percentage ceilings, fixed-value limits, currency, max uses, and expiry are validated on the server; the browser only renders errors.
+  4. **Admin UI**: `PromoCodesTab` in `/admin` creates and edits codes, shows live status (active, inactive, expired, used up), and shows `used_count / max_uses`. `used_count` still increments only in the signed Razorpay deposit webhook.
+  5. **Accounts view**: `/api/admin/accounts` merges Supabase Auth users, `clients` profiles, and `client_scopes` by lowercased email. `AccountsTab` is read-only: no password reset, ban, or delete actions are exposed.
+  6. **Projects stay in the existing tab**: project stages, payment flags, deliverables, maintenance, change orders, invoices, and files remain in Client Scopes & Ledgers / Project Messages rather than being duplicated.
+* **Consequences**:
+  * **Pros**: Promo codes and signups are manageable without SQL, admin actions are auditable, and client-facing code paths remain unchanged.
+  * **Cons**: There is no hard delete for typo codes; they must be deactivated. `auth.admin.listUsers` is capped at 1,000 accounts per load, which is far above current volume. Destructive user management is intentionally deferred.
+
+---
+
+# **ADR 55: Releasable Webhook Idempotency Claims**
+
+* **Status**: Approved & Implemented
+* **Context**: `processed_webhooks` was inserted before the settlement mutations. A failure after that insert returned `500`, but Razorpay's retry then hit the unique `event_id` constraint and received `200 {duplicate:true}` without the invoice or scope ever settling. The ledger proved delivery, not successful processing.
+* **Decision**:
+  1. **Claim first**: Keep the pre-insert as a concurrency claim so simultaneous duplicate deliveries cannot both settle.
+  2. **Release on failure**: Every settlement failure path (invoice update, beta milestone, balance milestone, deposit activation) and the route-level catch delete the claim before returning `500`, letting Razorpay's retry process the event again.
+  3. **Keep on success and intentional no-ops**: Successful settlements and deliberate `ignored` responses retain the claim, preserving idempotency.
+  4. **Idempotent retries**: Existing guards (`payment_status !== 'paid'`, `!deposit_paid`) make a partial-failure retry safe; the retry resumes at the failed step instead of double-writing.
+* **Consequences**:
+  * **Pros**: Transient database or provisioning failures no longer strand a paid invoice. Duplicate concurrent deliveries still serialize on the unique ledger row.
+  * **Cons**: The claim is released before the retry, so the ledger does not retain failed attempts; Vercel logs remain the record of those failures. Promo counter increments still occur only after the deposit update, so a failure before that step is retried normally.
+
+---
+
+# **ADR 56: Async Update Layer — Build Log, Milestone Sign-Off, and Notification Preferences**
+
+* **Status**: Approved & Implemented
+* **Context**: The async-first offer removed calls, but clients still needed a durable written place to see what shipped, approve milestones, and control email volume. Status updates were spread across messages and emails, with no auditable acceptance step and no per-client notification settings.
+* **Decision**:
+  1. **Build log**: `project_events` stores `shipped`, `milestone`, `decision`, `blocker`, and `note` entries per scope, with a `visible_to_client` flag. `/api/events` lets owners read visible entries and lets admins post; clients never see internal-only rows. The admin Messages inbox gets a compact composer so entries are written where project conversation already happens.
+  2. **Milestone approvals**: `milestone_approvals` records explicit architecture, staging, and final sign-off with a boolean checklist, notes, stage snapshot, approver email, and timestamp. Only the verified scope owner may approve. Stage readiness is enforced server-side. Approval records acceptance only; it never mutates payment flags.
+  3. **Notification preferences**: `notification_preferences` stores `message_email`, `milestone_email`, and `digest_email` per lowercased client email. `/api/notification-preferences` reads and updates toggles from the verified token. Missing rows default to enabled, so absence never silently suppresses mail.
+  4. **Message and stage gating**: Client message emails and milestone-stage emails check the matching preference through `shouldSendClientEmail`. Admin notification emails are unaffected.
+  5. **Friday digest**: `/api/cron/weekly-digest` runs Fridays 09:00 UTC via `vercel.json`, authenticates with `CRON_SECRET`/`SYNC_API_KEY`, gathers the last seven days of visible build log entries for scopes with a settled deposit, sends one digest per client, skips `digest_email=false`, and writes a sent/failed row to `email_logs`.
+  6. **Dashboard surface**: A new Build Log & Sign-off tab renders the feed and the stage-appropriate checklist; notification toggles live under Profile & Subscriptions. The public `/demo/dashboard` page shows the same shape with synthetic data only.
+* **Consequences**:
+  * **Pros**: Every async update has a written, queryable home; sign-off is auditable without calls; clients control email volume; the Friday digest reinforces the no-call promise. Payment authority remains exclusively with the signed Razorpay webhook.
+  * **Cons**: Build log entries are manual initially; there is no edit/delete UI, so corrections are appended as new entries. Digest delivery depends on Vercel Cron and Resend configuration. Approval does not automatically advance the delivery stage; the operator still updates the stage explicitly.
+
+---
+
 # **Acceptance Criteria**
 - Registry records cover the core v2 architectural choices.
 - Format follows standard ADR structures (Context, Decision, Consequences).

@@ -459,6 +459,180 @@ REVOKE ALL ON project_messages FROM anon;
 GRANT SELECT, INSERT ON project_messages TO authenticated;
 GRANT ALL ON project_messages TO service_role;
 
+-- 8e-2. Client Project Files (private Storage bucket, signed URLs)
+CREATE TABLE IF NOT EXISTS project_files (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  scope_id UUID NOT NULL REFERENCES client_scopes(id) ON DELETE CASCADE,
+  uploaded_by_role TEXT NOT NULL CHECK (uploaded_by_role IN ('client', 'admin')),
+  uploaded_by_email TEXT NOT NULL,
+  storage_path TEXT NOT NULL UNIQUE,
+  file_name TEXT NOT NULL,
+  mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  size_bytes BIGINT NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+  created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_files_scope_created
+  ON project_files (scope_id, created_at DESC);
+
+ALTER TABLE project_files ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Clients can select own project_files" ON project_files;
+CREATE POLICY "Clients can select own project_files"
+  ON project_files FOR SELECT
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM client_scopes
+      WHERE client_scopes.id = project_files.scope_id
+        AND client_scopes.client_email = ((SELECT auth.jwt()) ->> 'email')
+    )
+  );
+
+DROP POLICY IF EXISTS "Service role manages project_files" ON project_files;
+CREATE POLICY "Service role manages project_files"
+  ON project_files TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON project_files FROM anon, authenticated;
+GRANT SELECT ON project_files TO authenticated;
+GRANT ALL ON project_files TO service_role;
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'project-files',
+  'project-files',
+  false,
+  26214400,
+  ARRAY[
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
+    'image/svg+xml',
+    'application/pdf',
+    'application/zip',
+    'application/x-zip-compressed',
+    'text/plain',
+    'text/markdown',
+    'text/csv',
+    'application/json',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/postscript',
+    'application/octet-stream'
+  ]
+) ON CONFLICT (id) DO UPDATE SET
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Deny public download for project-files" ON storage.objects;
+CREATE POLICY "Deny public download for project-files"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'project-files' AND false);
+
+DROP POLICY IF EXISTS "Service role manages project-files" ON storage.objects;
+CREATE POLICY "Service role manages project-files"
+  ON storage.objects TO service_role
+  USING (bucket_id = 'project-files')
+  WITH CHECK (bucket_id = 'project-files');
+
+-- 8e-3. Async Update Layer: Build Log, Milestone Approvals & Notification Preferences
+CREATE TABLE IF NOT EXISTS project_events (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  scope_id UUID NOT NULL REFERENCES client_scopes(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL DEFAULT 'note' CHECK (event_type IN ('shipped', 'milestone', 'decision', 'blocker', 'note')),
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 1 AND 140),
+  body TEXT NOT NULL DEFAULT '' CHECK (char_length(body) <= 4000),
+  author_email TEXT NOT NULL,
+  visible_to_client BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_events_scope_created
+  ON project_events (scope_id, created_at DESC);
+
+ALTER TABLE project_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Clients can select own project_events" ON project_events;
+CREATE POLICY "Clients can select own project_events"
+  ON project_events FOR SELECT
+  TO authenticated
+  USING (
+    visible_to_client = true
+    AND EXISTS (
+      SELECT 1 FROM client_scopes
+      WHERE client_scopes.id = project_events.scope_id
+        AND client_scopes.client_email = ((SELECT auth.jwt()) ->> 'email')
+    )
+  );
+
+DROP POLICY IF EXISTS "Service role manages project_events" ON project_events;
+CREATE POLICY "Service role manages project_events"
+  ON project_events TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON project_events FROM anon;
+GRANT SELECT ON project_events TO authenticated;
+GRANT ALL ON project_events TO service_role;
+
+CREATE TABLE IF NOT EXISTS milestone_approvals (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  scope_id UUID NOT NULL REFERENCES client_scopes(id) ON DELETE CASCADE,
+  milestone_key TEXT NOT NULL CHECK (milestone_key IN ('architecture', 'staging', 'final')),
+  delivery_stage TEXT NOT NULL DEFAULT '',
+  checklist JSONB NOT NULL DEFAULT '{}'::jsonb,
+  approved_by_email TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 2000),
+  approved_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
+  UNIQUE (scope_id, milestone_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_milestone_approvals_scope
+  ON milestone_approvals (scope_id, approved_at DESC);
+
+ALTER TABLE milestone_approvals ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Clients can select own milestone_approvals" ON milestone_approvals;
+CREATE POLICY "Clients can select own milestone_approvals"
+  ON milestone_approvals FOR SELECT
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM client_scopes
+      WHERE client_scopes.id = milestone_approvals.scope_id
+        AND client_scopes.client_email = ((SELECT auth.jwt()) ->> 'email')
+    )
+  );
+
+DROP POLICY IF EXISTS "Service role manages milestone_approvals" ON milestone_approvals;
+CREATE POLICY "Service role manages milestone_approvals"
+  ON milestone_approvals TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON milestone_approvals FROM anon;
+GRANT SELECT ON milestone_approvals TO authenticated;
+GRANT ALL ON milestone_approvals TO service_role;
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  client_email TEXT PRIMARY KEY,
+  message_email BOOLEAN NOT NULL DEFAULT true,
+  milestone_email BOOLEAN NOT NULL DEFAULT true,
+  digest_email BOOLEAN NOT NULL DEFAULT true,
+  updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE notification_preferences ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Service role manages notification_preferences" ON notification_preferences;
+CREATE POLICY "Service role manages notification_preferences"
+  ON notification_preferences TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON notification_preferences FROM anon, authenticated;
+GRANT ALL ON notification_preferences TO service_role;
+
 -- 8f. RAG & AI Subscriptions
 CREATE TABLE IF NOT EXISTS rag_subscriptions (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,

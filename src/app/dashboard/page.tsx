@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Settings,
   MessageSquare,
+  Newspaper,
 } from 'lucide-react';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { generateQuestionnairePDF, generateExecutiveBriefPDF } from '@/utils/pdfGenerator';
@@ -38,6 +39,8 @@ import { InvoiceCreatorModal } from '@/components/ClientDashboard/InvoiceCreator
 import { InvoiceLedgerTable } from '@/components/ClientDashboard/InvoiceLedgerTable';
 import { OnboardingChecklistWidget } from '@/components/ClientDashboard/OnboardingChecklistWidget';
 import { ProjectMessagesPanel } from '@/components/ClientDashboard/ProjectMessagesPanel';
+import { ProjectUpdatesPanel } from '@/components/ClientDashboard/ProjectUpdatesPanel';
+import { NotificationPreferencesPanel } from '@/components/ClientDashboard/NotificationPreferencesPanel';
 import { useDashboardScopes } from '@/hooks/dashboard/useDashboardScopes';
 import { useDashboardInvoices } from '@/hooks/dashboard/useDashboardInvoices';
 import styles from './dashboard.module.css';
@@ -165,7 +168,7 @@ export default function ClientDashboardPage() {
     }
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'scopes' | 'onboarding' | 'messages' | 'invoices' | 'settings'>('scopes');
+  const [activeTab, setActiveTab] = useState<'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings'>('scopes');
   const [authGateError, setAuthGateError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [cancellingScopeCode, setCancellingScopeCode] = useState<string | null>(null);
@@ -972,6 +975,18 @@ export default function ClientDashboardPage() {
               Sign in with Email or Magic Link →
             </Link>
           </div>
+          <div style={{ marginTop: '0.6rem', textAlign: 'center' }}>
+            <Link
+              href="/demo/dashboard"
+              style={{
+                fontSize: '0.85rem',
+                color: 'var(--color-text-muted)',
+                textDecoration: 'underline',
+              }}
+            >
+              Just looking? Explore the read-only sample workspace →
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -999,6 +1014,9 @@ export default function ClientDashboardPage() {
           <div>
             <h1 className={styles.userName}>{user.user_metadata?.full_name || 'Valued Client'}</h1>
             <span className={styles.userEmail}>{user.email}</span>
+            <span className={styles.noCallHint}>
+              Async workspace · written updates, no calls required
+            </span>
           </div>
         </div>
 
@@ -1058,6 +1076,26 @@ export default function ClientDashboardPage() {
           <span className={styles.tabLabel}>
             <UserCheck size={18} />
             <span>Client Onboarding Checklist</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'updates'}
+          className={`${styles.tabBtn} ${activeTab === 'updates' ? styles.tabBtnActive : ''}`}
+          onClick={() => setActiveTab('updates')}
+        >
+          {activeTab === 'updates' && (
+            <motion.span
+              layoutId="activeDashboardTabPill"
+              className={styles.tabPill}
+              transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+            />
+          )}
+          <span className={styles.tabLabel}>
+            <Newspaper size={18} />
+            <span>Build Log &amp; Sign-off</span>
           </span>
         </button>
 
@@ -1156,6 +1194,7 @@ export default function ClientDashboardPage() {
                 scope={scope}
                 changeOrders={scopeChangeOrders[scope.scope_code] || []}
                 maintenancePlans={activeCatalog?.maintenancePlans}
+                getAccessToken={getAccessToken}
                 onOpenCustomizer={(s) => setCustomizingScope(s)}
                 onOpenSignoff={(s) => setSigningScope(s)}
                 onOpenProposalSuite={(s) => setProposalSuiteScope(s)}
@@ -1181,6 +1220,10 @@ export default function ClientDashboardPage() {
         />
       )}
 
+      {activeTab === 'updates' && (
+        <ProjectUpdatesPanel scopes={scopes} getAccessToken={getAccessToken} />
+      )}
+
       {activeTab === 'messages' && (
         <ProjectMessagesPanel scopes={scopes} getAccessToken={getAccessToken} />
       )}
@@ -1200,7 +1243,8 @@ export default function ClientDashboardPage() {
 
 
       {activeTab === 'settings' && (
-        <div style={{ maxWidth: '640px', background: 'var(--surface-card)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.75rem', margin: '0 auto' }}>
+        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+        <div style={{ background: 'var(--surface-card)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.75rem' }}>
           <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '1.25rem', color: 'var(--color-text)' }}>
             Profile &amp; Subscription Settings
           </h3>
@@ -1272,6 +1316,8 @@ export default function ClientDashboardPage() {
               </div>
             </div>
           </div>
+        </div>
+        <NotificationPreferencesPanel getAccessToken={getAccessToken} />
         </div>
       )}
       </SectionErrorBoundary>

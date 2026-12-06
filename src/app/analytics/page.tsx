@@ -2,7 +2,7 @@ import React from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import RefreshButton from './RefreshButton';
-import { getAnalyticsData } from './_lib/analytics';
+import { getAnalyticsData, getAcquisitionFunnel } from './_lib/analytics';
 import { safeDecode, getCountryName, getRelativeTime } from './_lib/utils';
 import type { TimeRange } from './_lib/types';
 import styles from './analytics.module.css';
@@ -45,7 +45,12 @@ export default async function AnalyticsPage(props: {
   const range = (searchParams?.range || '7d') as TimeRange;
 
   // Fetch and aggregate
-  const { visits, stats, error } = await getAnalyticsData(range);
+  const [{ visits, stats, error }, funnelResult] = await Promise.all([
+    getAnalyticsData(range),
+    getAcquisitionFunnel(range),
+  ]);
+  const funnelStages = funnelResult.stages;
+  const funnelMax = Math.max(...funnelStages.map((stage) => stage.value), 1);
 
   return (
     <div className={styles.dashboardContainer} style={{ paddingTop: '80px', paddingBottom: '80px' }}>
@@ -158,6 +163,39 @@ export default async function AnalyticsPage(props: {
           </div>
         </div>
       </div>
+
+      {/* --- No-Call Acquisition Funnel --- */}
+      {funnelStages.length > 0 && (
+        <div className={styles.funnelSection}>
+          <h2 className={styles.funnelHeader}>
+            <Compass style={{ marginRight: '8px', color: 'var(--pop-blue)' }} /> No-Call Acquisition
+            Funnel
+          </h2>
+          <p className={styles.funnelSub}>
+            Traffic through the async surfaces plus the projects that were actually created, signed,
+            and settled in this range. Traffic stages are unique visitors; outcome stages are project
+            counts, so each row is an independent stage rather than a deduplicated drop-off.
+          </p>
+          <div className={styles.funnelStages}>
+            {funnelStages.map((stage, index) => (
+              <div key={stage.key} className={styles.funnelStage}>
+                <div className={styles.funnelStageTop}>
+                  <span className={styles.funnelStageIndex}>{index + 1}</span>
+                  <span className={styles.funnelStageLabel}>{stage.label}</span>
+                  <span className={styles.funnelStageValue}>{stage.value.toLocaleString()}</span>
+                </div>
+                <div className={styles.funnelBarTrack}>
+                  <div
+                    className={styles.funnelBar}
+                    style={{ width: `${Math.max(2, Math.round((stage.value / funnelMax) * 100))}%` }}
+                  />
+                </div>
+                <span className={styles.funnelStageNote}>{stage.note}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* --- Overview Grid (KPIs) --- */}
       <div className={styles.kpiGrid}>
