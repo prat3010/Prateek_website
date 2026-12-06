@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { generateOnboardingChecklist, isOnboardingChecklistComplete } from '@/lib/onboardingChecklist';
+import {
+  calcOnboardingReadiness,
+  generateOnboardingChecklist,
+  isChecklistItemCompleted,
+  isOnboardingChecklistComplete,
+} from '@/lib/onboardingChecklist';
 import type { ClientScope } from '@/lib/clientOrder';
 
 const baseScope: ClientScope = {
@@ -72,5 +77,37 @@ describe('isOnboardingChecklistComplete', () => {
       },
     };
     expect(isOnboardingChecklistComplete(legacy)).toBe(true);
+  });
+});
+
+describe('calcOnboardingReadiness & isChecklistItemCompleted', () => {
+  it('counts legacy kickoff_call toward async_kickoff_brief readiness when async_kickoff_brief is unset', () => {
+    const legacy: ClientScope = {
+      ...baseScope,
+      onboarding_checklist: {
+        kickoff_call: true,
+      },
+    };
+    const withoutKickoff = calcOnboardingReadiness(baseScope);
+    const withLegacyKickoff = calcOnboardingReadiness(legacy);
+
+    expect(withLegacyKickoff.completed).toBe(withoutKickoff.completed + 1);
+    expect(isChecklistItemCompleted('async_kickoff_brief', legacy.onboarding_checklist)).toBe(true);
+  });
+
+  it('respects explicit false on async_kickoff_brief even if legacy kickoff_call is true', () => {
+    const unchecked: ClientScope = {
+      ...baseScope,
+      onboarding_checklist: {
+        kickoff_call: true,
+        async_kickoff_brief: false,
+      },
+    };
+    expect(isChecklistItemCompleted('async_kickoff_brief', unchecked.onboarding_checklist)).toBe(false);
+    expect(isOnboardingChecklistComplete(unchecked)).toBe(false);
+  });
+
+  it('treats whitespace-only strings as incomplete', () => {
+    expect(isChecklistItemCompleted('async_kickoff_brief', { async_kickoff_brief: '   ' })).toBe(false);
   });
 });

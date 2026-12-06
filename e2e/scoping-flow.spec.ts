@@ -6,7 +6,7 @@ test.describe('Autonomous E2E Smoke Flows', () => {
     await expect(page).toHaveTitle(/Prateeq|Prateek/i);
 
     // Verify main scoping container is visible
-    const main = page.locator('main, body');
+    const main = page.locator('main').first();
     await expect(main).toBeVisible();
   });
 
@@ -23,5 +23,18 @@ test.describe('Autonomous E2E Smoke Flows', () => {
     await page.goto('/analytics');
     await expect(page).toHaveTitle(/Prateeq|Prateek|Analytics/i);
     await expect(page.locator('body')).toBeVisible();
+  });
+
+  test('async positioning page and read-only dashboard demo render cleanly', async ({ page }) => {
+    await page.goto('/async');
+    await expect(page).toHaveTitle(/Async-First|Prateeq|Prateek/i);
+    await expect(
+      page.getByRole('heading', { name: /Build your product without a single meeting/i })
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: /Tour the Dashboard Demo/i }).click();
+    await expect(page).toHaveURL(/\/demo\/dashboard$/);
+    await expect(page.getByRole('note')).toContainText(/Sample workspace/i);
+    await expect(page.getByText('DEMO-4821', { exact: true })).toBeVisible();
   });
 });

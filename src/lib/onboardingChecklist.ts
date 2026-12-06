@@ -246,6 +246,22 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
 const PAYMENT_ITEM_IDS = new Set(['deposit_upfront', 'milestone_beta', 'balance_final']);
 
 /**
+ * Resolves completion of a non-payment checklist item, honoring legacy
+ * `kickoff_call` state for `async_kickoff_brief` when no explicit value is set.
+ */
+export function isChecklistItemCompleted(
+  itemId: string,
+  checklist: Record<string, unknown> = {}
+): boolean {
+  const value =
+    checklist[itemId] ??
+    (itemId === 'async_kickoff_brief' ? checklist.kickoff_call : undefined);
+  return typeof value === 'boolean'
+    ? value
+    : typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
  * True when every mandatory non-payment checklist item has a value.
  * Financial milestones are driven by verified payment flags instead.
  */
@@ -268,11 +284,7 @@ export function isOnboardingChecklistComplete(scope: ClientScope): boolean {
   };
   return generateOnboardingChecklist(normalized)
     .filter((item) => item.isMandatory && !PAYMENT_ITEM_IDS.has(item.id))
-    .every((item) => {
-      // Preserve completion for clients who already finished the old kickoff step.
-      const value = checklist[item.id] ?? (item.id === 'async_kickoff_brief' ? checklist.kickoff_call : undefined);
-      return typeof value === 'boolean' ? value : typeof value === 'string' && value.trim().length > 0;
-    });
+    .every((item) => isChecklistItemCompleted(item.id, checklist));
 }
 
 export function calcOnboardingReadiness(scope: ClientScope): { total: number; completed: number; percent: number } {
@@ -303,10 +315,7 @@ export function calcOnboardingReadiness(scope: ClientScope): { total: number; co
       return;
     }
 
-    const val = checklistState[item.id];
-    if (typeof val === 'boolean' && val) {
-      completedCount++;
-    } else if (typeof val === 'string' && val.trim().length > 0) {
+    if (isChecklistItemCompleted(item.id, checklistState)) {
       completedCount++;
     }
   });

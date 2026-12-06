@@ -53,8 +53,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--surface-secondary, rgba(0, 0, 0, 0.04));
-  color: var(--pop-blue);
+  background: var(--surface-secondary);
+  color: var(--color-primary);
 }
 
 .rowText {
@@ -110,7 +110,7 @@
 }
 
 .switch input:checked + .track {
-  background: var(--pop-blue);
+  background: var(--app-btn-primary-bg);
 }
 
 .switch input:checked + .track .thumb {
@@ -118,7 +118,7 @@
 }
 
 .switch input:focus-visible + .track {
-  outline: 2px solid var(--pop-blue);
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
@@ -139,8 +139,8 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.55rem 0.85rem;
-  background: var(--pop-blue);
-  color: #fff;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
   border: 1.5px solid var(--color-border);
   border-radius: var(--border-radius-sm);
   font-family: var(--font-code);
@@ -148,6 +148,10 @@
   font-weight: 800;
   cursor: pointer;
   box-shadow: var(--shadow-comic-sm);
+}
+
+.saveBtn:hover:not(:disabled) {
+  background: var(--app-btn-primary-hover);
 }
 
 .saveBtn:disabled {
@@ -164,9 +168,9 @@
 .error {
   margin-top: 1.25rem;
   padding: 0.7rem 0.85rem;
-  border: 1.5px solid #ef4444;
+  border: 1.5px solid var(--badge-danger-border);
   border-radius: var(--border-radius-sm);
-  background: color-mix(in srgb, #ef4444 10%, transparent);
-  color: #ef4444;
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
   font-size: 0.84rem;
 }

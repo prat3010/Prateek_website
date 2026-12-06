@@ -87,10 +87,10 @@
 
 .error {
   padding: 0.75rem 0.9rem;
-  border: 1.5px solid #ef4444;
+  border: 1.5px solid var(--badge-danger-border);
   border-radius: var(--border-radius-sm);
-  background: color-mix(in srgb, #ef4444 10%, transparent);
-  color: #ef4444;
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
   font-size: 0.86rem;
 }
 
@@ -149,28 +149,32 @@
   height: 28px;
   border-radius: 50%;
   border: 1px solid var(--color-border);
-  background: var(--surface-secondary, rgba(0, 0, 0, 0.04));
+  background: var(--surface-secondary);
   color: var(--color-text-muted);
 }
 
 .event_shipped {
-  color: var(--pop-green);
-  border-color: color-mix(in srgb, var(--pop-green) 45%, var(--color-border));
+  color: var(--badge-success-text);
+  border-color: var(--badge-success-border);
+  background: var(--badge-success-bg);
 }
 
 .event_milestone {
-  color: var(--pop-blue);
-  border-color: color-mix(in srgb, var(--pop-blue) 45%, var(--color-border));
+  color: var(--badge-info-text);
+  border-color: var(--badge-info-border);
+  background: var(--badge-info-bg);
 }
 
 .event_decision {
-  color: var(--pop-yellow);
-  border-color: color-mix(in srgb, var(--pop-yellow) 45%, var(--color-border));
+  color: var(--badge-draft-text);
+  border-color: var(--badge-draft-border);
+  background: var(--badge-draft-bg);
 }
 
 .event_blocker {
-  color: var(--pop-red);
-  border-color: color-mix(in srgb, var(--pop-red) 45%, var(--color-border));
+  color: var(--badge-danger-text);
+  border-color: var(--badge-danger-border);
+  background: var(--badge-danger-bg);
 }
 
 .feedBody {
@@ -227,9 +231,9 @@
   gap: 0.6rem;
   margin-top: 0.85rem;
   padding: 0.8rem 0.9rem;
-  border: 1.5px solid color-mix(in srgb, var(--pop-green) 45%, var(--color-border));
+  border: 1.5px solid var(--badge-success-border);
   border-radius: var(--border-radius-sm);
-  background: color-mix(in srgb, var(--pop-green) 8%, transparent);
+  background: var(--badge-success-bg);
   color: var(--color-text);
 }
 
@@ -280,7 +284,7 @@
 
 .checkRow input {
   margin-top: 0.2rem;
-  accent-color: var(--pop-blue);
+  accent-color: var(--color-primary);
 }
 
 .notesLabel {
@@ -299,7 +303,7 @@
   width: 100%;
   resize: vertical;
   padding: 0.6rem 0.7rem;
-  background: var(--surface-secondary, rgba(0, 0, 0, 0.04));
+  background: var(--surface-secondary);
   border: 1.5px solid var(--color-border);
   border-radius: var(--border-radius-sm);
   color: var(--color-text);
@@ -314,8 +318,8 @@
   justify-content: center;
   gap: 0.4rem;
   padding: 0.6rem 0.9rem;
-  background: var(--pop-blue);
-  color: #fff;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
   border: 1.5px solid var(--color-border);
   border-radius: var(--border-radius-sm);
   font-family: var(--font-code);
@@ -323,6 +327,10 @@
   font-weight: 800;
   cursor: pointer;
   box-shadow: var(--shadow-comic-sm);
+}
+
+.approveBtn:hover:not(:disabled) {
+  background: var(--app-btn-primary-hover);
 }
 
 .approveBtn:disabled {

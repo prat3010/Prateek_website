@@ -3,7 +3,11 @@
 import React, { useState } from 'react';
 import { UserCheck, Save, CheckCircle2, Lock, Eye, EyeOff, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { generateOnboardingChecklist, calcOnboardingReadiness } from '@/lib/onboardingChecklist';
+import {
+  generateOnboardingChecklist,
+  calcOnboardingReadiness,
+  isChecklistItemCompleted,
+} from '@/lib/onboardingChecklist';
 import type { ClientScope } from '@/lib/clientOrder';
 import styles from '@/app/dashboard/dashboard.module.css';
 
@@ -238,7 +242,7 @@ export function OnboardingChecklistWidget({
       <div className={styles.checklistList}>
         {filteredItems.map((item) => {
           const isFinancialPayment = ['deposit_upfront', 'milestone_beta', 'balance_final'].includes(item.id);
-          let isDone = Boolean(checklistState[item.id]);
+          let isDone = isChecklistItemCompleted(item.id, checklistState);
 
           if (item.id === 'deposit_upfront') {
             isDone = Boolean(currentScope.deposit_paid);

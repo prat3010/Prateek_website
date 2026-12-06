@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -43,6 +43,7 @@ import { ProjectUpdatesPanel } from '@/components/ClientDashboard/ProjectUpdates
 import { NotificationPreferencesPanel } from '@/components/ClientDashboard/NotificationPreferencesPanel';
 import { useDashboardScopes } from '@/hooks/dashboard/useDashboardScopes';
 import { useDashboardInvoices } from '@/hooks/dashboard/useDashboardInvoices';
+import { pollUntil } from '@/lib/paymentPolling';
 import styles from './dashboard.module.css';
 
 declare global {
@@ -50,8 +51,6 @@ declare global {
     Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
   }
 }
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function ClientDashboardPage() {
   const router = useRouter();
@@ -214,6 +213,15 @@ export default function ClientDashboardPage() {
     scopeCode: string;
     milestone: 'deposit' | 'beta' | 'balance';
   } | null>(null);
+  const unmountControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    unmountControllerRef.current = controller;
+    return () => {
+      controller.abort();
+    };
+  }, []);
 
   // Scopes & Invoices Data Hooks
   const {
@@ -272,23 +280,27 @@ export default function ClientDashboardPage() {
     scopeCode: string,
     milestone: 'deposit' | 'beta' | 'balance'
   ) => {
+    const signal = unmountControllerRef.current?.signal;
     setPendingPayment({ scopeCode, milestone });
-    const deadline = Date.now() + 90_000;
+    try {
+      const outcome = await pollUntil({
+        fetchState: () => refreshScopes({ silent: true }),
+        isSettled: (freshScopes) => {
+          const freshScope = freshScopes?.find((s) => s.scope_code === scopeCode);
+          return milestone === 'deposit'
+            ? Boolean(freshScope?.deposit_paid)
+            : milestone === 'beta'
+            ? Boolean(freshScope?.beta_paid)
+            : Boolean(freshScope?.balance_paid || freshScope?.is_fully_paid);
+        },
+        signal,
+      });
 
-    while (Date.now() < deadline) {
-      await delay(3000);
-      const freshScopes = await refreshScopes({ silent: true });
-      const freshScope = freshScopes?.find((s) => s.scope_code === scopeCode);
-      const settled =
-        milestone === 'deposit'
-          ? Boolean(freshScope?.deposit_paid)
-          : milestone === 'beta'
-          ? Boolean(freshScope?.beta_paid)
-          : Boolean(freshScope?.balance_paid || freshScope?.is_fully_paid);
+      if (outcome === 'cancelled') return;
 
-      if (settled) {
-        setPendingPayment(null);
+      if (outcome === 'settled') {
         await loadInvoices();
+        if (signal?.aborted) return;
         toast.success(
           milestone === 'deposit'
             ? 'Deposit confirmed! Sprint milestone is now unlocked.'
@@ -298,26 +310,37 @@ export default function ClientDashboardPage() {
         );
         return;
       }
-    }
 
-    toast.info(
-      'Payment received — the provider is still confirming. Refresh in a minute; the ledger updates only after the signed webhook is processed.'
-    );
+      toast.info(
+        'Payment received — the provider is still confirming. Refresh in a minute; the ledger updates only after the signed webhook is processed.'
+      );
+    } finally {
+      if (!signal?.aborted) {
+        setPendingPayment((current) =>
+          current?.scopeCode === scopeCode && current?.milestone === milestone ? null : current
+        );
+      }
+    }
   };
 
   const waitForInvoicePayment = async (invoice: InvoiceEntity) => {
-    const deadline = Date.now() + 90_000;
+    const signal = unmountControllerRef.current?.signal;
+    const outcome = await pollUntil({
+      fetchState: () => loadInvoices(),
+      isSettled: (freshInvoices) => {
+        const freshInvoice = freshInvoices?.find(
+          (inv) => inv.id === invoice.id || inv.invoice_number === invoice.invoice_number
+        );
+        return freshInvoice?.payment_status === 'paid';
+      },
+      signal,
+    });
 
-    while (Date.now() < deadline) {
-      await delay(3000);
-      const freshInvoices = await loadInvoices();
-      const freshInvoice = freshInvoices?.find(
-        (inv) => inv.id === invoice.id || inv.invoice_number === invoice.invoice_number
-      );
-      if (freshInvoice?.payment_status === 'paid') {
-        toast.success(`Invoice #${invoice.invoice_number} payment confirmed.`);
-        return;
-      }
+    if (outcome === 'cancelled') return;
+
+    if (outcome === 'settled') {
+      toast.success(`Invoice #${invoice.invoice_number} payment confirmed.`);
+      return;
     }
 
     toast.info(
@@ -738,7 +761,9 @@ export default function ClientDashboardPage() {
           } catch (verErr) {
             console.error('Invoice verification network error:', verErr);
           } finally {
-            setPayingInvoiceId(null);
+            if (!unmountControllerRef.current?.signal.aborted) {
+              setPayingInvoiceId(null);
+            }
           }
         },
         prefill: {

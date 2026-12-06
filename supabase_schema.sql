@@ -455,7 +455,7 @@ DROP POLICY IF EXISTS "Service role manages project_messages" ON project_message
 CREATE POLICY "Service role manages project_messages"
   ON project_messages TO service_role USING (true) WITH CHECK (true);
 
-REVOKE ALL ON project_messages FROM anon;
+REVOKE ALL ON project_messages FROM anon, authenticated;
 GRANT SELECT, INSERT ON project_messages TO authenticated;
 GRANT ALL ON project_messages TO service_role;
 
@@ -575,7 +575,7 @@ DROP POLICY IF EXISTS "Service role manages project_events" ON project_events;
 CREATE POLICY "Service role manages project_events"
   ON project_events TO service_role USING (true) WITH CHECK (true);
 
-REVOKE ALL ON project_events FROM anon;
+REVOKE ALL ON project_events FROM anon, authenticated;
 GRANT SELECT ON project_events TO authenticated;
 GRANT ALL ON project_events TO service_role;
 
@@ -612,7 +612,7 @@ DROP POLICY IF EXISTS "Service role manages milestone_approvals" ON milestone_ap
 CREATE POLICY "Service role manages milestone_approvals"
   ON milestone_approvals TO service_role USING (true) WITH CHECK (true);
 
-REVOKE ALL ON milestone_approvals FROM anon;
+REVOKE ALL ON milestone_approvals FROM anon, authenticated;
 GRANT SELECT ON milestone_approvals TO authenticated;
 GRANT ALL ON milestone_approvals TO service_role;
 

@@ -183,7 +183,7 @@
 
 .input:focus,
 .select:focus {
-  outline: 2px solid var(--color-primary, #38bdf8);
+  outline: 2px solid var(--color-primary);
   outline-offset: 1px;
   border-color: var(--border-accent);
 }
@@ -206,7 +206,7 @@
 .checkboxRow input {
   width: 16px;
   height: 16px;
-  accent-color: var(--color-primary, #38bdf8);
+  accent-color: var(--color-primary);
 }
 
 .formFooter {
@@ -326,9 +326,9 @@
 }
 
 .expired {
-  background: var(--badge-warning-bg, rgba(234, 179, 8, 0.12));
-  border: 1px solid var(--badge-warning-border, rgba(234, 179, 8, 0.35));
-  color: var(--badge-warning-text, #eab308);
+  background: var(--badge-draft-bg);
+  border: 1px solid var(--badge-draft-border);
+  color: var(--badge-draft-text);
 }
 
 .exhausted {

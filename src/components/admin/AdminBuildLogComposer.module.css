@@ -1,9 +1,9 @@
 .card {
   margin: 0 1rem;
   padding: 0.85rem 1rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--surface-glass-border);
   border-radius: 10px;
-  background: var(--surface-elevated, rgba(0, 0, 0, 0.03));
+  background: var(--surface-elevated);
 }
 
 .header {
@@ -29,7 +29,7 @@
   padding: 0.3rem 0.6rem;
   background: transparent;
   color: var(--color-text);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--surface-glass-border);
   border-radius: 6px;
   font-family: var(--font-code);
   font-size: 0.7rem;
@@ -71,7 +71,7 @@
   padding: 0.45rem 0.6rem;
   background: var(--surface-card);
   color: var(--color-text);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--surface-glass-border);
   border-radius: 6px;
   font-family: var(--font-body);
   font-size: 0.82rem;
@@ -103,14 +103,18 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.4rem 0.7rem;
-  background: #2563eb;
-  color: #fff;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
   border: none;
   border-radius: 6px;
   font-family: var(--font-code);
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+.postBtn:hover:not(:disabled) {
+  background: var(--app-btn-primary-hover);
 }
 
 .postBtn:disabled {
@@ -157,7 +161,7 @@
   margin-top: 0.1rem;
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--surface-glass-border);
   font-family: var(--font-code);
   font-size: 0.58rem;
   font-weight: 800;
@@ -166,18 +170,27 @@
 }
 
 .type_shipped {
-  color: #10b981;
-  border-color: rgba(16, 185, 129, 0.5);
+  color: var(--badge-success-text);
+  border-color: var(--badge-success-border);
+  background: var(--badge-success-bg);
 }
 
 .type_milestone {
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.5);
+  color: var(--badge-info-text);
+  border-color: var(--badge-info-border);
+  background: var(--badge-info-bg);
+}
+
+.type_decision {
+  color: var(--badge-draft-text);
+  border-color: var(--badge-draft-border);
+  background: var(--badge-draft-bg);
 }
 
 .type_blocker {
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.5);
+  color: var(--badge-danger-text);
+  border-color: var(--badge-danger-border);
+  background: var(--badge-danger-bg);
 }
 
 .muted {
@@ -189,5 +202,5 @@
 .error {
   margin-top: 0.5rem;
   font-size: 0.75rem;
-  color: #ef4444;
+  color: var(--badge-danger-text);
 }
