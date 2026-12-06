@@ -65,8 +65,8 @@
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
-| `API_admin_accounts` | **API: `GET /api/admin/accounts`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_admin_accounts.md](architecture_nodes/API_admin_accounts.md) |
-| `API_admin_promo_codes` | **API: `/api/admin/promo-codes`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_admin_promo_codes.md](architecture_nodes/API_admin_promo_codes.md) |
+| `API_admin_accounts` | **API: `/api/admin/accounts`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_admin_accounts.md](architecture_nodes/API_admin_accounts.md) |
+| `API_admin_promo_codes` | **API: `/api/admin/promo-codes`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_admin_promo_codes.md](architecture_nodes/API_admin_promo_codes.md) |
 | `API_analytics_summary` | **API: `GET /api/analytics-summary`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_analytics_summary.md](architecture_nodes/API_analytics_summary.md) |
 | `API_blog_publish` | **API: `POST /api/blog/publish`** | 🟢 `MEDIUM` | `SERVICE_ROLE` | [architecture_nodes/API_blog_publish.md](architecture_nodes/API_blog_publish.md) |
 | `API_certificates` | **API: `GET /api/certificates` & `[id]`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_certificates.md](architecture_nodes/API_certificates.md) |
@@ -83,12 +83,12 @@
 | `API_client_verify_razorpay_payment` | **API: `POST /api/client/verify-razorpay-payment`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_payment.md](architecture_nodes/API_client_verify_razorpay_payment.md) |
 | `API_client_verify_razorpay_subscription` | **API: `POST /api/client/verify-razorpay-subscription`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_subscription.md](architecture_nodes/API_client_verify_razorpay_subscription.md) |
 | `API_contact` | **API: `POST /api/contact` (Contact Form Gateway)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_contact.md](architecture_nodes/API_contact.md) |
-| `API_cron_weekly_digest` | **API: `GET /api/cron/weekly-digest`** | 🟢 `MEDIUM` | `CRON_SECRET` | [architecture_nodes/API_cron_weekly_digest.md](architecture_nodes/API_cron_weekly_digest.md) |
-| `API_events` | **API: `/api/events` (Build Log)** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_events.md](architecture_nodes/API_events.md) |
+| `API_cron_weekly_digest` | **API: `/api/cron/weekly-digest`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_cron_weekly_digest.md](architecture_nodes/API_cron_weekly_digest.md) |
+| `API_events` | **API: `/api/events`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_events.md](architecture_nodes/API_events.md) |
 | `API_files` | **API: `/api/files`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_files.md](architecture_nodes/API_files.md) |
 | `API_git_log` | **API: `GET /api/git-log`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_git_log.md](architecture_nodes/API_git_log.md) |
 | `API_messages` | **API: `/api/messages`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_messages.md](architecture_nodes/API_messages.md) |
-| `API_milestone_approvals` | **API: `/api/milestone-approvals`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_milestone_approvals.md](architecture_nodes/API_milestone_approvals.md) |
+| `API_milestone_approvals` | **API: `/api/milestone-approvals`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_milestone_approvals.md](architecture_nodes/API_milestone_approvals.md) |
 | `API_ml_classify_visitor` | **API: `POST /api/ml/classify-visitor`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_ml_classify_visitor.md](architecture_nodes/API_ml_classify_visitor.md) |
 | `API_notification_preferences` | **API: `/api/notification-preferences`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_notification_preferences.md](architecture_nodes/API_notification_preferences.md) |
 | `API_outreach_dispatch` | **API: `POST /api/outreach/dispatch`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_outreach_dispatch.md](architecture_nodes/API_outreach_dispatch.md) |
@@ -195,11 +195,11 @@
 | `Schema_client_scopes` | **Schema: `client_scopes`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_client_scopes.md](architecture_nodes/Schema_client_scopes.md) |
 | `Schema_invoices` | **Schema: `invoices`** | 🔴 `CRITICAL` | `PUBLIC` | [architecture_nodes/Schema_invoices.md](architecture_nodes/Schema_invoices.md) |
 | `Schema_milestone_approvals` | **Schema: `milestone_approvals`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_milestone_approvals.md](architecture_nodes/Schema_milestone_approvals.md) |
-| `Schema_notification_preferences` | **Schema: `notification_preferences`** | 🟢 `MEDIUM` | `SERVICE_ROLE` | [architecture_nodes/Schema_notification_preferences.md](architecture_nodes/Schema_notification_preferences.md) |
+| `Schema_notification_preferences` | **Schema: `notification_preferences`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_notification_preferences.md](architecture_nodes/Schema_notification_preferences.md) |
 | `Schema_outreach_leads` | **Schema: `outreach_leads` (Autonomous CRM)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_outreach_leads.md](architecture_nodes/Schema_outreach_leads.md) |
 | `Schema_page_visits` | **Schema: `page_visits` (Visitor Telemetry)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_page_visits.md](architecture_nodes/Schema_page_visits.md) |
 | `Schema_pgvector_store` | **Schema: `pgvector_embeddings` (HNSW Vector Index)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_pgvector_store.md](architecture_nodes/Schema_pgvector_store.md) |
-| `Schema_project_events` | **Schema: `project_events` (Build Log)** | 🟢 `MEDIUM` | `SERVICE_ROLE` | [architecture_nodes/Schema_project_events.md](architecture_nodes/Schema_project_events.md) |
+| `Schema_project_events` | **Schema: `project_events`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_project_events.md](architecture_nodes/Schema_project_events.md) |
 | `Schema_project_files` | **Schema: `project_files`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_project_files.md](architecture_nodes/Schema_project_files.md) |
 | `Schema_project_messages` | **Schema: `project_messages`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/Schema_project_messages.md](architecture_nodes/Schema_project_messages.md) |
 | `Schema_projects` | **Schema: `projects` (Portfolio Work)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_projects.md](architecture_nodes/Schema_projects.md) |

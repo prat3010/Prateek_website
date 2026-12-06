@@ -14,6 +14,7 @@ import {
   Receipt,
   ShieldCheck,
 } from 'lucide-react';
+import { formatMoney } from '@/lib/pricing';
 import styles from './demo.module.css';
 
 export const metadata: Metadata = {
@@ -104,7 +105,7 @@ const INVOICES = [
   {
     number: 'INV-DEMO-001',
     milestone: 'Deposit (50%)',
-    amount: '₹2,25,000',
+    amount: formatMoney(225000, 'INR'),
     status: 'Paid',
     paid: true,
     date: 'May 13',
@@ -112,7 +113,7 @@ const INVOICES = [
   {
     number: 'INV-DEMO-002',
     milestone: 'Final balance (50%)',
-    amount: '₹2,25,000',
+    amount: formatMoney(225000, 'INR'),
     status: 'Pending',
     paid: false,
     date: 'Due after QA',
@@ -168,12 +169,12 @@ export default function DemoDashboardPage() {
           <div className={styles.metricCard}>
             <Receipt size={18} className={styles.metricIcon} />
             <span className={styles.metricLabel}>Deposit paid</span>
-            <strong className={styles.metricValue}>₹2,25,000</strong>
+            <strong className={styles.metricValue}>{formatMoney(225000, 'INR')}</strong>
           </div>
           <div className={styles.metricCard}>
             <Clock3 size={18} className={styles.metricIcon} />
             <span className={styles.metricLabel}>Balance due</span>
-            <strong className={styles.metricValue}>₹2,25,000</strong>
+            <strong className={styles.metricValue}>{formatMoney(225000, 'INR')}</strong>
           </div>
         </div>
 
@@ -197,7 +198,7 @@ export default function DemoDashboardPage() {
             <dl className={styles.detailGrid}>
               <div>
                 <dt>Total</dt>
-                <dd>₹4,50,000</dd>
+                <dd>{formatMoney(450000, 'INR')}</dd>
               </div>
               <div>
                 <dt>Payment structure</dt>
