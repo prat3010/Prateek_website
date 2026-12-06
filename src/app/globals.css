@@ -340,8 +340,8 @@
   display: none;
 }
 
-/* ─ Make sections and footer transparent to reveal the fixed skyline background ─ */
-main section,
+/* ─ Make top-level portfolio sections and footer transparent to reveal the fixed skyline background ─ */
+main section:is(#home, #about, #capabilities, #deployments, #resume, #playground, #blog, #contact),
 footer {
   background: transparent !important;
   background-color: transparent !important;

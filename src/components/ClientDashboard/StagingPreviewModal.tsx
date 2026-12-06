@@ -179,12 +179,7 @@ export function StagingPreviewModal({ scope, isOpen, onClose, onPayBeta, onPayBa
                   <iframe
                     src={stagingUrl}
                     title={`Staging preview for ${scope.company_name}`}
-                    style={{
-                      width: '100%',
-                      height: '420px',
-                      border: 'none',
-                      background: 'var(--surface-card)',
-                    }}
+                    className={styles.stagingIframe}
                   />
                 ) : (
                   <div className={styles.mockContent}>

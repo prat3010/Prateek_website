@@ -39,12 +39,47 @@ export function InvoiceLedgerTable({
     }
   };
 
+  const isUnpaidOpen = (inv: InvoiceEntity) =>
+    inv.payment_status === 'pending' || inv.payment_status === 'issued' || inv.payment_status === 'draft';
+
   const filteredInvoices = invoices.filter((inv) => {
     if (filter === 'all') return true;
     if (filter === 'paid') return inv.payment_status === 'paid';
-    if (filter === 'unpaid') return inv.payment_status === 'pending' || inv.payment_status === 'issued' || inv.payment_status === 'draft';
+    if (filter === 'unpaid') return isUnpaidOpen(inv);
     return true;
   });
+
+  const summaryByCurrency = (() => {
+    const currencies = Array.from(new Set(invoices.map((i) => i.currency || 'INR')));
+    const list = currencies.length > 0 ? currencies : ['INR'];
+    const sumFor = (paid: boolean) =>
+      list
+        .map((curr) => {
+          const total = invoices
+            .filter(
+              (i) =>
+                (i.currency || 'INR') === curr &&
+                (paid ? i.payment_status === 'paid' : isUnpaidOpen(i))
+            )
+            .reduce((sum, i) => sum + Number(i.amount || 0), 0);
+          return { curr, total };
+        })
+        .filter((entry, _, arr) => arr.length === 1 || entry.total > 0);
+    const paidEntries = sumFor(true);
+    const pendingEntries = sumFor(false);
+    return {
+      isMultiCurrency: list.length > 1,
+      singleCurrency: list[0],
+      paidText:
+        paidEntries.length > 0
+          ? paidEntries.map((e) => formatCurrencyAmount(e.total, e.curr)).join(' · ')
+          : formatCurrencyAmount(0, list[0]),
+      pendingText:
+        pendingEntries.length > 0
+          ? pendingEntries.map((e) => formatCurrencyAmount(e.total, e.curr)).join(' · ')
+          : formatCurrencyAmount(0, list[0]),
+    };
+  })();
 
   return (
     <div className={styles.invoicesTabContainer}>
@@ -62,6 +97,7 @@ export function InvoiceLedgerTable({
             onClick={onRefresh}
             disabled={isLoading}
             title="Refresh Invoices"
+            aria-label="Refresh Invoices"
           >
             <RefreshCw size={15} className={isLoading ? styles.spinning : ''} />
           </button>
@@ -77,6 +113,32 @@ export function InvoiceLedgerTable({
         </div>
       </div>
 
+      {/* Summary Strip */}
+      {invoices.length > 0 && (
+        <div className={styles.ledgerSummaryStrip}>
+          <div className={styles.ledgerSummaryItem}>
+            <span className={styles.ledgerSummaryLabel}>Total Invoices</span>
+            <strong className={styles.ledgerSummaryValue}>{invoices.length}</strong>
+          </div>
+          <div className={styles.ledgerSummaryItem}>
+            <span className={styles.ledgerSummaryLabel}>
+              {summaryByCurrency.isMultiCurrency ? 'Settled' : `Settled (${summaryByCurrency.singleCurrency})`}
+            </span>
+            <strong className={`${styles.ledgerSummaryValue} ${styles.ledgerSummaryPaid}`}>
+              {summaryByCurrency.paidText}
+            </strong>
+          </div>
+          <div className={styles.ledgerSummaryItem}>
+            <span className={styles.ledgerSummaryLabel}>
+              {summaryByCurrency.isMultiCurrency ? 'Pending' : `Pending (${summaryByCurrency.singleCurrency})`}
+            </span>
+            <strong className={`${styles.ledgerSummaryValue} ${styles.ledgerSummaryPending}`}>
+              {summaryByCurrency.pendingText}
+            </strong>
+          </div>
+        </div>
+      )}
+
       {/* Filter Tabs */}
       <div className={styles.categoryPills}>
         <button
@@ -91,7 +153,7 @@ export function InvoiceLedgerTable({
           className={`${styles.categoryPill} ${filter === 'unpaid' ? styles.categoryPillActive : ''}`}
           onClick={() => setFilter('unpaid')}
         >
-          Pending / Unpaid ({invoices.filter((i) => i.payment_status !== 'paid').length})
+          Pending / Unpaid ({invoices.filter(isUnpaidOpen).length})
         </button>
         <button
           type="button"
@@ -117,17 +179,18 @@ export function InvoiceLedgerTable({
           <table className={styles.invoicesTable}>
             <thead>
               <tr>
-                <th>Invoice #</th>
-                <th>Date</th>
-                <th>Description / Scope</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th scope="col">Invoice #</th>
+                <th scope="col">Date</th>
+                <th scope="col">Description / Scope</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Status</th>
+                <th scope="col" className={styles.actionsCell}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredInvoices.map((inv) => {
                 const isPaid = inv.payment_status === 'paid';
+                const isOpenUnpaid = isUnpaidOpen(inv);
                 const invoiceDate = inv.issue_date || inv.created_at || new Date().toISOString();
                 return (
                   <tr key={inv.id}>
@@ -150,20 +213,28 @@ export function InvoiceLedgerTable({
                     </td>
                     <td>
                       <span
-                        className={`${styles.statusBadge} ${isPaid ? styles.statusBadgeLive : styles.statusBadgeArch}`}
+                        className={`${styles.statusBadge} ${
+                          isPaid
+                            ? styles.statusBadgeLive
+                            : isOpenUnpaid
+                            ? styles.statusBadgeArch
+                            : styles.statusBadgeDanger
+                        }`}
                       >
                         {isPaid ? (
                           <>
                             <CheckCircle2 size={12} /> Paid
                           </>
-                        ) : (
+                        ) : isOpenUnpaid ? (
                           <>
                             <Clock size={12} /> Due
                           </>
+                        ) : (
+                          inv.payment_status.toUpperCase()
                         )}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td className={styles.actionsCell}>
                       <div className={styles.tableActionButtons}>
                         <button
                           type="button"
@@ -199,7 +270,7 @@ export function InvoiceLedgerTable({
                             </>
                           )}
                         </button>
-                        {!isPaid && (
+                        {isOpenUnpaid && (
                           <button
                             type="button"
                             className={`${styles.payMiniBtn} ${payingInvoiceId === inv.id ? styles.btnDisabled : ''}`}

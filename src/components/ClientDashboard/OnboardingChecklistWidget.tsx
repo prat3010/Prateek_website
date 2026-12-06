@@ -142,6 +142,7 @@ export function OnboardingChecklistWidget({
             value={currentScope.scope_code}
             onChange={(e) => setSelectedScopeCode(e.target.value)}
             className={styles.scopeSelectDropdown}
+            aria-label="Select project scope"
           >
             {scopes.map((s) => (
               <option key={s.scope_code} value={s.scope_code}>
@@ -165,7 +166,14 @@ export function OnboardingChecklistWidget({
             </span>
           </div>
         </div>
-        <div className={styles.readinessProgressBar}>
+        <div
+          className={styles.readinessProgressBar}
+          role="progressbar"
+          aria-valuenow={readiness.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Onboarding readiness"
+        >
           <div
             className={styles.readinessProgressFill}
             style={{ width: `${readiness.percent}%` }}
@@ -178,8 +186,9 @@ export function OnboardingChecklistWidget({
         <h4 className={styles.sectionHeading}>Client & Organization Details</h4>
         <div className={styles.profileInputsRow}>
           <div className={styles.profileInputGroup}>
-            <label>Company / Project Name</label>
+            <label htmlFor={`onboarding-company-${currentScope.scope_code}`}>Company / Project Name</label>
             <input
+              id={`onboarding-company-${currentScope.scope_code}`}
               type="text"
               value={companyInputs[currentScope.scope_code] ?? currentScope.company_name ?? ''}
               onChange={(e) =>
@@ -192,8 +201,9 @@ export function OnboardingChecklistWidget({
             />
           </div>
           <div className={styles.profileInputGroup}>
-            <label>Contact Phone (optional — payment receipts)</label>
+            <label htmlFor={`onboarding-phone-${currentScope.scope_code}`}>Contact Phone (optional — payment receipts)</label>
             <input
+              id={`onboarding-phone-${currentScope.scope_code}`}
               type="tel"
               value={phoneInputs[currentScope.scope_code] ?? currentScope.client_phone ?? ''}
               onChange={(e) =>
@@ -240,7 +250,12 @@ export function OnboardingChecklistWidget({
 
       {/* Checklist Items */}
       <div className={styles.checklistList}>
-        {filteredItems.map((item) => {
+        {filteredItems.length === 0 ? (
+          <div className={styles.emptyFilterBox}>
+            No checklist items in this category for this project scope.
+          </div>
+        ) : (
+        filteredItems.map((item) => {
           const isFinancialPayment = ['deposit_upfront', 'milestone_beta', 'balance_final'].includes(item.id);
           let isDone = isChecklistItemCompleted(item.id, checklistState);
 
@@ -269,8 +284,9 @@ export function OnboardingChecklistWidget({
               className={`${styles.checklistItemCard} ${isDone ? styles.checklistItemCardDone : ''}`}
             >
               <label
-                className={styles.checklistItemLabel}
-                style={{ cursor: isFinancialPayment ? 'default' : 'pointer' }}
+                className={`${styles.checklistItemLabel} ${
+                  isFinancialPayment ? styles.checklistItemLabelLocked : styles.checklistItemLabelInteractive
+                }`}
               >
                 <input
                   type="checkbox"
@@ -315,9 +331,9 @@ export function OnboardingChecklistWidget({
 
               {isFinancialPayment && !isDone && (
                 <div className={styles.financialPromptText}>
-                  <Lock size={13} style={{ flexShrink: 0 }} />
+                  <Lock size={13} className={styles.inlineIconShrink} aria-hidden="true" />
                   <span>
-                    Milestone secured via Razorpay. Pay this milestone in the Project Scope card above to unlock.
+                    Milestone secured via Razorpay. Pay this milestone from the Project Scopes tab to unlock.
                   </span>
                 </div>
               )}
@@ -334,36 +350,17 @@ export function OnboardingChecklistWidget({
                   item.title.toLowerCase().includes('token');
 
                 return (
-                  <div style={{ marginTop: '0.65rem', paddingLeft: '1.75rem' }}>
+                  <div className={styles.checklistNoteSection}>
                     {isSensitive && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          fontSize: '0.74rem',
-                          color: 'var(--pop-yellow, #f59e0b)',
-                          backgroundColor: 'rgba(245, 158, 11, 0.08)',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
-                          borderRadius: '6px',
-                          padding: '0.35rem 0.6rem',
-                          marginBottom: '0.45rem',
-                        }}
-                      >
-                        <ShieldAlert size={13} style={{ flexShrink: 0 }} />
+                      <div className={styles.sensitiveWarningBanner}>
+                        <ShieldAlert size={14} className={styles.inlineIconWarning} aria-hidden="true" />
                         <span>
                           <strong>Security Warning:</strong> Provide scoped read-only keys or Doppler / 1Password guest vaults. Sensitive values are encrypted at rest.
                         </span>
                       </div>
                     )}
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: '0.5rem',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
+                    <div className={styles.checklistNoteRow}>
+                      <div className={styles.checklistSecretWrapper}>
                         <input
                           type={isSensitive && !visibleSecrets[noteKey] ? 'password' : 'text'}
                           value={currentNoteVal}
@@ -374,16 +371,8 @@ export function OnboardingChecklistWidget({
                             }))
                           }
                           placeholder={getNotePlaceholder(item.id)}
-                          style={{
-                            width: '100%',
-                            padding: isSensitive ? '0.45rem 2.2rem 0.45rem 0.7rem' : '0.45rem 0.7rem',
-                            fontSize: '0.82rem',
-                            borderRadius: '6px',
-                            border: '1px solid var(--border-subtle)',
-                            background: 'var(--surface-elevated)',
-                            color: 'var(--color-text)',
-                            fontFamily: isSensitive && !visibleSecrets[noteKey] ? 'monospace' : 'inherit',
-                          }}
+                          aria-label={`${item.title} reference`}
+                          className={`${styles.checklistNoteInput} ${isSensitive && !visibleSecrets[noteKey] ? styles.checklistNoteInputSecret : ''}`}
                         />
                         {isSensitive && (
                           <button
@@ -396,17 +385,7 @@ export function OnboardingChecklistWidget({
                             }
                             title={visibleSecrets[noteKey] ? 'Hide secret' : 'Show secret'}
                             aria-label={visibleSecrets[noteKey] ? 'Hide secret' : 'Show secret'}
-                            style={{
-                              position: 'absolute',
-                              right: '0.6rem',
-                              background: 'none',
-                              border: 'none',
-                              color: 'var(--color-text-muted, #94a3b8)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              padding: 0,
-                            }}
+                            className={styles.toggleSecretBtn}
                           >
                             {visibleSecrets[noteKey] ? <EyeOff size={14} /> : <Eye size={14} />}
                           </button>
@@ -414,8 +393,7 @@ export function OnboardingChecklistWidget({
                       </div>
                       <button
                         type="button"
-                        className={styles.saveProfileBtn}
-                        style={{ padding: '0.45rem 0.75rem', fontSize: '0.78rem', flexShrink: 0 }}
+                        className={`${styles.saveProfileBtn} ${styles.saveLinkBtn}`}
                         onClick={() => handleSaveItemNote(item.id)}
                         disabled={isSaving}
                       >
@@ -427,7 +405,8 @@ export function OnboardingChecklistWidget({
               })()}
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

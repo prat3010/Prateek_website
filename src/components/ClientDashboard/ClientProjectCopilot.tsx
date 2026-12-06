@@ -46,7 +46,9 @@ export default function ClientProjectCopilot() {
   const modalRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function ClientProjectCopilot() {
     lenis?.stop();
 
     const focusables = modalRef.current?.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
     );
     focusables?.[0]?.focus();
 
@@ -76,7 +78,7 @@ export default function ClientProjectCopilot() {
 
       if (e.key === 'Tab' && modalRef.current) {
         const els = modalRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
         );
         if (!els.length) return;
         const first = els[0];
@@ -165,6 +167,7 @@ export default function ClientProjectCopilot() {
       {/* Floating Trigger Button */}
       {!isOpen && (
         <button
+          type="button"
           onClick={() => setIsOpen(true)}
           aria-label="Open Client Project Copilot"
           className={styles.toggleButton}
@@ -200,6 +203,7 @@ export default function ClientProjectCopilot() {
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close Project Copilot"
                   className={styles.closeButton}
@@ -288,6 +292,7 @@ export default function ClientProjectCopilot() {
                   className={styles.textInput}
                 />
                 <button
+                  type="button"
                   onClick={() => handleSend()}
                   disabled={loading || !inputQuery.trim()}
                   aria-label="Send message to Project Copilot"

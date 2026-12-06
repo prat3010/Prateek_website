@@ -157,6 +157,18 @@ export function ScopeCard({
     { label: 'Signed SOW Document', url: scope.deliverables?.signoff_pdf_url },
   ].filter((d): d is { label: string; url: string } => Boolean(d.url && d.url.trim()));
 
+  const deliveryStages: { key: ClientDeliveryStage; label: string; step: number }[] = [
+    { key: 'architecture', label: 'Architecture', step: 1 },
+    { key: 'engineering', label: 'Engineering', step: 2 },
+    { key: 'staging', label: 'Staging & QA', step: 3 },
+    { key: 'live', label: 'Live Launch', step: 4 },
+  ];
+  const currentStageIdx = Math.max(
+    0,
+    deliveryStages.findIndex((st) => st.key === deliveryStage)
+  );
+  const trackProgressWidth = `${currentStageIdx * 25}%`;
+
   return (
     <div className={styles.scopeCard}>
       {/* Scope Card Header */}
@@ -197,7 +209,8 @@ export function ScopeCard({
           <h4 className={styles.scopePriceAmount}>
             {scope.currency === 'USD' ? '$' : '₹'}
             <NumberFlow
-              value={scope.currency === 'USD' ? scope.total_cost_usd : scope.total_cost_inr}
+              value={Number((scope.currency === 'USD' ? scope.total_cost_usd : scope.total_cost_inr) || 0)}
+              locales={scope.currency === 'USD' ? 'en-US' : 'en-IN'}
             />
           </h4>
           <span className={styles.paymentStructureText}>
@@ -226,18 +239,59 @@ export function ScopeCard({
         </div>
       </div>
 
+      {/* Delivery Milestone Pipeline */}
+      <div className={styles.milestoneSection}>
+        <div className={styles.milestoneHeader}>
+          <span className={styles.milestoneHeaderLeft}>
+            <Activity size={15} /> Delivery Pipeline
+          </span>
+          <span className={styles.phaseBadge}>{getStageLabel(deliveryStage)}</span>
+        </div>
+        <div className={styles.milestonePipeline}>
+          <div className={styles.pipelineTrackBackdrop} aria-hidden="true" />
+          <div
+            className={styles.pipelineTrackProgress}
+            style={{ width: trackProgressWidth }}
+            aria-hidden="true"
+          />
+          <div className={styles.milestoneSteps}>
+            {deliveryStages.map((st, idx) => {
+              const isCompleted = idx < currentStageIdx || (deliveryStage === 'live' && idx === 3);
+              const isCurrent = idx === currentStageIdx && !isCompleted;
+              return (
+                <div
+                  key={st.key}
+                  className={`${styles.milestoneStep} ${isCurrent ? styles.stepActive : ''} ${
+                    isCompleted ? styles.stepCompleted : ''
+                  }`}
+                >
+                  <span className={styles.stepDot}>{isCompleted ? '✓' : st.step}</span>
+                  <span>{st.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {/* Features Pill Box */}
       <div className={styles.featuresPillsContainer}>
         <span className={styles.featuresPillsHeading}>
           Included Architecture Modules ({scope.features.length})
         </span>
-        <div className={styles.featuresPillsList}>
-          {scope.features.map((feat, idx) => (
-            <span key={idx} className={styles.featurePill}>
-              {feat}
-            </span>
-          ))}
-        </div>
+        {scope.features.length > 0 ? (
+          <div className={styles.featuresPillsList}>
+            {scope.features.map((feat, idx) => (
+              <span key={idx} className={styles.featurePill}>
+                {feat}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className={styles.emptyFeaturesNote}>
+            Core engine baseline only — add modules anytime via {isDepositPaid ? 'Submit Change Order' : 'Customize Stack'}.
+          </p>
+        )}
       </div>
 
       {/* Deliverables Vault */}
@@ -253,8 +307,7 @@ export function ScopeCard({
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={styles.featurePill}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', textDecoration: 'none' }}
+                className={styles.deliverableLinkPill}
               >
                 <ExternalLink size={12} /> {item.label}
               </a>
@@ -286,7 +339,7 @@ export function ScopeCard({
       {changeOrders.length > 0 && (
         <div className={styles.changeOrdersContainer}>
           <span className={styles.changeOrdersHeading}>
-            Approved Phase 2 Change Orders ({changeOrders.length})
+            Phase 2 Change Orders ({changeOrders.length})
           </span>
           <div className={styles.changeOrdersList}>
             {changeOrders.map((co) => (
@@ -294,21 +347,34 @@ export function ScopeCard({
                 <div className={styles.changeOrderHeader}>
                   <span className={styles.changeOrderCode}>#{co.change_order_number}</span>
                   <span
-                    className={`${styles.statusBadge} ${co.status === 'paid' ? styles.statusBadgeLive : styles.statusBadgeEng}`}
+                    className={`${styles.statusBadge} ${
+                      co.status === 'paid' || co.status === 'approved'
+                        ? styles.statusBadgeLive
+                        : co.status === 'rejected'
+                        ? styles.statusBadgeDanger
+                        : styles.statusBadgeEng
+                    }`}
                   >
                     {co.status.toUpperCase()}
                   </span>
                 </div>
                 <div className={styles.changeOrderBody}>
-                  {co.added_features?.length > 0 && (
-                    <span className={styles.addedFeaturesText}>
-                      +{co.added_features.join(', ')}
-                    </span>
-                  )}
+                  <div className={styles.changeOrderFeaturesSummary}>
+                    {co.added_features?.length > 0 && (
+                      <span className={styles.addedFeaturesText}>
+                        +{co.added_features.join(', ')}
+                      </span>
+                    )}
+                    {co.removed_features?.length > 0 && (
+                      <span className={styles.removedFeaturesText}>
+                        -{co.removed_features.join(', ')}
+                      </span>
+                    )}
+                  </div>
                   <span className={styles.changeOrderPriceDelta}>
                     {scope.currency === 'USD'
-                      ? `+$${co.price_delta_usd.toLocaleString('en-US')}`
-                      : `+₹${co.price_delta_inr.toLocaleString('en-IN')}`}
+                      ? `${co.price_delta_usd >= 0 ? '+' : '-'}$${Math.abs(co.price_delta_usd).toLocaleString('en-US')}`
+                      : `${co.price_delta_inr >= 0 ? '+' : '-'}₹${Math.abs(co.price_delta_inr).toLocaleString('en-IN')}`}
                   </span>
                 </div>
               </div>
@@ -334,7 +400,12 @@ export function ScopeCard({
             </span>
           ) : (
             <span className={styles.retainerBadgeInactive}>
-              <Clock size={12} /> {!maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty') ? 'Warranty Only' : 'Inactive Retainer'}
+              <Clock size={12} />{' '}
+              {scope.maintenance_status === 'cancelled'
+                ? 'Retainer Cancelled'
+                : !maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty')
+                ? 'Warranty Only'
+                : 'Inactive Retainer'}
             </span>
           )}
         </div>
@@ -361,11 +432,13 @@ export function ScopeCard({
         <div className={styles.retainerActionBar}>
           {isMaintActive ? (
             <span className={styles.retainerRenewalInfo}>
-              <Calendar size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
-              {scope.maintenance_current_period_end
-                ? `Active cycle renews on ${new Date(scope.maintenance_current_period_end).toLocaleDateString()}`
-                : 'Subscription active with automated monthly billing'}
-              {scope.maintenance_subscription_id ? ` • #${scope.maintenance_subscription_id}` : ''}
+              <Calendar size={13} aria-hidden="true" />
+              <span>
+                {scope.maintenance_current_period_end
+                  ? `Active cycle renews on ${new Date(scope.maintenance_current_period_end).toLocaleDateString()}`
+                  : 'Subscription active with automated monthly billing'}
+                {scope.maintenance_subscription_id ? ` • #${scope.maintenance_subscription_id}` : ''}
+              </span>
             </span>
           ) : (
             <>
@@ -439,6 +512,7 @@ export function ScopeCard({
                 className={styles.deleteScopeBtn}
                 onClick={() => onDeleteScope(scope.scope_code)}
                 title="Delete Draft"
+                aria-label="Delete Draft"
               >
                 <Trash2 size={15} />
               </button>

@@ -238,7 +238,7 @@ export default function RagAppStudioPage() {
         </div>
 
         <div className={styles.studioTopRight}>
-          <WorkspaceSwitcher active="rag" />
+          <WorkspaceSwitcher active="rag" variant="inline" />
 
           <button
             onClick={() => setShowQuickWizard(true)}

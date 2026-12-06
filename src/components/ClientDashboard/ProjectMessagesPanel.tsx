@@ -42,9 +42,9 @@ export function ProjectMessagesPanel({ scopes, getAccessToken }: ProjectMessages
   const [error, setError] = useState<string | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Default to the first scope once the async scope fetch resolves.
-  const activeScopeCode = selectedScopeCode || scopes[0]?.scope_code || '';
-  const currentScope = scopes.find((scope) => scope.scope_code === activeScopeCode) || scopes[0];
+  // Default to the first scope once the async scope fetch resolves (or if selected scope was deleted).
+  const currentScope = scopes.find((scope) => scope.scope_code === selectedScopeCode) || scopes[0];
+  const activeScopeCode = currentScope?.scope_code || '';
 
   const loadThread = useCallback(async (scopeCode: string, options?: { silent?: boolean }) => {
     if (!scopeCode) return;
@@ -191,7 +191,7 @@ export function ProjectMessagesPanel({ scopes, getAccessToken }: ProjectMessages
         heading="Project Attachments"
       />
 
-      <div className={styles.messagesThread} role="log" aria-live="polite">
+      <div className={styles.messagesThread} role="log" aria-live="polite" data-lenis-prevent>
         {isLoading && messages.length === 0 ? (
           <p className={styles.messagesEmpty}>Loading conversation…</p>
         ) : messages.length === 0 ? (

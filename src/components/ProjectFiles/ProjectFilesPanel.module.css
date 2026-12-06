@@ -1,8 +1,8 @@
 .panel {
-  background: var(--surface-card);
+  background: var(--surface-secondary);
   border: 1px solid var(--surface-glass-border);
-  border-radius: 12px;
-  padding: 1.1rem 1.25rem;
+  border-radius: var(--border-radius-lg, 12px);
+  padding: 1.15rem 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -57,19 +57,26 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  background: transparent;
+  background: var(--surface-card);
   border: 1px solid var(--surface-glass-border);
-  color: var(--color-text-muted);
-  border-radius: 8px;
-  padding: 0.5rem 0.7rem;
+  color: var(--color-text);
+  border-radius: var(--border-radius-md, 8px);
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-code);
   font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .refreshBtn:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--border-accent);
+  background: var(--surface-elevated);
+  border-color: var(--color-primary);
+}
+
+.refreshBtn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .refreshBtn:disabled {
@@ -85,15 +92,19 @@
   background: var(--app-btn-primary-bg);
   color: var(--app-btn-primary-text);
   border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0.52rem 0.8rem;
+  border-radius: var(--border-radius-md, 8px);
+  padding: 0.52rem 0.85rem;
+  font-family: var(--font-code);
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: var(--app-btn-primary-shadow);
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .uploadBtn:hover {
   background: var(--app-btn-primary-hover);
+  transform: translateY(-1px);
 }
 
 .uploadBtn:focus-within {
@@ -157,10 +168,15 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.55rem 0.65rem;
-  background: var(--surface-elevated);
+  padding: 0.6rem 0.75rem;
+  background: var(--surface-card);
   border: 1px solid var(--surface-glass-border);
-  border-radius: 8px;
+  border-radius: var(--border-radius-md, 8px);
+  transition: border-color 0.15s ease;
+}
+
+.fileRow:hover {
+  border-color: var(--border-muted);
 }
 
 .fileIcon {
@@ -196,7 +212,8 @@
   align-items: center;
   gap: 0.3rem;
   flex-shrink: 0;
-  color: var(--pop-blue);
+  color: var(--badge-active-text);
+  font-family: var(--font-code);
   font-size: 0.74rem;
   font-weight: 700;
   text-decoration: none;

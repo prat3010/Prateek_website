@@ -1,0 +1,593 @@
+import React from 'react';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+
+const { mockPush, mockReplace, mockGetAccessToken } = vi.hoisted(() => ({
+  mockPush: vi.fn(),
+  mockReplace: vi.fn(),
+  mockGetAccessToken: vi.fn(async () => 'test-token'),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
+}));
+
+vi.mock('next/image', () => ({
+  default: (props: Record<string, unknown>) => (
+    <span role="img" aria-label={String(props.alt || '')} />
+  ),
+}));
+
+vi.mock('framer-motion', () => ({
+  motion: {
+    span: ({
+      children,
+      ...rest
+    }: React.HTMLAttributes<HTMLSpanElement> & Record<string, unknown>) => {
+      const cleanProps = { ...rest };
+      delete cleanProps.layoutId;
+      delete cleanProps.transition;
+      return <span {...cleanProps}>{children}</span>;
+    },
+  },
+}));
+
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    user: {
+      email: 'client@example.com',
+      user_metadata: { full_name: 'Client User' },
+    },
+    loading: false,
+    logout: vi.fn(),
+    loginWithGoogle: vi.fn(),
+    getAccessToken: mockGetAccessToken,
+  }),
+}));
+
+vi.mock('@/context/ThemeContext', () => ({
+  useTheme: () => ({ theme: 'azure' }),
+}));
+
+vi.mock('@/components/ui/WorkspaceSwitcher', () => ({
+  WorkspaceSwitcher: () => <div data-testid="workspace-switcher" />,
+}));
+
+vi.mock('@/components/ui/Portal', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('lenis/react', () => ({
+  useLenis: () => ({ stop: vi.fn(), start: vi.fn() }),
+}));
+
+vi.mock('@number-flow/react', () => ({
+  default: ({ value }: { value: number }) => <span>{value}</span>,
+}));
+
+vi.mock('@/components/ClientDashboard/ClientProjectCopilot', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/components/ProjectFiles/ProjectFilesPanel', () => ({
+  ProjectFilesPanel: () => null,
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+  },
+}));
+
+import ClientDashboardPage from '@/app/dashboard/page';
+import { ScopeCard } from '@/components/ClientDashboard/ScopeCard';
+import { InvoiceLedgerTable } from '@/components/ClientDashboard/InvoiceLedgerTable';
+import { ScopeEditorModal } from '@/components/ClientDashboard/ScopeEditorModal';
+import { OnboardingChecklistWidget } from '@/components/ClientDashboard/OnboardingChecklistWidget';
+import type { ClientScope, InvoiceEntity, ScopeChangeOrderEntity } from '@/lib/clientOrder';
+
+function makeScope(overrides: Partial<ClientScope> = {}): ClientScope {
+  return {
+    id: 'scope-1',
+    scope_code: 'SCOPE-UX-1',
+    client_email: 'client@example.com',
+    company_name: 'Lumen Labs',
+    base_engine: 'Full-Stack SaaS MVP Core Engine',
+    features: [],
+    brand_asset: 'I Have Everything Ready',
+    maintenance_plan: 'Self-Managed (Complimentary 30-Day Warranty)',
+    total_cost_inr: 150000,
+    total_cost_usd: 1800,
+    currency: 'INR',
+    timeline: '4-6 Weeks',
+    payment_structure: '50/50',
+    status: 'draft',
+    delivery_stage: 'staging',
+    deposit_paid: true,
+    created_at: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeInvoice(overrides: Partial<InvoiceEntity> = {}): InvoiceEntity {
+  return {
+    id: 'inv-1',
+    invoice_number: 'INV-2026-001',
+    customer_name: 'Lumen Labs',
+    customer_email: 'client@example.com',
+    milestone_name: '50% Deposit',
+    currency: 'INR',
+    amount: 75000,
+    line_items: [{ name: '50% Deposit', rate: 75000, quantity: 1, subtotal: 75000, tax_amount: 0, total: 75000 }],
+    payment_status: 'paid',
+    created_at: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('Client Dashboard UI/UX improvements', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('renders delivery pipeline stages, empty feature baseline message, and accessible delete button on ScopeCard', () => {
+    const draftScope = makeScope({ deposit_paid: false, delivery_stage: 'architecture', features: [] });
+    render(
+      <ScopeCard
+        scope={draftScope}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Delivery Pipeline/i)).toBeDefined();
+    expect(screen.getByText('Architecture')).toBeDefined();
+    expect(screen.getByText('Engineering')).toBeDefined();
+    expect(screen.getByText('Staging & QA')).toBeDefined();
+    expect(screen.getByText('Live Launch')).toBeDefined();
+    expect(screen.getByText(/Core engine baseline only/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Delete Draft' })).toBeDefined();
+  });
+
+  it('renders invoice ledger summary strip and filters paid vs pending invoices', () => {
+    const invoices = [
+      makeInvoice({ id: 'inv-1', invoice_number: 'INV-001', amount: 50000, payment_status: 'paid' }),
+      makeInvoice({ id: 'inv-2', invoice_number: 'INV-002', amount: 50000, payment_status: 'pending' }),
+    ];
+
+    render(
+      <InvoiceLedgerTable
+        invoices={invoices}
+        isLoading={false}
+        onDownloadPdf={vi.fn()}
+        onPayInvoice={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Total Invoices/i)).toBeDefined();
+    expect(screen.getByText(/Settled \(INR\)/i)).toBeDefined();
+    expect(screen.getByText(/Pending \(INR\)/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Refresh Invoices' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pending \/ Unpaid \(1\)/i }));
+    expect(screen.queryByText('INV-001')).toBeNull();
+    expect(screen.getByText('INV-002')).toBeDefined();
+  });
+
+  it('renders USD promo discount row in ScopeEditorModal when currency is USD', () => {
+    const usdScope = makeScope({
+      currency: 'USD',
+      deposit_paid: false,
+      metadata: {
+        promoCode: {
+          code: 'VIP100',
+          discountType: 'fixed',
+          discountValue: 100,
+          discountAmountINR: 0,
+          discountAmountUSD: 100,
+        },
+      },
+    });
+
+    render(
+      <ScopeEditorModal
+        scope={usdScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={vi.fn()}
+        onSubmitChangeOrder={vi.fn()}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    expect(screen.getByText(/Promo Discount \(VIP100\)/i)).toBeDefined();
+  });
+
+  it('supports overview strip navigation and WAI-ARIA keyboard tab switching on ClientDashboardPage', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/profile')) {
+          return new Response(JSON.stringify({}), { status: 200 });
+        }
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(JSON.stringify({ scopes: [makeScope()] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices: [makeInvoice()] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/change-orders')) {
+          return new Response(JSON.stringify({ changeOrders: [] }), { status: 200 });
+        }
+        if (url.startsWith('/api/notification-preferences')) {
+          return new Response(
+            JSON.stringify({
+              preferences: {
+                client_email: 'client@example.com',
+                message_email: true,
+                milestone_email: true,
+                digest_email: true,
+                updated_at: null,
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    // Overview strip renders summary cards
+    expect(screen.getByLabelText('Workspace summary')).toBeDefined();
+    expect(screen.getByText(/Kickoff Readiness/i)).toBeDefined();
+
+    const scopesTab = screen.getByRole('tab', { name: /Project Scopes/i });
+    const onboardingTab = screen.getByRole('tab', { name: /Onboarding/i });
+    const settingsTab = screen.getByRole('tab', { name: /Settings/i });
+
+    expect(scopesTab.getAttribute('aria-selected')).toBe('true');
+
+    // Keyboard navigation: ArrowRight moves to Onboarding
+    fireEvent.keyDown(scopesTab, { key: 'ArrowRight' });
+    expect(onboardingTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel')).toBeDefined();
+
+    // End jumps to Settings
+    await act(async () => {
+      fireEvent.keyDown(onboardingTab, { key: 'End' });
+    });
+    expect(settingsTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText(/Profile & Subscription Settings/i)).toBeDefined();
+
+    // Header should not duplicate Navbar's Sign Out button
+    expect(screen.queryByRole('button', { name: /Sign Out/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /New Scope/i })).toBeDefined();
+  });
+
+  it('renders clean empty state when user has no project scopes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(JSON.stringify({ scopes: [] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    expect(screen.getByText(/No Project Scopes Found/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /Go to Scoping Lab/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Open Retriever AI Studio/i })).toBeDefined();
+  });
+
+  it('aggregates mixed-currency (INR + USD) invoices accurately in overview strip and InvoiceLedgerTable and excludes cancelled invoices from Pending', async () => {
+    const invoices: InvoiceEntity[] = [
+      makeInvoice({ id: 'inv-1', invoice_number: 'INV-INR-1', currency: 'INR', amount: 50000, payment_status: 'paid' }),
+      makeInvoice({ id: 'inv-2', invoice_number: 'INV-USD-1', currency: 'USD', amount: 600, payment_status: 'issued' }),
+      makeInvoice({ id: 'inv-3', invoice_number: 'INV-CANC-1', currency: 'USD', amount: 900, payment_status: 'cancelled' }),
+    ];
+
+    render(
+      <InvoiceLedgerTable
+        invoices={invoices}
+        isLoading={false}
+        onDownloadPdf={vi.fn()}
+        onPayInvoice={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText('₹50,000').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('$600.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('CANCELLED')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pending \/ Unpaid \(1\)/i }));
+    expect(screen.queryByText('INV-INR-1')).toBeNull();
+    expect(screen.queryByText('INV-CANC-1')).toBeNull();
+    expect(screen.getByText('INV-USD-1')).toBeDefined();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(
+            JSON.stringify({
+              scopes: [
+                makeScope({ scope_code: 'SCOPE-USD', currency: 'USD' }),
+                makeScope({ id: 'scope-2', scope_code: 'SCOPE-INR', currency: 'INR' }),
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    const summary = screen.getByLabelText('Workspace summary');
+    expect(summary.textContent).toContain('₹50,000');
+    expect(summary.textContent).toContain('$600');
+    expect(summary.textContent).toContain('#SCOPE-USD');
+  });
+
+  it('renders roving tabIndex on dashboard tabs, change order removed features, and cancelled retainer state', async () => {
+    const changeOrder: ScopeChangeOrderEntity = {
+      id: 'co-1',
+      scope_id: 'scope-1',
+      change_order_number: 'CO-01',
+      requested_by_email: 'client@example.com',
+      added_features: ['AI Search'],
+      removed_features: ['Legacy Blog'],
+      price_delta_inr: 15000,
+      price_delta_usd: 200,
+      status: 'rejected',
+      created_at: '2026-12-02T00:00:00.000Z',
+    };
+
+    const { container } = render(
+      <ScopeCard
+        scope={makeScope({ delivery_stage: 'staging', maintenance_status: 'cancelled' })}
+        changeOrders={[changeOrder]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Retainer Cancelled')).toBeDefined();
+    expect(screen.getByText('+AI Search')).toBeDefined();
+    expect(screen.getByText('-Legacy Blog')).toBeDefined();
+    expect(screen.getByText('REJECTED')).toBeDefined();
+
+    const track = container.querySelector('[class*="pipelineTrackProgress"]') as HTMLElement | null;
+    expect(track?.style.width).toBe('50%');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(JSON.stringify({ scopes: [makeScope()] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    const scopesTab = screen.getByRole('tab', { name: /Project Scopes/i });
+    const onboardingTab = screen.getByRole('tab', { name: /Onboarding/i });
+    expect(scopesTab.getAttribute('tabindex')).toBe('0');
+    expect(onboardingTab.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('disables empty paid-scope Change Order submission and enables with delta when features change', () => {
+    const paidScope = makeScope({ deposit_paid: true, features: [] });
+    render(
+      <ScopeEditorModal
+        scope={paidScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={vi.fn()}
+        onSubmitChangeOrder={vi.fn()}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    const submitBtn = screen.getByRole('button', { name: /Submit Phase 2 Change Order/i }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+
+    const firstCheckbox = screen.getAllByRole('checkbox')[0];
+    fireEvent.click(firstCheckbox);
+
+    expect(submitBtn.disabled).toBe(false);
+    expect(screen.getByText(/Change Order Net Delta/i)).toBeDefined();
+  });
+
+  it('exposes accessible progressbar attributes on OnboardingChecklistWidget and traps Tab inside ClientProjectCopilot even when Send is disabled', async () => {
+    const scope = makeScope({ deposit_paid: false, features: [] });
+    render(
+      <OnboardingChecklistWidget
+        scopes={[scope]}
+        activeScope={scope}
+        onUpdateScope={vi.fn()}
+      />
+    );
+
+    const progress = screen.getByRole('progressbar', { name: /Onboarding readiness/i });
+    expect(progress.getAttribute('aria-valuemin')).toBe('0');
+    expect(progress.getAttribute('aria-valuemax')).toBe('100');
+
+    // Also test ClientProjectCopilot focus trap when Send button is disabled (empty input)
+    const ActualCopilotModule = await vi.importActual<typeof import('@/components/ClientDashboard/ClientProjectCopilot')>(
+      '@/components/ClientDashboard/ClientProjectCopilot'
+    );
+    const RealCopilot = ActualCopilotModule.default;
+    render(<RealCopilot />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Client Project Copilot' }));
+    const closeBtn = screen.getByRole('button', { name: 'Close Project Copilot' });
+    const input = screen.getByLabelText(/Ask Project Copilot/i);
+    const sendBtn = screen.getByRole('button', { name: 'Send message to Project Copilot' }) as HTMLButtonElement;
+
+    expect(sendBtn.disabled).toBe(true);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+  });
+
+  it('scopes transparent section rule in globals.css to portfolio sections and keeps WorkspaceSwitcher inline without duplicate email badge', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const globalsCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/globals.css'),
+      'utf8'
+    );
+    expect(globalsCss).not.toMatch(/^main section,\s*\nfooter\s*\{/m);
+    expect(globalsCss).toContain(
+      'main section:is(#home, #about, #capabilities, #deployments, #resume, #playground, #blog, #contact)'
+    );
+
+    const ActualSwitcherModule = await vi.importActual<typeof import('@/components/ui/WorkspaceSwitcher')>(
+      '@/components/ui/WorkspaceSwitcher'
+    );
+    const RealWorkspaceSwitcher = ActualSwitcherModule.WorkspaceSwitcher;
+    render(<RealWorkspaceSwitcher active="dashboard" variant="inline" />);
+    expect(screen.getByRole('link', { name: /Client Portal/i })).toBeDefined();
+    expect(screen.getByRole('link', { name: /Retriever Studio/i })).toBeDefined();
+    expect(screen.queryByText('client@example.com')).toBeNull();
+  });
+
+  it('keeps NotificationPreferencesPanel toggle contrast-safe in Noir, Copilot badges AA-compliant, Lenis isolated on scrollable panels, and /rag/app switcher inline', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+
+    const notifCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClientDashboard/NotificationPreferencesPanel.module.css'),
+      'utf8'
+    );
+    expect(notifCss).toContain('background: var(--border-muted);');
+    expect(notifCss).toContain('background: var(--app-btn-primary-text);');
+    expect(notifCss).not.toContain('background: var(--color-border);');
+
+    const copilotCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClientDashboard/ClientProjectCopilot.module.css'),
+      'utf8'
+    );
+    expect(copilotCss).toContain('color: var(--badge-active-text);');
+    expect(copilotCss).not.toMatch(/\.citationBadge\s*\{[^}]*color:\s*var\(--color-primary\)/);
+
+    const ragAppSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/rag/app/page.tsx'),
+      'utf8'
+    );
+    expect(ragAppSource).toContain('<WorkspaceSwitcher active="rag" variant="inline" />');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            messages: [],
+            files: [
+              {
+                id: 'file-1',
+                file_name: 'brand-kit.pdf',
+                mime_type: 'application/pdf',
+                size_bytes: 2048,
+                uploaded_by_role: 'client',
+                uploaded_by_email: 'client@example.com',
+                created_at: '2026-12-01T00:00:00.000Z',
+                signed_url: 'https://example.com/signed.pdf',
+              },
+            ],
+            events: [],
+            approvals: [],
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const { ProjectMessagesPanel } = await import('@/components/ClientDashboard/ProjectMessagesPanel');
+    const { ProjectFilesPanel } = await vi.importActual<typeof import('@/components/ProjectFiles/ProjectFilesPanel')>(
+      '@/components/ProjectFiles/ProjectFilesPanel'
+    );
+    const { ProjectUpdatesPanel } = await import('@/components/ClientDashboard/ProjectUpdatesPanel');
+
+    const scopeA = makeScope({ scope_code: 'SCOPE-A', company_name: 'Alpha Co' });
+    const scopeB = makeScope({ id: 'scope-2', scope_code: 'SCOPE-B', company_name: 'Beta Co' });
+
+    let msgContainer!: HTMLElement;
+    await act(async () => {
+      ({ container: msgContainer } = render(
+        <ProjectMessagesPanel scopes={[scopeA]} getAccessToken={mockGetAccessToken} />
+      ));
+    });
+    expect(msgContainer.querySelector('[role="log"]')?.hasAttribute('data-lenis-prevent')).toBe(true);
+
+    let filesContainer!: HTMLElement;
+    await act(async () => {
+      ({ container: filesContainer } = render(
+        <ProjectFilesPanel scopeCode="SCOPE-A" getAccessToken={mockGetAccessToken} />
+      ));
+    });
+    expect(filesContainer.querySelector('ul')?.hasAttribute('data-lenis-prevent')).toBe(true);
+
+    const { rerender } = render(
+      <ProjectUpdatesPanel scopes={[scopeA, scopeB]} getAccessToken={mockGetAccessToken} />
+    );
+    const select = screen.getByLabelText('Scope') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'SCOPE-B' } });
+    const firstBox = screen.getAllByRole('checkbox')[0] as HTMLInputElement;
+    fireEvent.click(firstBox);
+    expect(firstBox.checked).toBe(true);
+
+    // If SCOPE-B is removed and falls back to SCOPE-A, checklist state must reset
+    await act(async () => {
+      rerender(<ProjectUpdatesPanel scopes={[scopeA]} getAccessToken={mockGetAccessToken} />);
+    });
+    expect((screen.getAllByRole('checkbox')[0] as HTMLInputElement).checked).toBe(false);
+  });
+});

@@ -9,35 +9,49 @@ import styles from './WorkspaceSwitcher.module.css';
 
 interface WorkspaceSwitcherProps {
   active: 'dashboard' | 'rag';
+  variant?: 'card' | 'inline';
+  showUserBadge?: boolean;
 }
 
-export function WorkspaceSwitcher({ active }: WorkspaceSwitcherProps) {
+export function WorkspaceSwitcher({
+  active,
+  variant = 'card',
+  showUserBadge = false,
+}: WorkspaceSwitcherProps) {
   const { user } = useAuth();
   const isAdmin = isAdminEmail(user?.email);
 
+  const switcherLinks = (
+    <div className={variant === 'inline' ? styles.inlineSwitchGroup : styles.switchGroup}>
+      <Link
+        href={isAdmin ? '/admin' : '/dashboard'}
+        className={`${styles.switchBtn} ${active === 'dashboard' ? styles.activeDashboard : ''}`}
+      >
+        {isAdmin ? <ShieldCheck size={15} aria-hidden="true" /> : <Layers size={15} aria-hidden="true" />}
+        <span>{isAdmin ? 'Master Admin Center' : 'Client Portal'}</span>
+      </Link>
+      <Link
+        href="/rag/app"
+        className={`${styles.switchBtn} ${active === 'rag' ? styles.activeRag : ''}`}
+      >
+        <Bot size={15} aria-hidden="true" />
+        <span>Retriever Studio</span>
+      </Link>
+    </div>
+  );
+
+  if (variant === 'inline') {
+    return switcherLinks;
+  }
+
   return (
     <div className={styles.container}>
-      <div className={styles.switchGroup}>
-        <Link
-          href={isAdmin ? '/admin' : '/dashboard'}
-          className={`${styles.switchBtn} ${active === 'dashboard' ? styles.activeDashboard : ''}`}
-        >
-          {isAdmin ? <ShieldCheck size={16} /> : <Layers size={16} />}
-          <span>{isAdmin ? 'Master Admin Center' : 'Custom Dev Client Portal'}</span>
-        </Link>
-        <Link
-          href="/rag/app"
-          className={`${styles.switchBtn} ${active === 'rag' ? styles.activeRag : ''}`}
-        >
-          <Bot size={16} />
-          <span>Retriever RAG Studio</span>
-        </Link>
-      </div>
+      {switcherLinks}
 
-      {user && (
+      {showUserBadge && user && (
         <div className={styles.userBadge}>
           <span className={styles.userDot} />
-          <UserCheck size={14} />
+          <UserCheck size={14} aria-hidden="true" />
           <span>{user.email}</span>
         </div>
       )}

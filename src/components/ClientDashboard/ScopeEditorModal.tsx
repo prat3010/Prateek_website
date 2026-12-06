@@ -238,6 +238,49 @@ function ScopeEditorModalInner({
     };
   }, [onClose]);
 
+  const changeOrderPreview = useMemo(() => {
+    if (!scope.deposit_paid) return null;
+    const baselineFeatureIds = getInitialFeatures(scope, activeFeatures);
+    const addedIds = custFeatureIds.filter((id) => !baselineFeatureIds.includes(id));
+    const removedIds = baselineFeatureIds.filter((id) => !custFeatureIds.includes(id));
+    const addedLabels = addedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
+    const removedLabels = removedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
+    const coDelta = calculateChangeOrderDelta({
+      baseEngineTitle: scope.base_engine,
+      currentFeatures: scope.features,
+      addedFeatures: addedLabels,
+      removedFeatures: removedLabels,
+      brandAssetOption: scope.brand_asset,
+      maintenancePlan: scope.maintenance_plan,
+      promoCode: custPromoCode,
+      snapshot: (scope.pricing_snapshot as PricingSnapshot | null) || null,
+      catalog: {
+        engines: activeEngines,
+        features: activeFeatures,
+        brandAssets: activeBrandAssets,
+        maintenancePlans: activeMaintenancePlans,
+        goals: [],
+        quickServices: [],
+      },
+    });
+    return {
+      hasChanges: addedIds.length > 0 || removedIds.length > 0,
+      addedLabels,
+      removedLabels,
+      deltaINR: coDelta.deltaINR,
+      deltaUSD: coDelta.deltaUSD,
+    };
+  }, [
+    scope,
+    activeFeatures,
+    activeEngines,
+    activeBrandAssets,
+    activeMaintenancePlans,
+    custFeatureIds,
+    custPromoCode,
+  ]);
+
+
   const custQuote = useMemo(() => {
     return calcQuote(
       activeEngines,
@@ -254,7 +297,6 @@ function ScopeEditorModalInner({
       custCurrency
     );
   }, [activeEngines, activeFeatures, activeBrandAssets, activeMaintenancePlans, custEngineId, custFeatureIds, custBrandId, custMaintenanceId, custPromoCode, custCurrency]);
-
 
   const handleToggleCustomizerFeature = (featureId: string) => {
     if (custFeatureIds.includes(featureId)) {
@@ -379,39 +421,17 @@ function ScopeEditorModalInner({
       } finally {
         setIsSavingDraft(false);
       }
-    } else {
-      const baselineFeatureIds = getInitialFeatures(scope, activeFeatures);
-
-      const addedIds = custFeatureIds.filter((id) => !baselineFeatureIds.includes(id));
-      const removedIds = baselineFeatureIds.filter((id) => !custFeatureIds.includes(id));
-      const addedLabels = addedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
-      const removedLabels = removedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
-
-      const coDelta = calculateChangeOrderDelta({
-        baseEngineTitle: scope.base_engine,
-        currentFeatures: scope.features,
-        addedFeatures: addedLabels,
-        removedFeatures: removedLabels,
-        brandAssetOption: scope.brand_asset,
-        maintenancePlan: scope.maintenance_plan,
-        promoCode: custPromoCode,
-        snapshot: (scope.pricing_snapshot as PricingSnapshot | null) || null,
-        catalog: {
-          engines: activeEngines,
-          features: activeFeatures,
-          brandAssets: activeBrandAssets,
-          maintenancePlans: activeMaintenancePlans,
-          goals: [],
-          quickServices: [],
-        },
-      });
-
+    } else if (changeOrderPreview) {
+      if (!changeOrderPreview.hasChanges) {
+        toast.info('Select or remove at least one feature module to submit a Change Order.');
+        return;
+      }
       await onSubmitChangeOrder(
         scope,
-        addedLabels,
-        removedLabels,
-        coDelta.deltaINR,
-        coDelta.deltaUSD
+        changeOrderPreview.addedLabels,
+        changeOrderPreview.removedLabels,
+        changeOrderPreview.deltaINR,
+        changeOrderPreview.deltaUSD
       );
     }
   };
@@ -455,18 +475,7 @@ function ScopeEditorModalInner({
 
           <div className={styles.customizerBody} data-lenis-prevent>
             {isSignedUnpaid && (
-              <div
-                role="status"
-                style={{
-                  padding: '0.75rem 1rem',
-                  borderRadius: '8px',
-                  background: 'rgba(245, 158, 11, 0.12)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  color: 'var(--color-text)',
-                  fontSize: '0.85rem',
-                  marginBottom: '1rem',
-                }}
-              >
+              <div role="status" className={styles.signedUnpaidBanner}>
                 <strong>SOW Signed (Deposit Unpaid):</strong> Modifying your architecture stack will void your prior SOW signature so you can review and re-sign the updated agreement before paying the deposit.
               </div>
             )}
@@ -552,7 +561,7 @@ function ScopeEditorModalInner({
             {!scope.deposit_paid && (
               <div className={styles.customizerSection}>
                 <h4 className={styles.customizerSectionTitle}>3. Brand Assets & Care Plan</h4>
-                <div className={styles.engineGrid} style={{ marginBottom: '0.75rem' }}>
+                <div className={`${styles.engineGrid} ${styles.brandAssetsGrid}`}>
                   {activeBrandAssets.map((brand) => {
                     const isSelected = custBrandId === brand.id;
                     return (
@@ -650,7 +659,7 @@ function ScopeEditorModalInner({
                   </span>
                 </div>
               )}
-              {custQuote.promoDiscountAmountINR > 0 && (
+              {(custQuote.promoDiscountAmountINR > 0 || custQuote.promoDiscountAmountUSD > 0) && (
                 <div className={`${styles.quoteSummaryRow} ${styles.discountText}`}>
                   <span>Promo Discount ({custPromoCode?.code})</span>
                   <span>
@@ -666,25 +675,47 @@ function ScopeEditorModalInner({
                 </div>
               )}
               <div className={`${styles.quoteSummaryRow} ${styles.quoteSummaryTotal}`}>
-                <span>Total Scope Investment</span>
+                <span>{scope.deposit_paid ? 'Updated Scope Value' : 'Total Scope Investment'}</span>
                 <span className={styles.totalValue}>
                   {custCurrency === 'INR' ? '₹' : '$'}
                   <NumberFlow
                     value={custCurrency === 'INR' ? custQuote.netTotalINR : custQuote.netTotalUSD}
+                    locales={custCurrency === 'INR' ? 'en-IN' : 'en-US'}
                   />
                 </span>
               </div>
+              {changeOrderPreview && (
+                <div className={styles.quoteSummaryRow}>
+                  <span>
+                    {changeOrderPreview.hasChanges
+                      ? `Change Order Net Delta (${changeOrderPreview.addedLabels.length} added, ${changeOrderPreview.removedLabels.length} removed)`
+                      : 'Select or remove at least one feature module to create a Change Order'}
+                  </span>
+                  {changeOrderPreview.hasChanges && (
+                    <strong className={styles.changeOrderPriceDelta}>
+                      {custCurrency === 'INR'
+                        ? `${changeOrderPreview.deltaINR >= 0 ? '+' : '-'}₹${Math.abs(changeOrderPreview.deltaINR).toLocaleString('en-IN')}`
+                        : `${changeOrderPreview.deltaUSD >= 0 ? '+' : '-'}$${Math.abs(changeOrderPreview.deltaUSD).toLocaleString('en-US')}`}
+                    </strong>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
           <div className={styles.modalActions}>
-            <button className={styles.cancelBtn} onClick={onClose}>
+            <button type="button" className={styles.cancelBtn} onClick={onClose}>
               Cancel
             </button>
             <button
+              type="button"
               className={styles.confirmBtn}
               onClick={handleSave}
-              disabled={isSubmittingChangeOrder || isSavingDraft}
+              disabled={
+                isSubmittingChangeOrder ||
+                isSavingDraft ||
+                Boolean(scope.deposit_paid && changeOrderPreview && !changeOrderPreview.hasChanges)
+              }
             >
               {isSubmittingChangeOrder ? (
                 'Submitting Change Order...'

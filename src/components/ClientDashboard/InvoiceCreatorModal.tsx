@@ -315,7 +315,7 @@ export function InvoiceCreatorModal({
                   </div>
                   <div className={styles.inputGroup}>
                     <label htmlFor="inv-customer-city">City, State & Pincode</label>
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <div className={styles.cityStatePinRow}>
                       <input
                         id="inv-customer-city"
                         type="text"
@@ -338,7 +338,7 @@ export function InvoiceCreatorModal({
                         value={invPincode}
                         onChange={(e) => setInvPincode(e.target.value)}
                         placeholder="PIN"
-                        style={{ maxWidth: '90px' }}
+                        className={styles.pincodeInput}
                         aria-label="Postal Pincode"
                       />
                     </div>

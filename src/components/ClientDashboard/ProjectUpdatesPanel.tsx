@@ -94,8 +94,8 @@ function formatTimestamp(value: string): string {
 
 export function ProjectUpdatesPanel({ scopes, getAccessToken }: ProjectUpdatesPanelProps) {
   const [selectedScopeCode, setSelectedScopeCode] = useState(scopes[0]?.scope_code || '');
-  const activeScopeCode = selectedScopeCode || scopes[0]?.scope_code || '';
-  const currentScope = scopes.find((scope) => scope.scope_code === activeScopeCode) || scopes[0];
+  const currentScope = scopes.find((scope) => scope.scope_code === selectedScopeCode) || scopes[0];
+  const activeScopeCode = currentScope?.scope_code || '';
 
   const [events, setEvents] = useState<ProjectEvent[]>([]);
   const [approvals, setApprovals] = useState<MilestoneApproval[]>([]);
@@ -104,6 +104,13 @@ export function ProjectUpdatesPanel({ scopes, getAccessToken }: ProjectUpdatesPa
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState('');
+  const [trackedScopeCode, setTrackedScopeCode] = useState(activeScopeCode);
+
+  if (trackedScopeCode !== activeScopeCode) {
+    setTrackedScopeCode(activeScopeCode);
+    setChecked({});
+    setNotes('');
+  }
 
   const milestoneKey = currentMilestone(currentScope);
   const checklist = CHECKLISTS[milestoneKey];

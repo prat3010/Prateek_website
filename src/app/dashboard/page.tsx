@@ -8,9 +8,8 @@ import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { isAdminEmail } from '@/lib/auth';
-import { recalculateCanonicalScopeQuote, type PricingCatalog } from '@/lib/pricing';
+import { recalculateCanonicalScopeQuote, formatMoney, type PricingCatalog } from '@/lib/pricing';
 import {
-  LogOut,
   ShieldCheck,
   Layers,
   CreditCard,
@@ -19,7 +18,11 @@ import {
   Settings,
   MessageSquare,
   Newspaper,
+  Plus,
+  CheckCircle2,
+  Clock,
 } from 'lucide-react';
+import { calcOnboardingReadiness } from '@/lib/onboardingChecklist';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { generateQuestionnairePDF, generateExecutiveBriefPDF } from '@/utils/pdfGenerator';
 import type { ClientScope, InvoiceEntity } from '@/lib/clientOrder';
@@ -54,7 +57,7 @@ declare global {
 
 export default function ClientDashboardPage() {
   const router = useRouter();
-  const { user, loading, logout, loginWithGoogle, getAccessToken } = useAuth();
+  const { user, loading, loginWithGoogle, getAccessToken } = useAuth();
   const { theme } = useTheme();
   const isNoir = theme === 'noir';
   const [liveResumeData, setLiveResumeData] = useState<ResumeData>(
@@ -936,8 +939,8 @@ export default function ClientDashboardPage() {
   // Auth Gate
   if (loading || isScopesLoading) {
     return (
-      <div className={styles.loadingContainer}>
-        <div className={styles.spinner} />
+      <div className={styles.loadingContainer} role="status" aria-live="polite">
+        <div className={styles.spinner} aria-hidden="true" />
         <p>Loading your client workspace...</p>
       </div>
     );
@@ -947,7 +950,7 @@ export default function ClientDashboardPage() {
     return (
       <div className={styles.authPromptContainer}>
         <div className={styles.authCard}>
-          <ShieldCheck size={48} className={styles.authIcon} />
+          <ShieldCheck size={48} className={styles.authIcon} aria-hidden="true" />
           <h2>Client Workspace Authentication</h2>
           {pendingScopePreview ? (
             <div className={styles.pendingScopeNotice}>
@@ -967,8 +970,8 @@ export default function ClientDashboardPage() {
           ) : (
             <p>Sign in with your verified Google account to view active project scopes, invoices, and sprint progress.</p>
           )}
-          <button className={styles.googleSignInBtn} onClick={() => loginWithGoogle()}>
-            <svg width="18" height="18" viewBox="0 0 24 24">
+          <button type="button" className={styles.googleSignInBtn} onClick={() => loginWithGoogle()}>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="#4285F4"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -988,27 +991,11 @@ export default function ClientDashboardPage() {
             </svg>
             Sign in with Google
           </button>
-          <div style={{ marginTop: '1rem', textAlign: 'center' }}>
-            <Link
-              href="/login?redirect_to=/dashboard"
-              style={{
-                fontSize: '0.85rem',
-                color: 'var(--color-text-muted)',
-                textDecoration: 'underline',
-              }}
-            >
+          <div className={styles.authLinksRow}>
+            <Link href="/login?redirect_to=/dashboard" className={styles.authSecondaryLink}>
               Sign in with Email or Magic Link →
             </Link>
-          </div>
-          <div style={{ marginTop: '0.6rem', textAlign: 'center' }}>
-            <Link
-              href="/demo/dashboard"
-              style={{
-                fontSize: '0.85rem',
-                color: 'var(--color-text-muted)',
-                textDecoration: 'underline',
-              }}
-            >
+            <Link href="/demo/dashboard" className={styles.authSecondaryLink}>
               Just looking? Explore the read-only sample workspace →
             </Link>
           </div>
@@ -1016,6 +1003,75 @@ export default function ClientDashboardPage() {
       </div>
     );
   }
+
+  const activeScopesCount = scopes.length;
+  const settledDepositsCount = scopes.filter((s) => Boolean(s.deposit_paid)).length;
+  const primaryScope = scopes[0] || null;
+  const primaryReadiness = primaryScope ? calcOnboardingReadiness(primaryScope) : null;
+  const unpaidInvoices = invoices.filter(
+    (inv) =>
+      inv.payment_status === 'pending' ||
+      inv.payment_status === 'issued' ||
+      inv.payment_status === 'draft'
+  );
+  const paidInvoices = invoices.filter((inv) => inv.payment_status === 'paid');
+  const primaryCurrency = (primaryScope?.currency === 'USD' ? 'USD' : 'INR') as 'INR' | 'USD';
+  const formatAggregateLedgerTotal = (list: InvoiceEntity[]) => {
+    const currencies = Array.from(new Set(list.map((inv) => inv.currency || 'INR')));
+    if (currencies.length === 0) {
+      return formatMoney(0, primaryCurrency);
+    }
+    const entries = currencies
+      .map((curr) => {
+        const sum = list
+          .filter((inv) => (inv.currency || 'INR') === curr)
+          .reduce((acc, inv) => acc + Number(inv.amount || 0), 0);
+        return { curr, sum };
+      })
+      .filter((entry, _, arr) => arr.length === 1 || entry.sum > 0);
+    if (entries.length === 0) {
+      return formatMoney(0, primaryCurrency);
+    }
+    return entries
+      .map((entry) => {
+        if (entry.curr === 'INR' || entry.curr === 'USD') {
+          return formatMoney(entry.sum, entry.curr);
+        }
+        return `${entry.curr} ${entry.sum.toLocaleString('en-US')}`;
+      })
+      .join(' · ');
+  };
+  const settledLedgerDisplay = formatAggregateLedgerTotal(paidInvoices);
+  const pendingLedgerDisplay = formatAggregateLedgerTotal(unpaidInvoices);
+
+  const TAB_ORDER: Array<'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings'> = [
+    'scopes',
+    'onboarding',
+    'updates',
+    'messages',
+    'invoices',
+    'settings',
+  ];
+
+  const handleTabKeyDown = (e: React.KeyboardEvent, current: (typeof TAB_ORDER)[number]) => {
+    const idx = TAB_ORDER.indexOf(current);
+    if (idx === -1) return;
+    let nextTab: (typeof TAB_ORDER)[number] | null = null;
+    if (e.key === 'ArrowRight') {
+      nextTab = TAB_ORDER[(idx + 1) % TAB_ORDER.length];
+    } else if (e.key === 'ArrowLeft') {
+      nextTab = TAB_ORDER[(idx - 1 + TAB_ORDER.length) % TAB_ORDER.length];
+    } else if (e.key === 'Home') {
+      nextTab = TAB_ORDER[0];
+    } else if (e.key === 'End') {
+      nextTab = TAB_ORDER[TAB_ORDER.length - 1];
+    }
+    if (nextTab) {
+      e.preventDefault();
+      setActiveTab(nextTab);
+      document.getElementById(`dashboard-tab-${nextTab}`)?.focus();
+    }
+  };
 
   return (
     <div className={styles.dashboardShell}>
@@ -1046,30 +1102,101 @@ export default function ClientDashboardPage() {
         </div>
 
         <div className={styles.headerActions}>
-          <WorkspaceSwitcher active="dashboard" />
-          <button className={styles.logoutBtn} onClick={logout} title="Sign Out">
-            <LogOut size={16} />
-            <span>Sign Out</span>
-          </button>
+          <WorkspaceSwitcher active="dashboard" variant="inline" />
+          <Link href="/scoping" className={styles.newScopeLink}>
+            <Plus size={15} aria-hidden="true" />
+            <span>New Scope</span>
+          </Link>
         </div>
       </header>
 
-
       {authGateError && (
-        <div style={{ margin: '1rem 0', padding: '0.75rem 1rem', background: '#FF174422', border: '1px solid #FF1744', borderRadius: '8px', color: '#FF1744', fontSize: '0.85rem' }}>
-          Authentication session expired or unauthorized. Please sign in again to save scope changes.
+        <div className={styles.authGateBanner} role="alert">
+          <ShieldCheck size={18} />
+          <span>Authentication session expired or unauthorized. Please sign in again to save scope changes.</span>
         </div>
       )}
 
-      {/* Main Tab Navigation */}
+      {activeScopesCount > 0 && (
+        <section className={styles.overviewStrip} aria-label="Workspace summary">
+          <button
+            type="button"
+            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
+            onClick={() => setActiveTab('scopes')}
+          >
+            <span className={styles.overviewCardLabel}>
+              <Layers size={13} /> Active Scopes
+            </span>
+            <strong className={styles.overviewCardValue}>{activeScopesCount}</strong>
+            <span className={styles.overviewCardSub}>
+              {settledDepositsCount} of {activeScopesCount} deposit settled
+            </span>
+          </button>
 
+          <button
+            type="button"
+            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
+            onClick={() => setActiveTab('onboarding')}
+          >
+            <span className={styles.overviewCardLabel}>
+              <UserCheck size={13} /> Kickoff Readiness
+            </span>
+            <strong className={styles.overviewCardValue}>
+              {primaryReadiness ? `${primaryReadiness.percent}%` : '0%'}
+            </strong>
+            <span className={styles.overviewCardSub}>
+              {primaryReadiness
+                ? `${scopes.length > 1 && primaryScope ? `#${primaryScope.scope_code} · ` : ''}${primaryReadiness.completed} of ${primaryReadiness.total} items done`
+                : 'Checklist pending'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
+            onClick={() => setActiveTab('invoices')}
+          >
+            <span className={styles.overviewCardLabel}>
+              <CheckCircle2 size={13} /> Settled Ledger
+            </span>
+            <strong className={styles.overviewCardValue}>
+              {settledLedgerDisplay}
+            </strong>
+            <span className={styles.overviewCardSub}>
+              {paidInvoices.length} paid {paidInvoices.length === 1 ? 'invoice' : 'invoices'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
+            onClick={() => setActiveTab('invoices')}
+          >
+            <span className={styles.overviewCardLabel}>
+              <Clock size={13} /> Open Balance
+            </span>
+            <strong className={styles.overviewCardValue}>
+              {pendingLedgerDisplay}
+            </strong>
+            <span className={styles.overviewCardSub}>
+              {unpaidInvoices.length} {unpaidInvoices.length === 1 ? 'invoice' : 'invoices'} pending
+            </span>
+          </button>
+        </section>
+      )}
+
+      {/* Main Tab Navigation */}
       <nav className={styles.tabNav} role="tablist" aria-label="Dashboard views">
         <button
+          id="dashboard-tab-scopes"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'scopes' ? 0 : -1}
           aria-selected={activeTab === 'scopes'}
+          aria-controls="dashboard-panel-scopes"
           className={`${styles.tabBtn} ${activeTab === 'scopes' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('scopes')}
+          onKeyDown={(e) => handleTabKeyDown(e, 'scopes')}
         >
           {activeTab === 'scopes' && (
             <motion.span
@@ -1079,17 +1206,22 @@ export default function ClientDashboardPage() {
             />
           )}
           <span className={styles.tabLabel}>
-            <Layers size={18} />
-            <span>Active Project Scopes ({scopes.length})</span>
+            <Layers size={16} aria-hidden="true" />
+            <span>Project Scopes</span>
+            <span className={styles.tabBadge}>{scopes.length}</span>
           </span>
         </button>
 
         <button
+          id="dashboard-tab-onboarding"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'onboarding' ? 0 : -1}
           aria-selected={activeTab === 'onboarding'}
+          aria-controls="dashboard-panel-onboarding"
           className={`${styles.tabBtn} ${activeTab === 'onboarding' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('onboarding')}
+          onKeyDown={(e) => handleTabKeyDown(e, 'onboarding')}
         >
           {activeTab === 'onboarding' && (
             <motion.span
@@ -1099,17 +1231,21 @@ export default function ClientDashboardPage() {
             />
           )}
           <span className={styles.tabLabel}>
-            <UserCheck size={18} />
-            <span>Client Onboarding Checklist</span>
+            <UserCheck size={16} aria-hidden="true" />
+            <span>Onboarding</span>
           </span>
         </button>
 
         <button
+          id="dashboard-tab-updates"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'updates' ? 0 : -1}
           aria-selected={activeTab === 'updates'}
+          aria-controls="dashboard-panel-updates"
           className={`${styles.tabBtn} ${activeTab === 'updates' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('updates')}
+          onKeyDown={(e) => handleTabKeyDown(e, 'updates')}
         >
           {activeTab === 'updates' && (
             <motion.span
@@ -1119,17 +1255,21 @@ export default function ClientDashboardPage() {
             />
           )}
           <span className={styles.tabLabel}>
-            <Newspaper size={18} />
-            <span>Build Log &amp; Sign-off</span>
+            <Newspaper size={16} aria-hidden="true" />
+            <span>Build Log</span>
           </span>
         </button>
 
         <button
+          id="dashboard-tab-messages"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'messages' ? 0 : -1}
           aria-selected={activeTab === 'messages'}
+          aria-controls="dashboard-panel-messages"
           className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('messages')}
+          onKeyDown={(e) => handleTabKeyDown(e, 'messages')}
         >
           {activeTab === 'messages' && (
             <motion.span
@@ -1139,17 +1279,21 @@ export default function ClientDashboardPage() {
             />
           )}
           <span className={styles.tabLabel}>
-            <MessageSquare size={18} />
-            <span>Project Messages</span>
+            <MessageSquare size={16} aria-hidden="true" />
+            <span>Messages</span>
           </span>
         </button>
 
         <button
+          id="dashboard-tab-invoices"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'invoices' ? 0 : -1}
           aria-selected={activeTab === 'invoices'}
+          aria-controls="dashboard-panel-invoices"
           className={`${styles.tabBtn} ${activeTab === 'invoices' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('invoices')}
+          onKeyDown={(e) => handleTabKeyDown(e, 'invoices')}
         >
           {activeTab === 'invoices' && (
             <motion.span
@@ -1159,19 +1303,22 @@ export default function ClientDashboardPage() {
             />
           )}
           <span className={styles.tabLabel}>
-            <CreditCard size={18} />
-            <span>Invoices & Ledger ({invoices.length})</span>
+            <CreditCard size={16} aria-hidden="true" />
+            <span>Invoices</span>
+            <span className={styles.tabBadge}>{invoices.length}</span>
           </span>
         </button>
 
-
-
         <button
+          id="dashboard-tab-settings"
           type="button"
           role="tab"
+          tabIndex={activeTab === 'settings' ? 0 : -1}
           aria-selected={activeTab === 'settings'}
+          aria-controls="dashboard-panel-settings"
           className={`${styles.tabBtn} ${activeTab === 'settings' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('settings')}
+          onKeyDown={(e) => handleTabKeyDown(e, 'settings')}
         >
           {activeTab === 'settings' && (
             <motion.span
@@ -1181,8 +1328,8 @@ export default function ClientDashboardPage() {
             />
           )}
           <span className={styles.tabLabel}>
-            <Settings size={18} />
-            <span>Profile &amp; Subscriptions</span>
+            <Settings size={16} aria-hidden="true" />
+            <span>Settings</span>
           </span>
         </button>
       </nav>
@@ -1190,22 +1337,28 @@ export default function ClientDashboardPage() {
       {/* Active Tab View */}
       <SectionErrorBoundary sectionName="Dashboard Views">
         {activeTab === 'scopes' && (
-        <div className={styles.scopesList}>
+        <div
+          id="dashboard-panel-scopes"
+          role="tabpanel"
+          aria-labelledby="dashboard-tab-scopes"
+          className={styles.scopesList}
+        >
           {scopes.length === 0 ? (
             <div className={styles.emptyState}>
               <Layers size={48} className={styles.emptyIcon} />
               <h3>No Project Scopes Found</h3>
               <p>Configure a custom architecture stack in the Scoping Lab to save a baseline proposal.</p>
-              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap', marginTop: '1rem' }}>
+              <div className={styles.emptyActionsRow}>
                 <button
+                  type="button"
                   className={styles.createScopeBtn}
                   onClick={() => router.push('/scoping')}
                 >
                   Go to Scoping Lab <ArrowRight size={16} />
                 </button>
                 <button
-                  className={styles.createScopeBtn}
-                  style={{ background: 'transparent', border: '1px solid #38bdf8', color: '#38bdf8' }}
+                  type="button"
+                  className={styles.createScopeBtnSecondary}
                   onClick={() => router.push('/rag/app')}
                 >
                   Open Retriever AI Studio <ArrowRight size={16} />
@@ -1238,55 +1391,66 @@ export default function ClientDashboardPage() {
       )}
 
       {activeTab === 'onboarding' && (
-        <OnboardingChecklistWidget
-          scopes={scopes}
-          activeScope={scopes[0] || null}
-          onUpdateScope={updateScope}
-        />
+        <div id="dashboard-panel-onboarding" role="tabpanel" aria-labelledby="dashboard-tab-onboarding">
+          <OnboardingChecklistWidget
+            scopes={scopes}
+            activeScope={scopes[0] || null}
+            onUpdateScope={updateScope}
+          />
+        </div>
       )}
 
       {activeTab === 'updates' && (
-        <ProjectUpdatesPanel scopes={scopes} getAccessToken={getAccessToken} />
+        <div id="dashboard-panel-updates" role="tabpanel" aria-labelledby="dashboard-tab-updates">
+          <ProjectUpdatesPanel scopes={scopes} getAccessToken={getAccessToken} />
+        </div>
       )}
 
       {activeTab === 'messages' && (
-        <ProjectMessagesPanel scopes={scopes} getAccessToken={getAccessToken} />
+        <div id="dashboard-panel-messages" role="tabpanel" aria-labelledby="dashboard-tab-messages">
+          <ProjectMessagesPanel scopes={scopes} getAccessToken={getAccessToken} />
+        </div>
       )}
 
       {activeTab === 'invoices' && (
-        <InvoiceLedgerTable
-          invoices={invoices}
-          isLoading={isInvoiceLoading}
-          payingInvoiceId={payingInvoiceId}
-          onOpenCreateModal={isAdminEmail(user.email) ? () => setShowInvoiceModal(true) : undefined}
-          onDownloadPdf={handleDownloadInvoicePdf}
-          onPayInvoice={handlePayInvoice}
-          onRefresh={loadInvoices}
-        />
+        <div id="dashboard-panel-invoices" role="tabpanel" aria-labelledby="dashboard-tab-invoices">
+          <InvoiceLedgerTable
+            invoices={invoices}
+            isLoading={isInvoiceLoading}
+            payingInvoiceId={payingInvoiceId}
+            onOpenCreateModal={isAdminEmail(user.email) ? () => setShowInvoiceModal(true) : undefined}
+            onDownloadPdf={handleDownloadInvoicePdf}
+            onPayInvoice={handlePayInvoice}
+            onRefresh={loadInvoices}
+          />
+        </div>
       )}
 
-
-
       {activeTab === 'settings' && (
-        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-        <div style={{ background: 'var(--surface-card)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.75rem' }}>
-          <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '1.25rem', color: 'var(--color-text)' }}>
+        <div
+          id="dashboard-panel-settings"
+          role="tabpanel"
+          aria-labelledby="dashboard-tab-settings"
+          className={styles.settingsContainer}
+        >
+        <div className={styles.settingsCard}>
+          <h3 className={styles.settingsHeading}>
             Profile &amp; Subscription Settings
           </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div className={styles.settingsFieldList}>
             <div>
-              <label style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>
+              <span className={styles.settingsFieldLabel}>
                 Account Email
-              </label>
-              <div style={{ padding: '10px 14px', background: 'var(--surface-elevated)', border: '1px solid var(--border-color)', borderRadius: '6px', color: 'var(--color-text)', fontSize: '0.9rem' }}>
+              </span>
+              <div className={styles.settingsReadOnlyValue}>
                 {user?.email || 'N/A'}
               </div>
             </div>
 
             <div>
-              <label style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-text-muted)', display: 'block', marginBottom: '6px' }}>
+              <span className={styles.settingsFieldLabel}>
                 Active Recurring Care Subscriptions
-              </label>
+              </span>
               {(() => {
                 const activeSubscriptions = scopes.filter(
                   (s) =>
@@ -1296,19 +1460,28 @@ export default function ClientDashboardPage() {
                 );
                 if (activeSubscriptions.length === 0) {
                   return (
-                    <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', background: 'var(--surface-elevated)', padding: '12px', borderRadius: '6px' }}>
+                    <div className={styles.settingsEmptyBox}>
                       No active Care Plan subscriptions found for this account.
                     </div>
                   );
                 }
                 return activeSubscriptions.map((s) => (
-                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', background: 'var(--surface-elevated)', border: '1px solid var(--border-color)', borderRadius: '8px', marginTop: '6px' }}>
+                  <div key={s.id || s.scope_code} className={styles.subscriptionRow}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--color-text)' }}>
+                      <div className={styles.subscriptionTitle}>
                         {s.maintenance_plan || 'Care Plan'} ({s.scope_code})
                       </div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '2px' }}>
-                        Status: <span style={{ color: s.maintenance_status === 'cancelled' ? '#ef4444' : '#10b981', fontWeight: 600 }}>{s.maintenance_status || 'active'}</span>
+                      <div className={styles.subscriptionStatus}>
+                        Status:{' '}
+                        <span
+                          className={
+                            s.maintenance_status === 'cancelled'
+                              ? styles.subscriptionStatusCancelled
+                              : styles.subscriptionStatusActive
+                          }
+                        >
+                          {s.maintenance_status || 'active'}
+                        </span>
                       </div>
                     </div>
                     {s.maintenance_status !== 'cancelled' && (
@@ -1316,16 +1489,7 @@ export default function ClientDashboardPage() {
                         type="button"
                         onClick={() => handleCancelSubscription(s.scope_code)}
                         disabled={cancellingScopeCode === s.scope_code}
-                        style={{
-                          padding: '6px 14px',
-                          background: 'rgba(239, 68, 68, 0.1)',
-                          border: '1px solid rgba(239, 68, 68, 0.3)',
-                          borderRadius: '6px',
-                          color: '#ef4444',
-                          fontSize: '0.78rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
+                        className={styles.cancelSubBtn}
                       >
                         {cancellingScopeCode === s.scope_code ? 'Cancelling...' : 'Cancel Subscription'}
                       </button>
@@ -1335,10 +1499,11 @@ export default function ClientDashboardPage() {
               })()}
             </div>
 
-            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-              <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', lineHeight: '1.5' }}>
-                Need to update billing addresses, request custom enterprise invoices, or transfer project ownership? Contact support directly via <a href="mailto:prateeqsharma@gmail.com" style={{ color: '#38bdf8' }}>prateeqsharma@gmail.com</a>.
-              </div>
+            <div className={styles.settingsSupportFooter}>
+              Need to update billing addresses, request custom enterprise invoices, or transfer project ownership? Contact support directly via{' '}
+              <a href="mailto:prateeqsharma@gmail.com" className={styles.settingsSupportLink}>
+                prateeqsharma@gmail.com
+              </a>.
             </div>
           </div>
         </div>

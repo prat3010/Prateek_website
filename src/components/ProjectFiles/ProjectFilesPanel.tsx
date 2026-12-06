@@ -238,7 +238,7 @@ export function ProjectFilesPanel({ scopeCode, getAccessToken, heading = 'Projec
           No files yet. Upload your brand kit or a screenshot here instead of emailing attachments.
         </p>
       ) : (
-        <ul className={styles.list}>
+        <ul className={styles.list} data-lenis-prevent>
           {files.map((file) => (
             <li key={file.id} className={styles.fileRow}>
               <span className={styles.fileIcon}>
