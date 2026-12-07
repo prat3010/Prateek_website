@@ -1,44 +1,46 @@
-# **14. Razorpay Payment Gateway & Invoicing System**
+# **14. Razorpay Payment Gateway, Promo Codes & Invoicing System**
 
 ## **Purpose**
 
-This specification defines the architecture, endpoints, security safeguards, database schema, webhook infrastructure, and execution flows for the **Razorpay Payment Gateway & Invoicing Integration** in Prateek Sharma's portfolio website (`prateeq.in`).
+This specification defines the architecture, endpoints, security safeguards, database schema, promo code engine, webhook settlement authority, and execution flows for the **Razorpay Payment Gateway & Invoicing Integration** in Prateek Sharma's portfolio website (`prateeq.in`).
 
-The system enables clients to lock 50% upfront project deposits via Razorpay Standard Web Checkout, automatically registers invoice ledger entries in Supabase, and advances project delivery milestones upon payment signature verification.
+The system enables clients to settle fixed-scope project milestones (`50/50` or `40/30/30`), change orders, maintenance/Retriever SaaS subscriptions, and Playground digital products via Razorpay, with **webhook-only ledger truth** and DB polling confirmation in `/dashboard`.
 
 ---
 
 ## **System Architecture Overview**
 
+```text
+                    ┌──────────────────────────────────────────┐
+                    │              Client Browser              │
+                    │     (/scoping Cart & /dashboard UI)      │
+                    └──────┬─────────────────┬────────────┬────┘
+                           │                 │            ▲
+             1. Create     │   3. Verify     │            │ 4. Poll DB Truth
+                Order      │      HMAC (202) │            │    (pollUntil: 3s / 90s)
+                           ▼                 ▼            │
+     ┌──────────────────────────┐    ┌──────────────────────────┐
+     │ /api/client/             │    │ /api/client/             │
+     │ create-razorpay-order    │    │ verify-razorpay-payment  │
+     └─────────────┬────────────┘    └─────────────┬────────────┘
+                   │                               │ (Verifies HMAC & ownership;
+                   │ 2. POST /v1/orders            │  never marks rows paid)
+                   ▼                               ▼
+     ┌──────────────────────────┐    ┌──────────────────────────┐
+     │   Razorpay API Gateway   │    │    Supabase Database     │
+     │ (api.razorpay.com)       │    │  • invoices              │
+     └─────────────┬────────────┘    │  • client_scopes         │
+                   │                 │  • processed_webhooks    │
+                   │ 5. Signed       │  • promo_codes           │
+                   │    Webhook      │  • playground_orders     │
+                   ▼                 └─────────────▲────────────┘
+     ┌──────────────────────────┐                  │
+     │ /api/webhooks/razorpay   ├──────────────────┘
+     │ (Sole Paid Authority)    │ 6. Atomic Settlement +
+     └──────────────────────────┘    Promo Counter RPC
 ```
-                    ┌──────────────────────────────────────┐
-                    │          Client Browser              │
-                    │      (/dashboard Workspace)          │
-                    └──────────┬────────────────┬──────────┘
-                               │                │
-             1. Create Order   │                │  3. Verify Payment
-             (Authenticated)   │                │  (HMAC Signature)
-                               ▼                ▼
-     ┌──────────────────────────────┐      ┌──────────────────────────────┐
-     │ /api/client/                 │      │ /api/client/                 │
-     │ create-razorpay-order        │      │ verify-razorpay-payment      │
-     └──────────────┬───────────────┘      └──────────────┬───────────────┘
-                    │                                     │
-                    │ 2. POST /v1/orders                  │ 4. Update Ledger
-                    ▼                                     ▼
-     ┌──────────────────────────────┐      ┌──────────────────────────────┐
-     │      Razorpay API Gateway    │      │    Supabase Database         │
-     │   (https://api.razorpay.com) │      │  • invoices                  │
-     └──────────────┬───────────────┘      │  • client_scopes             │
-                    │                      │  • client_orders             │
-                    │ 5. Webhook           └──────────────▲───────────────┘
-                    │    (payment.captured)               │
-                    ▼                                     │
-     ┌──────────────────────────────┐                     │
-     │ /api/webhooks/razorpay       ├─────────────────────┘
-     │ (Idempotent Webhook Handler) │ 6. Fail-Safe State Sync
-     └──────────────────────────────┘
-```
+
+**Core Invariant (No Optimistic Paid UI):** Client-side verification (`/api/client/verify-razorpay-payment`) validates the Razorpay HMAC signature and returns `202 Accepted` without mutating paid flags. The browser enters a pending confirmation state (`pollUntil` in [`src/lib/paymentPolling.ts`](../src/lib/paymentPolling.ts)) and polls `/api/client/get-scopes` or `/api/client/get-invoices` every 3 seconds for up to 90 seconds (with `AbortController` unmount cleanup and timeout state reset). Only the signed webhook mutates `invoices.payment_status = 'paid'` and `client_scopes` milestone flags.
 
 ---
 
@@ -47,18 +49,17 @@ The system enables clients to lock 50% upfront project deposits via Razorpay Sta
 ### 1. **Order Creation Endpoint**: [`POST /api/client/create-razorpay-order`](../src/app/api/client/create-razorpay-order/route.ts)
 
 * **Authentication**: Requires valid Supabase session token via `Authorization: Bearer <token>` verified by [`getVerifiedSessionEmail`](../src/lib/sessionVerify.ts).
-* **Anti-Price Tampering**: Order cost is read strictly from the database (`client_scopes` / `client_orders` table) by `scopeCode`. The client cannot supply a custom payment amount.
-* **Currency Conversion**: If the scope currency is `USD`, the amount is converted to `INR` at a fixed rate of `85` (`USD_TO_INR_RATE`) to ensure compatibility with domestic and international checkout cards.
-* **Subunit Conversion**: Amount is converted to currency subunits (paise) by multiplying by `100` (`amountInSubunits = depositAmount * 100`).
-* **Razorpay Orders API Request**: Sends an authenticated HTTP POST to `https://api.razorpay.com/v1/orders` using basic authentication (`NEXT_PUBLIC_RAZORPAY_KEY_ID` + `RAZORPAY_KEY_SECRET`).
-* **Invoice Record**: Inserts a `pending` invoice record into the `invoices` table (`invoice_number: INV-<8-HEX-CHARS>`, `milestone_name: 50% Scope Deposit & Development Lock`).
-* **Response**: Returns `{ orderId, amount, currency: 'INR', keyId }`.
+* **Anti-Price Tampering**: Order cost is derived strictly on the server from `client_scopes` (and active pricing catalog / locked scope totals + `pricing_drift_events` telemetry). Clients cannot supply a custom payment amount.
+* **Milestone Structures**: Supports both `50/50` (50% deposit, 50% final balance) and `40/30/30` (40% deposit, 30% staging beta, 30% final balance) via `calculateMilestoneBreakdown`, plus change order and direct invoice settlement.
+* **Currency & USD Fallback**: Supports native `USD` when international cards/currency are enabled, or converts `USD` to `INR` using `getSettlementFxRate()` from [`src/lib/pricing.ts`](../src/lib/pricing.ts) when `forceInr` is set. On `/dashboard`, [`ScopeCard.tsx`](../src/components/ClientDashboard/ScopeCard.tsx) also displays an honest `mailto:` fallback for USD clients requesting a native USD invoice or Wise/bank transfer (settled manually only after transfer verification).
+* **GST Rules**: Applies 18% inclusive GST breakup (CGST/SGST or IGST via `place_of_supply`) only when `SELLER_CONFIG.gstin` is configured and currency is `INR`; otherwise `0%`.
+* **Invoice Record**: Inserts/reuses a `pending` invoice record in `invoices` (`INV-...`) linked to `razorpay_order_id`.
 
 ---
 
 ### 2. **Payment Verification Endpoint**: [`POST /api/client/verify-razorpay-payment`](../src/app/api/client/verify-razorpay-payment/route.ts)
 
-* **Authentication**: Session-gated via JWT bearer token.
+* **Authentication**: Session-gated via JWT bearer token; verifies scope and invoice ownership by verified email.
 * **Signature Verification**: Verifies Razorpay HMAC-SHA256 signature using `crypto.timingSafeEqual`:
   ```ts
   const expectedSignature = crypto
@@ -66,47 +67,69 @@ The system enables clients to lock 50% upfront project deposits via Razorpay Sta
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest('hex');
 
+  const expBuf = Buffer.from(expectedSignature, 'utf-8');
+  const sigBuf = Buffer.from(razorpaySignature, 'utf-8');
   const isValid =
-    expectedSignature.length === razorpaySignature.length &&
-    crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(razorpaySignature));
+    expBuf.byteLength === sigBuf.byteLength &&
+    crypto.timingSafeEqual(expBuf, sigBuf);
   ```
-* **State Transition & Webhook Authority**:
-  * Verifies payment signature and returns `202 Accepted`.
-  * Commercial state mutations (`invoices` `payment_status = 'paid'`, `client_scopes` `deposit_paid = true`) are executed authoritatively via the signed, idempotent Razorpay provider webhook (`/api/webhooks/razorpay`).
+* **Response**: Returns `202 Accepted` on valid signature (or `409` if already recorded). Never sets `deposit_paid`, `beta_paid`, `balance_paid`, or `payment_status = 'paid'`.
 
 ---
 
-### 3. **Idempotent Webhook Handler**: [`POST /api/webhooks/razorpay`](../src/app/api/webhooks/razorpay/route.ts)
+### 3. **Idempotent Webhook Handler (Sole Paid Authority)**: [`POST /api/webhooks/razorpay`](../src/app/api/webhooks/razorpay/route.ts)
 
-* **Raw Body HMAC Validation**: Verifies HTTP header `x-razorpay-signature` against raw request body using `RAZORPAY_WEBHOOK_SECRET` (or `RAZORPAY_KEY_SECRET`).
-* **Idempotency Control**: Checks `processed_webhooks` table by `event_id` before processing. Skips already processed events to prevent duplicate ledger updates.
-* **Event Handlers**: Listens for `payment.captured` and `order.paid` to ensure project stage updates proceed even if the client closes their browser tab before client-side verification finishes.
+* **Raw Body HMAC Validation**: Verifies HTTP header `x-razorpay-signature` against raw request body using `RAZORPAY_WEBHOOK_SECRET` (or `RAZORPAY_KEY_SECRET` fallback).
+* **Claim-and-Release Idempotency (`processed_webhooks`)**: Inserts `event_id` into `processed_webhooks` before mutating state. Duplicate deliveries return `200 { duplicate: true }`. If any settlement write fails mid-flight, `releaseEventClaim()` deletes the claim before returning `500` so Razorpay's retry can settle instead of being dropped as duplicate.
+* **Handled Events**:
+  1. `payment.captured`, `order.paid`, `invoice.paid`:
+     - Settles Playground digital orders (`playground_orders` + `playground_licenses` + fulfillment email/GitHub invite).
+     - Marks matching `invoices` rows `paid` with `paid_at` and `razorpay_payment_id`.
+     - Advances `client_scopes` milestones (`deposit_paid`, `beta_paid`, `balance_paid`, `is_fully_paid`, `delivery_stage`, `sow_hash`) and change orders (`scope_change_orders`).
+     - Provisions Retriever tenant + indexes SOW markdown on deposit capture.
+     - Calls the `service_role`-only `increment_promo_code_usage` RPC when `scope.metadata.promoCode.code` is present.
+     - Sends Resend payment receipt & admin alert emails.
+  2. `subscription.charged`, `subscription.activated`, `subscription.halted`, `subscription.cancelled`: Updates `rag_subscriptions`, `rag_tenants.plan_tier`, and Care Plan maintenance status.
 
 ---
 
-## **Database Schema ([`supabase_schema.sql`](../supabase_schema.sql))**
+### 4. **Promo Code Engine**: [`src/lib/promo.ts`](../src/lib/promo.ts), [`/api/scoping/validate-promo`](../src/app/api/scoping/validate-promo/route.ts), [`/api/admin/promo-codes`](../src/app/api/admin/promo-codes/route.ts)
 
-### 4. **Invoice Creation Endpoint**: [`POST /api/client/create-razorpay-invoice`](../src/app/api/client/create-razorpay-invoice/route.ts)
+* **Admin Management (`/admin` → Promo Codes tab)**: [`PromoCodesTab.tsx`](../src/components/admin/PromoCodesTab.tsx) lets admins list, create (`POST`), edit (`PATCH`), and soft-activate/deactivate codes via bearer-authenticated `/api/admin/promo-codes`. Hard delete is intentionally omitted so `used_count` redemption history stays intact (`maxUses` cannot be lowered below `used_count`).
+* **Server-Side Validation (`validatePromoCodeServer`)**: Checks `promo_codes` in Supabase (bundled fallback is disabled in `production`) for `is_active`, `expires_at`, `used_count < max_uses`, and currency compatibility (`ALL`, `INR`, `USD`).
+* **Anti-Tampering Flow**:
+  1. Client applies code in `/scoping` ([`ArchitectureCartDrawer.tsx`](../src/components/Intake/ArchitectureCartDrawer.tsx)) or `/dashboard` ([`ScopeEditorModal.tsx`](../src/components/ClientDashboard/ScopeEditorModal.tsx)) → previewed via `POST /api/scoping/validate-promo`.
+  2. On [`POST /api/client/save-scope`](../src/app/api/client/save-scope/route.ts), the server computes gross subtotal from the active pricing catalog, re-runs `validatePromoCodeServer()`, and saves the authoritative discounted total + `metadata.promoCode`.
+  3. Only when `/api/webhooks/razorpay` settles a verified deposit does `increment_promo_code_usage` increment `promo_codes.used_count` by 1.
+
+---
+
+### 5. **Invoice Creation Endpoint**: [`POST /api/client/create-razorpay-invoice`](../src/app/api/client/create-razorpay-invoice/route.ts)
 
 * **Authentication**: Requires valid session token via `Authorization: Bearer <token>`.
-* **GST & Tax Rules**: Automatically calculates Intra-State (CGST 9% + SGST 9%) vs Inter-State (IGST 18%) tax based on `place_of_supply`. Standard SAC code `998314` applied for IT engineering services.
-* **International Currency**: International currencies (`USD`, `EUR`, `GBP`, etc.) reset tax rates to 0% as per Razorpay non-GST invoice rules.
-* **Razorpay Invoices API Sync**: Posts invoice details to `https://api.razorpay.com/v1/invoices` when server credentials are configured.
-* **Invoice Record**: Inserts an `issued` record into the `invoices` table with line items, tax breakup, terms, notes, and payment URL.
+* **GST & Tax Rules**: Calculates Intra-State (CGST 9% + SGST 9%) vs Inter-State (IGST 18%) based on `place_of_supply` when `SELLER_CONFIG.gstin` is configured (SAC `998314`); international currencies reset tax to 0%.
+* **Razorpay Invoices API Sync**: Posts invoice details to `https://api.razorpay.com/v1/invoices` and stores the `issued` row in `invoices`.
 
-### 5. **Invoice Retrieval Endpoint**: [`GET /api/client/get-invoices`](../src/app/api/client/get-invoices/route.ts)
+---
+
+### 6. **Invoice Retrieval Endpoint**: [`GET /api/client/get-invoices`](../src/app/api/client/get-invoices/route.ts)
 
 * **Authentication**: Session-gated via JWT bearer token.
 * **Scope Isolation**: Returns invoices belonging strictly to the verified client email (`customer_email`).
 
 ---
 
-### 6. **Subscription Creation Endpoint**: [`POST /api/client/create-razorpay-subscription`](../src/app/api/client/create-razorpay-subscription/route.ts)
+### 7. **Subscription Creation Endpoint**: [`POST /api/client/create-razorpay-subscription`](../src/app/api/client/create-razorpay-subscription/route.ts)
 
-* **Authentication**: Requires valid session token via `Authorization: Bearer <token>` verified by `getVerifiedSessionEmail`.
-* **Subscription Plan Initialization**: Sends a POST request to `https://api.razorpay.com/v1/subscriptions` with `plan_id` (e.g., `plan_starter_inr`), `total_count`, and client metadata notes.
-* **Mock Mode Fallback**: Provides automatic mock subscription ID response in development or offline environments when Razorpay keys are not configured.
-* **Response**: Returns `{ subscriptionId, planId, status, keyId }`.
+* **Authentication**: Requires valid Supabase session token in production (verified via `getVerifiedSessionUser` / `getVerifiedSessionEmail`).
+* **Plan Support**: Resolves Retriever SaaS tiers (`starter`, `pro`, `business`) and Care Plan retainers (`care_*`) via `resolveOrCreateRazorpayPlanId` (`src/lib/subscriptionPlans.ts`), then creates the subscription on `https://api.razorpay.com/v1/subscriptions`. Fails explicitly (`500`) if Razorpay credentials are absent (no simulated mock fallback).
+
+---
+
+### 8. **Subscription Verification Endpoint**: [`POST /api/client/verify-razorpay-subscription`](../src/app/api/client/verify-razorpay-subscription/route.ts)
+
+* **Authentication**: Session-gated via JWT bearer token.
+* **Subscription Signature Verification**: Verifies `HMAC-SHA256(KEY_SECRET, "${razorpayPaymentId}|${razorpaySubscriptionId}")` using `crypto.timingSafeEqual`, updates `rag_tenants.plan_tier` / `rag_subscriptions` (or Care Plan scope state), syncs quota with the Retriever engine, and sends confirmation notifications.
 
 ---
 
@@ -161,82 +184,62 @@ CREATE TABLE IF NOT EXISTS processed_webhooks (
 );
 ```
 
----
+### **`promo_codes` Table**
 
-## **SaaS Subscriptions Architecture (Retriever AI SaaS)**
+```sql
+CREATE TABLE IF NOT EXISTS promo_codes (
+  code VARCHAR(50) PRIMARY KEY,
+  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed')),
+  discount_value NUMERIC NOT NULL,
+  currency VARCHAR(10) DEFAULT 'ALL',
+  max_uses INTEGER DEFAULT NULL,
+  used_count INTEGER DEFAULT 0,
+  is_active BOOLEAN DEFAULT TRUE,
+  expires_at TIMESTAMPTZ DEFAULT NULL,
+  partner_id VARCHAR(100) DEFAULT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
 
-### 6. **SaaS Subscription Creation Endpoint**: [`POST /api/client/create-razorpay-subscription`](../src/app/api/client/create-razorpay-subscription/route.ts)
-
-* **Authentication**: Requires valid session token via `Authorization: Bearer <token>` verified by `getVerifiedSessionEmail`.
-* **Plan Tier Configuration**: Supports `starter`, `pro`, and `business` tiers with predefined plan IDs (`RAZORPAY_PLAN_STARTER`, `RAZORPAY_PLAN_PRO`, `RAZORPAY_PLAN_BUSINESS`).
-* **Razorpay Subscriptions API Integration**:
-  - Sends an authenticated `POST` to `https://api.razorpay.com/v1/subscriptions` with `plan_id`, `total_count: 12` (annual), `quantity: 1`, `customer_notify: 1`.
-  - Attaches metadata notes: `tenant_id`, `client_email`, `plan_tier`.
-* **Response**: Returns `{ subscriptionId, planTier, keyId }`.
-
----
-
-### 7. **SaaS Subscription Verification Endpoint**: [`POST /api/client/verify-razorpay-subscription`](../src/app/api/client/verify-razorpay-subscription/route.ts)
-
-* **Authentication**: Session-gated via JWT bearer token.
-* **Subscription Signature Verification**:
-  - Computes HMAC-SHA256 signature using `crypto.timingSafeEqual`:
-    ```ts
-    const expectedSignature = crypto
-      .createHmac("sha256", KEY_SECRET)
-      .update(`${razorpayPaymentId}|${razorpaySubscriptionId}`)
-      .digest("hex");
-    ```
-* **Immediate Soft Paywall Unlock**:
-  - Updates Supabase `rag_tenants.plan_tier` to the purchased tier (`pro` / `business`).
-  - Upserts `rag_subscriptions` with active billing cycle dates (`current_period_end`).
-  - Calls Oracle Cloud Retriever Engine (`PATCH /v1/admin/tenants/{id}`) to adjust live inference token allowances.
-
----
-
-### 8. **Subscription Webhook Lifecycle Events** ([`POST /api/webhooks/razorpay`](../src/app/api/webhooks/razorpay/route.ts))
-
-The webhook handler listens for the authoritative asynchronous events from Razorpay:
-1. `subscription.charged`: Renewal or upfront subscription payment success. Extends subscription expiry date, refreshes quota, logs invoice in `invoices` table.
-2. `subscription.activated`: Transition from trial/pending to active status.
-3. `subscription.halted`: Payment failure after retry attempts. Downgrades `rag_tenants.plan_tier` to `starter` and enables soft paywall warning.
-4. `subscription.cancelled`: Subscriber requested cancellation. Preserves access until `current_period_end`, then marks subscription cancelled.
+`increment_promo_code_usage(p_code TEXT)` is a `SECURITY DEFINER` RPC pinned to `public` search_path and granted strictly to `service_role` (revoked from `PUBLIC`, `anon`, and `authenticated`).
 
 ---
 
 ## **Security & Compliance Controls**
 
-1. **Row-Level Security (RLS)**:
-   - `invoices` table has SELECT RLS enabled: clients can read only invoices belonging to their client ID (`auth.jwt() ->> 'email' = client_email`).
-   - Writes to `invoices` and `processed_webhooks` are restricted strictly to server routes using `SUPABASE_SERVICE_ROLE_KEY`.
+1. **Row-Level Security (RLS) & Grants**:
+   - Clients can `SELECT` only their own `invoices` rows (`client_email` / JWT email); writes to `invoices`, `processed_webhooks`, and `promo_codes` are restricted to server routes using `SUPABASE_SERVICE_ROLE_KEY`.
+   - `promo_codes` has zero public/client `SELECT` policies so unpublished/partner codes cannot be enumerated from the browser.
 2. **Content Security Policy (CSP)**:
-   - `next.config.ts` includes `https://checkout.razorpay.com`, `https://api.razorpay.com`, and `https://lumberjack.razorpay.com` across `script-src`, `style-src`, `img-src`, `connect-src`, and `frame-src`.
+   - `next.config.ts` permits `https://checkout.razorpay.com`, `https://api.razorpay.com`, `https://lumberjack.razorpay.com`, and `https://rzp.io` across `script-src`, `style-src`, `img-src`, `connect-src`, and `frame-src`.
 3. **Environment Variables**:
-   - `NEXT_PUBLIC_RAZORPAY_KEY_ID`: Public key for client modal initialization.
-   - `RAZORPAY_KEY_SECRET`: Private secret for server authentication and HMAC signatures.
-   - `RAZORPAY_WEBHOOK_SECRET`: Secret for webhook payload verification.
+   - `NEXT_PUBLIC_RAZORPAY_KEY_ID` (public key for Checkout modal).
+   - `RAZORPAY_KEY_SECRET` (server-only key for Razorpay REST API + payment/subscription HMAC).
+   - `RAZORPAY_WEBHOOK_SECRET` (server-only secret for `x-razorpay-signature` verification).
+   - `USD_TO_INR_RATE` (optional settlement FX override used by `getSettlementFxRate()`).
 
 ---
 
 ## **Automated Testing**
 
-Unit and integration tests are maintained in [`src/app/api/__tests__/razorpay.test.ts`](../src/app/api/__tests__/razorpay.test.ts):
-- Authorization rejection (401 without Bearer token).
-- Input validation (400 on missing scope code).
-- Order creation & price lookup verification.
-- HMAC signature mismatch rejection (400).
-- Successful payment verification & DB milestone advance.
-- Webhook signature validation & idempotency checks.
+Payment, webhook, promo, and polling tests are maintained across:
+- [`src/app/api/__tests__/razorpay.test.ts`](../src/app/api/__tests__/razorpay.test.ts) — order creation, signature verification `202` response, and auth/ownership checks.
+- [`src/app/api/__tests__/razorpay-webhook.test.ts`](../src/app/api/__tests__/razorpay-webhook.test.ts) — signature rejection, idempotent replay, and `processed_webhooks` claim release on settlement failure.
+- [`src/app/api/__tests__/validate-promo.test.ts`](../src/app/api/__tests__/validate-promo.test.ts) & [`src/app/api/__tests__/admin-promo-codes.test.ts`](../src/app/api/__tests__/admin-promo-codes.test.ts) — promo code validation rules, production fallback guard, and admin CRUD.
+- [`src/app/api/__tests__/client-change-orders.test.ts`](../src/app/api/__tests__/client-change-orders.test.ts) — change order invoicing and checkout flows.
+- [`src/lib/__tests__/paymentPolling.test.ts`](../src/lib/__tests__/paymentPolling.test.ts) & [`src/app/dashboard/__tests__/payment-polling.test.tsx`](../src/app/dashboard/__tests__/payment-polling.test.tsx) — 90s polling timeout recovery, unmount cancellation, and UI state updates.
 
 ---
 
 ## **Related Architecture & Cross-References**
 
-- [50% Scope Deposit Escrow & CPQ Math](25_SOTA_Scoping_Engine_PRD.md)
+- [Client Workspace & Escrow Ledger PRD](27_Client_Workspace_and_Escrow_Ledger_PRD.md)
 - [Client Workspace Invoice Ledger](09_Section_Specifications/13_Client_Workspace_Dashboard.md)
-- [HMAC Signature Verification & Webhooks](16_Security_and_Privacy.md)
-- [RAG SaaS Subscriptions Billing](24_RAG_App_Studio_PRD.md)
-- [Payment Milestones (M64, M67)](UNIFIED_MASTER_ROADMAP.md)
 - [Architecture Node: Create Order API](architecture_nodes/API_client_create_razorpay_order.md)
 - [Architecture Node: Verify Payment API](architecture_nodes/API_client_verify_razorpay_payment.md)
+- [Architecture Node: Razorpay Webhook API](architecture_nodes/API_webhooks_razorpay.md)
+- [Architecture Node: Admin Promo Codes API](architecture_nodes/API_admin_promo_codes.md)
+- [Architecture Node: Validate Promo API](architecture_nodes/API_scoping_validate_promo.md)
 - [Architecture Node: Invoices Schema](architecture_nodes/Schema_invoices.md)
+- [Architecture Node: Promo Codes Schema](architecture_nodes/Schema_promo_codes.md)
