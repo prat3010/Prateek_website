@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { m } from 'framer-motion';
+import { useLenis } from 'lenis/react';
 import { useAuth } from '@/context/AuthContext';
+import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
 import {
   ShieldCheck,
   ShieldAlert,
-  LogOut,
   Users,
   Send,
   Sparkles,
@@ -218,6 +219,8 @@ export interface AdminScopingTraceRecord {
 
 export default function AdminControlCenter() {
   const { user, loading: authLoading, loginWithGoogle, logout, getAccessToken } = useAuth();
+  const lenis = useLenis();
+  const drawerRef = useRef<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'>('prospects');
   
   // Leads state
@@ -254,9 +257,13 @@ export default function AdminControlCenter() {
         if (Array.isArray(data.traces)) {
           setScopingTraces(data.traces);
         }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionMessage({ text: err.error || 'Failed to load scoping leads.', isError: true });
       }
     } catch (err) {
       console.error('Failed to fetch intake leads:', err);
+      setActionMessage({ text: 'Network error loading scoping leads.', isError: true });
     } finally {
       setLoadingIntakeLeads(false);
     }
@@ -290,9 +297,13 @@ export default function AdminControlCenter() {
       if (res.ok) {
         const data = await res.json();
         setSubscribers(data.subscribers || []);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionMessage({ text: err.error || 'Failed to load subscribers.', isError: true });
       }
     } catch (err) {
       console.error('Failed to fetch subscribers:', err);
+      setActionMessage({ text: 'Network error loading subscribers.', isError: true });
     } finally {
       setLoadingSubscribers(false);
     }
@@ -310,9 +321,13 @@ export default function AdminControlCenter() {
         if (Array.isArray(data.allInvoices)) {
           setAllInvoices(data.allInvoices);
         }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionMessage({ text: err.error || 'Failed to load client scopes.', isError: true });
       }
     } catch (err) {
       console.error('Failed to fetch client scopes:', err);
+      setActionMessage({ text: 'Network error loading client scopes.', isError: true });
     }
   };
 
@@ -358,6 +373,26 @@ export default function AdminControlCenter() {
         }),
       });
       if (res.ok) {
+        setStageEdits((prev) => {
+          const next = { ...prev };
+          delete next[scope.scope_code];
+          return next;
+        });
+        setPaymentEdits((prev) => {
+          const next = { ...prev };
+          delete next[scope.scope_code];
+          return next;
+        });
+        setMaintenanceEdits((prev) => {
+          const next = { ...prev };
+          delete next[scope.scope_code];
+          return next;
+        });
+        setDeliverableEdits((prev) => {
+          const next = { ...prev };
+          delete next[scope.scope_code];
+          return next;
+        });
         setActionMessage({ text: `Updated milestone, payments & deliverables for Scope #${scope.scope_code}!` });
         await fetchClientScopes();
       } else {
@@ -408,9 +443,13 @@ export default function AdminControlCenter() {
       if (res.ok) {
         const data = await res.json();
         setLeads(data.leads || []);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setActionMessage({ text: err.error || 'Failed to load outreach leads.', isError: true });
       }
     } catch (err) {
       console.error('Failed to fetch leads:', err);
+      setActionMessage({ text: 'Network error loading outreach leads.', isError: true });
     } finally {
       setLoadingLeads(false);
     }
@@ -455,6 +494,9 @@ export default function AdminControlCenter() {
         }
       }).catch(err => {
         console.error('Failed to load admin data:', err);
+        if (isMounted) {
+          setActionMessage({ text: 'Failed to load initial admin workspace data.', isError: true });
+        }
       });
     }
     return () => { isMounted = false; };
@@ -469,15 +511,47 @@ export default function AdminControlCenter() {
 
   useEffect(() => {
     if (!selectedLeadForDrawer) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    lenis?.stop();
+
+    const drawerEl = drawerRef.current;
+    const focusableSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const focusTimer = setTimeout(() => {
+      const firstFocusable = drawerEl?.querySelector<HTMLElement>(focusableSelector);
+      firstFocusable?.focus();
+    }, 0);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectedLeadForDrawer(null);
         setLeadPitchDraft(null);
+        return;
+      }
+      if (e.key === 'Tab' && drawerEl) {
+        const focusables = Array.from(drawerEl.querySelectorAll<HTMLElement>(focusableSelector));
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedLeadForDrawer]);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      lenis?.start();
+      previousFocus?.focus?.();
+    };
+  }, [selectedLeadForDrawer, lenis]);
 
   const handleGenerateLeadPitch = async (lead: IntakeLeadRecord) => {
     setIsGeneratingPitch(true);
@@ -624,6 +698,7 @@ export default function AdminControlCenter() {
             This workspace is protected. Sign in with your administrator Google account to access client ledgers and outreach controls.
           </p>
           <button
+            type="button"
             onClick={() => loginWithGoogle('/admin')}
             className={styles.primaryBtn}
             style={{ width: '100%', justifyContent: 'center' }}
@@ -647,7 +722,7 @@ export default function AdminControlCenter() {
           <p className={styles.authSubtitle}>
             Logged in as <strong>{user.email}</strong>. This email does not have administrator privileges for Prateeq Sharma Workspace.
           </p>
-          <button onClick={logout} className={styles.secondaryBtn} style={{ width: '100%', justifyContent: 'center' }}>
+          <button type="button" onClick={logout} className={styles.secondaryBtn} style={{ width: '100%', justifyContent: 'center' }}>
             Sign Out &amp; Switch Account
           </button>
         </div>
@@ -658,40 +733,60 @@ export default function AdminControlCenter() {
   // 3. Authorized Admin Control Center Dashboard
   const pendingLeads = leads.filter(l => l.status === 'pending');
   const approvedLeads = leads.filter(l => l.status === 'approved');
+  const ADMIN_TABS: Array<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'> = [
+    'prospects',
+    'clients',
+    'accounts',
+    'messages',
+    'promos',
+    'subscribers',
+    'leads',
+  ];
+
+  const handleTabKeyDown = (e: React.KeyboardEvent, current: (typeof ADMIN_TABS)[number]) => {
+    const idx = ADMIN_TABS.indexOf(current);
+    if (idx === -1) return;
+    let nextTab: (typeof ADMIN_TABS)[number] | null = null;
+    if (e.key === 'ArrowRight') nextTab = ADMIN_TABS[(idx + 1) % ADMIN_TABS.length];
+    else if (e.key === 'ArrowLeft') nextTab = ADMIN_TABS[(idx - 1 + ADMIN_TABS.length) % ADMIN_TABS.length];
+    else if (e.key === 'Home') nextTab = ADMIN_TABS[0];
+    else if (e.key === 'End') nextTab = ADMIN_TABS[ADMIN_TABS.length - 1];
+    if (nextTab) {
+      e.preventDefault();
+      setActiveTab(nextTab);
+      document.getElementById(`admin-tab-${nextTab}`)?.focus();
+    }
+  };
 
   return (
     <div className={styles.wrapper}>
       <div className={styles.container}>
         {/* Header Navigation */}
         <div className={styles.header}>
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className={styles.headerLinks}>
             <Link href="/analytics" className={styles.backLink}>
-              <ArrowLeft size={18} />
+              <ArrowLeft size={18} aria-hidden="true" />
               <span>Public Visitor Analytics</span>
             </Link>
             <Link href="/dashboard?preview=client" className={styles.backLink}>
-              <Users size={16} />
+              <Users size={16} aria-hidden="true" />
               <span>Preview Client Portal</span>
             </Link>
             <a
               href="https://admin.rag.prateeq.in"
               target="_blank"
               rel="noopener noreferrer"
-              className={styles.backLink}
-              style={{ color: 'var(--pop-blue)', fontWeight: 600 }}
+              className={`${styles.backLink} ${styles.retrieverPortalLink}`}
             >
-              <Zap size={16} />
+              <Zap size={16} aria-hidden="true" />
               <span>Retriever SaaS Portal (admin.rag.prateeq.in)</span>
             </a>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div className={styles.headerMeta}>
             <div className={styles.badge}>
-              <ShieldCheck size={14} />
+              <ShieldCheck size={14} aria-hidden="true" />
               <span>Admin Verified: {user.email}</span>
             </div>
-            <button onClick={logout} className={styles.logoutBtn} aria-label="Sign Out" title="Sign Out">
-              <LogOut size={16} />
-            </button>
           </div>
         </div>
 
@@ -704,9 +799,16 @@ export default function AdminControlCenter() {
         </div>
 
         {/* Workspace Tabs */}
-        <div className={styles.tabContainer}>
+        <nav className={styles.tabContainer} role="tablist" aria-label="Admin sections">
           <button
+            id="admin-tab-prospects"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'prospects' ? 0 : -1}
+            aria-selected={activeTab === 'prospects'}
+            aria-controls="admin-panel-prospects"
             onClick={() => setActiveTab('prospects')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'prospects')}
             className={`${styles.tabBtn} ${activeTab === 'prospects' ? styles.tabActive : ''}`}
           >
             {activeTab === 'prospects' && (
@@ -716,11 +818,18 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <Sparkles size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <Sparkles size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Autonomous Outreach ({pendingLeads.length})</span>
           </button>
           <button
+            id="admin-tab-clients"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'clients' ? 0 : -1}
+            aria-selected={activeTab === 'clients'}
+            aria-controls="admin-panel-clients"
             onClick={() => setActiveTab('clients')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'clients')}
             className={`${styles.tabBtn} ${activeTab === 'clients' ? styles.tabActive : ''}`}
           >
             {activeTab === 'clients' && (
@@ -730,11 +839,18 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <Users size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <Users size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Client Scopes &amp; Ledgers ({clients.length})</span>
           </button>
           <button
+            id="admin-tab-accounts"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'accounts' ? 0 : -1}
+            aria-selected={activeTab === 'accounts'}
+            aria-controls="admin-panel-accounts"
             onClick={() => setActiveTab('accounts')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'accounts')}
             className={`${styles.tabBtn} ${activeTab === 'accounts' ? styles.tabActive : ''}`}
           >
             {activeTab === 'accounts' && (
@@ -744,11 +860,18 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <UserRound size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <UserRound size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Accounts</span>
           </button>
           <button
+            id="admin-tab-messages"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'messages' ? 0 : -1}
+            aria-selected={activeTab === 'messages'}
+            aria-controls="admin-panel-messages"
             onClick={() => setActiveTab('messages')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'messages')}
             className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabActive : ''}`}
           >
             {activeTab === 'messages' && (
@@ -758,11 +881,18 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <MessageSquare size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <MessageSquare size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Project Messages</span>
           </button>
           <button
+            id="admin-tab-promos"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'promos' ? 0 : -1}
+            aria-selected={activeTab === 'promos'}
+            aria-controls="admin-panel-promos"
             onClick={() => setActiveTab('promos')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'promos')}
             className={`${styles.tabBtn} ${activeTab === 'promos' ? styles.tabActive : ''}`}
           >
             {activeTab === 'promos' && (
@@ -772,11 +902,18 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <TicketPercent size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <TicketPercent size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Promo Codes</span>
           </button>
           <button
+            id="admin-tab-subscribers"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'subscribers' ? 0 : -1}
+            aria-selected={activeTab === 'subscribers'}
+            aria-controls="admin-panel-subscribers"
             onClick={() => setActiveTab('subscribers')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'subscribers')}
             className={`${styles.tabBtn} ${activeTab === 'subscribers' ? styles.tabActive : ''}`}
           >
             {activeTab === 'subscribers' && (
@@ -786,11 +923,18 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <Zap size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <Zap size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Retriever Subscribers ({subscribers.length})</span>
           </button>
           <button
+            id="admin-tab-leads"
+            type="button"
+            role="tab"
+            tabIndex={activeTab === 'leads' ? 0 : -1}
+            aria-selected={activeTab === 'leads'}
+            aria-controls="admin-panel-leads"
             onClick={() => setActiveTab('leads')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'leads')}
             className={`${styles.tabBtn} ${activeTab === 'leads' ? styles.tabActive : ''}`}
           >
             {activeTab === 'leads' && (
@@ -800,108 +944,106 @@ export default function AdminControlCenter() {
                 transition={{ type: 'spring', stiffness: 400, damping: 32 }}
               />
             )}
-            <MessageSquare size={16} style={{ position: 'relative', zIndex: 1 }} />
+            <MessageSquare size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
             <span style={{ position: 'relative', zIndex: 1 }}>Scoping Leads &amp; Chats ({intakeLeads.length})</span>
           </button>
-        </div>
+        </nav>
 
         {actionMessage && (
-          <div className={actionMessage.isError ? styles.errorMessageBanner : styles.messageBanner}>
-            {actionMessage.isError ? <ShieldAlert size={16} /> : <CheckCircle2 size={16} />}
+          <div
+            className={actionMessage.isError ? styles.errorMessageBanner : styles.messageBanner}
+            role={actionMessage.isError ? 'alert' : 'status'}
+          >
+            {actionMessage.isError ? <ShieldAlert size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
             <span>{actionMessage.text}</span>
           </div>
         )}
 
+        <SectionErrorBoundary sectionName="Admin Control Center">
         {/* Tab 1: Autonomous Prospecting */}
         {activeTab === 'prospects' && (
-          <OutreachQueueTab {...{ handleGenerateProspects, loadingLeads, fetchLeads, pendingLeads, approvedLeads, parsePitchFormats, editingPitchId, setEditingPitchId, editedPitchText, setEditedPitchText, handleDispatch }} />
+          <div id="admin-panel-prospects" role="tabpanel" aria-labelledby="admin-tab-prospects">
+            <OutreachQueueTab {...{ handleGenerateProspects, loadingLeads, fetchLeads, pendingLeads, approvedLeads, parsePitchFormats, editingPitchId, setEditingPitchId, editedPitchText, setEditedPitchText, handleDispatch }} />
+          </div>
         )}
 
         {activeTab === 'clients' && (
-          <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+          <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
+            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+          </div>
         )}
 
         {activeTab === 'accounts' && (
-          <AccountsTab getAccessToken={getAccessToken} />
+          <div id="admin-panel-accounts" role="tabpanel" aria-labelledby="admin-tab-accounts">
+            <AccountsTab getAccessToken={getAccessToken} />
+          </div>
         )}
 
         {activeTab === 'messages' && (
-          <MessagesInboxTab getAccessToken={getAccessToken} />
+          <div id="admin-panel-messages" role="tabpanel" aria-labelledby="admin-tab-messages">
+            <MessagesInboxTab getAccessToken={getAccessToken} />
+          </div>
         )}
 
         {activeTab === 'promos' && (
-          <PromoCodesTab getAccessToken={getAccessToken} />
+          <div id="admin-panel-promos" role="tabpanel" aria-labelledby="admin-tab-promos">
+            <PromoCodesTab getAccessToken={getAccessToken} />
+          </div>
         )}
 
         {activeTab === 'subscribers' && (
-          <div>
+          <div id="admin-panel-subscribers" role="tabpanel" aria-labelledby="admin-tab-subscribers">
             <div className={styles.actionsBar}>
               <button
+                type="button"
                 onClick={fetchSubscribers}
                 disabled={loadingSubscribers}
                 className={styles.secondaryBtn}
               >
-                <RefreshCw size={16} />
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>{loadingSubscribers ? 'Refreshing...' : 'Refresh Subscribers'}</span>
               </button>
             </div>
 
             {subscribers.length === 0 ? (
               <div className={styles.emptyState}>
-                <Zap size={48} className={styles.emptyIcon} />
+                <Zap size={48} className={styles.emptyIcon} aria-hidden="true" />
                 <h3 className={styles.emptyTitle}>No Retriever Subscribers Yet</h3>
                 <p className={styles.emptySubtitle}>
                   Workspaces and paying subscribers from /rag and /rag/app will automatically appear here.
                 </p>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div className={styles.cardListStack}>
                 {subscribers.map((sub) => {
                   const isPaid = sub.isPaidSubscription;
                   const isExp = sub.isExpired;
-                  const tierColor =
+                  const tierBorderClass =
                     sub.planTier === 'business'
-                      ? '#8b5cf6'
+                      ? styles.tierBorderBusiness
                       : sub.planTier === 'pro'
-                      ? '#00E676'
-                      : '#38bdf8';
+                      ? styles.tierBorderPro
+                      : styles.tierBorderStarter;
+                  const tierPillClass =
+                    sub.planTier === 'business'
+                      ? styles.pillInfo
+                      : sub.planTier === 'pro'
+                      ? styles.pillSuccess
+                      : styles.pillDraft;
 
                   return (
                     <div
                       key={sub.id || sub.tenantId}
-                      className={styles.clientCard}
-                      style={{ borderLeft: `4px solid ${tierColor}` }}
+                      className={`${styles.clientCard} ${tierBorderClass}`}
                     >
                       <div className={styles.cardHeader}>
                         <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-text)' }}>
-                              {sub.workspaceName}
-                            </span>
-                            <span
-                              style={{
-                                padding: '2px 8px',
-                                borderRadius: '4px',
-                                fontSize: '0.72rem',
-                                fontWeight: 700,
-                                textTransform: 'uppercase',
-                                background: `${tierColor}20`,
-                                color: tierColor,
-                                border: `1px solid ${tierColor}60`,
-                              }}
-                            >
+                          <div className={styles.cardTitleRow}>
+                            <span className={styles.cardTitleText}>{sub.workspaceName}</span>
+                            <span className={tierPillClass} style={{ textTransform: 'uppercase' }}>
                               {sub.planTier}
                             </span>
-                            <span
-                              style={{
-                                padding: '2px 8px',
-                                borderRadius: '4px',
-                                fontSize: '0.72rem',
-                                fontWeight: 600,
-                                background: isExp ? 'rgba(239, 68, 68, 0.15)' : isPaid ? 'rgba(0, 230, 118, 0.15)' : 'rgba(255, 179, 0, 0.15)',
-                                color: isExp ? '#ef4444' : isPaid ? '#00E676' : '#FFB300',
-                              }}
-                            >
+                            <span className={isExp ? styles.pillDanger : isPaid ? styles.pillSuccess : styles.pillDraft}>
                               {isExp
                                 ? 'Expired / Cancelled'
                                 : isPaid
@@ -909,8 +1051,8 @@ export default function AdminControlCenter() {
                                 : `${sub.trialDaysRemaining}d Trial Remaining`}
                             </span>
                           </div>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-                            Owner: <strong style={{ color: 'var(--color-text)' }}>{sub.ownerEmail}</strong> • Tenant: <code style={{ fontSize: '0.75rem' }}>{sub.tenantId}</code>
+                          <div className={styles.cardSubMeta}>
+                            Owner: <strong>{sub.ownerEmail}</strong> • Tenant: <code>{sub.tenantId}</code>
                           </div>
                         </div>
 
@@ -921,26 +1063,28 @@ export default function AdminControlCenter() {
                           className={styles.secondaryBtn}
                           style={{ padding: '0.35rem 0.75rem', fontSize: '0.78rem' }}
                         >
-                          <Zap size={13} />
+                          <Zap size={13} aria-hidden="true" />
                           <span>Open Retriever Admin</span>
                         </a>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', marginTop: '0.75rem', fontSize: '0.82rem' }}>
-                        <div style={{ background: 'var(--surface-elevated)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-                          <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '0.72rem' }}>MONTHLY TOKENS</span>
+                      <div className={styles.metricsGrid}>
+                        <div className={styles.metricBox}>
+                          <span className={styles.metricLabel}>MONTHLY TOKENS</span>
                           <strong>{Number(sub.tokensUsedThisMonth).toLocaleString()}</strong> / {Number(sub.monthlyTokenLimit).toLocaleString()}
                         </div>
-                        <div style={{ background: 'var(--surface-elevated)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-                          <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '0.72rem' }}>RAZORPAY SUB ID</span>
-                          <span style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{sub.razorpaySubscriptionId || 'None (Free Trial)'}</span>
+                        <div className={styles.metricBox}>
+                          <span className={styles.metricLabel}>RAZORPAY SUB ID</span>
+                          <span style={{ fontFamily: 'var(--font-code, monospace)', fontSize: '0.78rem' }}>{sub.razorpaySubscriptionId || 'None (Free Trial)'}</span>
                         </div>
-                        <div style={{ background: 'var(--surface-elevated)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-                          <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '0.72rem' }}>API KEY PROVISIONED</span>
-                          <span style={{ color: sub.hasApiKey ? '#00E676' : '#FFB300' }}>{sub.hasApiKey ? '✓ Stored (ret_live_...)' : 'Pending Minting'}</span>
+                        <div className={styles.metricBox}>
+                          <span className={styles.metricLabel}>API KEY PROVISIONED</span>
+                          <span className={sub.hasApiKey ? styles.statusTextSuccess : styles.statusTextDraft}>
+                            {sub.hasApiKey ? '✓ Stored (ret_live_...)' : 'Pending Minting'}
+                          </span>
                         </div>
-                        <div style={{ background: 'var(--surface-elevated)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-                          <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '0.72rem' }}>JOINED</span>
+                        <div className={styles.metricBox}>
+                          <span className={styles.metricLabel}>JOINED</span>
                           <span>{sub.createdAt ? new Date(sub.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Unknown'}</span>
                         </div>
                       </div>
@@ -954,8 +1098,11 @@ export default function AdminControlCenter() {
 
         {/* Tab 4: Scoping Leads & Copilot Chats */}
         {activeTab === 'leads' && (
-          <IntakeLeadsTab {...{ fetchIntakeLeads, loadingIntakeLeads, intakeLeads, scopingTraces, setSelectedLeadForDrawer, setLeadPitchDraft }} />
+          <div id="admin-panel-leads" role="tabpanel" aria-labelledby="admin-tab-leads">
+            <IntakeLeadsTab {...{ fetchIntakeLeads, loadingIntakeLeads, intakeLeads, scopingTraces, setSelectedLeadForDrawer, setLeadPitchDraft }} />
+          </div>
         )}
+        </SectionErrorBoundary>
 
         {/* Lead Chat Transcript Drawer Modal */}
         {selectedLeadForDrawer && (
@@ -971,13 +1118,14 @@ export default function AdminControlCenter() {
               aria-labelledby="drawer-title"
             >
               <div
+                ref={drawerRef}
                 className={styles.drawerContainer}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className={styles.drawerHeader}>
                   <div>
                     <h3 id="drawer-title" className={styles.drawerTitle}>
-                      <Bot size={18} />
+                      <Bot size={18} aria-hidden="true" />
                       <span>Copilot Scoping Session Transcript</span>
                     </h3>
                     <p className={styles.drawerSubtitle}>
@@ -985,6 +1133,7 @@ export default function AdminControlCenter() {
                     </p>
                   </div>
                   <button
+                    type="button"
                     className={styles.drawerCloseBtn}
                     onClick={() => {
                       setSelectedLeadForDrawer(null);
@@ -996,7 +1145,7 @@ export default function AdminControlCenter() {
                   </button>
                 </div>
 
-                <div className={styles.drawerBody}>
+                <div className={styles.drawerBody} data-lenis-prevent>
                   {/* Lead Summary Bar */}
                   <div className={styles.leadDetailsSummary}>
                     <div className={styles.leadDetailItem}>
@@ -1018,34 +1167,21 @@ export default function AdminControlCenter() {
                   </div>
 
                   {/* Cognitive Observability & Agent Reasoning */}
-                  <div style={{
-                    margin: '0.75rem 0',
-                    padding: '0.75rem 1rem',
-                    background: 'rgba(59, 130, 246, 0.08)',
-                    border: '1px solid rgba(59, 130, 246, 0.25)',
-                    borderRadius: '8px',
-                    fontSize: '0.82rem',
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <strong style={{ color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Bot size={15} />
+                  <div className={styles.reasoningBox}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
+                      <strong className={styles.reasoningTitle}>
+                        <Bot size={15} aria-hidden="true" />
                         <span>Cognitive Intelligence &amp; Agent Reasoning</span>
                       </strong>
                       <div style={{ display: 'flex', gap: '6px', fontSize: '0.72rem' }}>
                         {selectedLeadForDrawer.visitor_country && selectedLeadForDrawer.visitor_country !== 'Unknown' && (
-                          <span style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }}>
-                            {selectedLeadForDrawer.visitor_country}
-                          </span>
+                          <span className={styles.pillNeutral}>{selectedLeadForDrawer.visitor_country}</span>
                         )}
                         {selectedLeadForDrawer.model_used && (
-                          <span style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }}>
-                            {selectedLeadForDrawer.model_used}
-                          </span>
+                          <span className={styles.pillNeutral}>{selectedLeadForDrawer.model_used}</span>
                         )}
                         {selectedLeadForDrawer.latency_ms ? (
-                          <span style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }}>
-                            {selectedLeadForDrawer.latency_ms}ms
-                          </span>
+                          <span className={styles.pillNeutral}>{selectedLeadForDrawer.latency_ms}ms</span>
                         ) : null}
                       </div>
                     </div>
@@ -1069,7 +1205,7 @@ export default function AdminControlCenter() {
                   <div className={styles.proposalSection}>
                     <div className={styles.proposalSectionHeader}>
                       <div className={styles.proposalHeaderTitle}>
-                        <Sparkles size={16} style={{ color: '#00E676' }} />
+                        <Sparkles size={16} className={styles.proposalSparklesIcon} aria-hidden="true" />
                         <span>AI Executive Proposal Drafter</span>
                       </div>
                       {!leadPitchDraft && (
@@ -1079,7 +1215,7 @@ export default function AdminControlCenter() {
                           onClick={() => handleGenerateLeadPitch(selectedLeadForDrawer)}
                           disabled={isGeneratingPitch}
                         >
-                          <Zap size={14} />
+                          <Zap size={14} aria-hidden="true" />
                           <span>{isGeneratingPitch ? 'Drafting Proposal with Gemini...' : 'Generate AI Proposal Draft'}</span>
                         </button>
                       )}
@@ -1099,8 +1235,9 @@ export default function AdminControlCenter() {
                         )}
 
                         <div className={styles.proposalInputGroup}>
-                          <label className={styles.proposalLabel}>Email Subject</label>
+                          <label htmlFor="proposal-subject-input" className={styles.proposalLabel}>Email Subject</label>
                           <input
+                            id="proposal-subject-input"
                             type="text"
                             className={styles.proposalSubjectInput}
                             value={leadPitchDraft.subject}
@@ -1113,8 +1250,9 @@ export default function AdminControlCenter() {
                         </div>
 
                         <div className={styles.proposalInputGroup}>
-                          <label className={styles.proposalLabel}>Email Body (Editable)</label>
+                          <label htmlFor="proposal-body-textarea" className={styles.proposalLabel}>Email Body (Editable)</label>
                           <textarea
+                            id="proposal-body-textarea"
                             className={styles.proposalTextarea}
                             rows={8}
                             value={leadPitchDraft.emailBody}
@@ -1132,26 +1270,14 @@ export default function AdminControlCenter() {
                             className={styles.copyProposalBtn}
                             onClick={handleCopyProposalToClipboard}
                           >
-                            {hasCopiedProposal ? <Check size={14} /> : <Copy size={14} />}
+                            {hasCopiedProposal ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                             <span>{hasCopiedProposal ? 'Copied to Clipboard!' : 'Copy Proposal'}</span>
                           </button>
 
                           {(!selectedLeadForDrawer.contact_email ||
                           !selectedLeadForDrawer.contact_email.includes('@') ||
                           selectedLeadForDrawer.contact_email.toLowerCase().endsWith('@unauthenticated.client')) ? (
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                fontSize: '0.8rem',
-                                color: '#f59e0b',
-                                background: 'rgba(245, 158, 11, 0.1)',
-                                border: '1px solid rgba(245, 158, 11, 0.25)',
-                                padding: '6px 12px',
-                                borderRadius: '6px',
-                              }}
-                            >
+                            <div className={styles.pillDraft}>
                               <span>Unauthenticated prospect (Email dispatch disabled)</span>
                             </div>
                           ) : (
@@ -1161,7 +1287,7 @@ export default function AdminControlCenter() {
                               onClick={handleSendLeadPitch}
                               disabled={isSendingPitch}
                             >
-                              <Send size={14} />
+                              <Send size={14} aria-hidden="true" />
                               <span>{isSendingPitch ? 'Dispatching via Resend...' : `Send to ${selectedLeadForDrawer.contact_email}`}</span>
                             </button>
                           )}
@@ -1172,7 +1298,7 @@ export default function AdminControlCenter() {
                             onClick={() => handleGenerateLeadPitch(selectedLeadForDrawer)}
                             disabled={isGeneratingPitch}
                           >
-                            <RefreshCw size={13} className={isGeneratingPitch ? 'animate-spin' : ''} />
+                            <RefreshCw size={13} aria-hidden="true" className={isGeneratingPitch ? 'animate-spin' : ''} />
                             <span>Regenerate</span>
                           </button>
                         </div>

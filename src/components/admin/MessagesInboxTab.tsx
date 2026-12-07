@@ -183,8 +183,8 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
   return (
     <div>
       <div className={styles.actionsBar}>
-        <button onClick={() => void loadThreads()} className={styles.secondaryBtn} disabled={isLoadingThreads}>
-          <RefreshCw size={16} />
+        <button type="button" onClick={() => void loadThreads()} className={styles.secondaryBtn} disabled={isLoadingThreads}>
+          <RefreshCw size={16} aria-hidden="true" />
           <span>{isLoadingThreads ? 'Refreshing…' : 'Refresh Inbox'}</span>
         </button>
       </div>
@@ -202,7 +202,7 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
         </div>
       ) : (
         <div className={styles.inboxLayout}>
-          <aside className={styles.inboxList} aria-label="Conversations">
+          <aside className={styles.inboxList} aria-label="Conversations" data-lenis-prevent>
             {threads.map((thread) => (
               <button
                 key={thread.scopeCode}
@@ -238,7 +238,7 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
                   </div>
                 </header>
 
-                <div className={styles.inboxThreadScroll}>
+                <div className={styles.inboxThreadScroll} data-lenis-prevent>
                   {isLoadingThread && messages.length === 0 ? (
                     <p className={styles.inboxEmpty}>Loading conversation…</p>
                   ) : messages.length === 0 ? (

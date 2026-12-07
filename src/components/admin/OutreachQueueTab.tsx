@@ -47,12 +47,12 @@ export function OutreachQueueTab(props: any) {
   return (
           <div>
             <div className={styles.actionsBar}>
-              <button onClick={handleGenerateProspects} disabled={loadingLeads} className={styles.primaryBtn}>
-                <Sparkles size={16} />
+              <button type="button" onClick={handleGenerateProspects} disabled={loadingLeads} className={styles.primaryBtn}>
+                <Sparkles size={16} aria-hidden="true" />
                 <span>{loadingLeads ? 'Prospecting Web...' : 'Run AI Prospector'}</span>
               </button>
-              <button onClick={fetchLeads} className={styles.secondaryBtn}>
-                <RefreshCw size={16} />
+              <button type="button" onClick={fetchLeads} className={styles.secondaryBtn}>
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>Refresh Queue</span>
               </button>
             </div>
@@ -124,18 +124,20 @@ export function OutreachQueueTab(props: any) {
                         {editingPitchId === lead.id ? (
                           <>
                             <button
+                              type="button"
                               onClick={() => setEditingPitchId(null)}
                               className={styles.editBtn}
                             >
                               Cancel
                             </button>
-                            <button onClick={() => handleDispatch(lead.id, 'approve')} className={styles.approveBtn}>
-                              <Send size={14} /> {lead.email ? 'Save & Dispatch Email' : 'Save & Approve for Manual Apply'}
+                            <button type="button" onClick={() => handleDispatch(lead.id, 'approve')} className={styles.approveBtn}>
+                              <Send size={14} aria-hidden="true" /> {lead.email ? 'Save & Dispatch Email' : 'Save & Approve for Manual Apply'}
                             </button>
                           </>
                         ) : (
                           <>
                             <button
+                              type="button"
                               onClick={() => {
                                 setEditingPitchId(lead.id);
                                 setEditedPitchText(formats.email || lead.ai_generated_pitch);
@@ -144,11 +146,11 @@ export function OutreachQueueTab(props: any) {
                             >
                               Edit Pitch
                             </button>
-                            <button onClick={() => handleDispatch(lead.id, 'reject')} className={styles.rejectBtn}>
-                              <X size={14} /> Dismiss
+                            <button type="button" onClick={() => handleDispatch(lead.id, 'reject')} className={styles.rejectBtn}>
+                              <X size={14} aria-hidden="true" /> Dismiss
                             </button>
-                            <button onClick={() => handleDispatch(lead.id, 'approve')} className={styles.approveBtn}>
-                              <Send size={14} /> {lead.email ? '1-Click Approve & Send' : 'Approve for Manual Apply'}
+                            <button type="button" onClick={() => handleDispatch(lead.id, 'approve')} className={styles.approveBtn}>
+                              <Send size={14} aria-hidden="true" /> {lead.email ? '1-Click Approve & Send' : 'Approve for Manual Apply'}
                             </button>
                           </>
                         )}
@@ -194,17 +196,18 @@ export function OutreachQueueTab(props: any) {
                         </div>
                         <div className={styles.cardFooter}>
                           <button
+                            type="button"
                             onClick={() => handleCopyPitch(lead.id, pitchBody)}
                             className={styles.editBtn}
                           >
-                            {copiedLeadId === lead.id ? <Check size={14} /> : <Copy size={14} />}
+                            {copiedLeadId === lead.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                             {copiedLeadId === lead.id ? ' Copied' : ' Copy Pitch'}
                           </button>
-                          <button onClick={() => handleDispatch(lead.id, 'reject')} className={styles.rejectBtn}>
-                            <X size={14} /> Dismiss
+                          <button type="button" onClick={() => handleDispatch(lead.id, 'reject')} className={styles.rejectBtn}>
+                            <X size={14} aria-hidden="true" /> Dismiss
                           </button>
-                          <button onClick={() => handleDispatch(lead.id, 'mark_sent')} className={styles.approveBtn}>
-                            <CheckCircle2 size={14} /> Mark Applied
+                          <button type="button" onClick={() => handleDispatch(lead.id, 'mark_sent')} className={styles.approveBtn}>
+                            <CheckCircle2 size={14} aria-hidden="true" /> Mark Applied
                           </button>
                         </div>
                       </div>

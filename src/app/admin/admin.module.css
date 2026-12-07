@@ -2,7 +2,7 @@
   min-height: 100vh;
   background-color: var(--color-bg);
   color: var(--color-text);
-  padding: 40px 24px;
+  padding: 5.5rem 1.5rem 4rem;
 }
 
 .container {
@@ -14,7 +14,28 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 24px;
+}
+
+.headerLinks {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.headerMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.retrieverPortalLink {
+  color: var(--badge-active-text);
+  font-weight: 600;
 }
 
 .backLink {
@@ -210,11 +231,58 @@
 
 .emptyState {
   background-color: var(--surface-card);
-  border: 1px dashed var(--surface-glass-border);
+  border: 1.5px dashed var(--surface-glass-border);
   border-radius: 12px;
-  padding: 40px;
+  padding: 40px 24px;
   text-align: center;
   color: var(--color-text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.emptyIcon {
+  color: var(--color-text-muted);
+  opacity: 0.75;
+}
+
+.emptyTitle {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.emptySubtitle {
+  margin: 0;
+  font-size: 13px;
+  max-width: 52ch;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.clientCard {
+  background-color: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-glass);
+}
+
+.tierBorderBusiness {
+  border-left: 4px solid var(--badge-info-text);
+}
+
+.tierBorderPro {
+  border-left: 4px solid var(--badge-success-text);
+}
+
+.tierBorderStarter {
+  border-left: 4px solid var(--badge-active-text);
 }
 
 .queueGrid {
@@ -303,9 +371,14 @@
   color: var(--color-text);
   font-size: 13px;
   line-height: 1.6;
-  outline: none;
   resize: vertical;
   font-family: inherit;
+}
+
+.pitchTextarea:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .cardFooter {
@@ -353,19 +426,24 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  background-color: var(--badge-success-text);
-  color: var(--pop-white);
+  background-color: #15803d;
+  color: #ffffff;
   border: none;
   padding: 8px 16px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
 }
 
-.approveBtn:hover {
-  opacity: 0.9;
+.approveBtn:hover:not(:disabled) {
+  background-color: #166534;
+}
+
+.approveBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Auth Gate UI */
@@ -520,7 +598,7 @@
 }
 
 .drawerCloseBtn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-secondary);
   color: var(--color-text);
 }
 
@@ -535,14 +613,14 @@
 
 .chatBubbleUser {
   align-self: flex-end;
-  background: var(--color-primary, #2563eb);
-  color: #fff;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
   border-radius: 12px 12px 2px 12px;
   padding: 10px 14px;
   max-width: 85%;
   font-size: 13px;
   line-height: 1.5;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-glass);
 }
 
 .chatBubbleAssistant {
@@ -581,7 +659,7 @@
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px;
   padding: 12px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--surface-secondary);
   border: 1px solid var(--surface-glass-border);
   border-radius: 8px;
   margin-bottom: 12px;
@@ -608,8 +686,8 @@
 
 /* AI Executive Proposal Drafter */
 .proposalSection {
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(0, 230, 118, 0.25);
+  background: var(--surface-secondary);
+  border: 1px solid var(--badge-success-border);
   border-radius: 10px;
   padding: 14px;
   margin-bottom: 8px;
@@ -635,23 +713,27 @@
   color: var(--color-text);
 }
 
+.proposalSparklesIcon {
+  color: var(--badge-success-text);
+}
+
 .generateProposalBtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #00E676;
-  color: #000;
+  background: #15803d;
+  color: #ffffff;
   border: none;
   border-radius: 6px;
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, transform 0.2s ease;
 }
 
 .generateProposalBtn:hover:not(:disabled) {
-  background: #00c864;
+  background: #166534;
   transform: translateY(-1px);
 }
 
@@ -681,9 +763,9 @@
 }
 
 .painPointPill {
-  background: rgba(0, 230, 118, 0.12);
-  border: 1px solid rgba(0, 230, 118, 0.25);
-  color: #00E676;
+  background: var(--badge-success-bg);
+  border: 1px solid var(--badge-success-border);
+  color: var(--badge-success-text);
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -703,7 +785,7 @@
 }
 
 .proposalSubjectInput {
-  background: var(--surface-card, rgba(255, 255, 255, 0.04));
+  background: var(--surface-card);
   border: 1px solid var(--surface-glass-border);
   color: var(--color-text);
   padding: 8px 12px;
@@ -712,13 +794,14 @@
   font-weight: 600;
 }
 
-.proposalSubjectInput:focus {
-  outline: none;
-  border-color: #00E676;
+.proposalSubjectInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-color: var(--color-primary);
 }
 
 .proposalTextarea {
-  background: var(--surface-card, rgba(255, 255, 255, 0.04));
+  background: var(--surface-card);
   border: 1px solid var(--surface-glass-border);
   color: var(--color-text);
   padding: 10px 12px;
@@ -729,9 +812,10 @@
   resize: vertical;
 }
 
-.proposalTextarea:focus {
-  outline: none;
-  border-color: #00E676;
+.proposalTextarea:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-color: var(--color-primary);
 }
 
 .proposalActionRow {
@@ -758,26 +842,26 @@
 }
 
 .copyProposalBtn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-elevated);
 }
 
 .sendProposalBtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #00E676;
-  color: #000;
+  background: #15803d;
+  color: #ffffff;
   border: none;
   padding: 7px 14px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, transform 0.2s ease;
 }
 
 .sendProposalBtn:hover:not(:disabled) {
-  background: #00c864;
+  background: #166534;
   transform: translateY(-1px);
 }
 
@@ -802,7 +886,7 @@
 
 .regenerateProposalBtn:hover:not(:disabled) {
   color: var(--color-text);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-elevated);
 }
 
 
@@ -1031,4 +1115,219 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Shared Semantic Admin Badges, Cards, Tables & Focus Rings */
+.cardListStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cardTitleText {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.cardSubMeta {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+
+.cardSubMeta strong {
+  color: var(--color-text);
+}
+
+.cardSubMeta code {
+  font-family: var(--font-code, ui-monospace, monospace);
+  font-size: 0.75rem;
+}
+
+.metricsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+  font-size: 0.82rem;
+}
+
+.metricBox {
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+}
+
+.metricLabel {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: 0.72rem;
+  font-family: var(--font-code, ui-monospace, monospace);
+}
+
+.pillSuccess {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  border: 1px solid var(--badge-success-border);
+}
+
+.pillInfo {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--badge-info-bg);
+  color: var(--badge-info-text);
+  border: 1px solid var(--badge-info-border);
+}
+
+.pillDraft {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--badge-draft-bg);
+  color: var(--badge-draft-text);
+  border: 1px solid var(--badge-draft-border);
+}
+
+.pillDanger {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+  border: 1px solid var(--badge-danger-border);
+}
+
+.pillNeutral {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  color: var(--color-text-muted);
+}
+
+.statusTextSuccess {
+  color: var(--badge-success-text);
+  font-weight: 600;
+}
+
+.statusTextDraft {
+  color: var(--badge-draft-text);
+  font-weight: 600;
+}
+
+.statusTextInfo {
+  color: var(--badge-info-text);
+  font-weight: 600;
+}
+
+.statusTextDanger {
+  color: var(--badge-danger-text);
+  font-weight: 600;
+}
+
+.reasoningBox {
+  margin: 0.25rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--badge-info-bg);
+  border: 1px solid var(--badge-info-border);
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.reasoningTitle {
+  color: var(--badge-info-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.tableWrapper {
+  overflow-x: auto;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 10px;
+}
+
+.ledgerTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  text-align: left;
+}
+
+.ledgerTable thead tr {
+  border-bottom: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+}
+
+.ledgerTable th,
+.ledgerTable td {
+  padding: 10px 12px;
+}
+
+.ledgerTable tbody tr {
+  border-bottom: 1px solid var(--surface-glass-border);
+}
+
+.ledgerTable tbody tr:last-child {
+  border-bottom: none;
+}
+
+.ledgerInvoiceCode {
+  font-family: var(--font-code, ui-monospace, monospace);
+  color: var(--badge-active-text);
+  font-weight: 700;
+}
+
+.traceCard {
+  padding: 12px 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.traceQueryText {
+  color: var(--color-text);
+  margin-bottom: 4px;
+}
+
+.traceResponseText {
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.wrapper :is(button, a, input, select, textarea):focus-visible,
+.drawerContainer :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .wrapper {
+    padding: 4.75rem 1rem 3rem;
+  }
+
+  .title {
+    font-size: 22px;
+  }
 }

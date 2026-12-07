@@ -34,8 +34,8 @@ export function ClientsLedgerTab(props: any) {
   return (
           <div>
             <div className={styles.actionsBar}>
-              <button onClick={fetchClientScopes} className={styles.secondaryBtn}>
-                <RefreshCw size={16} />
+              <button type="button" onClick={fetchClientScopes} className={styles.secondaryBtn}>
+                <RefreshCw size={16} aria-hidden="true" />
                 <span>Refresh Client Scopes</span>
               </button>
             </div>
@@ -80,24 +80,13 @@ export function ClientsLedgerTab(props: any) {
                           </p>
                         </div>
                         <span
-                          className={styles.badge}
-                          style={{
-                            background: (c.is_fully_paid || c.balance_paid)
-                              ? 'rgba(34, 197, 94, 0.15)'
+                          className={
+                            c.is_fully_paid || c.balance_paid
+                              ? styles.pillSuccess
                               : c.deposit_paid
-                              ? 'rgba(56, 189, 248, 0.15)'
-                              : 'rgba(234, 179, 8, 0.15)',
-                            borderColor: (c.is_fully_paid || c.balance_paid)
-                              ? 'rgba(34, 197, 94, 0.35)'
-                              : c.deposit_paid
-                              ? 'rgba(56, 189, 248, 0.35)'
-                              : 'rgba(234, 179, 8, 0.35)',
-                            color: (c.is_fully_paid || c.balance_paid)
-                              ? '#22c55e'
-                              : c.deposit_paid
-                              ? 'var(--color-accent)'
-                              : '#eab308',
-                          }}
+                              ? styles.pillInfo
+                              : styles.pillDraft
+                          }
                         >
                           {c.is_fully_paid || c.balance_paid
                             ? '✓ Fully Settled (100%)'
@@ -166,15 +155,15 @@ export function ClientsLedgerTab(props: any) {
                             Care Retainer: {c.maintenance_plan || 'Self-Managed'}
                           </span>
                           <span
-                            style={{
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              padding: '2px 8px',
-                              borderRadius: '9999px',
-                              background: currentMaintStatus === 'active' ? 'rgba(34, 197, 94, 0.15)' : currentMaintStatus === 'paused' ? 'rgba(234, 179, 8, 0.15)' : 'rgba(148, 163, 184, 0.15)',
-                              color: currentMaintStatus === 'active' ? '#22c55e' : currentMaintStatus === 'paused' ? '#eab308' : 'var(--color-text-muted)',
-                              border: `1px solid ${currentMaintStatus === 'active' ? 'rgba(34, 197, 94, 0.35)' : currentMaintStatus === 'paused' ? 'rgba(234, 179, 8, 0.3)' : 'rgba(148, 163, 184, 0.3)'}`,
-                            }}
+                            className={
+                              currentMaintStatus === 'active'
+                                ? styles.pillSuccess
+                                : currentMaintStatus === 'paused'
+                                ? styles.pillDraft
+                                : currentMaintStatus === 'cancelled'
+                                ? styles.pillDanger
+                                : styles.pillNeutral
+                            }
                           >
                             {currentMaintStatus === 'active' ? 'Active' : currentMaintStatus === 'paused' ? 'Paused' : currentMaintStatus === 'cancelled' ? '✕ Cancelled' : 'Inactive'}
                           </span>
@@ -417,25 +406,27 @@ export function ClientsLedgerTab(props: any) {
                                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
                                     <span style={{ fontWeight: 700, fontFamily: 'monospace' }}>#{co.change_order_number}</span>
                                     <span
-                                      style={{
-                                        padding: '2px 6px',
-                                        borderRadius: '4px',
-                                        fontSize: '0.68rem',
-                                        fontWeight: 700,
-                                        textTransform: 'uppercase',
-                                        background: isPaid ? 'rgba(34, 197, 94, 0.2)' : isApproved ? 'rgba(56, 189, 248, 0.2)' : isRejected ? 'rgba(239, 68, 68, 0.2)' : 'rgba(234, 179, 8, 0.2)',
-                                        color: isPaid ? '#22c55e' : isApproved ? '#38bdf8' : isRejected ? '#ef4444' : '#eab308',
-                                      }}
+                                      className={
+                                        isPaid
+                                          ? styles.pillSuccess
+                                          : isApproved
+                                          ? styles.pillInfo
+                                          : isRejected
+                                          ? styles.pillDanger
+                                          : styles.pillDraft
+                                      }
+                                      style={{ textTransform: 'uppercase' }}
                                     >
                                       {co.status}
                                     </span>
                                   </div>
                                   <div style={{ color: 'var(--color-text-muted)', fontSize: '0.74rem' }}>
                                     {co.added_features?.length > 0 && <span>+{co.added_features.join(', ')} • </span>}
+                                    {co.removed_features?.length > 0 && <span>-{co.removed_features.join(', ')} • </span>}
                                     <strong>
                                       {c.currency === 'USD'
-                                        ? `+$${Number(co.price_delta_usd || 0).toLocaleString('en-US')}`
-                                        : `+₹${Number(co.price_delta_inr || 0).toLocaleString('en-IN')}`}
+                                        ? `${Number(co.price_delta_usd || 0) >= 0 ? '+' : '-'}$${Math.abs(Number(co.price_delta_usd || 0)).toLocaleString('en-US')}`
+                                        : `${Number(co.price_delta_inr || 0) >= 0 ? '+' : '-'}₹${Math.abs(Number(co.price_delta_inr || 0)).toLocaleString('en-IN')}`}
                                     </strong>
                                     {co.timeline_impact && ` (${co.timeline_impact})`}
                                   </div>
@@ -545,7 +536,7 @@ export function ClientsLedgerTab(props: any) {
                                 <span>
                                   <code>{inv.invoice_number}</code> ({inv.milestone_name})
                                 </span>
-                                <span style={{ fontWeight: 600, color: inv.payment_status === 'paid' ? '#22c55e' : '#eab308' }}>
+                                <span className={inv.payment_status === 'paid' ? styles.statusTextSuccess : styles.statusTextDraft}>
                                   {inv.currency} {Number(inv.amount || 0).toLocaleString()} [{inv.payment_status.toUpperCase()}]
                                 </span>
                               </div>
@@ -556,11 +547,12 @@ export function ClientsLedgerTab(props: any) {
 
                       <div className={styles.cardFooter} style={{ marginTop: '0.75rem' }}>
                         <button
+                          type="button"
                           onClick={() => handleSaveScopeAdmin(c)}
                           disabled={savingScopeCode === c.scope_code}
                           className={styles.approveBtn}
                         >
-                          <CheckCircle2 size={14} />{' '}
+                          <CheckCircle2 size={14} aria-hidden="true" />{' '}
                           {savingScopeCode === c.scope_code
                             ? 'Saving...'
                             : 'Save Stage & Deliverables'}
@@ -578,39 +570,34 @@ export function ClientsLedgerTab(props: any) {
                 <h4 style={{ color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.05rem', marginBottom: '0.85rem' }}>
                   <span>Master Commercial Invoice Ledger ({allInvoices.length})</span>
                 </h4>
-                <div style={{ overflowX: 'auto', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>
+                <div className={styles.tableWrapper}>
+                  <table className={styles.ledgerTable}>
                     <thead>
-                      <tr style={{ borderBottom: '1px solid var(--border-color)', background: 'rgba(255, 255, 255, 0.04)' }}>
-                        <th style={{ padding: '8px 12px' }}>Invoice #</th>
-                        <th style={{ padding: '8px 12px' }}>Customer / Email</th>
-                        <th style={{ padding: '8px 12px' }}>Milestone / Purpose</th>
-                        <th style={{ padding: '8px 12px' }}>Amount</th>
-                        <th style={{ padding: '8px 12px' }}>Status</th>
-                        <th style={{ padding: '8px 12px' }}>Date</th>
+                      <tr>
+                        <th scope="col">Invoice #</th>
+                        <th scope="col">Customer / Email</th>
+                        <th scope="col">Milestone / Purpose</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Date</th>
                       </tr>
                     </thead>
                     <tbody>
                       {allInvoices.map((inv: AdminInvoiceRecord) => (
-                        <tr key={inv.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                          <td style={{ padding: '8px 12px', fontFamily: 'monospace', color: '#38bdf8' }}>{inv.invoice_number}</td>
-                          <td style={{ padding: '8px 12px' }}>{inv.customer_email || inv.customer_name || 'Client'}</td>
-                          <td style={{ padding: '8px 12px' }}>{inv.milestone_name || 'Standard Milestone'}</td>
-                          <td style={{ padding: '8px 12px', fontWeight: 600 }}>{inv.currency} {Number(inv.amount || 0).toLocaleString()}</td>
-                          <td style={{ padding: '8px 12px' }}>
-                            <span style={{
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              textTransform: 'uppercase',
-                              background: inv.payment_status === 'paid' ? 'rgba(0, 230, 118, 0.15)' : 'rgba(234, 179, 8, 0.15)',
-                              color: inv.payment_status === 'paid' ? '#00E676' : '#eab308',
-                            }}>
+                        <tr key={inv.id}>
+                          <td className={styles.ledgerInvoiceCode}>{inv.invoice_number}</td>
+                          <td>{inv.customer_email || inv.customer_name || 'Client'}</td>
+                          <td>{inv.milestone_name || 'Standard Milestone'}</td>
+                          <td style={{ fontWeight: 600 }}>{inv.currency} {Number(inv.amount || 0).toLocaleString()}</td>
+                          <td>
+                            <span
+                              className={inv.payment_status === 'paid' ? styles.pillSuccess : styles.pillDraft}
+                              style={{ textTransform: 'uppercase' }}
+                            >
                               {inv.payment_status || 'issued'}
                             </span>
                           </td>
-                          <td style={{ padding: '8px 12px', color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>
+                          <td style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>
                             {new Date(inv.created_at).toLocaleDateString()}
                           </td>
                         </tr>
