@@ -96,7 +96,7 @@ async function handleLifecycleChecks(req: NextRequest) {
     // 1. Audit RAG SaaS Trials
     const { data: tenants } = await supabase
       .from('rag_tenants')
-      .select('tenant_id, name, plan_tier, is_active, created_at')
+      .select('tenant_id, client_id, name, plan_tier, is_active, created_at')
       .eq('is_active', true);
 
     const { data: subs } = await supabase
@@ -111,6 +111,30 @@ async function handleLifecycleChecks(req: NextRequest) {
       tenantMembers = (membersData as typeof tenantMembers | null) || [];
     } catch {
       tenantMembers = [];
+    }
+
+    const clientEmailById = new Map<string, string>();
+    const clientIds = Array.from(
+      new Set(
+        (tenants || [])
+          .map((t) => (t as { client_id?: string | null }).client_id)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    if (clientIds.length > 0) {
+      try {
+        const { data: clientRows } = await supabase
+          .from('clients')
+          .select('id, email')
+          .in('id', clientIds);
+        for (const row of (clientRows as Array<{ id?: string; email?: string }> | null) || []) {
+          if (row?.id && row?.email) {
+            clientEmailById.set(row.id, row.email.toLowerCase());
+          }
+        }
+      } catch {
+        // Non-blocking fallback
+      }
     }
 
     const ownerByTenant = new Map<string, string>();
@@ -137,7 +161,10 @@ async function handleLifecycleChecks(req: NextRequest) {
       const elapsedDays = Math.floor((now - createdMs) / (1000 * 60 * 60 * 24));
       const remaining = Math.max(0, 7 - elapsedDays);
       const trialEndsAt = new Date(createdMs + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const ownerEmail = ownerByTenant.get(t.tenant_id) || null;
+      const linkedClientId = (t as { client_id?: string | null }).client_id || '';
+      const ownerEmail =
+        ownerByTenant.get(t.tenant_id) ||
+        (linkedClientId ? clientEmailById.get(linkedClientId) || null : null);
 
       if (remaining === 0) {
         report.expiredTrials.push({
@@ -168,6 +195,8 @@ async function handleLifecycleChecks(req: NextRequest) {
       .in('payment_status', ['issued', 'pending']);
 
     for (const inv of invoices || []) {
+      const amountNum = Number(inv.amount) || 0;
+      if (amountNum <= 0) continue;
       const createdMs = inv.created_at ? new Date(inv.created_at).getTime() : now;
       const parsedDueMs =
         typeof inv.due_date === 'string' && inv.due_date
@@ -181,7 +210,7 @@ async function handleLifecycleChecks(req: NextRequest) {
         const dueDate = new Date(dueMs).toISOString().slice(0, 10);
         report.overdueInvoices.push({
           invoiceNumber: inv.invoice_number,
-          amount: Number(inv.amount) || 0,
+          amount: amountNum,
           currency: inv.currency === 'USD' ? 'USD' : 'INR',
           daysPastDue,
           customerEmail: (inv as { customer_email?: string | null }).customer_email || null,
@@ -214,7 +243,7 @@ async function handleLifecycleChecks(req: NextRequest) {
     const wasSentRecently = (
       templateName: string,
       recipientEmail: string,
-      exactSubjectOrPrefix: string,
+      matcher: string | RegExp,
       windowMs: number
     ) => {
       const targetEmail = recipientEmail.toLowerCase();
@@ -222,7 +251,9 @@ async function handleLifecycleChecks(req: NextRequest) {
         if (log.status !== 'sent' || log.template_name !== templateName) return false;
         if ((log.recipient_email || '').toLowerCase() !== targetEmail) return false;
         const subject = log.subject || '';
-        if (exactSubjectOrPrefix && subject !== exactSubjectOrPrefix && !subject.includes(exactSubjectOrPrefix)) {
+        if (matcher instanceof RegExp) {
+          if (!matcher.test(subject)) return false;
+        } else if (matcher && subject !== matcher && !subject.includes(matcher)) {
           return false;
         }
         const ts = log.created_at ? new Date(log.created_at).getTime() : 0;
@@ -239,8 +270,9 @@ async function handleLifecycleChecks(req: NextRequest) {
 
     for (const inv of report.overdueInvoices) {
       if (!inv.customerEmail || !inv.customerEmail.includes('@')) continue;
-      const invoiceLogToken = `#${inv.invoiceNumber} `;
-      if (wasSentRecently('lifecycle_overdue_invoice', inv.customerEmail, invoiceLogToken, clientReminderWindowMs)) {
+      const escapedInvNum = inv.invoiceNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const invoiceBoundaryRegex = new RegExp(`#${escapedInvNum}(?![A-Za-z0-9_-])`);
+      if (wasSentRecently('lifecycle_overdue_invoice', inv.customerEmail, invoiceBoundaryRegex, clientReminderWindowMs)) {
         skippedDuplicateCount++;
         continue;
       }

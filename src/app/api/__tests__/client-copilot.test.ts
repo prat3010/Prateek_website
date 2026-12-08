@@ -369,6 +369,7 @@ describe('POST /api/client/copilot', () => {
         maintenance_plan: 'Premium AI & Dev SLA Care Plan',
         delivery_stage: 'staging',
         deposit_paid: true,
+        beta_paid: true,
         total_cost_inr: 300000,
         total_cost_usd: 3600,
         currency: 'INR',
@@ -386,7 +387,8 @@ describe('POST /api/client/copilot', () => {
     expect(secondJson.scope_code).toBe('SCOPE-SECOND');
     expect(secondJson.answer).toContain('Second Enterprise');
     expect(secondJson.answer).toContain('40/30/30 Milestone Split');
-    expect(secondJson.answer).toContain('Confirmed (40%)');
+    expect(secondJson.answer).toContain('Deposit Confirmed (40%)');
+    expect(secondJson.answer).toContain('Staging Beta Confirmed (30%)');
     expect(secondJson.answer).not.toContain('50/50 Deposit');
 
     const missingReq = new NextRequest('http://localhost:3000/api/client/copilot', {

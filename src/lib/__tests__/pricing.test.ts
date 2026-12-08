@@ -14,6 +14,8 @@ import {
   findDependentFeatures,
   calcCascadeRemovalSavings,
   estimateScopeTimeline,
+  mergeChangeOrderIntoScope,
+  recalculateCanonicalScopeQuote,
 } from '@/lib/pricing';
 import type { BaseEngineItem, FeatureItem, BrandAssetOption, MaintenancePlanOption } from '@/data/resume';
 
@@ -502,8 +504,7 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(coDelta.deltaINR).toBeGreaterThan(5);
   });
 
-  it('computes Quick Service Change Order deltas and merges without colliding with standard features', async () => {
-    const { mergeChangeOrderIntoScope } = await import('@/lib/pricing');
+  it('computes Quick Service Change Order deltas and merges without colliding with standard features', () => {
     const qs = (questionnaireDefaults as unknown as { quickServices: import('@/data/resume').QuickServiceItem[] }).quickServices;
     const chatbot = qs.find((q) => q.id === 'chatbot')!;
     const speedOpt = qs.find((q) => q.id === 'speed_optimization')!;
@@ -547,6 +548,16 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(merged.mergedFeatures).toEqual([speedOpt.label]);
     expect(merged.nextMetadata?.quickServiceIds).toEqual(['speed_optimization']);
     expect(merged.nextMetadata?.featureIds).toEqual(['speed_optimization']);
+
+    // Partial quick-service token resolves 1-to-1 cleanly without fanning out to unrelated items
+    const seoAudit = qs.find((q) => q.id === 'seo_audit')!;
+    const canonicalSingle = recalculateCanonicalScopeQuote({
+      baseEngineTitle: 'quick_service',
+      selectedFeatures: ['Audit'],
+    });
+    expect(canonicalSingle.matched).toBe(true);
+    expect(canonicalSingle.quote?.features.map((f) => f.id)).toEqual(['seo_audit']);
+    expect(canonicalSingle.totalINR).toBe(seoAudit.priceINR);
   });
 });
 

@@ -1918,13 +1918,16 @@ export async function sendOverdueInvoiceReminderNotification(
       from: 'Prateeq Studio Billing <notifications@prateeq.in>',
       to: params.clientEmail,
       replyTo: sellerData.email,
-      subject: `Reminder: Invoice #${params.invoiceNumber} (${formattedTotal}) is overdue`,
+      subject:
+        params.daysOverdue <= 0
+          ? `Reminder: Invoice #${params.invoiceNumber} (${formattedTotal}) is due today`
+          : `Reminder: Invoice #${params.invoiceNumber} (${formattedTotal}) is overdue`,
       html: `
         <!DOCTYPE html>
         <html>
           <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
             <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
-              <h2 style="color: #f59e0b; margin-top: 0;">Overdue Invoice Reminder</h2>
+              <h2 style="color: #f59e0b; margin-top: 0;">${params.daysOverdue <= 0 ? 'Invoice Payment Due Today' : 'Overdue Invoice Reminder'}</h2>
               <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
                 Hi ${safeName}, invoice <strong>#${safeNumber}</strong> (${safeMilestone}) for <strong>${escapeHtml(formattedTotal)}</strong> ${
                   params.daysOverdue <= 0

@@ -70,7 +70,7 @@
 | `API_analytics_summary` | **API: `GET /api/analytics-summary`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_analytics_summary.md](architecture_nodes/API_analytics_summary.md) |
 | `API_blog_publish` | **API: `POST /api/blog/publish`** | 🟢 `MEDIUM` | `SERVICE_ROLE` | [architecture_nodes/API_blog_publish.md](architecture_nodes/API_blog_publish.md) |
 | `API_certificates` | **API: `GET /api/certificates` & `[id]`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_certificates.md](architecture_nodes/API_certificates.md) |
-| `API_client_change_orders` | **API: `GET/POST /api/client/change-orders`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_client_change_orders.md](architecture_nodes/API_client_change_orders.md) |
+| `API_client_change_orders` | **API: `GET/POST/PATCH /api/client/change-orders`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_client_change_orders.md](architecture_nodes/API_client_change_orders.md) |
 | `API_client_copilot` | **API: `POST /api/client/copilot`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_client_copilot.md](architecture_nodes/API_client_copilot.md) |
 | `API_client_create_razorpay_invoice` | **API: `POST /api/client/create-razorpay-invoice`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_create_razorpay_invoice.md](architecture_nodes/API_client_create_razorpay_invoice.md) |
 | `API_client_create_razorpay_order` | **API: `POST /api/client/create-razorpay-order`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_create_razorpay_order.md](architecture_nodes/API_client_create_razorpay_order.md) |

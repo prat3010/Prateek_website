@@ -361,14 +361,23 @@ export function ScopeCard({
           </span>
           <div className={styles.changeOrdersList}>
             {changeOrders.map((co) => {
-              const linkedInvoice = invoices.find(
-                (inv) =>
-                  (co.invoice_id && inv.id === co.invoice_id) ||
-                  (scope.id &&
+              const escapedCoNum = co.change_order_number
+                ? co.change_order_number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+                : '';
+              const coBoundaryRegex = escapedCoNum
+                ? new RegExp(`${escapedCoNum}(?![A-Za-z0-9_-])`)
+                : null;
+              const linkedInvoice =
+                (co.invoice_id
+                  ? invoices.find((inv) => inv.id === co.invoice_id)
+                  : undefined) ||
+                invoices.find(
+                  (inv) =>
+                    Boolean(scope.id) &&
                     inv.scope_id === scope.id &&
-                    co.change_order_number &&
-                    (inv.milestone_name || '').includes(co.change_order_number))
-              );
+                    Boolean(coBoundaryRegex) &&
+                    coBoundaryRegex!.test(inv.milestone_name || '')
+                );
               const isPayable =
                 co.status !== 'paid' &&
                 co.status !== 'rejected' &&

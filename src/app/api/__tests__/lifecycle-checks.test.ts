@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
     tenants: [] as Array<Record<string, unknown>>,
     subs: [] as Array<Record<string, unknown>>,
     members: [] as Array<Record<string, unknown>>,
+    clients: [] as Array<Record<string, unknown>>,
     invoices: [] as Array<Record<string, unknown>>,
     emailLogs: [] as Array<Record<string, unknown>>,
     insertedLogs: [] as Array<Record<string, unknown>>,
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => {
       in: vi.fn(async () => {
         if (table === 'invoices') return { data: state.invoices, error: null };
         if (table === 'email_logs') return { data: state.emailLogs, error: null };
+        if (table === 'clients') return { data: state.clients, error: null };
         return { data: [], error: null };
       }),
       then: (resolve: (val: unknown) => void) => {
@@ -65,6 +67,7 @@ describe('GET /api/cron/lifecycle-checks', () => {
     mocks.state.tenants = [];
     mocks.state.subs = [];
     mocks.state.members = [];
+    mocks.state.clients = [];
     mocks.state.invoices = [];
     mocks.state.emailLogs = [];
     mocks.state.insertedLogs = [];
@@ -203,5 +206,50 @@ describe('GET /api/cron/lifecycle-checks', () => {
     );
     expect(mocks.email.sendAdminLifecycleSummaryNotification).toHaveBeenCalledTimes(1);
     expect(mocks.state.insertedLogs.length).toBe(3);
+  });
+
+  it('resolves tenant owner via clients.email fallback when rag_tenant_members lacks a row and skips zero-amount invoices', async () => {
+    const sixDaysAgo = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString();
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+
+    mocks.state.tenants = [
+      {
+        tenant_id: 't-client-fallback',
+        client_id: 'client-uuid-99',
+        name: 'Fallback Workspace',
+        plan_tier: 'starter',
+        is_active: true,
+        created_at: sixDaysAgo,
+      },
+    ];
+    mocks.state.clients = [{ id: 'client-uuid-99', email: 'Founder@Fallback.io' }];
+    mocks.state.invoices = [
+      {
+        id: 'inv-zero',
+        invoice_number: 'INV-ZERO',
+        amount: 0,
+        currency: 'INR',
+        payment_status: 'pending',
+        created_at: tenDaysAgo,
+        customer_email: 'zero@acme.com',
+      },
+    ];
+
+    const req = new NextRequest('http://localhost/api/cron/lifecycle-checks', {
+      headers: { Authorization: 'Bearer test_cron_secret' },
+    });
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.summary.overdueInvoicesCount).toBe(0);
+    expect(body.summary.expiringTrialsCount).toBe(1);
+    expect(mocks.email.sendOverdueInvoiceReminderNotification).not.toHaveBeenCalled();
+    expect(mocks.email.sendTrialExpiryReminderNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientEmail: 'founder@fallback.io',
+        tenantId: 't-client-fallback',
+      })
+    );
   });
 });

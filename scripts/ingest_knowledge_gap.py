@@ -258,7 +258,7 @@ Commission is calculated as a percentage of the net contract value (excluding th
 
 ## 4. Key Partner Operating Rules
 1. Non-Exclusive Agreement: Partners remain free to broker projects for other entities.
-2. Direct Technical Discovery: Prateek participates in joint 15-minute technical discovery calls alongside the partner to address complex architectural, security, or database requirements.
+2. Direct Technical Architecture Review: Prateek provides written architectural, security, and database specifications async alongside the partner so deals close without mandatory live meetings.
 3. Zero Pricing Surprises: All quotes are fixed-fee and backed by the algorithmic CPQ pricing engine in `src/lib/pricing.ts`. Scope additions are handled via formal Phase 2 change orders.
 """
 

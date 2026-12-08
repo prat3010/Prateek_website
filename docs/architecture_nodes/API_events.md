@@ -40,6 +40,7 @@ downstream:
 - **Authentication:** verified Bearer token; admin check via `isAdminEmail`
 - **Client access:** owner-only, visible entries only
 - **Event types:** `shipped`, `milestone`, `decision`, `blocker`, `note`
+- **Notifications:** posting `visibleToClient: true` entries triggers an immediate non-blocking Resend alert (`sendClientBuildLogEventNotification`) when `milestone_email` is enabled in `notification_preferences`
 - **Limits:** title 140 chars, body 4,000 chars
 
 ---

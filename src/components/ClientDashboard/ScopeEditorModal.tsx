@@ -16,6 +16,7 @@ import {
   findDependentFeatures,
   formatPromoEffectLabel,
   matchMaintenancePlan,
+  matchQuickServiceFromList,
   resolveFeatureDependencies,
   formatPricePair,
   type Currency,
@@ -99,19 +100,13 @@ export function getInitialFeatures(
       ? scope.features.filter((f) => typeof f === 'string' && f.trim().length > 0)
       : [];
     if (scopeFeatures.length > 0) {
-      return quickServices
-        .filter((qs) =>
-          scopeFeatures.some((featStr) => {
-            const lower = featStr.toLowerCase().trim();
-            return (
-              lower === qs.id.toLowerCase() ||
-              lower === qs.label.toLowerCase() ||
-              lower.includes(qs.label.toLowerCase()) ||
-              qs.label.toLowerCase().includes(lower)
-            );
-          })
+      return Array.from(
+        new Set(
+          scopeFeatures
+            .map((featStr) => matchQuickServiceFromList(featStr, quickServices)?.id)
+            .filter((id): id is string => Boolean(id))
         )
-        .map((qs) => qs.id);
+      );
     }
     const rawMetaIds = Array.isArray(scope.metadata?.quickServiceIds)
       ? (scope.metadata.quickServiceIds as string[])
@@ -351,10 +346,41 @@ function ScopeEditorModalInner({
   ]);
 
 
+  const isEmptyQuickSelection = custEngineId === 'quick_service' && custFeatureIds.length === 0;
+
   const custQuote = useMemo(() => {
+    const snap = scope.deposit_paid ? (scope.pricing_snapshot as PricingSnapshot | null | undefined) : null;
+    const snapFeatMap = new Map((snap?.features || []).map((f) => [f.id, f]));
+    const quoteQuickServices = snap
+      ? activeQuickServices.map((qs) => {
+          const sf = snapFeatMap.get(qs.id);
+          return sf ? { ...qs, priceINR: sf.priceINR, priceUSD: sf.priceUSD } : qs;
+        })
+      : activeQuickServices;
+    const quoteFeatures = snap
+      ? activeFeatures.map((f) => {
+          const sf = snapFeatMap.get(f.id);
+          return sf ? { ...f, priceINR: sf.priceINR, priceUSD: sf.priceUSD } : f;
+        })
+      : activeFeatures;
+    const quoteEngines = snap?.engine
+      ? activeEngines.map((e) =>
+          e.id === snap.engine!.id
+            ? { ...e, priceINR: snap.engine!.priceINR, priceUSD: snap.engine!.priceUSD }
+            : e
+        )
+      : activeEngines;
+    const quoteBrandAssets = snap?.brandAsset
+      ? activeBrandAssets.map((b) =>
+          b.id === snap.brandAsset!.id
+            ? { ...b, priceINR: snap.brandAsset!.priceINR, priceUSD: snap.brandAsset!.priceUSD }
+            : b
+        )
+      : activeBrandAssets;
+
     if (custEngineId === 'quick_service') {
       const qQuote = calcQuickServiceQuote(
-        activeQuickServices,
+        quoteQuickServices,
         custFeatureIds,
         custCurrency,
         custPromoCode,
@@ -400,9 +426,9 @@ function ScopeEditorModalInner({
       };
     }
     return calcQuote(
-      activeEngines,
-      activeFeatures,
-      activeBrandAssets,
+      quoteEngines,
+      quoteFeatures,
+      quoteBrandAssets,
       activeMaintenancePlans,
       {
         engineId: custEngineId,
@@ -426,6 +452,8 @@ function ScopeEditorModalInner({
     custPromoCode,
     custCurrency,
     scope.base_engine,
+    scope.deposit_paid,
+    scope.pricing_snapshot,
     scope.payment_structure,
   ]);
 
@@ -651,6 +679,10 @@ function ScopeEditorModalInner({
         setIsSavingDraft(false);
       }
     } else if (changeOrderPreview) {
+      if (isEmptyQuickSelection) {
+        toast.info('Keep at least one quick service sprint item selected.');
+        return;
+      }
       if (!changeOrderPreview.hasChanges) {
         toast.info('Select or remove at least one feature module to submit a Change Order.');
         return;
@@ -987,11 +1019,13 @@ function ScopeEditorModalInner({
               {changeOrderPreview && (
                 <div className={styles.quoteSummaryRow}>
                   <span>
-                    {changeOrderPreview.hasChanges
+                    {isEmptyQuickSelection
+                      ? 'Keep at least one quick service sprint module selected'
+                      : changeOrderPreview.hasChanges
                       ? `Change Order Net Delta (${changeOrderPreview.addedLabels.length} added, ${changeOrderPreview.removedLabels.length} removed)`
                       : 'Select or remove at least one feature module to create a Change Order'}
                   </span>
-                  {changeOrderPreview.hasChanges && (
+                  {changeOrderPreview.hasChanges && !isEmptyQuickSelection && (
                     <strong className={styles.changeOrderPriceDelta}>
                       {custCurrency === 'INR'
                         ? `${changeOrderPreview.deltaINR >= 0 ? '+' : '-'}₹${Math.abs(changeOrderPreview.deltaINR).toLocaleString('en-IN')}`
@@ -1014,7 +1048,7 @@ function ScopeEditorModalInner({
               disabled={
                 isSubmittingChangeOrder ||
                 isSavingDraft ||
-                Boolean(scope.deposit_paid && changeOrderPreview && !changeOrderPreview.hasChanges)
+                Boolean(scope.deposit_paid && (isEmptyQuickSelection || (changeOrderPreview && !changeOrderPreview.hasChanges)))
               }
             >
               {isSubmittingChangeOrder ? (

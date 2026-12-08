@@ -83,6 +83,19 @@ export async function POST(req: NextRequest) {
     const costUSD = activeScope.total_cost_usd ? `$${activeScope.total_cost_usd.toLocaleString('en-US')}` : '';
     const deliveryStage = activeScope.delivery_stage || (activeScope.deposit_paid ? 'engineering' : 'architecture');
     const sowHash = activeScope.sow_hash || '';
+    const isThreePart = activeScope.payment_structure === '40/30/30';
+    const termsLabel = isThreePart
+      ? '40/30/30 Milestone Split'
+      : '50/50 Deposit & Completion';
+    const depositPctLabel = isThreePart ? '40%' : '50%';
+    const milestoneStatuses = [
+      activeScope.deposit_paid ? `Deposit Confirmed (${depositPctLabel})` : 'Deposit Pending',
+      ...(isThreePart && activeScope.beta_paid ? ['Staging Beta Confirmed (30%)'] : []),
+      ...(activeScope.balance_paid || activeScope.is_fully_paid
+        ? [`Final Balance Settled (${isThreePart ? '30%' : '50%'})`]
+        : []),
+    ];
+    const depositStatusLabel = milestoneStatuses.join(', ');
 
     // 2. Build Structured Grounding Citations
     const citations: Array<{ id: string; label: string; type: 'sow' | 'milestone' | 'change_order' | 'sla' }> = [];
@@ -167,7 +180,7 @@ export async function POST(req: NextRequest) {
         const session = await client.createSession(abortController.signal);
         const sessionId = session?.sessionId || (session as unknown as { session_id?: string })?.session_id;
         if (sessionId) {
-          const contextHeader = `[Active Project: ${activeScope.scope_code || 'PROJ'} (${activeScope.company_name || 'Client'}) | Stage: ${deliveryStage.toUpperCase()} | Engine: ${engineTitle} | Modules: ${featuresList} | Investment: ${costINR || costUSD || 'Confirmed'} | Plan: ${maintenance}]\n\nClient Inquiry: ${query}`;
+          const contextHeader = `[Active Project: ${activeScope.scope_code || 'PROJ'} (${activeScope.company_name || 'Client'}) | Stage: ${deliveryStage.toUpperCase()} | Engine: ${engineTitle} | Modules: ${featuresList} | Investment: ${costINR || costUSD || 'Confirmed'} | Terms: ${termsLabel} (${depositStatusLabel}) | Plan: ${maintenance}]\n\nClient Inquiry: ${query}`;
           const completion = await client.chatComplete(
             sessionId,
             contextHeader,
@@ -238,21 +251,12 @@ export async function POST(req: NextRequest) {
               .join('\n')
           : '';
 
-      const isThreePart = activeScope.payment_structure === '40/30/30';
-      const termsLabel = isThreePart
-        ? '40/30/30 Milestone Split'
-        : '50/50 Deposit & Completion';
-      const depositPctLabel = isThreePart ? '40%' : '50%';
-      const depositStatusLabel = activeScope.deposit_paid
-        ? `Confirmed (${depositPctLabel})`
-        : 'Pending';
-
       answerText = [
         `**Project Scope Overview (${activeScope.company_name || activeScope.scope_code})**`,
         `• **Architecture Engine:** ${engineTitle}`,
         `• **Features:** ${featuresList}`,
         `• **Timeline:** ${timeline} (${stageLabel})`,
-        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: ${termsLabel} • Deposit: ${depositStatusLabel}`,
+        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: ${termsLabel} • Payment: ${depositStatusLabel}`,
         `• **Warranty & Maintenance:** ${maintenance}`,
         changeOrderSummary,
         sowHash ? `• **SOW Cryptographic Baseline:** \`${sowHash.slice(0, 16)}...\` (Locked)` : '',

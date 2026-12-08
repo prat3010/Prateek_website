@@ -237,6 +237,83 @@ describe('ScopeCard & ScopeEditorModal self-managed care plan & signed-unpaid re
     });
   });
 
+  it('prevents removing all Quick Service modules in Change Order mode and matches single-item features cleanly', () => {
+    const partialScope = makeScope({
+      scope_code: 'SCOPE-QS-PARTIAL',
+      base_engine: 'Quick Service: Technical SEO Audit & Fix',
+      features: ['Audit'],
+    });
+    expect(getInitialFeatures(partialScope)).toEqual(['seo_audit']);
+
+    const paidSingleQuickScope = makeScope({
+      scope_code: 'SCOPE-QS-MIN',
+      base_engine: 'Quick Service: AI Chatbot Widget',
+      features: ['AI Chatbot Widget'],
+      deposit_paid: true,
+    });
+    const onSubmitCO = vi.fn();
+    render(
+      <ScopeEditorModal
+        scope={paidSingleQuickScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={vi.fn()}
+        onSubmitChangeOrder={onSubmitCO}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    // Uncheck the only quick service module -> Submit must be disabled with warning copy
+    fireEvent.click(screen.getByLabelText(/AI Chatbot Widget/i));
+    expect(screen.getByText(/Keep at least one quick service sprint module selected/i)).toBeDefined();
+    const submitBtn = screen.getByRole('button', { name: /Submit Phase 2 Change Order/i }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    fireEvent.click(submitBtn);
+    expect(onSubmitCO).not.toHaveBeenCalled();
+  });
+
+  it('matches CO invoice by exact invoice_id first without prefix collision on milestone_name', () => {
+    const co1: ScopeChangeOrderEntity = {
+      id: 'co-exact-1',
+      scope_id: 'scope-test-1',
+      change_order_number: 'CO-1',
+      requested_by_email: 'client@example.com',
+      added_features: ['Feature A'],
+      removed_features: [],
+      price_delta_inr: 15000,
+      price_delta_usd: 200,
+      status: 'invoiced',
+      created_at: '2026-12-01T00:00:00.000Z',
+    };
+    const inv10: InvoiceEntity = {
+      id: 'inv-10',
+      invoice_number: 'INV-10',
+      scope_id: 'scope-test-1',
+      milestone_name: 'Phase 2 Change Order: CO-10',
+      amount: 30000,
+      currency: 'INR',
+      payment_status: 'pending',
+      created_at: '2026-12-01T00:00:00.000Z',
+    };
+
+    render(
+      <ScopeCard
+        scope={makeScope({ deposit_paid: true })}
+        changeOrders={[co1]}
+        invoices={[inv10]}
+        onPayInvoice={vi.fn()}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    // CO-1 must NOT falsely match CO-10 invoice via substring
+    expect(screen.queryByRole('button', { name: /Pay Change Order/i })).toBeNull();
+  });
+
   it('renders inline Pay Change Order button on ScopeCard only for payable CO invoices and forwards click', () => {
     const coInvoiced: ScopeChangeOrderEntity = {
       id: 'co-pay-1',

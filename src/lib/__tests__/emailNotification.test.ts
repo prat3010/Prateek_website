@@ -499,6 +499,7 @@ describe('emailNotification service', () => {
         daysOverdue: 0,
       });
       expect(dueTodayOk).toBe(true);
+      expect(sendMock.mock.calls[2][0].subject).toContain('is due today');
       expect(sendMock.mock.calls[2][0].html).toContain('is due today');
 
       const pastDueOk = await sendOverdueInvoiceReminderNotification({
@@ -510,6 +511,7 @@ describe('emailNotification service', () => {
         daysOverdue: 7,
       });
       expect(pastDueOk).toBe(true);
+      expect(sendMock.mock.calls[3][0].subject).toContain('is overdue');
       expect(sendMock.mock.calls[3][0].html).toContain('7 day(s) ago');
 
       const trialExpiringOk = await sendTrialExpiryReminderNotification({

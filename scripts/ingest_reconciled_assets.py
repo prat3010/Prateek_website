@@ -108,7 +108,7 @@ Retriever is a production-grade, zero-bloat hexagonal RAG engine that replaces f
 | :--- | :--- | :--- | :--- |
 | **Builder License** | **$199 USD** <br> *(₹16,900 INR)* | Full source code repository access, single-tenant production deployment, Docker Compose stack, local Ollama embeddings, Next.js web admin studio, lifetime core git updates. | Restricted to 1 production domain. No resale or redistribution. |
 | **Agency License** <br> *(Most Popular)* | **$499 USD** <br> *(₹42,000 INR)* | Unlimited commercial client deployments, full white-label rights (custom branding/logos), multi-tenancy PostgreSQL RLS pack, automated tenant onboarding script, standalone embeddable chat widget script. | Cannot resell as a raw competing code template on marketplaces. |
-| **Enterprise Sovereign Appliance** | **$1,499 USD** <br> *(₹1,27,000 INR)* | Everything in Agency License + Turnkey cloud deployment scripts (Terraform for AWS ECS, Oracle Cloud, or Hetzner), automated DB backups, GraphRAG pipeline, private Slack/Discord, and a 60-min architecture alignment call with Prateek Sharma. | Enterprise enterprise license agreement (EULA). |
+| **Enterprise Sovereign Appliance** | **$1,499 USD** <br> *(₹1,27,000 INR)* | Everything in Agency License + Turnkey cloud deployment scripts (Terraform for AWS ECS, Oracle Cloud, or Hetzner), automated DB backups, GraphRAG pipeline, private Slack/Discord, and async architecture review with Prateek Sharma. | Enterprise enterprise license agreement (EULA). |
 
 ## 3. Technology Stack & Deployment Velocity
 - Core Runtime: Python 3.13, FastAPI async ASGI daemon, PostgreSQL 16 with pgvector.
@@ -155,7 +155,7 @@ Canonical Single Source of Truth: intakeQuestionnaireDefaults.json & commissionC
 To eliminate sales friction and tire-kickers, all high-ticket consulting starts with our low-risk Paid Discovery Sprint (`id: ai_strategy_audit` in the scoping catalog):
 - Pricing: ₹20,000 INR / $300 USD (fixed, one-time).
 - Turnaround: 48 business hours.
-- Format: 60-minute technical workflow discovery + custom 3-page Executive Architecture Blueprint PDF (`ScopingBriefPDF.tsx`).
+- Format: Async 48-hour technical workflow audit + custom 3-page Executive Architecture Blueprint PDF (`ScopingBriefPDF.tsx`).
 - **The Irresistible Conversion Hook:** 100% of the ₹20,000 audit fee is credited directly toward the client's Milestone 1 deposit if they hire Prateek to build the full sprint. If they choose not to proceed, they keep the architecture blueprint and cost models to give to any developer. Over 65% of audit clients proceed directly into full sprints.
 
 ## 2. Canonical Bespoke Sprints Menu (SSoT Aligned)
@@ -167,7 +167,7 @@ Every engagement starts with exactly one Base Core Engine foundation:
 | **Landing Page Core Engine** | `landing` | **₹30,000** | **$400** | 3–5 Days | Next.js 16 App Router, responsive Framer Motion UI, CSS Modules, ReCAPTCHA v3, SEO Schema. |
 | **Multi-Page Web App Engine** | `multipage` | **₹55,000** | **$750** | 1–2 Weeks | 3–6 dynamic pages, Framer Motion transitions, OpenGraph metadata, shared layout shell. |
 | **Full-Stack SaaS MVP Engine** | `saas` | **₹175,000** | **$2,400** | 2–4 Weeks | Cloud web app, Supabase PostgreSQL with RLS, server cache, Vercel Edge routing. |
-| **AI Strategy & Architecture Audit** | `ai_strategy_audit` | **₹20,000** | **$300** | 48 Hours | 60-min diagnostic, cost/latency model, 3-page executive architecture blueprint PDF. |
+| **AI Strategy & Architecture Audit** | `ai_strategy_audit` | **₹20,000** | **$300** | 48 Hours | Async workflow diagnostic, cost/latency model, 3-page executive architecture blueprint PDF. |
 | **Micro-Widget Script Engine** | `standalone_embed`| **₹15,000** | **$200** | 2–4 Days | Embeddable client widget script, Shadow DOM isolation, CORS gateway, webhook messaging. |
 
 ## 3. High-Margin Modular Add-Ons (SSoT Aligned)

@@ -193,7 +193,7 @@ When founders come to me with a giant 50-feature laundry list, my first advice i
   2. The ONE primary superpower that solves the user's burning problem.
   3. A seamless payment gateway to collect money on Day 1.
 - Anything else (gamification, dark mode toggles, fancy dashboards, multi-tier referral engines) belongs in Phase 2, funded by the revenue generated in Phase 1.
-- **The Architecture Audit Wedge:** For founders who want clarity before committing to a full build, I offer a 48-hour Paid Strategy Audit. We spend 60 minutes deconstructing their technical architecture, and I deliver a complete 3-page custom blueprint with exact tech stacks and cost models. If they hire me for the full sprint, 100% of the audit fee is credited toward their project deposit!
+- **The Architecture Audit:** For founders who want clarity before committing to a full build, I offer an async 48-hour Paid Architecture Audit. I review their written brief and existing system asynchronously and deliver a complete 3-page custom blueprint with exact tech stacks and cost models. If they hire me for the full sprint, 100% of the audit fee is credited toward their project deposit!
 """
 
 # ─── MASTER SYSTEM PROMPTS (REVAMPED) ────────────────────────────────────────

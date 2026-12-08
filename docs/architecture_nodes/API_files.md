@@ -41,6 +41,7 @@ downstream:
 - **Authentication:** verified Bearer token via `sessionVerify.ts`; role derived server-side
 - **Limits:** 25 MB per file; images, PDFs, documents, spreadsheets, presentations, and ZIP archives
 - **URL lifetime:** upload URLs from Supabase (default), download URLs 10 minutes
+- **Notifications:** `PUT` confirmation dispatches non-blocking Resend alerts (`sendProjectFileUploadedNotification`) — admin alert on client uploads and `milestone_email`-gated client alert on admin deliverable uploads
 
 ---
 

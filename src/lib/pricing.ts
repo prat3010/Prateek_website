@@ -1208,19 +1208,16 @@ export function recalculateCanonicalScopeQuote(
 
   // 1. Check Quick Service Package
   if (rawEngine.toLowerCase().startsWith('quick service') || rawEngine.toLowerCase() === 'quick_service') {
-    const matchedQuickItems = quickServices.filter((qs) =>
-      rawFeatures.some((f) => {
-        const lower = f.trim().toLowerCase();
-        if (!lower) return false;
-        return (
-          lower === qs.id.toLowerCase() ||
-          lower === qs.label.toLowerCase() ||
-          qs.label.toLowerCase().includes(lower) ||
-          lower.includes(qs.label.toLowerCase())
-        );
-      })
+    const matchedQuickIds = Array.from(
+      new Set(
+        rawFeatures
+          .map((f) => matchQuickServiceFromList(String(f), quickServices)?.id)
+          .filter((id): id is string => Boolean(id))
+      )
     );
-    const matchedQuickIds = matchedQuickItems.map((qs) => qs.id);
+    const matchedQuickItems = matchedQuickIds
+      .map((id) => quickServices.find((qs) => qs.id === id))
+      .filter((qs): qs is QuickServiceItem => Boolean(qs));
 
     if (matchedQuickIds.length > 0) {
       const promo = input.promoCode ?? null;

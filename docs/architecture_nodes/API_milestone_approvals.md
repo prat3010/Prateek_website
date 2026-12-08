@@ -40,6 +40,7 @@ downstream:
 - **Path:** `src/app/api/milestone-approvals/route.ts`
 - **Authentication:** verified Bearer token
 - **Approval payload:** checklist object of booleans, optional notes (2,000 chars)
+- **Notifications:** `POST` sign-offs (`architecture`, `staging`, `final`) dispatch a non-blocking admin Resend alert (`sendAdminMilestoneApprovalNotification`)
 - **Money boundary:** never changes payment flags; only the signed Razorpay webhook settles invoices
 
 ---

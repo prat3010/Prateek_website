@@ -21,7 +21,7 @@ test_suites:
   - src/lib/__tests__/data.test.ts
 ---
 
-# API: `GET/POST /api/client/change-orders`
+# API: `GET/POST/PATCH /api/client/change-orders`
 
 > [!NOTE] Quick IDE Jump
 > ⚡ **[Open in Cursor](cursor://file/Users/prateeksharma/Developer/Prateek_website/src/app/api/client/change-orders/route.ts)** &nbsp;|&nbsp; 💻 **[Open in VS Code](vscode://file/Users/prateeksharma/Developer/Prateek_website/src/app/api/client/change-orders/route.ts)**
@@ -30,10 +30,11 @@ test_suites:
 
 > **Client Scope Change Order Request, Ledger & Approval Engine.**
 
-- **Endpoints:** `GET /api/client/change-orders?scopeCode=...`, `POST /api/client/change-orders`
+- **Endpoints:** `GET /api/client/change-orders?scopeCode=...`, `POST /api/client/change-orders`, `PATCH /api/client/change-orders` (`approve` / `reject` / `mark_paid`, admin-only)
 - **Path:** `src/app/api/client/change-orders/route.ts`
 - **Authentication:** `Authorization: Bearer <supabase_access_token>`
-- **Database Targets:** Supabase tables `client_scopes`, `scope_change_orders`.
+- **Pricing & Quick Services:** Computes authoritative deltas via `calculateChangeOrderDelta` across both standard `catalog.features` and Quick Service `catalog.quickServices` (`quick_service` scopes must retain at least 1 active module), persists `nextSnapshot` & `nextMetadata` (`quickServiceIds`/`featureIds`) on settlement.
+- **Database Targets:** Supabase tables `client_scopes`, `scope_change_orders`, `invoices`.
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `MEDIUM` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_API_ENDPOINT](../runbooks/RUNBOOK_NEW_API_ENDPOINT.md)

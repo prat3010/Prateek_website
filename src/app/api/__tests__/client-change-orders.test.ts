@@ -513,5 +513,42 @@ describe('PATCH /api/client/change-orders', () => {
     expect(body.changeOrder.price_delta_inr).toBe(25000);
     expect(body.changeOrder.added_features).toEqual(['Core Web Vitals & Speed Optimization']);
   });
+
+  it('rejects non-admin Quick Service Change Order that removes all remaining modules', async () => {
+    mocks.state.isAdmin = false;
+    mocks.maybeSingleFn.mockResolvedValueOnce({
+      data: {
+        id: 'scope-qs-only',
+        scope_code: 'SCOPE-QS-ONLY',
+        client_id: 'client-qs-1',
+        client_email: 'client@example.com',
+        company_name: 'Quick Sprint Co',
+        deposit_paid: true,
+        base_engine: 'Quick Service: AI Chatbot Widget',
+        features: ['AI Chatbot Widget'],
+        brand_asset: 'Not Applicable (Existing Site)',
+        maintenance_plan: 'Self-Managed (30-Day Warranty)',
+        currency: 'INR',
+        total_cost_inr: 20000,
+        total_cost_usd: 250,
+        metadata: { engineId: 'quick_service', quickServiceIds: ['chatbot'] },
+      },
+      error: null,
+    });
+
+    const req = new Request('http://localhost/api/client/change-orders', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-QS-ONLY',
+        addedFeatures: [],
+        removedFeatures: ['AI Chatbot Widget'],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain('retain at least one active module');
+  });
 });
 

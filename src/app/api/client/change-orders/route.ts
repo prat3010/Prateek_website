@@ -164,6 +164,25 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
+
+      if (isQuickService) {
+        const currentQuickIds = (Array.isArray(scope.features) ? scope.features : [])
+          .map((s) => matchQuickServiceFromList(String(s), catalog.quickServices || [])?.id)
+          .filter((id): id is string => Boolean(id));
+        const removedSet = new Set(coDelta.matchedRemovedIds);
+        const remainingQuickIds = new Set([
+          ...currentQuickIds.filter((id) => !removedSet.has(id)),
+          ...coDelta.matchedAddedIds,
+        ]);
+        if (remainingQuickIds.size === 0) {
+          return NextResponse.json(
+            {
+              error: 'Quick Service sprints must retain at least one active module. Contact engineering to cancel the sprint.',
+            },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     const canUseCatalogDelta = coDelta.matched && allAddedMatched && allRemovedMatched;
