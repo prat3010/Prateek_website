@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Bot, Send, Sparkles, X, FileText, CheckCircle2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useLenis } from 'lenis/react';
 import Portal from '@/components/ui/Portal';
 import { stripEmojis } from '@/lib/text';
+import type { ClientScope } from '@/lib/clientOrder';
 import styles from './ClientProjectCopilot.module.css';
 
 interface Citation {
@@ -29,12 +30,25 @@ const SUGGESTED_PROMPTS = [
   'Explain our warranty & support SLA',
 ];
 
-export default function ClientProjectCopilot() {
+interface ClientProjectCopilotProps {
+  scopes?: ClientScope[];
+}
+
+export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopilotProps) {
   const { getAccessToken } = useAuth();
   const lenis = useLenis();
   const [isOpen, setIsOpen] = useState(false);
+  const [selectedScopeCode, setSelectedScopeCode] = useState<string>(() => scopes[0]?.scope_code || '');
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const activeScopeCode = useMemo(() => {
+    if (!scopes || scopes.length === 0) return '';
+    if (selectedScopeCode && scopes.some((s) => s.scope_code === selectedScopeCode)) {
+      return selectedScopeCode;
+    }
+    return scopes[0].scope_code;
+  }, [scopes, selectedScopeCode]);
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       sender: 'copilot',
@@ -125,7 +139,7 @@ export default function ClientProjectCopilot() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ query }),
+        body: JSON.stringify(activeScopeCode ? { query, scopeCode: activeScopeCode } : { query }),
       });
 
       const data = await res.json();
@@ -211,6 +225,26 @@ export default function ClientProjectCopilot() {
                   <X size={18} />
                 </button>
               </div>
+
+              {scopes.length > 1 && (
+                <div className={styles.scopeSelectorBar}>
+                  <label htmlFor="copilot-scope-select" className={styles.scopeSelectorLabel}>
+                    Scope:
+                  </label>
+                  <select
+                    id="copilot-scope-select"
+                    value={activeScopeCode}
+                    onChange={(e) => setSelectedScopeCode(e.target.value)}
+                    className={styles.scopeSelect}
+                  >
+                    {scopes.map((s) => (
+                      <option key={s.scope_code} value={s.scope_code}>
+                        {s.company_name ? `${s.company_name} (#${s.scope_code})` : `#${s.scope_code}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Messages Container */}
               <div className={styles.messagesList} data-lenis-prevent>

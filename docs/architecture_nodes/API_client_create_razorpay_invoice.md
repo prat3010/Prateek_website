@@ -38,7 +38,7 @@ downstream:
 
 - **Endpoint:** `POST /api/client/create-razorpay-invoice`
 - **Path:** `src/app/api/client/create-razorpay-invoice/route.ts`
-- **Function:** Generates official GST-compliant tax invoices and payment links.
+- **Function:** Generates official GST-compliant tax invoices (`email_notify: 0` on Razorpay) and dispatches branded Resend invoice emails (`sendClientInvoiceIssuedNotification`) with hosted payment links and tax/line-item summaries.
 
 ---
 

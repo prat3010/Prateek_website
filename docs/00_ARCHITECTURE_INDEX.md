@@ -1,5 +1,5 @@
 # 🏛️ Master Architecture Knowledge Graph Index
-**Total Registered Architecture Nodes:** 155 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
+**Total Registered Architecture Nodes:** 156 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
 
 ## ⚡ Quick Navigation
 - [Master Architecture Visual Canvas](MASTER_ARCHITECTURE_MAP.canvas)
@@ -61,7 +61,7 @@
 | `UI_ClientWorkspaceDashboard` | **UI: `ClientWorkspaceDashboard.tsx`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_ClientWorkspaceDashboard.md](architecture_nodes/UI_ClientWorkspaceDashboard.md) |
 | `UI_RAGLabPlayground` | **UI: `RAGLabPlayground.tsx` (Retriever SaaS Studio Views)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_RAGLabPlayground.md](architecture_nodes/UI_RAGLabPlayground.md) |
 
-### 🔹 4. API GATEWAY: Next.js 16 Edge & REST Layer (48 Nodes)
+### 🔹 4. API GATEWAY: Next.js 16 Edge & REST Layer (49 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
@@ -83,6 +83,7 @@
 | `API_client_verify_razorpay_payment` | **API: `POST /api/client/verify-razorpay-payment`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_payment.md](architecture_nodes/API_client_verify_razorpay_payment.md) |
 | `API_client_verify_razorpay_subscription` | **API: `POST /api/client/verify-razorpay-subscription`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_subscription.md](architecture_nodes/API_client_verify_razorpay_subscription.md) |
 | `API_contact` | **API: `POST /api/contact` (Contact Form Gateway)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_contact.md](architecture_nodes/API_contact.md) |
+| `API_cron_lifecycle_checks` | **API: `GET/POST /api/cron/lifecycle-checks`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_cron_lifecycle_checks.md](architecture_nodes/API_cron_lifecycle_checks.md) |
 | `API_cron_weekly_digest` | **API: `/api/cron/weekly-digest`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_cron_weekly_digest.md](architecture_nodes/API_cron_weekly_digest.md) |
 | `API_events` | **API: `/api/events`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_events.md](architecture_nodes/API_events.md) |
 | `API_files` | **API: `/api/files`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_files.md](architecture_nodes/API_files.md) |

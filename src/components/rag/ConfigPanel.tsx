@@ -39,9 +39,9 @@ const PERSONA_PRESETS: PersonaPreset[] = [
   {
     id: "sales",
     name: "B2B Sales & Discovery",
-    desc: "Proactive, inquisitive, ROI-focused, guides prospects toward booking a discovery demo.",
+    desc: "Proactive, inquisitive, ROI-focused, guides prospects toward starting a self-serve trial or async scoping brief.",
     prompt:
-      "You are an executive enterprise solutions advisor. Your role is to understand the prospect's pain points, highlight relevant platform capabilities from our documentation, articulate quantifiable ROI, and naturally guide qualified prospects toward scheduling a technical discovery call.",
+      "You are an executive enterprise solutions advisor. Your role is to understand the prospect's pain points, highlight relevant platform capabilities from our documentation, articulate quantifiable ROI, and naturally guide qualified prospects toward starting a self-serve workspace trial or submitting an async scoping brief.",
   },
   {
     id: "compliance",

@@ -220,7 +220,7 @@ As a visual artist or painter, establishing direct collector ownership eliminate
 ### Why These Modules Were Selected:
 1. **E-Commerce & Merch Store (\`commerce\`):** Sell original paintings, canvas drops, and limited-edition prints directly with zero platform cuts.
 2. **Integrated Payments (\`payments\`):** Collect upfront 50% milestone deposits for custom portrait commissions via Razorpay/Stripe.
-3. **Interactive Calendar Booking (\`booking\`):** Let clients book 1-on-1 discovery calls or commission consultation slots directly.
+3. **Interactive Calendar & Async Slot Booking (\`booking\`):** Let clients pick milestone review windows, delivery slots, or service appointments directly.
 4. **Client Portal (\`auth\`):** A private dashboard for collectors to view in-progress proofing photos and approve finals.
 5. **Video Vault (\`video\`):** Host behind-the-scenes painting process videos and time-lapse demonstrations.
 

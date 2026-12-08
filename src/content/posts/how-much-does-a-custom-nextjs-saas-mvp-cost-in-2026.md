@@ -20,7 +20,7 @@ Every web build starts with a core architectural foundation rather than reinvent
 - **Landing Page Core Engine (`$400` / `₹30,000`):** Product launch, waitlist, or lead-capture funnel.
 - **Multi-Page Web App Engine (`$750` / `₹55,000`):** Corporate profile, showcase, blog, and services.
 - **Full-Stack SaaS MVP Engine (`$2,400` / `₹1,75,000`):** User accounts, cloud PostgreSQL DB, server caching, and Vercel wiring.
-- **AI Strategy & Architecture Audit (`$300` / `₹20,000`):** 60-minute workflow audit + 3-page technical blueprint PDF.
+- **AI Strategy & Architecture Audit (`$300` / `₹20,000`):** Async 48-hour workflow audit + 3-page technical blueprint PDF.
 
 ---
 

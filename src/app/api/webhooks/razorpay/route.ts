@@ -382,6 +382,7 @@ export async function POST(req: Request) {
                   total_cost_inr: merged.nextTotalINR,
                   total_cost_usd: merged.nextTotalUSD,
                   ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
+                  ...(merged.nextMetadata ? { metadata: merged.nextMetadata } : {}),
                   updated_at: nowIso,
                 })
                 .eq('id', invoice.scope_id);

@@ -178,6 +178,19 @@ vi.mock('@/lib/sessionVerify', () => ({
   }),
 }));
 
+const emailMocks = vi.hoisted(() => ({
+  sendProjectFileUploadedNotification: vi.fn(async () => true),
+  shouldSendClientEmail: vi.fn(async () => true),
+}));
+
+vi.mock('@/lib/emailNotification', () => ({
+  sendProjectFileUploadedNotification: emailMocks.sendProjectFileUploadedNotification,
+}));
+
+vi.mock('@/lib/notificationPreferences', () => ({
+  shouldSendClientEmail: emailMocks.shouldSendClientEmail,
+}));
+
 import { GET, POST, PUT } from '@/app/api/files/route';
 
 const CLIENT = 'client@example.com';
@@ -220,6 +233,8 @@ async function prepareUpload(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  emailMocks.shouldSendClientEmail.mockResolvedValue(true);
+  emailMocks.sendProjectFileUploadedNotification.mockResolvedValue(true);
   sessionEmail.value = null;
   storage.reset();
   db.scopes = [
@@ -396,9 +411,17 @@ describe('PUT /api/files (confirm upload)', () => {
     expect(body.file.signed_url).toContain('expires=600');
     expect(body.file).not.toHaveProperty('storage_path');
     expect(db.files.some((file) => file.storage_path === json.upload.path)).toBe(true);
+    expect(emailMocks.sendProjectFileUploadedNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientRole: 'admin',
+        uploaderEmail: CLIENT,
+        scopeCode: 'SCOPE-1',
+        fileName: 'brand-kit.pdf',
+      })
+    );
   });
 
-  it('records admin uploads with the admin role', async () => {
+  it('records admin uploads with the admin role and notifies client when milestone_email is enabled', async () => {
     asEmail(ADMIN);
     const { json } = await prepareUpload({ scopeCode: 'SCOPE-2', fileName: 'deliverable.zip', mimeType: 'application/zip' });
     storage.upload(json.upload.path, 5000, 'application/zip');
@@ -420,5 +443,37 @@ describe('PUT /api/files (confirm upload)', () => {
     const body = await res.json();
     expect(body.file.uploaded_by_role).toBe('admin');
     expect(body.file.uploaded_by_email).toBe(ADMIN);
+    expect(emailMocks.shouldSendClientEmail).toHaveBeenCalledWith(OTHER, 'milestone_email');
+    expect(emailMocks.sendProjectFileUploadedNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientRole: 'client',
+        recipientEmail: OTHER,
+        scopeCode: 'SCOPE-2',
+        fileName: 'deliverable.zip',
+      })
+    );
+  });
+
+  it('skips client email notification on admin upload when milestone_email preference is false', async () => {
+    asEmail(ADMIN);
+    emailMocks.shouldSendClientEmail.mockResolvedValueOnce(false);
+    const { json } = await prepareUpload({ scopeCode: 'SCOPE-2', fileName: 'silent.zip', mimeType: 'application/zip' });
+    storage.upload(json.upload.path, 5000, 'application/zip');
+
+    const res = await PUT(
+      authedRequest('http://localhost/api/files', {
+        method: 'PUT',
+        body: JSON.stringify({
+          scopeCode: 'SCOPE-2',
+          path: json.upload.path,
+          fileName: 'silent.zip',
+          mimeType: 'application/zip',
+          sizeBytes: 5000,
+        }),
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(emailMocks.sendProjectFileUploadedNotification).not.toHaveBeenCalled();
   });
 });

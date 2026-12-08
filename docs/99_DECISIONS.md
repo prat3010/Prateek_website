@@ -981,6 +981,24 @@ This document serves as the registry of critical architectural design decisions 
 
 ---
 
+# **ADR 58: Quick Service Change Order Parity, Multi-Scope Copilot, Async Email Automation & Copy Consistency**
+
+* **Status**: Approved
+* **Context**: Post-launch end-to-end audits surfaced three operational gaps across `/dashboard` and async client communications:
+  1. Quick Service scopes (`base_engine: 'Quick Service: ...'` / `quick_service`) fell back to the Multi-Page Core Engine in `ScopeEditorModal` and hit false label substring collisions (`Payment Gateway Integration` vs `Payment Gateway Integration (Razorpay)`) in `calculateChangeOrderDelta` / `api/client/change-orders`; `waitForInvoicePayment` omitted scope and change-order refreshes when Change Order invoices settled; `ScopeCard` lacked inline `Pay Change Order` buttons; and `/api/client/copilot` always picked `clientScopes[0]` with hardcoded `50/50` fallback copy.
+  2. Immediate Resend alerts were missing for file uploads (`PUT /api/files`), milestone approvals (`POST /api/milestone-approvals`), client-visible build log events (`POST /api/events`), issued Razorpay invoices (`POST /api/client/create-razorpay-invoice` with `email_notify: 0`), and `/api/cron/lifecycle-checks` was unscheduled in `vercel.json` and did not dispatch reminder emails.
+  3. Residual call/location copy (`+91 9540540445`, `"Bengaluru, India"`, `"Bangalore, India"`, `"60-minute"`, `"technical discovery session"`) conflicted with `src/data/seller.json` (`+91 9050433260`, `New Delhi, India`) and async-first delivery positioning.
+* **Decision**:
+  * Added native `quick_service` (`catalog.quickServices`) support across `ScopeEditorModal`, `calculateChangeOrderDelta`, `mergeChangeOrderIntoScope`, `/api/client/change-orders`, and webhook `nextMetadata` persistence without colliding with standard `features`.
+  * Added inline `Pay Change Order` actions in `ScopeCard.tsx`, synced scope & change-order reloads in `waitForInvoicePayment`, and added `scopeCode` selector + dynamic `40/30/30` vs `50/50` fallback formatting to `ClientProjectCopilot` / `/api/client/copilot`.
+  * Wired non-blocking Resend notifications across `/api/files`, `/api/milestone-approvals`, `/api/events` (respecting `milestone_email`), and `/api/client/create-razorpay-invoice`, and scheduled `/api/cron/lifecycle-checks` daily at `10:00 UTC` (`0 10 * * *`) with `email_logs` deduplication windows (`71h` overdue invoice, `7d` expiring trial, `30d` expired trial, `23h` admin summary) and exact subject/invoice number boundary checks.
+  * Standardized seller metadata (`New Delhi, India`, `+91 9050433260`) and async-first wording across email footers, pitch drafting, terminal output, services page, and scoping catalogs.
+* **Consequences**:
+  * **Pros**: Eliminates silent Quick Service billing corruption, closes async notification blind spots without adding Razorpay duplicate emails, and guarantees single-source seller/async alignment.
+  * **Cons**: Invoice, build log, and lifecycle alerts depend on `RESEND_API_KEY` and `CRON_SECRET` remaining configured in Vercel production env.
+
+---
+
 # **Acceptance Criteria**
 - Registry records cover the core v2 architectural choices.
 - Format follows standard ADR structures (Context, Decision, Consequences).

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { sendClientBuildLogEventNotification } from '@/lib/emailNotification';
+import { shouldSendClientEmail } from '@/lib/notificationPreferences';
 
 const EVENT_TYPES = new Set(['shipped', 'milestone', 'decision', 'blocker', 'note']);
 const MAX_TITLE_LENGTH = 140;
@@ -130,6 +132,23 @@ export async function POST(req: Request) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (visibleToClient && scope.client_email) {
+      try {
+        if (await shouldSendClientEmail(scope.client_email, 'milestone_email')) {
+          await sendClientBuildLogEventNotification({
+            clientEmail: scope.client_email,
+            scopeCode: scope.scope_code,
+            companyName: scope.company_name,
+            eventType,
+            title,
+            body: entryBody,
+          });
+        }
+      } catch (notifyErr) {
+        console.warn('Client build log event notification failed:', notifyErr);
+      }
     }
 
     return NextResponse.json({ event: data }, { status: 201 });

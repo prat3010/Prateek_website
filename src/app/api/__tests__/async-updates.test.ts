@@ -169,6 +169,16 @@ vi.mock('@/lib/sessionVerify', () => ({
   getVerifiedSessionEmail: vi.fn(async () => session.email),
 }));
 
+const emailMocks = vi.hoisted(() => ({
+  sendClientBuildLogEventNotification: vi.fn(async () => true),
+  sendAdminMilestoneApprovalNotification: vi.fn(async () => true),
+}));
+
+vi.mock('@/lib/emailNotification', () => ({
+  sendClientBuildLogEventNotification: emailMocks.sendClientBuildLogEventNotification,
+  sendAdminMilestoneApprovalNotification: emailMocks.sendAdminMilestoneApprovalNotification,
+}));
+
 import { GET as eventsGET, POST as eventsPOST } from '@/app/api/events/route';
 import {
   GET as approvalsGET,
@@ -293,6 +303,51 @@ describe('/api/events build log', () => {
 
     expect(res.status).toBe(400);
   });
+
+  it('sends immediate client alert for visible events and honors milestone_email=false and visibleToClient=false', async () => {
+    session.email = ADMIN;
+
+    await eventsPOST(
+      jsonRequest({
+        scopeCode: 'SCOPE-10001',
+        eventType: 'blocker',
+        title: 'Need API key',
+        body: 'Paste in Project Messages.',
+        visibleToClient: true,
+      })
+    );
+    expect(emailMocks.sendClientBuildLogEventNotification).toHaveBeenCalledTimes(1);
+    expect(emailMocks.sendClientBuildLogEventNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientEmail: CLIENT,
+        scopeCode: 'SCOPE-10001',
+        eventType: 'blocker',
+        title: 'Need API key',
+      })
+    );
+
+    vi.clearAllMocks();
+    await eventsPOST(
+      jsonRequest({
+        scopeCode: 'SCOPE-10001',
+        eventType: 'note',
+        title: 'Internal note',
+        visibleToClient: false,
+      })
+    );
+    expect(emailMocks.sendClientBuildLogEventNotification).not.toHaveBeenCalled();
+
+    db.preferences = [{ client_email: CLIENT, milestone_email: false }];
+    await eventsPOST(
+      jsonRequest({
+        scopeCode: 'SCOPE-10001',
+        eventType: 'shipped',
+        title: 'Should skip email',
+        visibleToClient: true,
+      })
+    );
+    expect(emailMocks.sendClientBuildLogEventNotification).not.toHaveBeenCalled();
+  });
 });
 
 describe('/api/milestone-approvals', () => {
@@ -313,6 +368,14 @@ describe('/api/milestone-approvals', () => {
     expect(json.approval.milestone_key).toBe('staging');
     expect(json.approval.delivery_stage).toBe('staging');
     expect(json.approval.approved_by_email).toBe(CLIENT);
+    expect(emailMocks.sendAdminMilestoneApprovalNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scopeCode: 'SCOPE-10001',
+        clientEmail: CLIENT,
+        milestoneKey: 'staging',
+        notes: 'Looks good to proceed.',
+      })
+    );
   });
 
   it('rejects duplicate approvals', async () => {

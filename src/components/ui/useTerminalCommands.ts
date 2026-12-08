@@ -1243,7 +1243,7 @@ export function useTerminalCommands({
             { text: 'Focus    : Enterprise RAG (Retriever), Full-Stack Next.js 16, Python/FastAPI', type: 'output' },
             { text: 'Stack    : TypeScript, Python, PostgreSQL/pgvector, Three.js, Docker', type: 'output' },
             { text: 'Ethos    : Ponytail Principle (Simplicity, Zero Simulated Toys, Direct Truth)', type: 'output' },
-            { text: 'Contact  : prateeqsharma@gmail.com • Bangalore, India', type: 'output' },
+            { text: 'Contact  : prateeqsharma@gmail.com • New Delhi, India', type: 'output' },
             { text: '===========================================================', type: 'success' },
             { text: 'Tip: Type "twin" to speak with the live AI Twin on Oracle Cloud VPS.', type: 'success' },
           ];

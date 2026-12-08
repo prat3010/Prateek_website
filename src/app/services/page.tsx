@@ -74,7 +74,7 @@ function buildFaqItems(catalog: PricingCatalog) {
     },
     {
       q: 'Can I start with a small sprint or audit before committing to a full SaaS build?',
-      a: `Yes. You can book a 60-minute AI Strategy & Architecture Audit (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'fixed-scope'}) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.`,
+      a: `Yes. You can start an async 48-hour AI Strategy & Architecture Audit (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'fixed-scope'}) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.`,
     },
   ];
 }
@@ -196,7 +196,7 @@ export default async function ServicesPage() {
               Tour the Client Dashboard
             </Link>
             <Link href="/#contact" className="comic-btn comic-btn-outline">
-              Book Direct Intro
+              Send Project Brief
             </Link>
           </div>
         </header>
@@ -209,7 +209,7 @@ export default async function ServicesPage() {
               Base Architecture Engines
             </h2>
             <p className={styles.sectionLead}>
-              Start from a battle-tested Next.js 16 + Supabase foundation or book an AI architecture
+              Start from a battle-tested Next.js 16 + Supabase foundation or start with an AI architecture
               audit before writing a single line of code.
             </p>
           </div>
@@ -391,7 +391,7 @@ export default async function ServicesPage() {
         {/* 6. Bottom CTA */}
         <section className={styles.ctaBanner} aria-label="Get an Instant Quote">
           <h2 className={styles.ctaBannerTitle}>
-            Ready to Scope Your Build Without Endless Discovery Calls?
+            Ready to Scope Your Build Completely Async?
           </h2>
           <p className={styles.ctaBannerDesc}>
             Configure your exact technical requirements in the Project Scoping Lab and download a

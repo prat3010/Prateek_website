@@ -108,7 +108,8 @@ The system enables clients to settle fixed-scope project milestones (`50/50` or 
 
 * **Authentication**: Requires valid session token via `Authorization: Bearer <token>`.
 * **GST & Tax Rules**: Calculates Intra-State (CGST 9% + SGST 9%) vs Inter-State (IGST 18%) based on `place_of_supply` when `SELLER_CONFIG.gstin` is configured (SAC `998314`); international currencies reset tax to 0%.
-* **Razorpay Invoices API Sync**: Posts invoice details to `https://api.razorpay.com/v1/invoices` and stores the `issued` row in `invoices`.
+* **Razorpay Invoices API Sync & Resend Alert**: Posts invoice details to `https://api.razorpay.com/v1/invoices` with `email_notify: 0` (suppressing Razorpay's generic email), stores the `issued` row in `invoices`, and dispatches a branded Resend email (`sendClientInvoiceIssuedNotification`) carrying the hosted `payment_url`, due date, GST total, and line-item summary.
+* **Client Settlement Sync & Change Orders**: Payable Change Order invoices surface an inline `Pay Change Order` button inside [`ScopeCard.tsx`](../src/components/ClientDashboard/ScopeCard.tsx), and `waitForInvoicePayment` in [`dashboard/page.tsx`](../src/app/dashboard/page.tsx) refreshes both active scopes and Change Orders once webhook confirmation arrives. Additionally, `/api/cron/lifecycle-checks` (`0 10 * * *` via `vercel.json`) sends overdue invoice reminders deduplicated via `email_logs`.
 
 ---
 

@@ -137,6 +137,10 @@ describe('POST /api/admin/draft-pitch', () => {
     expect(json.draft.subject).toContain('Nexus Robotics');
     expect(json.draft.emailBody).toContain('Prateek Sharma');
     expect(json.draft.emailBody).toContain('Phase 1');
+    expect(json.draft.emailBody).toContain('+91 9050433260');
+    expect(json.draft.emailBody).not.toContain('9540540445');
+    expect(json.draft.emailBody.toLowerCase()).not.toContain('alignment call');
+    expect(json.draft.emailBody).toContain('no calls needed');
     expect(json.draft.keyPainPoints.length).toBeGreaterThan(0);
   });
 

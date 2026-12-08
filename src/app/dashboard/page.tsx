@@ -342,6 +342,22 @@ export default function ClientDashboardPage() {
     if (outcome === 'cancelled') return;
 
     if (outcome === 'settled') {
+      const freshScopes = await refreshScopes({ silent: true });
+      const activeScopesList = freshScopes || scopes;
+      const targetScope =
+        activeScopesList.find((s) => s.id && invoice.scope_id && s.id === invoice.scope_id) ||
+        activeScopesList.find((s) =>
+          (scopeChangeOrders[s.scope_code] || []).some(
+            (co) =>
+              co.invoice_id === invoice.id ||
+              (invoice.milestone_name || '').includes(co.change_order_number)
+          )
+        );
+      if (targetScope) {
+        await loadChangeOrders(targetScope.scope_code);
+      } else {
+        await Promise.all(activeScopesList.map((s) => loadChangeOrders(s.scope_code)));
+      }
       toast.success(`Invoice #${invoice.invoice_number} payment confirmed.`);
       return;
     }
@@ -1405,6 +1421,9 @@ export default function ClientDashboardPage() {
                   pendingPayment?.scopeCode === scope.scope_code ? pendingPayment.milestone : null
                 }
                 onActivateMaintenance={handleActivateMaintenance}
+                invoices={invoices}
+                onPayInvoice={handlePayInvoice}
+                payingInvoiceId={payingInvoiceId}
               />
             ))
           )}
@@ -1602,7 +1621,7 @@ export default function ClientDashboardPage() {
       />
 
       {/* Persistent Client Project Copilot Assistant */}
-      <ClientProjectCopilot />
+      <ClientProjectCopilot scopes={scopes} />
     </div>
   );
 }

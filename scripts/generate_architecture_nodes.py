@@ -339,7 +339,7 @@ NODES = {
 - **Endpoint:** `POST /api/client/copilot`
 - **Path:** `src/app/api/client/copilot/route.ts`
 - **Authentication:** `getVerifiedSessionEmail` via Bearer Token or HTTP cookie
-- **Function:** Queries client's active `client_scopes` record and synthesizes answers regarding features, timeline, maintenance, and payment schedules.
+- **Function:** Queries the selected `client_scopes` record (`scopeCode` optional for single-scope clients, `404` if unauthorized/missing) and synthesizes answers regarding features, timeline, maintenance, and dynamic `40/30/30` vs `50/50` payment schedules.
 
 ---
 
@@ -421,7 +421,7 @@ NODES = {
 
 - **Endpoint:** `POST /api/client/create-razorpay-invoice`
 - **Path:** `src/app/api/client/create-razorpay-invoice/route.ts`
-- **Function:** Generates official GST-compliant tax invoices and payment links.
+- **Function:** Generates official GST-compliant tax invoices (`email_notify: 0` on Razorpay) and dispatches branded Resend invoice emails (`sendClientInvoiceIssuedNotification`) with hosted payment links and tax/line-item summaries.
 
 ---
 
@@ -844,6 +844,27 @@ NODES = {
 - [Tool: Synchronizer](Tool_Synchronizer.md)
 """,
 
+    "API_cron_lifecycle_checks.md": """# API: `GET/POST /api/cron/lifecycle-checks`
+
+#api #cron #notifications #lifecycle #automation
+
+> **Scheduled Daily Audit & Automated Lifecycle Notification Dispatcher.**
+
+- **Endpoints:** `GET`, `POST`
+- **Path:** `src/app/api/cron/lifecycle-checks/route.ts`
+- **Schedule:** Daily at `10:00 UTC` via `vercel.json` (`0 10 * * *`)
+- **Authentication:** Bearer `CRON_SECRET` or `SYNC_API_KEY` validated via `timingSafeCompare` (`service_role` DB queries)
+- **Function:** Audits unpaid overdue invoices and expiring/expired 7-day RAG SaaS trials, dispatches Resend alerts (`sendOverdueInvoiceReminderNotification`, `sendTrialExpiryReminderNotification`, `sendAdminLifecycleSummaryNotification`), and deduplicates repeat alerts via `email_logs`.
+
+---
+
+## 🔗 Related Architecture & Cross-References
+- [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
+- [API: cron/weekly-digest](API_cron_weekly_digest.md)
+- [Schema: invoices](Schema_invoices.md)
+- [Schema: rag_tenants](Schema_rag_tenants.md)
+""",
+
     "API_playground_chat.md": """# API: `POST /api/playground/chat` (Playground Cognitive Proxy)
 
 #api #retriever #rate_limit #proxy #oracle_vps
@@ -1157,7 +1178,9 @@ NODES = {
 
 #ui #frontend #dashboard #client #workspace
 
-> **Client Command Center (`prateeq.in/dashboard`).**
+> **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
+
+- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, and immediate async Resend alerts across files, build logs, milestone approvals, invoices, and daily lifecycle checks.
 
 ---
 
@@ -1166,6 +1189,9 @@ NODES = {
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Schema: invoices](Schema_invoices.md)
 - [API: client/save-scope](API_client_save_scope.md)
+- [API: client/change-orders](API_client_change_orders.md)
+- [API: client/copilot](API_client_copilot.md)
+- [API: cron/lifecycle-checks](API_cron_lifecycle_checks.md)
 """,
 
     "UI_AdminPortal.md": """# UI: `AdminPortal.tsx` (Autonomous Outreach Cockpit)

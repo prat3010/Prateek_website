@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parseResult.error.message, issues: parseResult.error.issues }, { status: 400 });
     }
 
-    const { query } = parseResult.data;
+    const { query, scopeCode } = parseResult.data;
 
     if (!supabase) {
       return NextResponse.json({
@@ -65,7 +65,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const activeScope = clientScopes[0];
+    const activeScope = scopeCode
+      ? clientScopes.find((s) => s.scope_code === scopeCode)
+      : clientScopes[0];
+
+    if (!activeScope) {
+      return NextResponse.json(
+        { error: `Project scope "${scopeCode}" was not found for your account.` },
+        { status: 404 }
+      );
+    }
     const engineTitle = activeScope.base_engine || 'Web App Engine';
     const featuresList = (activeScope.features || []).join(', ') || 'Core web features';
     const timeline = activeScope.timeline || 'Standard Turnaround';
@@ -229,12 +238,21 @@ export async function POST(req: NextRequest) {
               .join('\n')
           : '';
 
+      const isThreePart = activeScope.payment_structure === '40/30/30';
+      const termsLabel = isThreePart
+        ? '40/30/30 Milestone Split'
+        : '50/50 Deposit & Completion';
+      const depositPctLabel = isThreePart ? '40%' : '50%';
+      const depositStatusLabel = activeScope.deposit_paid
+        ? `Confirmed (${depositPctLabel})`
+        : 'Pending';
+
       answerText = [
         `**Project Scope Overview (${activeScope.company_name || activeScope.scope_code})**`,
         `• **Architecture Engine:** ${engineTitle}`,
         `• **Features:** ${featuresList}`,
         `• **Timeline:** ${timeline} (${stageLabel})`,
-        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: 50/50 Deposit & Completion • Deposit: ${activeScope.deposit_paid ? 'Confirmed (50%)' : 'Pending'}`,
+        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: ${termsLabel} • Deposit: ${depositStatusLabel}`,
         `• **Warranty & Maintenance:** ${maintenance}`,
         changeOrderSummary,
         sowHash ? `• **SOW Cryptographic Baseline:** \`${sowHash.slice(0, 16)}...\` (Locked)` : '',

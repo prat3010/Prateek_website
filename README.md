@@ -53,18 +53,18 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/client/save-scope` | POST | Upsert client scope with Zod validation (requires Supabase `Bearer` session token) |
 | `/api/client/get-scopes` | GET | List scopes for the verified session email (requires Supabase `Bearer` session token) |
 | `/api/client/delete-scope` | DELETE | Delete draft/unpaid scope (session-gated) |
-| `/api/client/copilot` | POST | Grounded AI copilot querying client's Retriever RAG tenant (40s budget; `502`/`504` on upstream failure) |
-| `/api/client/change-orders` | POST, GET | Submit and list Phase 2 Change Orders for active sprint scopes |
+| `/api/client/copilot` | POST | Grounded AI copilot querying client's Retriever RAG tenant (`scopeCode` selectable for multi-scope clients; dynamic `40/30/30` vs `50/50` fallback; 40s budget) |
+| `/api/client/change-orders` | GET, POST, PATCH | Submit, list, approve, or settle Phase 2 Change Orders (both standard engines & Quick Service modules) |
 | `/api/messages` | GET, POST, PATCH | Session-gated client↔operator project messages; role derived from the verified token (`?all=true` is admin-only) |
-| `/api/events` | GET, POST | Session-gated build log; clients read visible entries for their own scopes, admins post shipped/milestone/decision/blocker/note entries |
-| `/api/milestone-approvals` | GET, POST | Session-gated milestone sign-off; only the scope owner can approve and approval never changes payment flags |
+| `/api/events` | GET, POST | Session-gated build log; clients read visible entries, admins post entries and trigger immediate `milestone_email`-gated client alerts |
+| `/api/milestone-approvals` | GET, POST | Session-gated milestone sign-off; dispatches admin alert on approval and never mutates payment flags |
 | `/api/notification-preferences` | GET, PUT | Session-gated email toggles for project messages, milestone changes, and the Friday digest |
-| `/api/files` | GET, POST, PUT | Session-gated project file registry; mints signed upload URLs and 10-minute download URLs for the private `project-files` bucket |
+| `/api/files` | GET, POST, PUT | Session-gated project file registry; signed upload/download URLs (`project-files` bucket) and `PUT` email alerts to admin/client |
 | `/api/client/intake-draft` | POST | Save unauthenticated scoping draft to intake_leads with Zod validation |
 | `/api/client/create-razorpay-order` | POST | Initiate 50% scope deposit Razorpay order |
 | `/api/client/verify-razorpay-payment`| POST | Verify Razorpay payment signature and return `202`; the signed webhook is the sole authority that marks the ledger paid |
 | `/api/client/create-razorpay-subscription` | POST | Initiate RAG SaaS recurring subscription |
-| `/api/client/create-razorpay-invoice` | POST | Generate Razorpay invoice for milestones |
+| `/api/client/create-razorpay-invoice` | POST | Generate GST Razorpay invoice (`email_notify: 0`) and send Resend invoice email with hosted payment URL |
 | `/api/client/get-invoices` | GET | Retrieve itemized invoice ledger for client |
 | `/api/rag/invite` | POST | Dispatch team member invitation email |
 | `/api/rag/members` | GET, DELETE | Manage RAG tenant team memberships |
@@ -74,6 +74,7 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/revalidate` | POST, GET | Purge Next.js cache (requires `SYNC_API_KEY`) |
 | `/api/cron/warmup` | POST, GET | Warm Retriever embedding/vector/Redis pools and generation path (requires `CRON_SECRET`; returns `200` only when every configured tenant is warm, `503` on any failure or when none are configured) |
 | `/api/cron/weekly-digest` | GET | Friday written digest for clients with a settled deposit; honors `digest_email`, logs to `email_logs`, requires `CRON_SECRET` |
+| `/api/cron/lifecycle-checks` | GET, POST | Daily `10:00 UTC` cron auditing overdue invoices and expiring/expired trials; sends deduped Resend reminders (`email_logs`) and admin summary, requires `CRON_SECRET` |
 | `/api/scoping/chat` | POST | Stream live Retriever tokens for the scoping copilot with a local blueprint fallback |
 | `/api/scoping/parse-intent` | POST | AI intent classification for scoping copilot |
 | `/api/scoping/parse-rfp` | POST | AI extraction of scope from uploaded RFP documents |

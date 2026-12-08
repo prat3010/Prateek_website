@@ -1,5 +1,7 @@
 import { Resend } from 'resend';
 import { escapeHtml } from '@/utils/sanitize';
+import sellerData from '@/data/seller.json';
+import { formatMoney, type Currency } from '@/lib/pricing';
 
 function getResendClient(): { resend: Resend; recipient: string } | null {
   const apiKey = process.env.RESEND_API_KEY;
@@ -152,11 +154,11 @@ export async function sendUserWelcomeNotification(params: UserWelcomeEmailParams
               </div>
 
               <p style="color: #94a3b8; font-size: 13px; line-height: 1.5;">
-                If you have any questions or would like to schedule a technical walkthrough, reply directly to this email.
+                If you have any questions or want to share additional context, reply directly to this email or drop a note in your workspace Project Messages.
               </p>
 
               <div style="border-top: 1px solid #334155; margin-top: 24px; padding-top: 16px; font-size: 12px; color: #64748b; text-align: center;">
-                Prateeq Sharma &bull; Bengaluru, India &bull; <a href="https://prateeq.in" style="color: #38bdf8; text-decoration: none;">prateeq.in</a>
+                ${escapeHtml(sellerData.name)} &bull; ${escapeHtml(sellerData.city)}, ${escapeHtml(sellerData.country)} &bull; <a href="https://prateeq.in" style="color: #38bdf8; text-decoration: none;">prateeq.in</a>
               </div>
             </div>
           </body>
@@ -1521,6 +1523,584 @@ export async function sendClientWeeklyDigestNotification(
     return true;
   } catch (err) {
     console.warn('sendClientWeeklyDigestNotification exception:', err);
+    return false;
+  }
+}
+
+export interface ProjectFileUploadedParams {
+  recipientRole: 'admin' | 'client';
+  recipientEmail?: string | null;
+  uploaderEmail: string;
+  scopeCode: string;
+  companyName?: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  contentType?: string;
+}
+
+/**
+ * Notifies admin when a client uploads a workspace file, or notifies client when admin uploads a deliverable.
+ */
+export async function sendProjectFileUploadedNotification(
+  params: ProjectFileUploadedParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn('Skipping sendProjectFileUploadedNotification: RESEND_API_KEY not configured.');
+    return false;
+  }
+
+  const scopeLabel = escapeHtml(params.scopeCode);
+  const companyLabel = params.companyName ? ` (${escapeHtml(params.companyName)})` : '';
+  const safeFileName = escapeHtml(params.fileName);
+  const safeUploader = escapeHtml(params.uploaderEmail);
+  const safeType = escapeHtml(params.contentType || 'application/octet-stream');
+  const sizeKb =
+    typeof params.fileSizeBytes === 'number' && params.fileSizeBytes >= 0
+      ? `${Math.max(1, Math.round(params.fileSizeBytes / 1024))} KB`
+      : 'Attached';
+
+  if (params.recipientRole === 'admin') {
+    const client = getResendClient();
+    if (!client) return false;
+    try {
+      const { error } = await client.resend.emails.send({
+        from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+        to: client.recipient,
+        replyTo: params.uploaderEmail,
+        subject: `[Client File] ${params.scopeCode}: ${params.fileName}`,
+        html: `
+          <!DOCTYPE html>
+          <html>
+            <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+              <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+                <h2 style="color: #38bdf8; margin-top: 0;">Client File Uploaded</h2>
+                <p style="color: #cbd5e1; line-height: 1.5;">
+                  <strong>${safeUploader}</strong> uploaded a file for project <strong>${scopeLabel}${companyLabel}</strong>.
+                </p>
+                <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; color: #cbd5e1;">
+                  <div><strong>File:</strong> ${safeFileName}</div>
+                  <div><strong>Size:</strong> ${escapeHtml(sizeKb)} &bull; <strong>Type:</strong> ${safeType}</div>
+                </div>
+                <div style="text-align: center; margin-top: 20px;">
+                  <a href="https://prateeq.in/admin" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Admin Inbox</a>
+                </div>
+              </div>
+            </body>
+          </html>
+        `,
+      });
+      if (error) {
+        console.warn('sendProjectFileUploadedNotification (admin) Resend error:', error);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.warn('sendProjectFileUploadedNotification (admin) exception:', err);
+      return false;
+    }
+  }
+
+  if (!params.recipientEmail || !params.recipientEmail.includes('@')) {
+    return false;
+  }
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.recipientEmail,
+      replyTo: sellerData.email,
+      subject: `New file uploaded for ${params.scopeCode}: ${params.fileName}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0;">New Workspace File Available</h2>
+              <p style="color: #cbd5e1; line-height: 1.5;">
+                A new deliverable or document has been added to project <strong>${scopeLabel}${companyLabel}</strong>.
+              </p>
+              <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; color: #cbd5e1;">
+                <div><strong>File:</strong> ${safeFileName}</div>
+                <div><strong>Size:</strong> ${escapeHtml(sizeKb)}</div>
+              </div>
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Download in Client Workspace</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    if (error) {
+      console.warn('sendProjectFileUploadedNotification (client) Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendProjectFileUploadedNotification (client) exception:', err);
+    return false;
+  }
+}
+
+export interface AdminMilestoneApprovalParams {
+  scopeCode: string;
+  companyName?: string;
+  clientEmail: string;
+  milestoneKey: string;
+  deliveryStage?: string;
+  checklist?: Array<{ label: string; checked: boolean }>;
+  notes?: string;
+}
+
+/**
+ * Alerts Prateek when a client submits an async milestone sign-off (architecture / staging / final).
+ */
+export async function sendAdminMilestoneApprovalNotification(
+  params: AdminMilestoneApprovalParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client) {
+    console.warn('Skipping sendAdminMilestoneApprovalNotification: RESEND_API_KEY not configured.');
+    return false;
+  }
+
+  const stageLabelMap: Record<string, string> = {
+    architecture: 'Architecture & Blueprint Sign-off',
+    staging: 'Beta / Staging Preview Approval',
+    final: 'Final Handover & Launch Sign-off',
+  };
+  const milestoneLabel = stageLabelMap[params.milestoneKey] || params.milestoneKey;
+  const safeScope = escapeHtml(params.scopeCode);
+  const safeCompany = params.companyName ? ` (${escapeHtml(params.companyName)})` : '';
+  const safeClient = escapeHtml(params.clientEmail);
+  const safeNotes = params.notes ? escapeHtml(params.notes) : '';
+  const checklistItems = (params.checklist || [])
+    .map(
+      (item) =>
+        `<li style="margin-bottom: 4px; color: #cbd5e1;">${item.checked ? '[x]' : '[ ]'} ${escapeHtml(item.label)}</li>`
+    )
+    .join('');
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: client.recipient,
+      replyTo: params.clientEmail,
+      subject: `[Milestone Sign-Off] ${params.scopeCode} — ${milestoneLabel}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #10b981; margin-top: 0;">Client Milestone Approved</h2>
+              <p style="color: #cbd5e1; line-height: 1.5;">
+                <strong>${safeClient}</strong> signed off on <strong>${escapeHtml(milestoneLabel)}</strong> for <strong>${safeScope}${safeCompany}</strong>.
+              </p>
+              ${params.deliveryStage ? `<p style="color: #94a3b8; font-size: 13px;">Stage at sign-off: ${escapeHtml(params.deliveryStage)}</p>` : ''}
+              ${checklistItems ? `<ul style="padding-left: 18px; font-size: 13px;">${checklistItems}</ul>` : ''}
+              ${safeNotes ? `<div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; color: #cbd5e1; font-size: 13px; margin-top: 12px;"><strong>Client Notes:</strong><br/>${safeNotes}</div>` : ''}
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="https://prateeq.in/admin" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Review in Admin Console</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendAdminMilestoneApprovalNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendAdminMilestoneApprovalNotification exception:', err);
+    return false;
+  }
+}
+
+export interface ClientBuildLogEventParams {
+  clientEmail: string;
+  scopeCode: string;
+  companyName?: string;
+  eventType: string;
+  title: string;
+  body?: string;
+  nextAction?: string;
+}
+
+/**
+ * Sends an immediate email alert to the client when admin posts a client-visible build log update.
+ */
+export async function sendClientBuildLogEventNotification(
+  params: ClientBuildLogEventParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const badgeLabel = params.eventType.replace(/_/g, ' ').toUpperCase();
+  const safeScope = escapeHtml(params.scopeCode);
+  const safeCompany = params.companyName ? ` (${escapeHtml(params.companyName)})` : '';
+  const safeTitle = escapeHtml(params.title);
+  const safeBody = params.body ? escapeHtml(params.body) : '';
+  const safeNextAction = params.nextAction ? escapeHtml(params.nextAction) : '';
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.clientEmail,
+      replyTo: sellerData.email,
+      subject: `[${badgeLabel}] ${params.scopeCode}: ${params.title}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #38bdf8; margin-bottom: 6px;">
+                ${escapeHtml(badgeLabel)} &bull; ${safeScope}${safeCompany}
+              </div>
+              <h2 style="color: #f8fafc; margin-top: 0; font-size: 20px;">${safeTitle}</h2>
+              ${safeBody ? `<p style="color: #cbd5e1; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${safeBody}</p>` : ''}
+              ${safeNextAction ? `<div style="background: #0f172a; border-left: 3px solid #f59e0b; padding: 12px 14px; margin: 16px 0; color: #fde68a; font-size: 13px;"><strong>Next step needed:</strong> ${safeNextAction}</div>` : ''}
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Client Workspace</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendClientBuildLogEventNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientBuildLogEventNotification exception:', err);
+    return false;
+  }
+}
+
+export interface ClientInvoiceIssuedParams {
+  clientEmail: string;
+  clientName?: string;
+  invoiceNumber: string;
+  amount: number;
+  currency: Currency;
+  milestoneName?: string;
+  paymentUrl: string;
+  dueDate?: string;
+  customerNotes?: string;
+  taxAmount?: number;
+  lineItems?: Array<{ description: string; quantity?: number; amount: number }>;
+}
+
+/**
+ * Dispatches an invoice notification email via Resend with line items and secure Razorpay payment URL.
+ */
+export async function sendClientInvoiceIssuedNotification(
+  params: ClientInvoiceIssuedParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const formattedTotal = formatMoney(params.amount, params.currency);
+  const safeName = escapeHtml(params.clientName || 'there');
+  const safeNumber = escapeHtml(params.invoiceNumber);
+  const safeMilestone = escapeHtml(params.milestoneName || 'Project Milestone');
+  const hasPaymentUrl = Boolean(params.paymentUrl && /^https?:\/\//i.test(params.paymentUrl.trim()));
+  const safePaymentUrl = hasPaymentUrl ? sanitizeUrl(params.paymentUrl) : 'https://prateeq.in/dashboard';
+  const safeDue = params.dueDate ? escapeHtml(params.dueDate) : 'Upon receipt';
+  const safeNotes = params.customerNotes ? escapeHtml(params.customerNotes) : '';
+  const itemsHtml = (params.lineItems || [])
+    .map(
+      (item) =>
+        `<tr>
+          <td style="padding: 8px 0; border-bottom: 1px solid #334155; color: #cbd5e1; font-size: 13px;">${escapeHtml(item.description)}${item.quantity && item.quantity > 1 ? ` &times; ${item.quantity}` : ''}</td>
+          <td style="padding: 8px 0; border-bottom: 1px solid #334155; color: #f8fafc; font-size: 13px; text-align: right; font-weight: 600;">${escapeHtml(formatMoney(item.amount * (item.quantity || 1), params.currency))}</td>
+        </tr>`
+    )
+    .join('');
+  const taxHtml =
+    typeof params.taxAmount === 'number' && params.taxAmount > 0
+      ? `<tr>
+          <td style="padding: 8px 0; border-bottom: 1px solid #334155; color: #94a3b8; font-size: 13px;">Applicable Tax / GST</td>
+          <td style="padding: 8px 0; border-bottom: 1px solid #334155; color: #cbd5e1; font-size: 13px; text-align: right; font-weight: 600;">${escapeHtml(formatMoney(params.taxAmount, params.currency))}</td>
+        </tr>`
+      : '';
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Billing <notifications@prateeq.in>',
+      to: params.clientEmail,
+      replyTo: sellerData.email,
+      subject: `Invoice #${params.invoiceNumber} — ${formattedTotal} (${params.milestoneName || 'Project Milestone'})`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 580px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0;">Invoice #${safeNumber} Issued</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
+                Hi ${safeName}, an invoice for <strong>${safeMilestone}</strong> has been generated for your project.
+              </p>
+              <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 16px; margin: 16px 0;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                  <span style="color: #94a3b8; font-size: 13px;">Amount Due</span>
+                  <strong style="color: #38bdf8; font-size: 18px;">${escapeHtml(formattedTotal)}</strong>
+                </div>
+                <div style="color: #94a3b8; font-size: 12px;">Due Date: <strong style="color: #cbd5e1;">${safeDue}</strong></div>
+                ${itemsHtml || taxHtml ? `<table style="width: 100%; border-collapse: collapse; margin-top: 12px;">${itemsHtml}${taxHtml}</table>` : ''}
+              </div>
+              ${safeNotes ? `<p style="color: #94a3b8; font-size: 13px; margin: 12px 0;">${safeNotes}</p>` : ''}
+              <div style="text-align: center; margin-top: 22px;">
+                ${hasPaymentUrl ? `<a href="${safePaymentUrl}" style="display: inline-block; background: #10b981; color: #052e16; padding: 12px 24px; font-weight: 700; border-radius: 6px; text-decoration: none; margin-right: 10px;">Pay Invoice Securely</a>` : ''}
+                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #334155; color: #f8fafc; padding: 12px 18px; font-weight: 600; border-radius: 6px; text-decoration: none;">Open Workspace</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendClientInvoiceIssuedNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientInvoiceIssuedNotification exception:', err);
+    return false;
+  }
+}
+
+export interface OverdueInvoiceReminderParams {
+  clientEmail: string;
+  clientName?: string;
+  invoiceNumber: string;
+  amount: number;
+  currency: Currency;
+  milestoneName?: string;
+  paymentUrl?: string | null;
+  dueDate: string;
+  daysOverdue: number;
+}
+
+/**
+ * Sends an automated overdue invoice reminder to the client.
+ */
+export async function sendOverdueInvoiceReminderNotification(
+  params: OverdueInvoiceReminderParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const formattedTotal = formatMoney(params.amount, params.currency);
+  const safeName = escapeHtml(params.clientName || 'there');
+  const safeNumber = escapeHtml(params.invoiceNumber);
+  const safeMilestone = escapeHtml(params.milestoneName || 'Project Milestone');
+  const safePaymentUrl = sanitizeUrl(params.paymentUrl || 'https://prateeq.in/dashboard');
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Billing <notifications@prateeq.in>',
+      to: params.clientEmail,
+      replyTo: sellerData.email,
+      subject: `Reminder: Invoice #${params.invoiceNumber} (${formattedTotal}) is overdue`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #f59e0b; margin-top: 0;">Overdue Invoice Reminder</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
+                Hi ${safeName}, invoice <strong>#${safeNumber}</strong> (${safeMilestone}) for <strong>${escapeHtml(formattedTotal)}</strong> ${
+                  params.daysOverdue <= 0
+                    ? `is due today (<strong>${escapeHtml(params.dueDate)}</strong>).`
+                    : `was due on <strong>${escapeHtml(params.dueDate)}</strong> (${params.daysOverdue} day(s) ago).`
+                }
+              </p>
+              <div style="text-align: center; margin-top: 22px;">
+                <a href="${safePaymentUrl}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 12px 24px; font-weight: 700; border-radius: 6px; text-decoration: none;">Complete Payment</a>
+              </div>
+              <p style="color: #64748b; font-size: 12px; margin-top: 18px;">
+                Already settled? Reply to this email or check your Invoice Ledger at <a href="https://prateeq.in/dashboard" style="color: #38bdf8;">prateeq.in/dashboard</a>.
+              </p>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendOverdueInvoiceReminderNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendOverdueInvoiceReminderNotification exception:', err);
+    return false;
+  }
+}
+
+export interface TrialExpiryReminderParams {
+  recipientEmail: string;
+  tenantName: string;
+  tenantId: string;
+  planTier: string;
+  status: 'expiring' | 'expired';
+  daysRemaining?: number;
+  trialEndsAt: string;
+}
+
+/**
+ * Sends a reminder when a RAG SaaS workspace trial is expiring within 48h or has expired.
+ */
+export async function sendTrialExpiryReminderNotification(
+  params: TrialExpiryReminderParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.recipientEmail || !params.recipientEmail.includes('@')) {
+    return false;
+  }
+
+  const safeTenant = escapeHtml(params.tenantName);
+  const safePlan = escapeHtml(params.planTier);
+  const isExpired = params.status === 'expired';
+  const subject = isExpired
+    ? `Action needed: Your Retriever trial for ${params.tenantName} has ended`
+    : `Reminder: Your Retriever trial for ${params.tenantName} expires soon`;
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio <notifications@prateeq.in>',
+      to: params.recipientEmail,
+      replyTo: sellerData.email,
+      subject,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: ${isExpired ? '#f87171' : '#f59e0b'}; margin-top: 0;">
+                ${isExpired ? 'Retriever Trial Ended' : 'Retriever Trial Expiring Soon'}
+              </h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
+                Your workspace <strong>${safeTenant}</strong> (${safePlan}) ${
+                  isExpired
+                    ? `reached the end of its trial window on <strong>${escapeHtml(params.trialEndsAt)}</strong>.`
+                    : `expires in <strong>${params.daysRemaining ?? 1} day(s)</strong> on <strong>${escapeHtml(params.trialEndsAt)}</strong>.`
+                }
+              </p>
+              <div style="text-align: center; margin-top: 22px;">
+                <a href="https://prateeq.in/rag#pricing" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 12px 24px; font-weight: 700; border-radius: 6px; text-decoration: none;">Upgrade Workspace Plan</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendTrialExpiryReminderNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendTrialExpiryReminderNotification exception:', err);
+    return false;
+  }
+}
+
+export interface AdminLifecycleSummaryParams {
+  expiringTrialsCount: number;
+  expiredTrialsCount: number;
+  overdueInvoicesCount: number;
+  emailsSentCount: number;
+  overdueDetails: Array<{
+    invoiceNumber: string;
+    clientEmail?: string | null;
+    amount: number;
+    currency: Currency;
+    dueDate: string;
+  }>;
+  trialDetails: Array<{
+    tenantName: string;
+    status: 'expiring' | 'expired';
+    trialEndsAt: string;
+  }>;
+}
+
+/**
+ * Alerts admin with a concise lifecycle summary whenever overdue invoices or expiring/expired trials are detected.
+ */
+export async function sendAdminLifecycleSummaryNotification(
+  params: AdminLifecycleSummaryParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client) {
+    console.warn('Skipping sendAdminLifecycleSummaryNotification: RESEND_API_KEY not configured.');
+    return false;
+  }
+
+  const overdueRows = params.overdueDetails
+    .map(
+      (inv) =>
+        `<li>#${escapeHtml(inv.invoiceNumber)} — ${escapeHtml(formatMoney(inv.amount, inv.currency))} (${escapeHtml(inv.clientEmail || 'no email')}, due ${escapeHtml(inv.dueDate)})</li>`
+    )
+    .join('');
+  const trialRows = params.trialDetails
+    .map(
+      (tr) =>
+        `<li>${escapeHtml(tr.tenantName)} (${escapeHtml(tr.status)}, ends ${escapeHtml(tr.trialEndsAt)})</li>`
+    )
+    .join('');
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Cron <notifications@prateeq.in>',
+      to: client.recipient,
+      subject: `[Lifecycle Cron] ${params.overdueInvoicesCount} overdue invoice(s), ${params.expiringTrialsCount + params.expiredTrialsCount} trial alert(s)`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 580px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0;">Daily Lifecycle Check Summary</h2>
+              <p style="color: #cbd5e1; font-size: 14px;">
+                Overdue invoices: <strong>${params.overdueInvoicesCount}</strong> &bull;
+                Expiring trials: <strong>${params.expiringTrialsCount}</strong> &bull;
+                Expired trials: <strong>${params.expiredTrialsCount}</strong> &bull;
+                Client emails sent: <strong>${params.emailsSentCount}</strong>
+              </p>
+              ${overdueRows ? `<h3 style="color: #f59e0b; font-size: 14px;">Overdue Invoices</h3><ul style="font-size: 13px; color: #cbd5e1;">${overdueRows}</ul>` : ''}
+              ${trialRows ? `<h3 style="color: #38bdf8; font-size: 14px;">RAG Trial Notices</h3><ul style="font-size: 13px; color: #cbd5e1;">${trialRows}</ul>` : ''}
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendAdminLifecycleSummaryNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendAdminLifecycleSummaryNotification exception:', err);
     return false;
   }
 }

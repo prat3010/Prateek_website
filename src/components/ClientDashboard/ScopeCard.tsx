@@ -18,7 +18,7 @@ import {
   Calendar,
 } from 'lucide-react';
 
-import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage } from '@/lib/clientOrder';
+import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage, InvoiceEntity } from '@/lib/clientOrder';
 import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
@@ -41,6 +41,9 @@ interface ScopeCardProps {
   onPayBalance?: (scope: ClientScope) => void;
   paymentPending?: 'deposit' | 'beta' | 'balance' | null;
   onActivateMaintenance?: (scope: ClientScope) => void;
+  invoices?: InvoiceEntity[];
+  onPayInvoice?: (invoice: InvoiceEntity) => void;
+  payingInvoiceId?: string | null;
 }
 
 export const getMaintenanceMeta = (
@@ -98,6 +101,9 @@ export function ScopeCard({
   onPayBalance,
   onActivateMaintenance,
   paymentPending = null,
+  invoices = [],
+  onPayInvoice,
+  payingInvoiceId = null,
 }: ScopeCardProps) {
   const isDepositPaid = Boolean(scope.deposit_paid);
   const isSignedUnpaid = Boolean((scope.signed_at || scope.signedAt || scope.sow_hash) && !isDepositPaid);
@@ -354,43 +360,77 @@ export function ScopeCard({
             Phase 2 Change Orders ({changeOrders.length})
           </span>
           <div className={styles.changeOrdersList}>
-            {changeOrders.map((co) => (
-              <div key={co.id} className={styles.changeOrderRow}>
-                <div className={styles.changeOrderHeader}>
-                  <span className={styles.changeOrderCode}>#{co.change_order_number}</span>
-                  <span
-                    className={`${styles.statusBadge} ${
-                      co.status === 'paid' || co.status === 'approved'
-                        ? styles.statusBadgeLive
-                        : co.status === 'rejected'
-                        ? styles.statusBadgeDanger
-                        : styles.statusBadgeEng
-                    }`}
-                  >
-                    {co.status.toUpperCase()}
-                  </span>
-                </div>
-                <div className={styles.changeOrderBody}>
-                  <div className={styles.changeOrderFeaturesSummary}>
-                    {co.added_features?.length > 0 && (
-                      <span className={styles.addedFeaturesText}>
-                        +{co.added_features.join(', ')}
-                      </span>
-                    )}
-                    {co.removed_features?.length > 0 && (
-                      <span className={styles.removedFeaturesText}>
-                        -{co.removed_features.join(', ')}
-                      </span>
-                    )}
+            {changeOrders.map((co) => {
+              const linkedInvoice = invoices.find(
+                (inv) =>
+                  (co.invoice_id && inv.id === co.invoice_id) ||
+                  (scope.id &&
+                    inv.scope_id === scope.id &&
+                    co.change_order_number &&
+                    (inv.milestone_name || '').includes(co.change_order_number))
+              );
+              const isPayable =
+                co.status !== 'paid' &&
+                co.status !== 'rejected' &&
+                Boolean(linkedInvoice) &&
+                (linkedInvoice?.payment_status === 'pending' ||
+                  linkedInvoice?.payment_status === 'issued' ||
+                  linkedInvoice?.payment_status === 'draft') &&
+                Boolean(onPayInvoice);
+
+              return (
+                <div key={co.id} className={styles.changeOrderRow}>
+                  <div className={styles.changeOrderHeader}>
+                    <span className={styles.changeOrderCode}>#{co.change_order_number}</span>
+                    <span
+                      className={`${styles.statusBadge} ${
+                        co.status === 'paid' || co.status === 'approved'
+                          ? styles.statusBadgeLive
+                          : co.status === 'rejected'
+                          ? styles.statusBadgeDanger
+                          : styles.statusBadgeEng
+                      }`}
+                    >
+                      {co.status.toUpperCase()}
+                    </span>
                   </div>
-                  <span className={styles.changeOrderPriceDelta}>
-                    {scope.currency === 'USD'
-                      ? `${co.price_delta_usd >= 0 ? '+' : '-'}$${Math.abs(co.price_delta_usd).toLocaleString('en-US')}`
-                      : `${co.price_delta_inr >= 0 ? '+' : '-'}₹${Math.abs(co.price_delta_inr).toLocaleString('en-IN')}`}
-                  </span>
+                  <div className={styles.changeOrderBody}>
+                    <div className={styles.changeOrderFeaturesSummary}>
+                      {co.added_features?.length > 0 && (
+                        <span className={styles.addedFeaturesText}>
+                          +{co.added_features.join(', ')}
+                        </span>
+                      )}
+                      {co.removed_features?.length > 0 && (
+                        <span className={styles.removedFeaturesText}>
+                          -{co.removed_features.join(', ')}
+                        </span>
+                      )}
+                    </div>
+                    <div className={styles.changeOrderMetaRight}>
+                      <span className={styles.changeOrderPriceDelta}>
+                        {scope.currency === 'USD'
+                          ? `${co.price_delta_usd >= 0 ? '+' : '-'}$${Math.abs(co.price_delta_usd).toLocaleString('en-US')}`
+                          : `${co.price_delta_inr >= 0 ? '+' : '-'}₹${Math.abs(co.price_delta_inr).toLocaleString('en-IN')}`}
+                      </span>
+                      {isPayable && linkedInvoice && onPayInvoice && (
+                        <button
+                          type="button"
+                          className={styles.changeOrderPayBtn}
+                          disabled={payingInvoiceId === linkedInvoice.id}
+                          onClick={() => onPayInvoice(linkedInvoice)}
+                        >
+                          <CreditCard size={13} aria-hidden="true" />
+                          <span>
+                            {payingInvoiceId === linkedInvoice.id ? 'Processing...' : 'Pay Change Order'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

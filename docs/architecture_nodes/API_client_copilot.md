@@ -38,7 +38,7 @@ downstream:
 - **Endpoint:** `POST /api/client/copilot`
 - **Path:** `src/app/api/client/copilot/route.ts`
 - **Authentication:** `getVerifiedSessionEmail` via Bearer Token or HTTP cookie
-- **Function:** Queries client's active `client_scopes` record and synthesizes answers regarding features, timeline, maintenance, and payment schedules.
+- **Function:** Queries the selected `client_scopes` record (`scopeCode` optional for single-scope clients, `404` if unauthorized/missing) and synthesizes answers regarding features, timeline, maintenance, and dynamic `40/30/30` vs `50/50` payment schedules.
 
 ---
 

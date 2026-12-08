@@ -381,9 +381,9 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
       suggestedTimeline: '1-Week Sprint',
       title: 'AI Strategy & Architecture Audit Sprint',
       summary:
-        'A targeted 60-minute deep-dive operational workflow audit analyzing technical bottlenecks, modeling AI ROI, and delivering an actionable 3-page custom AI Architecture Blueprint PDF.',
+        'An async 48-hour operational workflow audit analyzing technical bottlenecks, modeling AI ROI, and delivering an actionable 3-page custom AI Architecture Blueprint PDF.',
       techHighlights: [
-        '60-minute technical discovery session with lead solutions architect',
+        'Written architectural bottleneck audit & stack recommendation (no call required)',
         'Comprehensive audit of current codebase, API contracts, and manual bottlenecks',
         'Concrete AI ROI feasibility model with token cost projections',
         'Custom 3-page executive Architecture Blueprint PDF deliverable',

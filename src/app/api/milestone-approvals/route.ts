@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { sendAdminMilestoneApprovalNotification } from '@/lib/emailNotification';
 
 const MILESTONE_KEYS = new Set(['architecture', 'staging', 'final']);
 const MAX_NOTES_LENGTH = 2000;
@@ -172,6 +173,23 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'This milestone is already approved.' }, { status: 409 });
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    try {
+      await sendAdminMilestoneApprovalNotification({
+        scopeCode: scope.scope_code,
+        companyName: scope.company_name,
+        clientEmail: email,
+        milestoneKey,
+        deliveryStage: scope.delivery_stage || '',
+        checklist: Object.entries(checklist).map(([label, checked]) => ({
+          label,
+          checked: Boolean(checked),
+        })),
+        notes,
+      });
+    } catch (notifyErr) {
+      console.warn('Milestone approval admin notification failed:', notifyErr);
     }
 
     return NextResponse.json({ approval: data }, { status: 201 });

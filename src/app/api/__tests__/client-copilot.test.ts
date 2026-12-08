@@ -339,4 +339,61 @@ describe('POST /api/client/copilot', () => {
     chatCompleteSpy.mockRestore();
     vi.unstubAllEnvs();
   });
+
+  it('targets requested scopeCode for multi-scope clients, returns 404 for unknown scopeCode, and honors 40/30/30 payment structure', async () => {
+    mocks.state.scopes = [
+      {
+        id: 'scope-first',
+        scope_code: 'SCOPE-FIRST',
+        company_name: 'First Co',
+        client_email: 'client@example.com',
+        base_engine: 'Landing Page Core Engine',
+        features: ['Automated Email Workflows'],
+        timeline: '2 Weeks',
+        maintenance_plan: 'Basic Care Plan',
+        delivery_stage: 'architecture',
+        deposit_paid: false,
+        total_cost_inr: 30000,
+        total_cost_usd: 400,
+        currency: 'INR',
+        payment_structure: '50/50',
+      },
+      {
+        id: 'scope-second',
+        scope_code: 'SCOPE-SECOND',
+        company_name: 'Second Enterprise',
+        client_email: 'client@example.com',
+        base_engine: 'Full-Stack SaaS MVP Core Engine',
+        features: ['Multi-Tenant Analytics'],
+        timeline: '6 Weeks',
+        maintenance_plan: 'Premium AI & Dev SLA Care Plan',
+        delivery_stage: 'staging',
+        deposit_paid: true,
+        total_cost_inr: 300000,
+        total_cost_usd: 3600,
+        currency: 'INR',
+        payment_structure: '40/30/30',
+      },
+    ];
+
+    const secondReq = new NextRequest('http://localhost:3000/api/client/copilot', {
+      method: 'POST',
+      body: JSON.stringify({ query: 'What are my payment terms?', scopeCode: 'SCOPE-SECOND' }),
+    });
+    const secondRes = await POST(secondReq);
+    expect(secondRes.status).toBe(200);
+    const secondJson = await secondRes.json();
+    expect(secondJson.scope_code).toBe('SCOPE-SECOND');
+    expect(secondJson.answer).toContain('Second Enterprise');
+    expect(secondJson.answer).toContain('40/30/30 Milestone Split');
+    expect(secondJson.answer).toContain('Confirmed (40%)');
+    expect(secondJson.answer).not.toContain('50/50 Deposit');
+
+    const missingReq = new NextRequest('http://localhost:3000/api/client/copilot', {
+      method: 'POST',
+      body: JSON.stringify({ query: 'Hello', scopeCode: 'SCOPE-UNKNOWN' }),
+    });
+    const missingRes = await POST(missingReq);
+    expect(missingRes.status).toBe(404);
+  });
 });

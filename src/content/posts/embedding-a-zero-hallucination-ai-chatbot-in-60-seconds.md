@@ -41,5 +41,5 @@ If you run a SaaS product, e-commerce store, legal practice, or B2B agency, a ch
 ## Next Steps
 
 - Test the live widget right now on the [Retriever AI Landing Page](/rag).
-- Book a done-for-you setup in the [Project Scoping Lab](/scoping?type=quick&service=chatbot).
+- Start a done-for-you setup in the [Project Scoping Lab](/scoping?type=quick&service=chatbot).
 - Compare all build packages on the [Services & Pricing page](/services).

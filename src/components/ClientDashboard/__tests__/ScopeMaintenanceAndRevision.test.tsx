@@ -27,8 +27,26 @@ vi.mock('sonner', () => ({
 }));
 
 import { ScopeCard, getMaintenanceMeta } from '@/components/ClientDashboard/ScopeCard';
-import { ScopeEditorModal, getInitialMaintenance } from '@/components/ClientDashboard/ScopeEditorModal';
-import type { ClientScope } from '@/lib/clientOrder';
+import {
+  ScopeEditorModal,
+  getInitialEngine,
+  getInitialFeatures,
+  getInitialMaintenance,
+  isQuickServiceScope,
+} from '@/components/ClientDashboard/ScopeEditorModal';
+import ClientProjectCopilot from '@/components/ClientDashboard/ClientProjectCopilot';
+import type { ClientScope, InvoiceEntity, ScopeChangeOrderEntity } from '@/lib/clientOrder';
+
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    user: { email: 'client@example.com' },
+    getAccessToken: vi.fn(async () => 'token-123'),
+  }),
+}));
+
+vi.mock('@/components/ProjectFiles/ProjectFilesPanel', () => ({
+  ProjectFilesPanel: () => null,
+}));
 
 function makeScope(overrides: Partial<ClientScope> = {}): ClientScope {
   return {
@@ -134,5 +152,186 @@ describe('ScopeCard & ScopeEditorModal self-managed care plan & signed-unpaid re
       expect(passedArg?.onboarding_checklist?.signed_at).toBeUndefined();
       expect(onClose).toHaveBeenCalled();
     });
+  });
+
+  it('resolves Quick Service scopes in ScopeEditorModal without falling back to Multi-Page Engine, saves drafts, and computes CO deltas', async () => {
+    const quickScope = makeScope({
+      scope_code: 'SCOPE-QS-1',
+      base_engine: 'Quick Service: AI Chatbot Widget',
+      features: ['AI Chatbot Widget'],
+      brand_asset: 'Not Applicable (Existing Site)',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 20000,
+      total_cost_usd: 250,
+      // Stale standard featureIds should not resurrect unrelated features when scope.features is populated
+      metadata: { engineId: 'quick_service', featureIds: ['auth', 'chatbot'] },
+    });
+
+    expect(isQuickServiceScope(quickScope)).toBe(true);
+    expect(getInitialEngine(quickScope)).toBe('quick_service');
+    expect(getInitialFeatures(quickScope)).toEqual(['chatbot']);
+
+    const onSaveDraft = vi.fn().mockResolvedValue(true);
+    const { unmount } = render(
+      <ScopeEditorModal
+        scope={quickScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={onSaveDraft}
+        onSubmitChangeOrder={vi.fn()}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    expect(screen.getByText('Quick Service Sprint')).toBeDefined();
+    expect(screen.getByText('2. Quick Service Sprint Modules')).toBeDefined();
+
+    // Add Core Web Vitals & Speed Optimization (₹25,000) -> ₹45,000 total
+    const speedCheckbox = screen.getByLabelText(/Core Web Vitals & Speed Optimization/i) as HTMLInputElement;
+    expect(speedCheckbox.checked).toBe(false);
+    fireEvent.click(speedCheckbox);
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Updated Architecture/i }));
+    await waitFor(() => {
+      expect(onSaveDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope_code: 'SCOPE-QS-1',
+          total_cost_inr: 45000,
+          features: expect.arrayContaining(['AI Chatbot Widget', 'Core Web Vitals & Speed Optimization']),
+          metadata: expect.objectContaining({
+            engineId: 'quick_service',
+            quickServiceIds: expect.arrayContaining(['chatbot', 'speed_optimization']),
+          }),
+        })
+      );
+    });
+    unmount();
+
+    // Deposit-paid Quick Service Change Order computes delta accurately
+    const paidQuickScope = makeScope({
+      ...quickScope,
+      deposit_paid: true,
+    });
+    const onSubmitCO = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ScopeEditorModal
+        scope={paidQuickScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={vi.fn()}
+        onSubmitChangeOrder={onSubmitCO}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText(/Core Web Vitals & Speed Optimization/i));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Phase 2 Change Order/i }));
+    await waitFor(() => {
+      expect(onSubmitCO).toHaveBeenCalledWith(
+        paidQuickScope,
+        ['Core Web Vitals & Speed Optimization'],
+        [],
+        25000,
+        350
+      );
+    });
+  });
+
+  it('renders inline Pay Change Order button on ScopeCard only for payable CO invoices and forwards click', () => {
+    const coInvoiced: ScopeChangeOrderEntity = {
+      id: 'co-pay-1',
+      scope_id: 'scope-test-1',
+      change_order_number: 'CO-SCOPE-TEST-1-01',
+      requested_by_email: 'client@example.com',
+      added_features: ['Core Web Vitals'],
+      removed_features: [],
+      price_delta_inr: 25000,
+      price_delta_usd: 350,
+      status: 'invoiced',
+      invoice_id: 'inv-co-pay-1',
+      created_at: '2026-12-01T00:00:00.000Z',
+    };
+    const coPaid: ScopeChangeOrderEntity = {
+      ...coInvoiced,
+      id: 'co-pay-2',
+      change_order_number: 'CO-SCOPE-TEST-1-02',
+      status: 'paid',
+      invoice_id: 'inv-co-pay-2',
+    };
+    const pendingInvoice: InvoiceEntity = {
+      id: 'inv-co-pay-1',
+      invoice_number: 'INV-SCOPE-TEST-1-CO01',
+      scope_id: 'scope-test-1',
+      milestone_name: 'Phase 2 Change Order: CO-SCOPE-TEST-1-01',
+      amount: 25000,
+      currency: 'INR',
+      payment_status: 'pending',
+      created_at: '2026-12-01T00:00:00.000Z',
+    };
+    const paidInvoice: InvoiceEntity = {
+      ...pendingInvoice,
+      id: 'inv-co-pay-2',
+      invoice_number: 'INV-SCOPE-TEST-1-CO02',
+      payment_status: 'paid',
+    };
+
+    const onPayInvoice = vi.fn();
+    render(
+      <ScopeCard
+        scope={makeScope({ deposit_paid: true })}
+        changeOrders={[coInvoiced, coPaid]}
+        invoices={[pendingInvoice, paidInvoice]}
+        onPayInvoice={onPayInvoice}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    const payBtns = screen.getAllByRole('button', { name: /Pay Change Order/i });
+    expect(payBtns).toHaveLength(1);
+    fireEvent.click(payBtns[0]);
+    expect(onPayInvoice).toHaveBeenCalledWith(pendingInvoice);
+  });
+
+  it('allows switching active scope in ClientProjectCopilot for multi-scope clients', async () => {
+    const fetchSpy = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          answer: 'Second scope details',
+          scope_code: 'SCOPE-2',
+          citations: [],
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const scope1 = makeScope({ id: 's1', scope_code: 'SCOPE-1', company_name: 'Alpha Ltd' });
+    const scope2 = makeScope({ id: 's2', scope_code: 'SCOPE-2', company_name: 'Beta Ltd' });
+
+    render(<ClientProjectCopilot scopes={[scope1, scope2]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Open Client Project Copilot/i }));
+
+    const select = screen.getByLabelText(/Scope:/i) as HTMLSelectElement;
+    expect(select.value).toBe('SCOPE-1');
+    fireEvent.change(select, { target: { value: 'SCOPE-2' } });
+
+    const input = screen.getByLabelText(/Ask Project Copilot/i);
+    fireEvent.change(input, { target: { value: 'What is my timeline?' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send message to Project Copilot/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/client/copilot',
+        expect.objectContaining({
+          body: JSON.stringify({ query: 'What is my timeline?', scopeCode: 'SCOPE-2' }),
+        })
+      );
+    });
+
+    vi.unstubAllGlobals();
   });
 });

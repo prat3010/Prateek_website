@@ -24,6 +24,9 @@ downstream:
   - Schema_client_scopes
   - Schema_invoices
   - API_client_save_scope
+  - API_client_change_orders
+  - API_client_copilot
+  - API_cron_lifecycle_checks
 ---
 
 # UI: `ClientWorkspaceDashboard.tsx`
@@ -33,7 +36,9 @@ downstream:
 
 #ui #frontend #dashboard #client #workspace
 
-> **Client Command Center (`prateeq.in/dashboard`).**
+> **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
+
+- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, and immediate async Resend alerts across files, build logs, milestone approvals, invoices, and daily lifecycle checks.
 
 ---
 
@@ -42,6 +47,9 @@ downstream:
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Schema: invoices](Schema_invoices.md)
 - [API: client/save-scope](API_client_save_scope.md)
+- [API: client/change-orders](API_client_change_orders.md)
+- [API: client/copilot](API_client_copilot.md)
+- [API: cron/lifecycle-checks](API_cron_lifecycle_checks.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `MEDIUM` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_API_ENDPOINT](../runbooks/RUNBOOK_NEW_API_ENDPOINT.md)

@@ -21,6 +21,14 @@ import {
   sendAdminChangeOrderNotification,
   sendAdminOnboardingCompletedNotification,
   sendHotLeadAlertNotification,
+  sendUserWelcomeNotification,
+  sendProjectFileUploadedNotification,
+  sendAdminMilestoneApprovalNotification,
+  sendClientBuildLogEventNotification,
+  sendClientInvoiceIssuedNotification,
+  sendOverdueInvoiceReminderNotification,
+  sendTrialExpiryReminderNotification,
+  sendAdminLifecycleSummaryNotification,
 } from '@/lib/emailNotification';
 
 describe('emailNotification service', () => {
@@ -381,6 +389,154 @@ describe('emailNotification service', () => {
       const call = sendMock.mock.calls[0][0];
       expect(call.subject).toContain('ESCROW ESCALATION: Bespoke/Physical Inquiry (IN)');
       expect(call.html).toContain('Executive Escrow Escalation');
+    });
+
+    it('sendUserWelcomeNotification uses seller.json city (New Delhi) and async workspace copy', async () => {
+      const res = await sendUserWelcomeNotification({
+        email: 'founder@acme.com',
+        fullName: 'Ada Lovelace',
+      });
+      expect(res).toBe(true);
+      const call = sendMock.mock.calls[0][0];
+      expect(call.to).toBe('founder@acme.com');
+      expect(call.html).toContain('New Delhi, India');
+      expect(call.html).not.toContain('Bengaluru');
+      expect(call.html).not.toContain('schedule a technical walkthrough');
+      expect(call.html).toContain('Project Messages');
+    });
+
+    it('dispatches file upload notifications to admin (from client) and client (from admin)', async () => {
+      const adminOk = await sendProjectFileUploadedNotification({
+        recipientRole: 'admin',
+        uploaderEmail: 'client@acme.com',
+        scopeCode: 'SCOPE-100',
+        companyName: 'Acme Corp',
+        fileName: 'brand-assets.zip',
+        fileSizeBytes: 4096,
+        contentType: 'application/zip',
+      });
+      expect(adminOk).toBe(true);
+      expect(sendMock.mock.calls[0][0].to).toBe('prateek@test.com');
+      expect(sendMock.mock.calls[0][0].subject).toBe('[Client File] SCOPE-100: brand-assets.zip');
+
+      const clientOk = await sendProjectFileUploadedNotification({
+        recipientRole: 'client',
+        recipientEmail: 'client@acme.com',
+        uploaderEmail: 'prateeqsharma@gmail.com',
+        scopeCode: 'SCOPE-100',
+        companyName: 'Acme Corp',
+        fileName: 'architecture.pdf',
+        fileSizeBytes: 8192,
+        contentType: 'application/pdf',
+      });
+      expect(clientOk).toBe(true);
+      expect(sendMock.mock.calls[1][0].to).toBe('client@acme.com');
+      expect(sendMock.mock.calls[1][0].subject).toContain('SCOPE-100: architecture.pdf');
+    });
+
+    it('dispatches admin milestone approval and immediate client build log event notifications', async () => {
+      const approvalOk = await sendAdminMilestoneApprovalNotification({
+        scopeCode: 'SCOPE-200',
+        companyName: 'Vertex AI',
+        clientEmail: 'cto@vertex.ai',
+        milestoneKey: 'staging',
+        deliveryStage: 'staging',
+        checklist: [{ label: 'Tested mobile', checked: true }],
+        notes: 'Ready for launch.',
+      });
+      expect(approvalOk).toBe(true);
+      expect(sendMock.mock.calls[0][0].to).toBe('prateek@test.com');
+      expect(sendMock.mock.calls[0][0].subject).toContain('[Milestone Sign-Off] SCOPE-200');
+      expect(sendMock.mock.calls[0][0].html).toContain('Ready for launch.');
+
+      const eventOk = await sendClientBuildLogEventNotification({
+        clientEmail: 'cto@vertex.ai',
+        scopeCode: 'SCOPE-200',
+        companyName: 'Vertex AI',
+        eventType: 'blocker',
+        title: 'Need DNS TXT verification',
+        body: 'Please add the DKIM record in Cloudflare.',
+      });
+      expect(eventOk).toBe(true);
+      expect(sendMock.mock.calls[1][0].to).toBe('cto@vertex.ai');
+      expect(sendMock.mock.calls[1][0].subject).toBe('[BLOCKER] SCOPE-200: Need DNS TXT verification');
+    });
+
+    it('dispatches invoice issued, overdue reminder (day 0 vs >0), trial expiry, and admin lifecycle summary emails', async () => {
+      const invOk = await sendClientInvoiceIssuedNotification({
+        clientEmail: 'billing@acme.com',
+        clientName: 'Acme Billing',
+        invoiceNumber: 'INV-2627-0001',
+        amount: 59000,
+        currency: 'INR',
+        milestoneName: 'Phase 1 Deposit',
+        paymentUrl: 'https://rzp.io/i/test123',
+        dueDate: '2026-12-20',
+        taxAmount: 9000,
+        lineItems: [{ description: 'Web Engineering', quantity: 1, amount: 50000 }],
+      });
+      expect(invOk).toBe(true);
+      expect(sendMock.mock.calls[0][0].html).toContain('https://rzp.io/i/test123');
+      expect(sendMock.mock.calls[0][0].html).toContain('Pay Invoice Securely');
+      expect(sendMock.mock.calls[0][0].html).toContain('Applicable Tax / GST');
+
+      const noUrlInvOk = await sendClientInvoiceIssuedNotification({
+        clientEmail: 'billing@acme.com',
+        invoiceNumber: 'INV-2627-0002',
+        amount: 500,
+        currency: 'USD',
+        paymentUrl: '',
+      });
+      expect(noUrlInvOk).toBe(true);
+      expect(sendMock.mock.calls[1][0].html).not.toContain('Pay Invoice Securely');
+
+      const dueTodayOk = await sendOverdueInvoiceReminderNotification({
+        clientEmail: 'billing@acme.com',
+        invoiceNumber: 'INV-2627-0001',
+        amount: 59000,
+        currency: 'INR',
+        dueDate: '2026-12-08',
+        daysOverdue: 0,
+      });
+      expect(dueTodayOk).toBe(true);
+      expect(sendMock.mock.calls[2][0].html).toContain('is due today');
+
+      const pastDueOk = await sendOverdueInvoiceReminderNotification({
+        clientEmail: 'billing@acme.com',
+        invoiceNumber: 'INV-2627-0001',
+        amount: 59000,
+        currency: 'INR',
+        dueDate: '2026-12-01',
+        daysOverdue: 7,
+      });
+      expect(pastDueOk).toBe(true);
+      expect(sendMock.mock.calls[3][0].html).toContain('7 day(s) ago');
+
+      const trialExpiringOk = await sendTrialExpiryReminderNotification({
+        recipientEmail: 'owner@acme.com',
+        tenantName: 'Acme RAG',
+        tenantId: 'ten-1',
+        planTier: 'starter',
+        status: 'expiring',
+        daysRemaining: 1,
+        trialEndsAt: '2026-12-09',
+      });
+      expect(trialExpiringOk).toBe(true);
+      expect(sendMock.mock.calls[4][0].subject).toContain('expires soon');
+
+      const summaryOk = await sendAdminLifecycleSummaryNotification({
+        expiringTrialsCount: 1,
+        expiredTrialsCount: 0,
+        overdueInvoicesCount: 1,
+        emailsSentCount: 2,
+        overdueDetails: [
+          { invoiceNumber: 'INV-2627-0001', clientEmail: 'billing@acme.com', amount: 59000, currency: 'INR', dueDate: '2026-12-01' },
+        ],
+        trialDetails: [{ tenantName: 'Acme RAG', status: 'expiring', trialEndsAt: '2026-12-09' }],
+      });
+      expect(summaryOk).toBe(true);
+      expect(sendMock.mock.calls[5][0].to).toBe('prateek@test.com');
+      expect(sendMock.mock.calls[5][0].subject).toContain('[Lifecycle Cron]');
     });
   });
 });

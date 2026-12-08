@@ -33,7 +33,7 @@
       "tier": "Sprint Tier",
       "priceINR": 20000,
       "priceUSD": 300,
-      "laymanDescription": "A 60-minute operational workflow audit to identify high-ROI AI opportunities, resolve technical bottlenecks, and deliver a 3-page custom AI Integration Architecture Blueprint.",
+      "laymanDescription": "An async 48-hour operational workflow audit to identify high-ROI AI opportunities, resolve technical bottlenecks, and deliver a 3-page AI Architecture Blueprint.",
       "techSpecs": "Operational Bottleneck Analysis, AI Feasibility & Stack Selection, Cost/Latency Modeling, Custom 3-Page Architecture Blueprint PDF",
       "hideFromFullProject": true
     },

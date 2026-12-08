@@ -934,6 +934,20 @@ export function matchFeatureFromList(raw: string, list: FeatureItem[]): FeatureI
   );
 }
 
+export function matchQuickServiceFromList(
+  raw: string,
+  list: QuickServiceItem[]
+): QuickServiceItem | undefined {
+  const lower = raw.toLowerCase().trim();
+  if (!lower) return undefined;
+  return (
+    list.find((q) => q.id.toLowerCase() === lower || q.label.toLowerCase() === lower) ||
+    list.find(
+      (q) => lower.includes(q.label.toLowerCase()) || q.label.toLowerCase().includes(lower)
+    )
+  );
+}
+
 export function matchMaintenancePlan(
   raw: string,
   list: MaintenancePlanOption[]
@@ -995,6 +1009,61 @@ export function calculateChangeOrderDelta(
       : cf;
   });
 
+  const rawEngine = (input.baseEngineTitle || input.snapshot?.engine?.title || '').trim();
+  const isQuickService =
+    rawEngine.toLowerCase().startsWith('quick service') ||
+    rawEngine.toLowerCase() === 'quick_service' ||
+    input.snapshot?.engine?.id === 'quick_service';
+
+  if (isQuickService) {
+    const rawQuickServices =
+      activeCatalog.quickServices || (questionnaireDefaults.quickServices as QuickServiceItem[]) || [];
+    const mergedQuickServices: QuickServiceItem[] = rawQuickServices.map((qs) => {
+      const snap = snapshotFeatureMap.get(qs.id);
+      return snap ? { ...qs, priceINR: snap.priceINR, priceUSD: snap.priceUSD } : qs;
+    });
+    const currQuickIds = Array.from(
+      new Set(
+        (input.currentFeatures || [])
+          .map((s) => matchQuickServiceFromList(s, mergedQuickServices)?.id)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    const addQuickIds = Array.from(
+      new Set(
+        (input.addedFeatures || [])
+          .map((s) => matchQuickServiceFromList(s, mergedQuickServices)?.id)
+          .filter((id): id is string => typeof id === 'string' && !currQuickIds.includes(id))
+      )
+    );
+    const remQuickIds = Array.from(
+      new Set(
+        (input.removedFeatures || [])
+          .map((s) => matchQuickServiceFromList(s, mergedQuickServices)?.id)
+          .filter((id): id is string => typeof id === 'string' && currQuickIds.includes(id))
+      )
+    );
+
+    if (addQuickIds.length === 0 && remQuickIds.length === 0) {
+      return { deltaINR: 0, deltaUSD: 0, matchedAddedIds: [], matchedRemovedIds: [], matched: false };
+    }
+
+    const rawPromo = input.promoCode ?? input.snapshot?.promoCode ?? null;
+    const promo = rawPromo?.discountType === 'fixed_price' ? null : rawPromo;
+    const beforeQuick = calcQuickServiceQuote(mergedQuickServices, currQuickIds, 'INR', promo);
+    const nextQuickIds = Array.from(
+      new Set([...currQuickIds.filter((id) => !remQuickIds.includes(id)), ...addQuickIds])
+    );
+    const afterQuick = calcQuickServiceQuote(mergedQuickServices, nextQuickIds, 'INR', promo);
+    return {
+      deltaINR: Math.max(0, afterQuick.netTotalINR - beforeQuick.netTotalINR),
+      deltaUSD: Math.max(0, afterQuick.netTotalUSD - beforeQuick.netTotalUSD),
+      matchedAddedIds: addQuickIds,
+      matchedRemovedIds: remQuickIds,
+      matched: true,
+    };
+  }
+
   const currentIds = Array.from(
     new Set(
       (input.currentFeatures || [])
@@ -1021,7 +1090,6 @@ export function calculateChangeOrderDelta(
     return { deltaINR: 0, deltaUSD: 0, matchedAddedIds: [], matchedRemovedIds: [], matched: false };
   }
 
-  const rawEngine = (input.baseEngineTitle || input.snapshot?.engine?.title || '').trim();
   const matchedEngine = activeCatalog.engines.find(
     (e) =>
       e.id.toLowerCase() === rawEngine.toLowerCase() ||
@@ -1139,15 +1207,18 @@ export function recalculateCanonicalScopeQuote(
   }
 
   // 1. Check Quick Service Package
-  if (rawEngine.toLowerCase().startsWith('quick service')) {
+  if (rawEngine.toLowerCase().startsWith('quick service') || rawEngine.toLowerCase() === 'quick_service') {
     const matchedQuickItems = quickServices.filter((qs) =>
-      rawFeatures.some(
-        (f) =>
-          f.toLowerCase() === qs.id.toLowerCase() ||
-          f.toLowerCase() === qs.label.toLowerCase() ||
-          qs.label.toLowerCase().includes(f.toLowerCase()) ||
-          f.toLowerCase().includes(qs.label.toLowerCase())
-      )
+      rawFeatures.some((f) => {
+        const lower = f.trim().toLowerCase();
+        if (!lower) return false;
+        return (
+          lower === qs.id.toLowerCase() ||
+          lower === qs.label.toLowerCase() ||
+          qs.label.toLowerCase().includes(lower) ||
+          lower.includes(qs.label.toLowerCase())
+        );
+      })
     );
     const matchedQuickIds = matchedQuickItems.map((qs) => qs.id);
 
@@ -1262,13 +1333,16 @@ export function recalculateCanonicalScopeQuote(
 
   const matchedFeatureIds = features
     .filter((f) =>
-      rawFeatures.some(
-        (featStr) =>
-          featStr.toLowerCase() === f.id.toLowerCase() ||
-          featStr.toLowerCase() === f.label.toLowerCase() ||
-          featStr.toLowerCase().includes(f.label.toLowerCase()) ||
-          f.label.toLowerCase().includes(featStr.toLowerCase())
-      )
+      rawFeatures.some((featStr) => {
+        const lower = featStr.trim().toLowerCase();
+        if (!lower) return false;
+        return (
+          lower === f.id.toLowerCase() ||
+          lower === f.label.toLowerCase() ||
+          lower.includes(f.label.toLowerCase()) ||
+          f.label.toLowerCase().includes(lower)
+        );
+      })
     )
     .map((f) => f.id);
 
@@ -1338,9 +1412,23 @@ export function mergeChangeOrderIntoScope(input: {
   nextTotalINR: number;
   nextTotalUSD: number;
   nextSnapshot: PricingSnapshot | null;
+  nextMetadata?: Record<string, unknown>;
 } {
   const activeCatalog: PricingCatalog = input.catalog ?? (questionnaireDefaults as unknown as PricingCatalog);
   const catalogFeatures = activeCatalog.features || [];
+  const catalogQuickServices =
+    activeCatalog.quickServices || (questionnaireDefaults.quickServices as QuickServiceItem[]) || [];
+
+  const prevSnap = input.scope.pricing_snapshot ?? null;
+  const scopeMeta = (input.scope.metadata && typeof input.scope.metadata === 'object'
+    ? input.scope.metadata
+    : {}) as Record<string, unknown>;
+  const rawEngine = (input.scope.base_engine || prevSnap?.engine?.title || '').trim();
+  const isQuickService =
+    rawEngine.toLowerCase().startsWith('quick service') ||
+    rawEngine.toLowerCase() === 'quick_service' ||
+    prevSnap?.engine?.id === 'quick_service' ||
+    scopeMeta.engineId === 'quick_service';
 
   const currentFeatures = Array.isArray(input.scope.features)
     ? input.scope.features.map((f) => String(f))
@@ -1349,50 +1437,99 @@ export function mergeChangeOrderIntoScope(input: {
   const removedRawSet = new Set(
     (input.removedFeatures || []).map((f) => String(f).trim().toLowerCase()).filter(Boolean)
   );
-  const removedIdSet = new Set(
-    (input.removedFeatures || [])
-      .map((f) => matchFeatureFromList(String(f), catalogFeatures)?.id)
-      .filter((id): id is string => Boolean(id))
-  );
 
-  const survivingFeatures = currentFeatures.filter((featStr) => {
-    if (removedRawSet.has(featStr.trim().toLowerCase())) return false;
-    const matchedId = matchFeatureFromList(featStr, catalogFeatures)?.id;
-    if (matchedId && removedIdSet.has(matchedId)) return false;
-    return true;
-  });
+  let mergedFeatures: string[];
+  let mergedIdsForMeta: string[] = [];
 
-  const addedMatchedIds: string[] = [];
-  const customAddedLabels: string[] = [];
-  for (const rawAdded of input.addedFeatures || []) {
-    const str = String(rawAdded).trim();
-    if (!str) continue;
-    const matched = matchFeatureFromList(str, catalogFeatures);
-    if (matched) {
-      if (!addedMatchedIds.includes(matched.id)) addedMatchedIds.push(matched.id);
-    } else {
-      customAddedLabels.push(str);
+  if (isQuickService) {
+    const removedQuickIdSet = new Set(
+      (input.removedFeatures || [])
+        .map((f) => matchQuickServiceFromList(String(f), catalogQuickServices)?.id)
+        .filter((id): id is string => Boolean(id))
+    );
+
+    const survivingFeatures = currentFeatures.filter((featStr) => {
+      if (removedRawSet.has(featStr.trim().toLowerCase())) return false;
+      const matchedId = matchQuickServiceFromList(featStr, catalogQuickServices)?.id;
+      if (matchedId && removedQuickIdSet.has(matchedId)) return false;
+      return true;
+    });
+
+    const addedQuickIds: string[] = [];
+    const customAddedLabels: string[] = [];
+    for (const rawAdded of input.addedFeatures || []) {
+      const str = String(rawAdded).trim();
+      if (!str) continue;
+      const matched = matchQuickServiceFromList(str, catalogQuickServices);
+      if (matched) {
+        if (!addedQuickIds.includes(matched.id)) addedQuickIds.push(matched.id);
+      } else {
+        customAddedLabels.push(str);
+      }
     }
+
+    const addedQuickLabels = addedQuickIds
+      .map((id) => catalogQuickServices.find((q) => q.id === id)?.label)
+      .filter((lbl): lbl is string => Boolean(lbl));
+
+    mergedFeatures = Array.from(
+      new Set([...survivingFeatures, ...addedQuickLabels, ...customAddedLabels])
+    );
+    mergedIdsForMeta = mergedFeatures
+      .map((f) => matchQuickServiceFromList(f, catalogQuickServices)?.id)
+      .filter((id): id is string => Boolean(id));
+  } else {
+    const removedIdSet = new Set(
+      (input.removedFeatures || [])
+        .map((f) => matchFeatureFromList(String(f), catalogFeatures)?.id)
+        .filter((id): id is string => Boolean(id))
+    );
+
+    const survivingFeatures = currentFeatures.filter((featStr) => {
+      if (removedRawSet.has(featStr.trim().toLowerCase())) return false;
+      const matchedId = matchFeatureFromList(featStr, catalogFeatures)?.id;
+      if (matchedId && removedIdSet.has(matchedId)) return false;
+      return true;
+    });
+
+    const addedMatchedIds: string[] = [];
+    const customAddedLabels: string[] = [];
+    for (const rawAdded of input.addedFeatures || []) {
+      const str = String(rawAdded).trim();
+      if (!str) continue;
+      const matched = matchFeatureFromList(str, catalogFeatures);
+      if (matched) {
+        if (!addedMatchedIds.includes(matched.id)) addedMatchedIds.push(matched.id);
+      } else {
+        customAddedLabels.push(str);
+      }
+    }
+
+    const extraDeps = resolveFeatureDependencies(addedMatchedIds, catalogFeatures);
+    const allAddedIds = Array.from(new Set([...addedMatchedIds, ...extraDeps]));
+    const addedCatalogLabels = allAddedIds
+      .map((id) => catalogFeatures.find((f) => f.id === id)?.label)
+      .filter((lbl): lbl is string => Boolean(lbl));
+
+    mergedFeatures = Array.from(
+      new Set([...survivingFeatures, ...addedCatalogLabels, ...customAddedLabels])
+    );
+    mergedIdsForMeta = mergedFeatures
+      .map((f) => matchFeatureFromList(f, catalogFeatures)?.id)
+      .filter((id): id is string => Boolean(id));
   }
-
-  const extraDeps = resolveFeatureDependencies(addedMatchedIds, catalogFeatures);
-  const allAddedIds = Array.from(new Set([...addedMatchedIds, ...extraDeps]));
-  const addedCatalogLabels = allAddedIds
-    .map((id) => catalogFeatures.find((f) => f.id === id)?.label)
-    .filter((lbl): lbl is string => Boolean(lbl));
-
-  const mergedFeatures = Array.from(
-    new Set([...survivingFeatures, ...addedCatalogLabels, ...customAddedLabels])
-  );
 
   const nextTotalINR = Math.max(0, (Number(input.scope.total_cost_inr) || 0) + (Number(input.priceDeltaINR) || 0));
   const nextTotalUSD = Math.max(0, (Number(input.scope.total_cost_usd) || 0) + (Number(input.priceDeltaUSD) || 0));
 
-  const prevSnap = input.scope.pricing_snapshot ?? null;
   const snapshotFeatureMap = new Map((prevSnap?.features || []).map((f) => [f.id, f]));
   const mergedFeaturesWithPrices: FeatureItem[] = catalogFeatures.map((cf) => {
     const snap = snapshotFeatureMap.get(cf.id);
     return snap ? { ...cf, priceINR: snap.priceINR, priceUSD: snap.priceUSD } : cf;
+  });
+  const mergedQuickWithPrices: QuickServiceItem[] = catalogQuickServices.map((qs) => {
+    const snap = snapshotFeatureMap.get(qs.id);
+    return snap ? { ...qs, priceINR: snap.priceINR, priceUSD: snap.priceUSD } : qs;
   });
   const catalogWithSnapPrices: PricingCatalog = {
     ...activeCatalog,
@@ -1402,6 +1539,7 @@ export function mergeChangeOrderIntoScope(input: {
         : e
     ),
     features: mergedFeaturesWithPrices,
+    quickServices: mergedQuickWithPrices,
     brandAssets: activeCatalog.brandAssets.map((b) =>
       prevSnap?.brandAsset && b.id === prevSnap.brandAsset.id
         ? { ...b, priceINR: prevSnap.brandAsset.priceINR, priceUSD: prevSnap.brandAsset.priceUSD }
@@ -1409,9 +1547,6 @@ export function mergeChangeOrderIntoScope(input: {
     ),
   };
 
-  const scopeMeta = (input.scope.metadata && typeof input.scope.metadata === 'object'
-    ? input.scope.metadata
-    : {}) as Record<string, unknown>;
   const promo =
     prevSnap?.promoCode ??
     ((scopeMeta.promoCode || scopeMeta.appliedPromoCode) as PromoDiscountInfo | undefined) ??
@@ -1419,7 +1554,7 @@ export function mergeChangeOrderIntoScope(input: {
 
   const canonical = recalculateCanonicalScopeQuote(
     {
-      baseEngineTitle: input.scope.base_engine || prevSnap?.engine?.title,
+      baseEngineTitle: rawEngine || (isQuickService ? 'Quick Service Sprint' : ''),
       selectedFeatures: mergedFeatures,
       brandAssetOption: input.scope.brand_asset || prevSnap?.brandAsset?.label,
       maintenancePlan: input.scope.maintenance_plan || prevSnap?.maintenancePlan?.name,
@@ -1445,11 +1580,27 @@ export function mergeChangeOrderIntoScope(input: {
     };
   }
 
+  let nextMetadata: Record<string, unknown> | undefined;
+  if (input.scope.metadata && typeof input.scope.metadata === 'object') {
+    const hasIdsInMeta =
+      Array.isArray(scopeMeta.quickServiceIds) || Array.isArray(scopeMeta.featureIds);
+    if (hasIdsInMeta) {
+      nextMetadata = {
+        ...scopeMeta,
+        ...(Array.isArray(scopeMeta.featureIds) ? { featureIds: mergedIdsForMeta } : {}),
+        ...(isQuickService && Array.isArray(scopeMeta.quickServiceIds)
+          ? { quickServiceIds: mergedIdsForMeta }
+          : {}),
+      };
+    }
+  }
+
   return {
     mergedFeatures,
     nextTotalINR,
     nextTotalUSD,
     nextSnapshot,
+    ...(nextMetadata ? { nextMetadata } : {}),
   };
 }
 

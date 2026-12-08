@@ -33,6 +33,14 @@ vi.mock('@/lib/sessionVerify', () => ({
   }),
 }));
 
+const emailMocks = vi.hoisted(() => ({
+  sendClientInvoiceIssuedNotification: vi.fn(async () => true),
+}));
+
+vi.mock('@/lib/emailNotification', () => ({
+  sendClientInvoiceIssuedNotification: emailMocks.sendClientInvoiceIssuedNotification,
+}));
+
 import { POST as createInvoicePOST } from '@/app/api/client/create-razorpay-invoice/route';
 
 describe('Invoice Tax & Currency Calculations', () => {
@@ -213,6 +221,16 @@ describe('POST /api/client/create-razorpay-invoice', () => {
     expect(json.success).toBe(true);
     expect(json.invoice.invoice_number).toContain('INV-');
     expect(json.invoice.amount).toBe(59000);
+    const rzpBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body || '{}'));
+    expect(rzpBody.email_notify).toBe(0);
+    expect(emailMocks.sendClientInvoiceIssuedNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientEmail: 'client@example.com',
+        invoiceNumber: json.invoice.invoice_number,
+        amount: 59000,
+        paymentUrl: 'https://rzp.io/i/rzp_123',
+      })
+    );
 
     fetchSpy.mockRestore();
     vi.unstubAllEnvs();

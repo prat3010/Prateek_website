@@ -456,5 +456,62 @@ describe('PATCH /api/client/change-orders', () => {
     expect(scopeUpdatePayload?.total_cost_inr).toBe(150000);
     expect(scopeUpdatePayload?.pricing_snapshot?.features?.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('supports creating and settling Change Orders on Quick Service scopes', async () => {
+    mocks.state.isAdmin = false;
+    mocks.state.changeOrderNotFound = false;
+    mocks.maybeSingleFn
+      .mockResolvedValueOnce({
+        data: {
+          id: 'scope-qs-1',
+          scope_code: 'SCOPE-QS-01',
+          client_id: 'client-qs-1',
+          client_email: 'client@example.com',
+          company_name: 'Quick Sprint Co',
+          deposit_paid: true,
+          base_engine: 'Quick Service: AI Chatbot Widget',
+          features: ['AI Chatbot Widget'],
+          brand_asset: 'Not Applicable (Existing Site)',
+          maintenance_plan: 'Self-Managed (30-Day Warranty)',
+          currency: 'INR',
+          total_cost_inr: 20000,
+          total_cost_usd: 250,
+          metadata: { engineId: 'quick_service', quickServiceIds: ['chatbot'], featureIds: ['chatbot'] },
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: { id: 'inv-qs-co-1' },
+        error: null,
+      });
+    mocks.singleFn.mockResolvedValueOnce({
+      data: {
+        id: 'co-qs-1',
+        change_order_number: 'CO-SCOPE-QS-01-01',
+        added_features: ['Core Web Vitals & Speed Optimization'],
+        removed_features: [],
+        price_delta_inr: 25000,
+        price_delta_usd: 350,
+        status: 'invoiced',
+        invoice_id: 'inv-qs-co-1',
+      },
+      error: null,
+    });
+
+    const req = new Request('http://localhost/api/client/change-orders', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-QS-01',
+        addedFeatures: ['Core Web Vitals & Speed Optimization'],
+        removedFeatures: [],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.changeOrder.price_delta_inr).toBe(25000);
+    expect(body.changeOrder.added_features).toEqual(['Core Web Vitals & Speed Optimization']);
+  });
 });
 

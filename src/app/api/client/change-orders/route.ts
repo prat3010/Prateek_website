@@ -9,6 +9,7 @@ import {
 import {
   calculateChangeOrderDelta,
   matchFeatureFromList,
+  matchQuickServiceFromList,
   mergeChangeOrderIntoScope,
   resolveFeatureDependencies,
   type PricingSnapshot,
@@ -123,10 +124,21 @@ export async function POST(req: Request) {
     const rawAddedArr = Array.isArray(addedFeatures) ? addedFeatures.map(String).map((s) => s.trim()).filter(Boolean) : [];
     const rawRemovedArr = Array.isArray(removedFeatures) ? removedFeatures.map(String).map((s) => s.trim()).filter(Boolean) : [];
 
-    const allAddedMatched = rawAddedArr.every((f) => Boolean(matchFeatureFromList(f, catalog.features)));
-    const allRemovedMatched = rawRemovedArr.every((f) => Boolean(matchFeatureFromList(f, catalog.features)));
-
     const scopeMeta = (scope.metadata && typeof scope.metadata === 'object' ? scope.metadata : {}) as Record<string, unknown>;
+    const rawEngine = (scope.base_engine || '').trim().toLowerCase();
+    const isQuickService =
+      rawEngine.startsWith('quick service') ||
+      rawEngine === 'quick_service' ||
+      scopeMeta.engineId === 'quick_service' ||
+      (scope.pricing_snapshot as PricingSnapshot | null)?.engine?.id === 'quick_service';
+
+    const allAddedMatched = isQuickService
+      ? rawAddedArr.every((f) => Boolean(matchQuickServiceFromList(f, catalog.quickServices || [])))
+      : rawAddedArr.every((f) => Boolean(matchFeatureFromList(f, catalog.features)));
+    const allRemovedMatched = isQuickService
+      ? rawRemovedArr.every((f) => Boolean(matchQuickServiceFromList(f, catalog.quickServices || [])))
+      : rawRemovedArr.every((f) => Boolean(matchFeatureFromList(f, catalog.features)));
+
     const existingPromo =
       (scopeMeta.promoCode as PromoDiscountInfo | undefined) ??
       (scopeMeta.appliedPromoCode as PromoDiscountInfo | undefined) ??
@@ -161,18 +173,24 @@ export async function POST(req: Request) {
     // Expand transitive dependencies into persisted added_features when using catalog matching
     let finalAddedFeatures = rawAddedArr;
     if (canUseCatalogDelta && coDelta.matchedAddedIds.length > 0) {
-      const currentIds = new Set(
-        (Array.isArray(scope.features) ? scope.features : [])
-          .map((s) => matchFeatureFromList(String(s), catalog.features)?.id)
-          .filter((id): id is string => Boolean(id))
-      );
-      const extraDeps = resolveFeatureDependencies(coDelta.matchedAddedIds, catalog.features).filter(
-        (depId) => !currentIds.has(depId)
-      );
-      const expandedIds = Array.from(new Set([...coDelta.matchedAddedIds, ...extraDeps]));
-      finalAddedFeatures = expandedIds
-        .map((id) => catalog.features.find((f) => f.id === id)?.label)
-        .filter((lbl): lbl is string => Boolean(lbl));
+      if (isQuickService) {
+        finalAddedFeatures = coDelta.matchedAddedIds
+          .map((id) => (catalog.quickServices || []).find((q) => q.id === id)?.label)
+          .filter((lbl): lbl is string => Boolean(lbl));
+      } else {
+        const currentIds = new Set(
+          (Array.isArray(scope.features) ? scope.features : [])
+            .map((s) => matchFeatureFromList(String(s), catalog.features)?.id)
+            .filter((id): id is string => Boolean(id))
+        );
+        const extraDeps = resolveFeatureDependencies(coDelta.matchedAddedIds, catalog.features).filter(
+          (depId) => !currentIds.has(depId)
+        );
+        const expandedIds = Array.from(new Set([...coDelta.matchedAddedIds, ...extraDeps]));
+        finalAddedFeatures = expandedIds
+          .map((id) => catalog.features.find((f) => f.id === id)?.label)
+          .filter((lbl): lbl is string => Boolean(lbl));
+      }
     }
 
     // 4. Create Milestone Invoice if price delta > 0
@@ -410,6 +428,7 @@ export async function PATCH(req: Request) {
               total_cost_inr: merged.nextTotalINR,
               total_cost_usd: merged.nextTotalUSD,
               ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
+              ...(merged.nextMetadata ? { metadata: merged.nextMetadata } : {}),
               updated_at: nowIso,
             })
             .eq('id', scope.id);

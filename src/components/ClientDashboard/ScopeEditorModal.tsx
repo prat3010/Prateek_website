@@ -11,6 +11,7 @@ import { DependencyCascadeModal } from '@/components/Intake/DependencyCascadeMod
 import intakeDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import {
   calcQuote,
+  calcQuickServiceQuote,
   calculateChangeOrderDelta,
   findDependentFeatures,
   formatPromoEffectLabel,
@@ -27,6 +28,7 @@ import type {
   BrandAssetOption,
   FeatureItem,
   MaintenancePlanOption,
+  QuickServiceItem,
 } from '@/data/resume';
 import type { ClientScope } from '@/lib/clientOrder';
 import NumberFlow from '@number-flow/react';
@@ -35,7 +37,8 @@ import styles from '@/app/dashboard/dashboard.module.css';
 interface ScopeEditorModalProps {
   scope: ClientScope | null;
   isOpen: boolean;
-  catalog?: Pick<PricingCatalog, 'engines' | 'features' | 'brandAssets' | 'maintenancePlans'>;
+  catalog?: Pick<PricingCatalog, 'engines' | 'features' | 'brandAssets' | 'maintenancePlans'> &
+    Partial<Pick<PricingCatalog, 'quickServices'>>;
   onClose: () => void;
   onSaveDraft: (updatedScope: ClientScope & { resetSignature?: boolean }) => Promise<boolean | void>;
   onSubmitChangeOrder: (
@@ -48,10 +51,33 @@ interface ScopeEditorModalProps {
   isSubmittingChangeOrder: boolean;
 }
 
+export function isQuickServiceScope(scope: ClientScope): boolean {
+  const raw = (scope.base_engine || '').toLowerCase().trim();
+  const metaEngine =
+    typeof scope.metadata?.engineId === 'string'
+      ? scope.metadata.engineId.toLowerCase().trim()
+      : typeof scope.metadata?.baseEngineId === 'string'
+      ? scope.metadata.baseEngineId.toLowerCase().trim()
+      : '';
+  const snapEngine =
+    typeof (scope.pricing_snapshot as { engine?: { id?: string } } | null)?.engine?.id === 'string'
+      ? (scope.pricing_snapshot as { engine?: { id?: string } }).engine!.id!.toLowerCase().trim()
+      : '';
+  return (
+    raw.startsWith('quick service') ||
+    raw === 'quick_service' ||
+    metaEngine === 'quick_service' ||
+    snapEngine === 'quick_service'
+  );
+}
+
 export function getInitialEngine(
   scope: ClientScope,
   engines: BaseEngineItem[] = intakeDefaults.engines as BaseEngineItem[]
 ): string {
+  if (isQuickServiceScope(scope)) {
+    return 'quick_service';
+  }
   const raw = (scope.base_engine || '').toLowerCase().trim();
   const matched =
     engines.find(
@@ -65,8 +91,38 @@ export function getInitialEngine(
 
 export function getInitialFeatures(
   scope: ClientScope,
-  features: FeatureItem[] = intakeDefaults.features as FeatureItem[]
+  features: FeatureItem[] = intakeDefaults.features as FeatureItem[],
+  quickServices: QuickServiceItem[] = (intakeDefaults.quickServices || []) as QuickServiceItem[]
 ): string[] {
+  if (isQuickServiceScope(scope)) {
+    const scopeFeatures = Array.isArray(scope.features)
+      ? scope.features.filter((f) => typeof f === 'string' && f.trim().length > 0)
+      : [];
+    if (scopeFeatures.length > 0) {
+      return quickServices
+        .filter((qs) =>
+          scopeFeatures.some((featStr) => {
+            const lower = featStr.toLowerCase().trim();
+            return (
+              lower === qs.id.toLowerCase() ||
+              lower === qs.label.toLowerCase() ||
+              lower.includes(qs.label.toLowerCase()) ||
+              qs.label.toLowerCase().includes(lower)
+            );
+          })
+        )
+        .map((qs) => qs.id);
+    }
+    const rawMetaIds = Array.isArray(scope.metadata?.quickServiceIds)
+      ? (scope.metadata.quickServiceIds as string[])
+      : Array.isArray(scope.metadata?.featureIds)
+      ? (scope.metadata.featureIds as string[])
+      : [];
+    const lowerMetaIds = new Set(rawMetaIds.map((id) => String(id).toLowerCase().trim()));
+    return quickServices
+      .filter((qs) => lowerMetaIds.has(qs.id.toLowerCase()))
+      .map((qs) => qs.id);
+  }
   return features
     .filter((f) =>
       scope.features.some((featStr) => {
@@ -149,6 +205,14 @@ function ScopeEditorModalInner({
         : intakeDefaults.maintenancePlans) as MaintenancePlanOption[],
     [catalog]
   );
+  const activeQuickServices = useMemo(
+    () =>
+      (catalog?.quickServices?.length
+        ? catalog.quickServices
+        : intakeDefaults.quickServices || []) as QuickServiceItem[],
+    [catalog]
+  );
+  const isInitialQuickService = useMemo(() => isQuickServiceScope(scope), [scope]);
 
   const isSignedUnpaid = Boolean(
     (scope.signed_at || scope.signedAt || scope.sow_hash) && !scope.deposit_paid
@@ -158,7 +222,7 @@ function ScopeEditorModalInner({
     getInitialEngine(scope, activeEngines)
   );
   const [custFeatureIds, setCustFeatureIds] = useState<string[]>(() =>
-    getInitialFeatures(scope, activeFeatures)
+    getInitialFeatures(scope, activeFeatures, activeQuickServices)
   );
   const [custBrandId, setCustBrandId] = useState<string>(() =>
     getInitialBrand(scope, activeBrandAssets)
@@ -241,11 +305,13 @@ function ScopeEditorModalInner({
 
   const changeOrderPreview = useMemo(() => {
     if (!scope.deposit_paid) return null;
-    const baselineFeatureIds = getInitialFeatures(scope, activeFeatures);
+    const isQuick = custEngineId === 'quick_service' || isInitialQuickService;
+    const baselineFeatureIds = getInitialFeatures(scope, activeFeatures, activeQuickServices);
     const addedIds = custFeatureIds.filter((id) => !baselineFeatureIds.includes(id));
     const removedIds = baselineFeatureIds.filter((id) => !custFeatureIds.includes(id));
-    const addedLabels = addedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
-    const removedLabels = removedIds.map((id) => activeFeatures.find((f) => f.id === id)?.label || id);
+    const lookupList: Array<{ id: string; label: string }> = isQuick ? activeQuickServices : activeFeatures;
+    const addedLabels = addedIds.map((id) => lookupList.find((f) => f.id === id)?.label || id);
+    const removedLabels = removedIds.map((id) => lookupList.find((f) => f.id === id)?.label || id);
     const coDelta = calculateChangeOrderDelta({
       baseEngineTitle: scope.base_engine,
       currentFeatures: scope.features,
@@ -261,7 +327,7 @@ function ScopeEditorModalInner({
         brandAssets: activeBrandAssets,
         maintenancePlans: activeMaintenancePlans,
         goals: [],
-        quickServices: [],
+        quickServices: activeQuickServices,
       },
     });
     return {
@@ -273,7 +339,10 @@ function ScopeEditorModalInner({
     };
   }, [
     scope,
+    custEngineId,
+    isInitialQuickService,
     activeFeatures,
+    activeQuickServices,
     activeEngines,
     activeBrandAssets,
     activeMaintenancePlans,
@@ -283,6 +352,53 @@ function ScopeEditorModalInner({
 
 
   const custQuote = useMemo(() => {
+    if (custEngineId === 'quick_service') {
+      const qQuote = calcQuickServiceQuote(
+        activeQuickServices,
+        custFeatureIds,
+        custCurrency,
+        custPromoCode,
+        scope.payment_structure
+      );
+      const selectedItems = qQuote.items;
+      const engineTitle =
+        selectedItems.length === 1
+          ? `Quick Service: ${selectedItems[0].label}`
+          : selectedItems.length > 1
+          ? `Quick Service: ${selectedItems.length} Add-On Modules`
+          : scope.base_engine || 'Quick Service Sprint';
+      return {
+        engine: {
+          id: 'quick_service',
+          title: engineTitle,
+          tier: 'Quick Sprint',
+          priceINR: 0,
+          priceUSD: 0,
+          laymanDescription: 'Standalone Quick Engineering Sprint',
+          techSpecs: selectedItems.map((q) => q.techSpecs).filter(Boolean).join('; '),
+        },
+        features: selectedItems.map((q) => ({
+          id: q.id,
+          label: q.label,
+          priceINR: q.priceINR,
+          priceUSD: q.priceUSD,
+          laymanDescription: q.laymanDescription,
+          techSpecs: q.techSpecs,
+        })),
+        brandAsset: null,
+        maintenancePlan:
+          activeMaintenancePlans.find((m) => m.id === custMaintenanceId) || null,
+        grossTotalINR: qQuote.grossTotalINR,
+        grossTotalUSD: qQuote.grossTotalUSD,
+        bundleDiscountPercent: 0,
+        bundleDiscountAmountINR: 0,
+        bundleDiscountAmountUSD: 0,
+        promoDiscountAmountINR: qQuote.promoDiscountAmountINR,
+        promoDiscountAmountUSD: qQuote.promoDiscountAmountUSD,
+        netTotalINR: qQuote.netTotalINR,
+        netTotalUSD: qQuote.netTotalUSD,
+      };
+    }
     return calcQuote(
       activeEngines,
       activeFeatures,
@@ -297,9 +413,49 @@ function ScopeEditorModalInner({
       },
       custCurrency
     );
-  }, [activeEngines, activeFeatures, activeBrandAssets, activeMaintenancePlans, custEngineId, custFeatureIds, custBrandId, custMaintenanceId, custPromoCode, custCurrency]);
+  }, [
+    activeEngines,
+    activeFeatures,
+    activeBrandAssets,
+    activeMaintenancePlans,
+    activeQuickServices,
+    custEngineId,
+    custFeatureIds,
+    custBrandId,
+    custMaintenanceId,
+    custPromoCode,
+    custCurrency,
+    scope.base_engine,
+    scope.payment_structure,
+  ]);
+
+  const handleSelectEngine = (nextEngineId: string) => {
+    if (nextEngineId === custEngineId || scope.deposit_paid) return;
+    if (nextEngineId === 'quick_service') {
+      setCustEngineId('quick_service');
+      const validQuickIds = new Set(activeQuickServices.map((q) => q.id));
+      const preserved = custFeatureIds.filter((id) => validQuickIds.has(id));
+      setCustFeatureIds(
+        preserved.length > 0
+          ? preserved
+          : getInitialFeatures(scope, activeFeatures, activeQuickServices)
+      );
+      return;
+    }
+    if (custEngineId === 'quick_service') {
+      const validFeatIds = new Set(activeFeatures.map((f) => f.id));
+      setCustFeatureIds((prev) => prev.filter((id) => validFeatIds.has(id)));
+    }
+    setCustEngineId(nextEngineId);
+  };
 
   const handleToggleCustomizerFeature = (featureId: string) => {
+    if (custEngineId === 'quick_service') {
+      setCustFeatureIds((prev) =>
+        prev.includes(featureId) ? prev.filter((id) => id !== featureId) : [...prev, featureId]
+      );
+      return;
+    }
     if (custFeatureIds.includes(featureId)) {
       const dependents = findDependentFeatures(featureId, custFeatureIds, activeFeatures);
       if (dependents.length > 0) {
@@ -410,6 +566,10 @@ function ScopeEditorModalInner({
 
   const handleSave = async () => {
     if (!scope.deposit_paid) {
+      if (custEngineId === 'quick_service' && custFeatureIds.length === 0) {
+        toast.info('Select at least one quick service sprint item before saving.');
+        return;
+      }
       setIsSavingDraft(true);
       try {
         const cleanedChecklist: Record<string, boolean | string> | undefined = isSignedUnpaid
@@ -423,12 +583,17 @@ function ScopeEditorModalInner({
               return next;
             })()
           : scope.onboarding_checklist;
+        const isQuickMode = custEngineId === 'quick_service';
         const updatedScope: ClientScope & { resetSignature?: boolean } = {
           ...scope,
           base_engine: custQuote.engine?.title || scope.base_engine,
           features: custQuote.features.map((f) => f.label),
-          brand_asset: custQuote.brandAsset?.label || scope.brand_asset,
-          maintenance_plan: custQuote.maintenancePlan?.name || scope.maintenance_plan,
+          brand_asset: isQuickMode
+            ? scope.brand_asset || 'Not Applicable (Existing Site)'
+            : custQuote.brandAsset?.label || scope.brand_asset,
+          maintenance_plan: isQuickMode
+            ? scope.maintenance_plan || 'Self-Managed (30-Day Warranty)'
+            : custQuote.maintenancePlan?.name || scope.maintenance_plan,
           total_cost_inr: custQuote.netTotalINR,
           total_cost_usd: custQuote.netTotalUSD,
           currency: custCurrency,
@@ -448,9 +613,18 @@ function ScopeEditorModalInner({
               ...scope.metadata,
               engineId: custEngineId,
               featureIds: custFeatureIds,
-              brandAssetOption: custQuote.brandAsset?.label || scope.brand_asset,
-              maintenancePlan: custQuote.maintenancePlan?.name || scope.maintenance_plan,
+              brandAssetOption: isQuickMode
+                ? scope.brand_asset || 'Not Applicable (Existing Site)'
+                : custQuote.brandAsset?.label || scope.brand_asset,
+              maintenancePlan: isQuickMode
+                ? scope.maintenance_plan || 'Self-Managed (30-Day Warranty)'
+                : custQuote.maintenancePlan?.name || scope.maintenance_plan,
             };
+            if (isQuickMode) {
+              nextMeta.quickServiceIds = custFeatureIds;
+            } else {
+              delete nextMeta.quickServiceIds;
+            }
             delete nextMeta.promoCode;
             delete nextMeta.appliedPromoCode;
             if (custPromoCode) {
@@ -538,6 +712,23 @@ function ScopeEditorModalInner({
             <div className={styles.customizerSection}>
               <h4 className={styles.customizerSectionTitle}>1. Base Architecture Engine</h4>
               <div className={styles.engineGrid}>
+                {(isInitialQuickService || custEngineId === 'quick_service') && (
+                  <button
+                    key="quick_service"
+                    type="button"
+                    disabled={scope.deposit_paid}
+                    className={`${styles.engineOptionCard} ${custEngineId === 'quick_service' ? styles.engineOptionCardActive : ''}`}
+                    onClick={() => handleSelectEngine('quick_service')}
+                  >
+                    <div className={styles.engineOptionHeader}>
+                      <span className={styles.engineOptionTitle}>Quick Service Sprint</span>
+                      <span className={styles.engineOptionPrice}>Modular Pricing</span>
+                    </div>
+                    <p className={styles.engineOptionDesc}>
+                      Standalone 2–7 day engineering sprint on your existing site without a new core app build.
+                    </p>
+                  </button>
+                )}
                 {activeEngines.map((eng) => {
                   const isSelected = custEngineId === eng.id;
                   return (
@@ -546,7 +737,7 @@ function ScopeEditorModalInner({
                       type="button"
                       disabled={scope.deposit_paid}
                       className={`${styles.engineOptionCard} ${isSelected ? styles.engineOptionCardActive : ''}`}
-                      onClick={() => setCustEngineId(eng.id)}
+                      onClick={() => handleSelectEngine(eng.id)}
                     >
                       <div className={styles.engineOptionHeader}>
                         <span className={styles.engineOptionTitle}>{eng.title}</span>
@@ -561,10 +752,14 @@ function ScopeEditorModalInner({
               </div>
             </div>
 
-            {/* 2. Features */}
+            {/* 2. Features or Quick Service Sprints */}
             <div className={styles.customizerSection}>
               <div className={styles.featuresSectionHeader}>
-                <h4 className={styles.customizerSectionTitle}>2. Architecture Feature Modules</h4>
+                <h4 className={styles.customizerSectionTitle}>
+                  {custEngineId === 'quick_service'
+                    ? '2. Quick Service Sprint Modules'
+                    : '2. Architecture Feature Modules'}
+                </h4>
                 <div className={styles.currencyToggle}>
                   <button
                     type="button"
@@ -584,36 +779,62 @@ function ScopeEditorModalInner({
               </div>
 
               <div className={styles.featuresListGrid}>
-                {activeFeatures.map((feat) => {
-                  const isChecked = custFeatureIds.includes(feat.id);
-                  return (
-                    <label
-                      key={feat.id}
-                      className={`${styles.featureItemRow} ${isChecked ? styles.featureItemRowActive : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => handleToggleCustomizerFeature(feat.id)}
-                        className={styles.featureCheckbox}
-                      />
-                      <div className={styles.featureInfo}>
-                        <div className={styles.featureLabelRow}>
-                          <span className={styles.featureLabel}>{feat.label}</span>
-                        </div>
-                        <p className={styles.featureDescription}>{feat.laymanDescription}</p>
-                      </div>
-                      <span className={styles.featureItemPrice}>
-                        +{formatPricePair(feat.priceINR, feat.priceUSD, custCurrency)}
-                      </span>
-                    </label>
-                  );
-                })}
+                {custEngineId === 'quick_service'
+                  ? activeQuickServices.map((qs) => {
+                      const isChecked = custFeatureIds.includes(qs.id);
+                      return (
+                        <label
+                          key={qs.id}
+                          className={`${styles.featureItemRow} ${isChecked ? styles.featureItemRowActive : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleToggleCustomizerFeature(qs.id)}
+                            className={styles.featureCheckbox}
+                          />
+                          <div className={styles.featureInfo}>
+                            <div className={styles.featureLabelRow}>
+                              <span className={styles.featureLabel}>{qs.label}</span>
+                            </div>
+                            <p className={styles.featureDescription}>{qs.laymanDescription}</p>
+                          </div>
+                          <span className={styles.featureItemPrice}>
+                            +{formatPricePair(qs.priceINR, qs.priceUSD, custCurrency)}
+                          </span>
+                        </label>
+                      );
+                    })
+                  : activeFeatures.map((feat) => {
+                      const isChecked = custFeatureIds.includes(feat.id);
+                      return (
+                        <label
+                          key={feat.id}
+                          className={`${styles.featureItemRow} ${isChecked ? styles.featureItemRowActive : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleToggleCustomizerFeature(feat.id)}
+                            className={styles.featureCheckbox}
+                          />
+                          <div className={styles.featureInfo}>
+                            <div className={styles.featureLabelRow}>
+                              <span className={styles.featureLabel}>{feat.label}</span>
+                            </div>
+                            <p className={styles.featureDescription}>{feat.laymanDescription}</p>
+                          </div>
+                          <span className={styles.featureItemPrice}>
+                            +{formatPricePair(feat.priceINR, feat.priceUSD, custCurrency)}
+                          </span>
+                        </label>
+                      );
+                    })}
               </div>
             </div>
 
             {/* 3. Brand Assets & Maintenance Plans */}
-            {!scope.deposit_paid && (
+            {!scope.deposit_paid && custEngineId !== 'quick_service' && (
               <div className={styles.customizerSection}>
                 <h4 className={styles.customizerSectionTitle}>3. Brand Assets & Care Plan</h4>
                 <div className={`${styles.engineGrid} ${styles.brandAssetsGrid}`}>

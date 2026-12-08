@@ -16,28 +16,29 @@ The **Client Workspace Dashboard** (`/dashboard`) serves as the client portal wh
 
 2. **Dedicated Retriever SaaS 7-Day Trial Provisioning**:
    - Displays a prominent trial gateway card linking client directly to `/rag/app`.
-   - Workspace AI copilot is pre-grounded in the client's confirmed scope/SOW baseline.
+   - Workspace AI copilot (`ClientProjectCopilot`) allows multi-scope clients to switch between owned scopes (`scopeCode`), enforces ownership (`404` on unknown scope), and reflects `40/30/30` vs `50/50` payment structures dynamically.
 
 3. **Active Scope Management & SOW Cryptographic Seal**:
    - Displays all scopes associated with the client (`client_scopes` table).
-   - Shows scope details: `scope_code`, `company_name`, selected base engine, feature modules, total cost (INR/USD), and deposit status.
+   - Shows scope details: `scope_code`, `company_name`, selected base engine (including native Quick Service scopes), feature modules, total cost (INR/USD), and deposit status.
    - For signed contracts, renders the **Cryptographic SHA-256 SOW Seal Badge** (`sow_hash`).
 
 4. **SOTA Embedded Architecture Customizer & Phase 2 Change Orders**:
    - Replaced legacy text editing with an interactive modal embedded via `<Portal>`.
-   - Supports real-time `calcQuote` math, volume bundle progress meters, promo code validation, and prerequisite auto-resolution with [`DependencyCascadeModal`](../../src/components/Intake/DependencyCascadeModal.tsx).
-   - For paid scopes (`deposit_paid: true`), transitions into **Phase 2 Change Order Delta Mode**: computes added/removed feature cost deltas, creates change order records in `scope_change_orders`, and generates automated milestone invoices via `/api/client/change-orders`.
+   - Supports real-time `calcQuote` math, native Quick Service (`quick_service` / `catalog.quickServices`) selection without colliding with standard `features`, volume bundle progress meters, promo code validation, and prerequisite auto-resolution with [`DependencyCascadeModal`](../../src/components/Intake/DependencyCascadeModal.tsx).
+   - For paid scopes (`deposit_paid: true`), transitions into **Phase 2 Change Order Delta Mode**: computes added/removed engine or Quick Service feature cost deltas, creates change order records in `scope_change_orders`, and generates automated milestone invoices via `/api/client/change-orders`.
 
-5. **4-Stage Delivery Milestone Tracker**:
+5. **4-Stage Delivery Milestone Tracker & Async Email Automation**:
    - Tracks project progress across four stages:
      1. `architecture` — Scope definition & technical architecture sign-off (Default).
-     2. `engineering` — Core feature implementation & backend development (Triggered upon 50% deposit payment).
+     2. `engineering` — Core feature implementation & backend development (Triggered upon settled deposit payment).
      3. `staging` — Staging deployment, testing, and client sign-off.
      4. `live` — Production release & domain handover.
+   - Dispatches immediate Resend alerts for `PUT /api/files` uploads, `POST /api/milestone-approvals` sign-offs, and `visibleToClient` `POST /api/events` build log posts (gated on `milestone_email`), alongside scheduled daily `/api/cron/lifecycle-checks` (`0 10 * * *`) overdue invoice & trial expiry reminders.
 
 6. **Invoice & Payment Ledger & Change Orders History**:
-   - Renders itemized invoice records from the `invoices` table and change order audit trails from `scope_change_orders`.
-   - Shows payment status (`pending`, `paid`, `cancelled`, `refunded`, `invoiced`), invoice number, milestone title, due date, and payment dates.
+   - Renders itemized invoice records from the `invoices` table and change order audit trails from `scope_change_orders`, including inline **Pay Change Order** buttons inside [`ScopeCard`](../../src/components/ClientDashboard/ScopeCard.tsx).
+   - `waitForInvoicePayment` refreshes invoices, active scopes, and change orders after webhook confirmation, while `create-razorpay-invoice` emails the client via Resend (`email_notify: 0` on Razorpay).
 
 7. **Commercial PDF Exporters**:
    - Exports high-resolution commercial PDF documents client-side:

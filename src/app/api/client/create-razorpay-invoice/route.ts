@@ -4,6 +4,7 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { CreateInvoiceInput } from '@/lib/clientOrder';
 import { calculateInvoiceTotals, generateSequentialInvoiceNumber } from '@/lib/invoicing';
+import { sendClientInvoiceIssuedNotification } from '@/lib/emailNotification';
 
 export async function POST(req: Request) {
   try {
@@ -177,6 +178,28 @@ export async function POST(req: Request) {
       } catch (dbErr) {
         console.warn('Supabase invoice insert warning:', dbErr);
       }
+    }
+
+    try {
+      await sendClientInvoiceIssuedNotification({
+        clientEmail: invoiceRecord.customer_email,
+        clientName: invoiceRecord.customer_name,
+        invoiceNumber,
+        amount: invoiceCalc.grand_total,
+        currency: invoiceCalc.currency === 'USD' ? 'USD' : 'INR',
+        milestoneName: invoiceRecord.milestone_name,
+        paymentUrl,
+        dueDate: expiryDateIso.slice(0, 10),
+        customerNotes,
+        taxAmount: invoiceCalc.is_gst ? invoiceCalc.tax_breakup.total_tax : 0,
+        lineItems: invoiceCalc.line_items.map((item) => ({
+          description: item.name || item.description || 'Service Item',
+          quantity: item.quantity,
+          amount: item.rate,
+        })),
+      });
+    } catch (notifyErr) {
+      console.warn('Invoice issued email notification failed:', notifyErr);
     }
 
     return NextResponse.json({

@@ -3223,6 +3223,43 @@
   color: var(--badge-danger-text);
 }
 
+.changeOrderMetaRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-left: auto;
+}
+
+.changeOrderPayBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--border-radius-sm, 6px);
+  border: 1px solid var(--surface-glass-border);
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.changeOrderPayBtn:hover:not(:disabled) {
+  background: var(--app-btn-primary-hover);
+  transform: translateY(-1px);
+}
+
+.changeOrderPayBtn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.changeOrderPayBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .changeOrderPriceDelta {
   font-family: var(--font-code);
   font-weight: 700;

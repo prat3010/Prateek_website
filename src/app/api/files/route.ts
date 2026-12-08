@@ -3,6 +3,8 @@ import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { sendProjectFileUploadedNotification } from '@/lib/emailNotification';
+import { shouldSendClientEmail } from '@/lib/notificationPreferences';
 
 const BUCKET = 'project-files';
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -319,7 +321,38 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Could not record the uploaded file.' }, { status: 500 });
     }
 
-    return NextResponse.json({ file: await withSignedUrl(inserted as FileRow) }, { status: 201 });
+    const signedFile = await withSignedUrl(inserted as FileRow);
+
+    try {
+      if (actor.admin) {
+        if (scope.client_email && (await shouldSendClientEmail(scope.client_email, 'milestone_email'))) {
+          await sendProjectFileUploadedNotification({
+            recipientRole: 'client',
+            recipientEmail: scope.client_email,
+            uploaderEmail: actor.email,
+            scopeCode: scope.scope_code,
+            companyName: scope.company_name,
+            fileName,
+            fileSizeBytes: actualSize,
+            contentType: actualMime,
+          });
+        }
+      } else {
+        await sendProjectFileUploadedNotification({
+          recipientRole: 'admin',
+          uploaderEmail: actor.email,
+          scopeCode: scope.scope_code,
+          companyName: scope.company_name,
+          fileName,
+          fileSizeBytes: actualSize,
+          contentType: actualMime,
+        });
+      }
+    } catch (notifyErr) {
+      console.warn('Project file upload notification failed:', notifyErr);
+    }
+
+    return NextResponse.json({ file: signedFile }, { status: 201 });
   } catch (err) {
     console.error('Project files PUT error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

@@ -3,6 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { stripEmojis } from '@/lib/text';
+import sellerData from '@/data/seller.json';
 
 export const maxDuration = 45;
 
@@ -174,14 +175,12 @@ Thank you for exploring your software vision on our Scoping Lab. Based on your p
 
 To de-risk delivery and respect your budget, I recommend decoupling the implementation into a Phase 1 Core Lean MVP followed by a Phase 2 Scale Layer. Our production stack leverages Next.js 16 App Router, React 19, Supabase PostgreSQL with strict Row-Level Security (RLS), and sub-second API pipelines.
 
-You can inspect your personalized proposal and sprint deliverables in your client workspace: https://prateeq.in/dashboard
-
-Would you be open to a quick 20-minute architectural alignment call this week to finalize your sprint scope?
+You can review the full interactive architecture breakdown, request tweaks in Project Messages, or approve the sprint directly inside your client workspace (no calls needed): https://prateeq.in/dashboard
 
 Best regards,
 Prateek Sharma
 Forward Deployed Engineer & AI Solutions Architect
-prateeq.in • +91 9540540445`;
+prateeq.in • ${sellerData.phone}`;
 
     const fallbackPainPoints = [
       `Deploying ${lead.base_engine_title || 'MVP'} on a verified production stack`,
@@ -216,12 +215,12 @@ Rules:
 1. Write a 3-paragraph executive proposal email from Prateek Sharma.
    - Paragraph 1: Sincere opening acknowledging their project vision at ${lead.company_name} and addressing their specific inquiry or user flow requirements.
    - Paragraph 2: Outline the recommended technical architecture (Next.js 16 App Router, React 19, Supabase RLS, and Retriever pgvector if AI/search was discussed) with a proposed Phase 1 Core MVP vs Phase 2 roadmap to de-risk delivery.
-   - Paragraph 3: Direct call-to-action inviting them to view their interactive workspace dashboard or book a 20-minute architectural alignment call with Prateek. Include workspace URL: https://prateeq.in/dashboard
+   - Paragraph 3: Direct async call-to-action inviting them to open their interactive workspace dashboard (https://prateeq.in/dashboard) to review the breakdown, post questions in Project Messages, or reply by email — explicitly keeping everything asynchronous with no calls required.
 2. Sign off with:
 Best regards,
 Prateek Sharma
 Forward Deployed Engineer & AI Solutions Architect
-prateeq.in • +91 9540540445
+prateeq.in • ${sellerData.phone}
 3. Provide an engaging email Subject line and 2-3 key pain points identified from their inquiry. Do not use any emojis.
 
 Return VALID JSON ONLY with this schema (no markdown fences, no extra text):

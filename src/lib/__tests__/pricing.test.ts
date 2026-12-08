@@ -501,5 +501,52 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     });
     expect(coDelta.deltaINR).toBeGreaterThan(5);
   });
+
+  it('computes Quick Service Change Order deltas and merges without colliding with standard features', async () => {
+    const { mergeChangeOrderIntoScope } = await import('@/lib/pricing');
+    const qs = (questionnaireDefaults as unknown as { quickServices: import('@/data/resume').QuickServiceItem[] }).quickServices;
+    const chatbot = qs.find((q) => q.id === 'chatbot')!;
+    const speedOpt = qs.find((q) => q.id === 'speed_optimization')!;
+
+    const delta = calculateChangeOrderDelta({
+      baseEngineTitle: `Quick Service: ${chatbot.label}`,
+      currentFeatures: [chatbot.label],
+      addedFeatures: [speedOpt.label],
+      removedFeatures: [],
+    });
+    expect(delta.matched).toBe(true);
+    expect(delta.matchedAddedIds).toEqual(['speed_optimization']);
+    expect(delta.deltaINR).toBe(speedOpt.priceINR);
+    expect(delta.deltaUSD).toBe(speedOpt.priceUSD);
+
+    // Unrecognized feature on a Quick Service scope must not false-match standard catalog.features
+    const noCrossMatch = calculateChangeOrderDelta({
+      baseEngineTitle: 'Quick Service: Payment Gateway Integration',
+      currentFeatures: ['Payment Gateway Integration'],
+      addedFeatures: ['Non-Existent Module'],
+      removedFeatures: [],
+    });
+    expect(noCrossMatch.matched).toBe(false);
+    expect(noCrossMatch.deltaINR).toBe(0);
+
+    const merged = mergeChangeOrderIntoScope({
+      scope: {
+        base_engine: `Quick Service: ${chatbot.label}`,
+        features: [chatbot.label],
+        brand_asset: 'Not Applicable (Existing Site)',
+        maintenance_plan: 'Self-Managed (30-Day Warranty)',
+        total_cost_inr: chatbot.priceINR,
+        total_cost_usd: chatbot.priceUSD,
+        metadata: { engineId: 'quick_service', quickServiceIds: ['chatbot'], featureIds: ['chatbot'] },
+      },
+      addedFeatures: [speedOpt.label],
+      removedFeatures: [chatbot.label],
+      priceDeltaINR: speedOpt.priceINR,
+      priceDeltaUSD: speedOpt.priceUSD,
+    });
+    expect(merged.mergedFeatures).toEqual([speedOpt.label]);
+    expect(merged.nextMetadata?.quickServiceIds).toEqual(['speed_optimization']);
+    expect(merged.nextMetadata?.featureIds).toEqual(['speed_optimization']);
+  });
 });
 
