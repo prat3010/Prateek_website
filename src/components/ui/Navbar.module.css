@@ -724,8 +724,8 @@
   }
 }
 
-/* Standard Desktops & Laptops (1181px - 1440px) */
-@media (max-width: 1440px) and (min-width: 1181px) {
+/* Standard Desktops & Laptops (1260px - 1440px) */
+@media (max-width: 1440px) and (min-width: 1260px) {
   .navbar {
     padding: 0 20px;
   }
@@ -733,9 +733,14 @@
     gap: 4px;
   }
   .navLink {
-    font-size: 0.9rem;
-    padding: 6px 8px;
-    letter-spacing: 0.3px;
+    font-size: 0.85rem;
+    padding: 6px 7px;
+    letter-spacing: 0.2px;
+  }
+  :global([data-theme='noir']) .navLink {
+    font-size: 0.76rem;
+    padding: 5px 6px;
+    letter-spacing: 0;
   }
   .rightGroup {
     gap: 10px;
@@ -743,7 +748,12 @@
   .themeSegmented :global(button[role="radio"]),
   .audienceSegmented :global(button[role="radio"]) {
     padding: 5px 9px;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
+  }
+  :global([data-theme='noir']) .themeSegmented :global(button[role="radio"]),
+  :global([data-theme='noir']) .audienceSegmented :global(button[role="radio"]) {
+    padding: 4px 7px;
+    font-size: 0.75rem;
   }
   .headerLoginBtn {
     padding: 0.28rem 0.55rem;
@@ -751,8 +761,8 @@
   }
 }
 
-/* Compact Desktop & Tablet Landscape (921px - 1180px) */
-@media (max-width: 1180px) and (min-width: 921px) {
+/* Compact Desktop & Small Laptop (1101px - 1259px) */
+@media (max-width: 1259px) and (min-width: 1101px) {
   .navbar {
     padding: 0 10px;
   }
@@ -788,9 +798,14 @@
     gap: 2px;
   }
   .navLink {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     padding: 5px 5px;
-    letter-spacing: 0.15px;
+    letter-spacing: 0.1px;
+  }
+  :global([data-theme='noir']) .navLink {
+    font-size: 0.68rem;
+    padding: 5px 4px;
+    letter-spacing: 0;
   }
   .rightGroup {
     gap: 6px;
@@ -798,11 +813,16 @@
   .themeSegmented :global(button[role="radio"]),
   .audienceSegmented :global(button[role="radio"]) {
     padding: 4px 6px;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
+  }
+  :global([data-theme='noir']) .themeSegmented :global(button[role="radio"]),
+  :global([data-theme='noir']) .audienceSegmented :global(button[role="radio"]) {
+    padding: 4px 5px;
+    font-size: 0.68rem;
   }
   .headerLoginBtn {
     padding: 0.22rem 0.45rem;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
   }
   .ragLaunchBtn {
     padding: 0.28rem 0.65rem;
@@ -810,8 +830,8 @@
   }
 }
 
-/* Mobile & Tablet Portrait (<= 920px) */
-@media (max-width: 920px) {
+/* Mobile & Tablet (<= 1100px) */
+@media (max-width: 1100px) {
   .navbar {
     padding: 0 16px;
     height: 64px;

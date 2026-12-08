@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Building2,
   SlidersHorizontal,
@@ -14,7 +15,7 @@ import {
   Rocket,
   Send,
 } from 'lucide-react';
-import { useTheme } from '@/context/ThemeContext';
+import { useTheme, type Audience } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import type {
   FeatureItem,
@@ -41,18 +42,22 @@ import type { CurrentScopeContext } from './InlineScopingChatCard';
 
 import styles from './intakeStyles';
 
-const SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
-
 
 
 export interface IntakeFormProps {
   resumeData: ResumeData | null;
   initialPreset?: IntakePreset | null;
+  defaultAudience?: Audience;
 }
 
-export default function IntakeForm({ resumeData, initialPreset = null }: IntakeFormProps) {
-  const { theme } = useTheme();
+export default function IntakeForm({
+  resumeData,
+  initialPreset = null,
+  defaultAudience = 'business',
+}: IntakeFormProps) {
+  const { theme, audience } = useTheme();
   const { user, loading: authLoading } = useAuth();
+  const activeAudience: Audience = audience ?? defaultAudience;
   const isNoir = theme === 'noir';
   const lenis = useLenis();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -89,7 +94,10 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
     showMobileFormula,
     setShowMobileFormula,
     submitted,
+    submittedEmail,
     submitAttempted,
+    emailSubmitAttempted,
+    setEmailSubmitAttempted,
     submitting,
     generatingPdf,
     errorMsg,
@@ -103,6 +111,7 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
     triggerLockedHint,
     recaptchaUnavailable,
     setRecaptchaUnavailable,
+    loadRecaptchaScript,
     formData,
     setFormData,
     currentArchetype,
@@ -141,7 +150,7 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
   } = state;
 
   const [isCopilotDrawerOpen, setIsCopilotDrawerOpen] = React.useState(false);
-  const isFirstMountRef = React.useRef(true);
+  const prevStepRef = React.useRef(currentStep);
 
   const currentScopeContext: CurrentScopeContext = React.useMemo(() => ({
     currentStep,
@@ -201,10 +210,10 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
   }, [currentStep, shouldSkipBrandStep, validateStep1, setErrorMsg, setCurrentStep]);
 
   useEffect(() => {
-    if (isFirstMountRef.current) {
-      isFirstMountRef.current = false;
+    if (prevStepRef.current === currentStep) {
       return;
     }
+    prevStepRef.current = currentStep;
     if (containerRef.current) {
       if (lenis) {
         lenis.scrollTo(containerRef.current, { offset: -90, duration: 0.8 });
@@ -343,6 +352,19 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
     '8. Governing Law & Jurisdiction: This agreement is governed by the laws of India. Any unresolved dispute is subject to amicable mediation, followed if necessary by binding arbitration or the exclusive territorial jurisdiction of the competent courts in New Delhi, India.',
   ];
 
+  const displaySubmittedEmail =
+    submittedEmail ||
+    user?.email ||
+    (serviceType === 'quick' ? quickFormData.contactEmail.trim() : formData.contactEmail.trim());
+
+  const isGuestEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((formData.contactEmail || '').trim());
+  const contactEmailError =
+    !user &&
+    !isGuestEmailValid &&
+    (Boolean(errorMsg && errorMsg.toLowerCase().includes('valid contact email')) ||
+      submitted ||
+      emailSubmitAttempted);
+
   // Reset form data cleanly when changing service type (Issue 4.8)
   const resetServiceType = () => {
     setSelectedQuickServices([]);
@@ -366,9 +388,15 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
       <div className={styles.container}>
         <div className={styles.card}>
           <div className={styles.header}>
-            <h3 id={formTitleId} className={styles.title}>Interactive Scoping &amp; Commercial Engine</h3>
+            <h3 id={formTitleId} className={styles.title}>
+              {activeAudience === 'business'
+                ? 'Project Scope & Instant Estimate'
+                : 'Interactive Scoping & Estimate Engine'}
+            </h3>
             <p className={styles.subtitle}>
-              Configure your web architecture, itemized modules, brand assets, and maintenance care plan for an instant quotation.
+              {activeAudience === 'business'
+                ? 'Pick what you need below for an itemized instant estimate (fixed price after review) and downloadable PDF brief — no sales calls.'
+                : 'Configure your web architecture, itemized modules, brand assets, and maintenance care plan for an instant estimate (fixed price after review).'}
             </p>
             <div className={styles.currencyToggle} role="group" aria-label="Currency Preference">
               <button
@@ -397,9 +425,18 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
               <div className={styles.submittedIcon}>
                 <CheckCircle2 size={44} />
               </div>
-              <h3 className={styles.submittedTitle}>Scope Saved Successfully!</h3>
+              <h3 className={styles.submittedTitle}>Your brief is with me.</h3>
               <p className={styles.submittedText}>
-                Your custom scoping architecture <strong>{generatedScopeCode}</strong> has been created and prepared for setup.
+                I&apos;ll review this scope personally and reply within 24 hours
+                {displaySubmittedEmail ? (
+                  <>
+                    {' '}at <strong>{displaySubmittedEmail}</strong>
+                  </>
+                ) : null}
+                . Your PDF is ready now — keep it for your records.
+              </p>
+              <p className={styles.submittedRef}>
+                Scope reference: <strong>{generatedScopeCode}</strong>
               </p>
               <div className={styles.submittedActions}>
                 <button
@@ -409,7 +446,7 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                   className={`${styles.btn} ${styles.btnSecondary} ${generatingPdf ? styles.btnDisabled : ''}`}
                 >
                   <Download size={16} />
-                  <span>{generatingPdf ? 'GENERATING PDF...' : 'DOWNLOAD PROPOSAL PDF'}</span>
+                  <span>{generatingPdf ? 'GENERATING PDF...' : 'Download Proposal PDF'}</span>
                 </button>
 
                 <button
@@ -417,9 +454,14 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                   onClick={handleProceedToDashboard}
                   className={`${styles.btn} ${styles.btnPrimary}`}
                 >
-                  <span>CONTINUE TO DASHBOARD</span>
+                  <span>Continue to Dashboard</span>
                   <ArrowRight size={16} />
                 </button>
+
+                <Link href="/#contact" className={`${styles.btn} ${styles.btnSecondary}`}>
+                  <Send size={16} />
+                  <span>Send a message</span>
+                </Link>
               </div>
             </div>
           ) : serviceType === null ? (
@@ -499,7 +541,7 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                 </div>
               </div>
 
-              <form onSubmit={handleSubmitOnline} aria-labelledby={formTitleId}>
+              <form onSubmit={handleSubmitOnline} aria-labelledby={formTitleId} noValidate>
                 {currentStep === 1 && (
                   <StepGoalArchetype
                     goals={goals}
@@ -592,7 +634,19 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                     timelineOptions={timelineOptions}
                     termsList={termsList}
                     togglePopover={togglePopover}
-                    onChangeField={(field, val) => setFormData((prev) => ({ ...prev, [field]: val }))}
+                    onChangeField={(field, val) => {
+                      setFormData((prev) => ({ ...prev, [field]: val }));
+                      if (field === 'contactEmail') {
+                        setEmailSubmitAttempted(false);
+                        if (errorMsg.toLowerCase().includes('email')) {
+                          setErrorMsg('');
+                        }
+                      }
+                      if (field === 'agreedToTerms' && val === true && errorMsg.toLowerCase().includes('terms')) {
+                        setErrorMsg('');
+                      }
+                    }}
+                    contactEmailError={contactEmailError}
                     agreedToTermsError={(submitted || submitAttempted) && !formData.agreedToTerms}
                     stepHeadingRef={stepHeadingRef}
                     user={user}
@@ -650,7 +704,7 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                       type="button"
                       onClick={handleCopyShareableUrl}
                       className={`${styles.btn} ${styles.btnSecondary}`}
-                      title="Copy shareable deep link to this custom quote"
+                      title="Copy shareable deep link to this custom estimate"
                     >
                       <Sparkles size={16} />
                       <span>COPY SHAREABLE LINK</span>
@@ -681,9 +735,9 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                           <button
                             type="button"
                             onClick={handleFastPass}
-                            disabled={submitting || !formData.agreedToTerms}
-                            className={`${styles.btn} ${styles.googleFastPassBtn} ${submitting || !formData.agreedToTerms ? styles.btnDisabled : ''}`}
-                            title={!formData.agreedToTerms ? 'Accept commercial terms to use Google Fast-Pass' : 'Fast-pass: Sign in with Google to automatically save your scope to your client dashboard'}
+                            disabled={submitting}
+                            className={`${styles.btn} ${styles.googleFastPassBtn} ${submitting ? styles.btnDisabled : ''}`}
+                            title="Fast-pass: Sign in with Google to automatically save your scope to your client dashboard"
                           >
                             <Rocket size={16} />
                             <span>{submitting ? 'CONNECTING...' : '1-CLICK GOOGLE FAST-PASS'}</span>
@@ -691,21 +745,21 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                         )}
                         <button
                           type="submit"
-                          disabled={submitting || !formData.agreedToTerms}
-                          className={`${styles.btn} ${styles.btnPrimary} ${!formData.agreedToTerms ? styles.btnDisabled : ''}`}
-                          title={!formData.agreedToTerms ? 'Accept commercial terms to submit' : 'Save scope & continue in client dashboard'}
+                          disabled={submitting}
+                          className={`${styles.btn} ${styles.btnPrimary} ${submitting ? styles.btnDisabled : ''}`}
+                          title="Send your brief to Prateeq Sharma for personal review"
                           aria-describedby={errorMsg ? 'form-error' : undefined}
                         >
-                          <span>{submitting ? 'SAVING SCOPE...' : 'SAVE SCOPE & CONTINUE IN DASHBOARD'}</span>
+                          <span>{submitting ? 'SENDING BRIEF...' : 'Send my brief for review'}</span>
                           <Send size={16} />
                         </button>
                         <p className={styles.ctaSubtext}>
                           <ShieldCheck size={12} className={styles.inlineIcon} />
-                          Your active scope configuration is automatically preserved and saved to your workspace upon Google sign-in.
+                          Your active scope configuration stays preserved and is included as a PDF brief.
                         </p>
-                        <div className={styles.socialProofBox}>
-                          <em>&ldquo;Prateeq delivered our SaaS MVP in 3 weeks. The scoping brief was spot-on.&rdquo;</em> &mdash; <strong>B2B SaaS Founder</strong>
-                        </div>
+                        <p className={styles.checkoutReassurance}>
+                          Every brief goes straight to my inbox — I review scope, timeline, and budget myself before we confirm anything.
+                        </p>
                       </>
                     )}
                     {recaptchaUnavailable && (
@@ -720,9 +774,7 @@ export default function IntakeForm({ resumeData, initialPreset = null }: IntakeF
                           className={styles.recaptchaRetryBtn}
                           onClick={() => {
                             setRecaptchaUnavailable(false);
-                            if (typeof window !== 'undefined' && window.grecaptcha && SITE_KEY) {
-                              window.grecaptcha.ready(() => {});
-                            }
+                            loadRecaptchaScript(true);
                           }}
                         >
                           Retry initializing reCAPTCHA

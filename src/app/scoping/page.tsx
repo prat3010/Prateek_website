@@ -158,9 +158,9 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
       />
       <div className={styles.container}>
-        <ScopingHeader />
+        <ScopingHeader defaultAudience="business" />
         <SectionErrorBoundary sectionName="Scoping Lab Wizard">
-          <IntakeForm resumeData={profile} initialPreset={preset} />
+          <IntakeForm resumeData={profile} initialPreset={preset} defaultAudience="business" />
         </SectionErrorBoundary>
       </div>
     </div>

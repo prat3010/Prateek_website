@@ -166,6 +166,12 @@ export function QuickServiceFlow({
   const quickCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [focusedServiceIdx, setFocusedServiceIdx] = useState(0);
 
+  const isQuickEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((quickFormData.contactEmail || '').trim());
+  const quickEmailError =
+    !user &&
+    !isQuickEmailValid &&
+    Boolean(errorMsg && errorMsg.toLowerCase().includes('valid contact email'));
+
   const visibleQuickServices =
     selectedQuickCategory === 'all'
       ? quickServices
@@ -419,8 +425,11 @@ export function QuickServiceFlow({
               <span className={styles.quickSummaryLabel}>
                 {selectedQuickServices.length} service{selectedQuickServices.length > 1 ? 's' : ''} selected
               </span>
-              <span className={styles.quickSummaryTotal}>
-                {formatPricePair(quickQuote.totalINR, quickQuote.totalUSD, currency)}
+              <span className={styles.quickSummaryTotalGroup}>
+                <span className={styles.quickSummaryTotal}>
+                  {formatPricePair(quickQuote.totalINR, quickQuote.totalUSD, currency)}
+                </span>
+                <span className={styles.taxCaveat}>excluding applicable taxes</span>
               </span>
             </div>
           )}
@@ -441,7 +450,7 @@ export function QuickServiceFlow({
         <div className={styles.formStep}>
           <div className={styles.groupTitle}>
             <Building2 size={18} />
-            <span>YOUR DETAILS &amp; QUOTE</span>
+            <span>YOUR DETAILS &amp; INSTANT ESTIMATE</span>
           </div>
           <div className={styles.field}>
             <label htmlFor="quick-company-name" className={styles.label}>
@@ -484,11 +493,11 @@ export function QuickServiceFlow({
                   id="quick-contact-email"
                   type="email"
                   inputMode="email"
+                  required
                   aria-required="true"
-                  aria-invalid={Boolean(errorMsg && errorMsg.toLowerCase().includes('email'))}
-                  className={`${styles.input} ${
-                    errorMsg && errorMsg.toLowerCase().includes('email') ? styles.inputError : ''
-                  }`}
+                  aria-invalid={quickEmailError}
+                  aria-describedby={quickEmailError ? 'quick-contact-email-error' : undefined}
+                  className={`${styles.input} ${quickEmailError ? styles.inputError : ''}`}
                   placeholder="e.g., founder@company.com"
                   value={quickFormData.contactEmail || ''}
                   onChange={(e) => {
@@ -499,6 +508,11 @@ export function QuickServiceFlow({
                     }
                   }}
                 />
+                {quickEmailError && (
+                  <p id="quick-contact-email-error" className={`${styles.fieldHint} ${styles.formError}`} role="alert">
+                    Please enter a valid contact email address so I can reply with your fixed quote.
+                  </p>
+                )}
               </div>
 
               <div className={styles.field}>
@@ -535,7 +549,7 @@ export function QuickServiceFlow({
           </div>
 
           <div className={styles.quoteSummary}>
-            <h4 className={styles.quoteTitle}>Quick Service Quote</h4>
+            <h4 className={styles.quoteTitle}>Quick Service Instant Estimate</h4>
             <table className={styles.quoteTable}>
               <thead className="sr-only">
                 <tr>
@@ -553,9 +567,17 @@ export function QuickServiceFlow({
                     </tr>
                   ))}
                 <tr className={`${styles.quoteRow} ${styles.quoteRowTotal}`}>
-                  <td><strong>TOTAL</strong></td>
+                  <td>
+                    <div className={styles.summaryTotalLabelGroup}>
+                      <strong>Estimated build investment</strong>
+                      <span className={styles.summaryTotalSub}>Fixed price after review</span>
+                    </div>
+                  </td>
                   <td className={styles.totalPrice}>
-                    <strong>{formatPricePair(quickQuote.totalINR, quickQuote.totalUSD, currency)}</strong>
+                    <div className={styles.summaryTotalValueGroup}>
+                      <strong>{formatPricePair(quickQuote.totalINR, quickQuote.totalUSD, currency)}</strong>
+                      <span className={styles.taxCaveat}>excluding applicable taxes</span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -573,16 +595,23 @@ export function QuickServiceFlow({
               </button>
             </div>
             <p className={styles.quickDisclaimer}>
-              Includes 30-day post-delivery warranty. Baseline quote &mdash; formal quotation issued prior to development.
+              Includes a 30-day post-delivery warranty. Instant estimate (excluding applicable taxes) &mdash; fixed price confirmed after personal review within 24 hours.
             </p>
           </div>
 
           <div className={styles.field}>
-            <label className={styles.termsCheckbox}>
+            <label className={styles.termsCheckbox} htmlFor="quick-agreed-to-terms">
               <input
+                id="quick-agreed-to-terms"
                 type="checkbox"
                 checked={quickFormData.agreedToTerms}
-                onChange={(e) => setQuickFormData((prev) => ({ ...prev, agreedToTerms: e.target.checked }))}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setQuickFormData((prev) => ({ ...prev, agreedToTerms: checked }));
+                  if (checked && errorMsg.toLowerCase().includes('terms')) {
+                    onClearError?.();
+                  }
+                }}
               />
               <span>I agree to the fixed-scope commercial terms, 50/50 milestone payments, and 30-day warranty.</span>
             </label>
@@ -607,9 +636,9 @@ export function QuickServiceFlow({
                 <button
                   type="button"
                   onClick={onQuickFastPass}
-                  disabled={submitting || !quickFormData.agreedToTerms}
-                  className={`${styles.btn} ${styles.googleFastPassBtn} ${submitting || !quickFormData.agreedToTerms ? styles.btnDisabled : ''}`}
-                  title={!quickFormData.agreedToTerms ? 'Accept commercial terms to use Google Fast-Pass' : 'Fast-pass: Sign in with Google to automatically save your scope'}
+                  disabled={submitting}
+                  className={`${styles.btn} ${styles.googleFastPassBtn} ${submitting ? styles.btnDisabled : ''}`}
+                  title="Fast-pass: Sign in with Google to automatically save your scope"
                 >
                   <Rocket size={16} />
                   <span>{submitting ? 'CONNECTING...' : '1-CLICK GOOGLE FAST-PASS'}</span>
@@ -618,11 +647,12 @@ export function QuickServiceFlow({
 
               <button
                 type="button"
-                disabled={submitting || !quickFormData.agreedToTerms}
+                disabled={submitting}
                 onClick={onQuickSubmit}
-                className={`${styles.btn} ${styles.btnPrimary} ${!quickFormData.agreedToTerms ? styles.btnDisabled : ''}`}
+                className={`${styles.btn} ${styles.btnPrimary} ${submitting ? styles.btnDisabled : ''}`}
+                title="Send your brief to Prateeq Sharma for personal review"
               >
-                <span>{submitting ? 'SAVING SCOPE...' : 'SAVE QUICK SERVICE SCOPE'}</span>
+                <span>{submitting ? 'SENDING BRIEF...' : 'Send my brief for review'}</span>
                 <Send size={16} />
               </button>
             </div>

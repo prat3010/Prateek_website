@@ -32,6 +32,7 @@ export interface ScramblerProps {
   children?: React.ReactNode;
   duration?: number;
   staggerPerChar?: number;
+  defaultAudience?: Audience;
 }
 
 export default function Scrambler({
@@ -44,11 +45,13 @@ export default function Scrambler({
   children,
   duration,
   staggerPerChar,
+  defaultAudience,
 }: ScramblerProps) {
   const { audience, prevAudience, isNoir, modeTransitionSeed } = useTheme();
 
-  const activeAudience: Audience = audience ?? 'developer';
-  const previousAudience: Audience = prevAudience ?? 'developer';
+  const fallbackAudience: Audience = defaultAudience ?? 'developer';
+  const activeAudience: Audience = audience ?? fallbackAudience;
+  const previousAudience: Audience = prevAudience ?? fallbackAudience;
 
   const sourceText = texts[previousAudience][isNoir ? 'noir' : 'light'];
   const targetText = texts[activeAudience][isNoir ? 'noir' : 'light'];

@@ -817,8 +817,8 @@ describe('Navbar Component Navigation', () => {
   });
 
   describe('Navbar on Utility Routes (/scoping, /terminal, /analytics, /login, /playground)', () => {
-    it('suppresses DEV / BIZ toggle on /scoping, /terminal, /analytics, /login, and /playground', () => {
-      const routes = ['/scoping', '/terminal', '/analytics', '/login', '/playground'];
+    it('suppresses DEV / BIZ toggle on /terminal, /analytics, /login, and /playground', () => {
+      const routes = ['/terminal', '/analytics', '/login', '/playground'];
 
       routes.forEach((route) => {
         mockPathname = route;
@@ -831,6 +831,42 @@ describe('Navbar Component Navigation', () => {
 
         unmount();
       });
+    });
+
+    it('renders DEV / BIZ toggle on /scoping (desktop + mobile drawer) even when audience === null', () => {
+      const mockSetAudience = vi.fn();
+      mockPathname = '/scoping';
+      vi.spyOn(ThemeContext, 'useTheme').mockReturnValue({
+        theme: 'light',
+        toggleTheme: vi.fn(),
+        setTheme: vi.fn(),
+        isNoir: false,
+        isDetailsHidden: false,
+        toggleDetailsHidden: vi.fn(),
+        audience: null,
+        setAudience: mockSetAudience,
+        prevAudience: null,
+        modeTransitionSeed: 0,
+        region: 'india',
+        setRegion: vi.fn(),
+      } as unknown as ReturnType<typeof ThemeContext.useTheme>);
+
+      render(<Navbar />);
+
+      // Open the mobile drawer so both desktop & mobile DEV/BIZ toggles are mounted and accessible
+      fireEvent.click(screen.getByLabelText(/open menu/i));
+
+      // Desktop & mobile drawer both render DEV/BIZ toggle, defaulting active to BIZ when audience === null
+      const devButtons = screen.getAllByRole('radio', { name: 'DEV' });
+      const bizButtons = screen.getAllByRole('radio', { name: 'BIZ' });
+      expect(devButtons.length).toBe(2);
+      expect(bizButtons.length).toBe(2);
+      bizButtons.forEach((btn) => expect(btn.getAttribute('aria-checked')).toBe('true'));
+      devButtons.forEach((btn) => expect(btn.getAttribute('aria-checked')).toBe('false'));
+
+      // Clicking DEV persists the developer perspective
+      fireEvent.click(devButtons[0]);
+      expect(mockSetAudience).toHaveBeenCalledWith('developer');
     });
 
     it('renders DEV / BIZ toggle on / and /blog', () => {
@@ -854,13 +890,34 @@ describe('Navbar Component Navigation', () => {
       expect(screen.getAllByRole('link', { name: /retriever ai/i })[0].getAttribute('href')).toBe('/rag');
     });
 
-    it('renders tailored ecosystem navigation on /scoping', () => {
+    it('renders tailored ecosystem navigation with Contact on /scoping in both voices', () => {
       mockPathname = '/scoping';
-      render(<Navbar />);
 
-      expect(screen.getAllByRole('link', { name: /playground/i })[0].getAttribute('href')).toBe('/#playground');
-      expect(screen.getAllByRole('link', { name: /retriever ai/i })[0].getAttribute('href')).toBe('/rag');
-      expect(screen.getAllByRole('link', { name: /client portal/i })[0].getAttribute('href')).toBe('/dashboard');
+      (['developer', 'business'] as const).forEach((aud) => {
+        vi.spyOn(ThemeContext, 'useTheme').mockReturnValue({
+          theme: 'light',
+          toggleTheme: vi.fn(),
+          setTheme: vi.fn(),
+          isNoir: false,
+          isDetailsHidden: false,
+          toggleDetailsHidden: vi.fn(),
+          audience: aud,
+          setAudience: vi.fn(),
+          prevAudience: null,
+          modeTransitionSeed: 0,
+          region: 'india',
+          setRegion: vi.fn(),
+        } as unknown as ReturnType<typeof ThemeContext.useTheme>);
+
+        const { unmount } = render(<Navbar />);
+
+        expect(screen.getAllByRole('link', { name: /playground/i })[0].getAttribute('href')).toBe('/#playground');
+        expect(screen.getAllByRole('link', { name: /retriever ai/i })[0].getAttribute('href')).toBe('/rag');
+        expect(screen.getAllByRole('link', { name: /client portal/i })[0].getAttribute('href')).toBe('/dashboard');
+        expect(screen.getAllByRole('link', { name: /^contact$/i })[0].getAttribute('href')).toBe('/#contact');
+
+        unmount();
+      });
     });
 
     it('renders tailored ecosystem navigation on /terminal', () => {

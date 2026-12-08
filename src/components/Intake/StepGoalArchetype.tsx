@@ -224,7 +224,7 @@ export function StepGoalArchetype({
         )}
       </div>
 
-      {/* Low-Risk Paid Discovery Wedge */}
+      {/* Paid Architecture Audit Option */}
       {(() => {
         const auditGoal = goals.find((g) => g.id === 'ai_strategy_consulting' || g.recommendedEngineId === 'ai_strategy_audit');
         const auditEngine = engines.find((e) => e.id === (auditGoal?.recommendedEngineId || 'ai_strategy_audit'));
@@ -242,7 +242,7 @@ export function StepGoalArchetype({
                 <div className={styles.discoveryWedgeTitleRow}>
                   <span className={styles.discoveryWedgeBadge}>
                     <Sparkles size={12} aria-hidden="true" />
-                    <span>PAID DISCOVERY WEDGE</span>
+                    <span>NOT SURE YET? — Paid Architecture Audit</span>
                   </span>
                   <h3 className={styles.discoveryWedgeTitle}>
                     <Brain size={15} className={styles.inlineIcon} aria-hidden="true" />
@@ -250,7 +250,7 @@ export function StepGoalArchetype({
                   </h3>
                 </div>
                 <p className={styles.discoveryWedgeDescription}>
-                  Not ready for a full build? Start with a 60-minute operational workflow audit &amp; 3-page custom AI Architecture Blueprint PDF.
+                  Not ready for a full build? Share your workflow in writing and get an async 3-page custom build plan within 48 hours, with no obligation to build.
                 </p>
               </div>
               <div className={styles.discoveryWedgeActions}>
@@ -258,10 +258,11 @@ export function StepGoalArchetype({
                   <span className={styles.discoveryWedgePriceTag}>
                     {formatMoney(currency === 'INR' ? auditPriceINR : auditPriceUSD, currency)}
                   </span>
-                  <span className={styles.discoveryWedgeDuration}>/ 1-Week Sprint</span>
+                  <span className={styles.discoveryWedgeDuration}>/ Async 48h Plan</span>
                 </div>
                 <button
                   type="button"
+                  aria-pressed={isAuditSelected}
                   className={`${styles.discoveryWedgeBtn} ${
                     isAuditSelected ? styles.discoveryWedgeBtnActive : ''
                   }`}
@@ -270,12 +271,12 @@ export function StepGoalArchetype({
                   {isAuditSelected ? (
                     <>
                       <Check size={14} />
-                      <span>ACTIVE WEDGE</span>
+                      <span>Selected</span>
                     </>
                   ) : (
                     <>
                       <Zap size={14} />
-                      <span>SELECT DISCOVERY WEDGE</span>
+                      <span>Start with a paid architecture audit</span>
                     </>
                   )}
                 </button>

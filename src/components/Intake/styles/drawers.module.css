@@ -126,10 +126,52 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  cursor: pointer;
   font-size: 12px;
   line-height: 1.5;
   color: inherit;
+}
+
+.checkboxTextGroup {
+  display: inline;
+  line-height: 1.55;
+}
+
+.checkboxInlineLabel {
+  cursor: pointer;
+}
+
+.termsInlineBtn {
+  display: inline;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--badge-active-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  text-align: left;
+  transition: opacity 0.15s ease;
+}
+
+.termsInlineBtn:hover {
+  opacity: 0.8;
+}
+
+.termsInlineBtn:focus-visible {
+  outline: 2px solid var(--intake-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+:global([data-theme='noir']) .termsInlineBtn {
+  color: var(--neon-cyan);
+}
+
+:global([data-theme='noir']) .termsInlineBtn:hover {
+  opacity: 0.85;
 }
 
 .checkboxInput {
@@ -141,6 +183,10 @@
 }
 
 /* ── Terms Content Box ── */
+
+.termsSectionAnchor {
+  scroll-margin-top: 90px;
+}
 
 .termsContentBox {
   background: var(--intake-card-bg);
@@ -456,7 +502,16 @@
 .summaryTotalRow {
   display: flex;
   justify-content: space-between;
-  padding-top: 4px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.summaryTotalLabelGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .summaryTotalLabel {
@@ -466,11 +521,40 @@
   color: var(--intake-summary-text);
 }
 
+.summaryTotalSub {
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--intake-summary-label);
+}
+
+.summaryTotalValueGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .summaryTotalValue {
   font-family: var(--font-code);
   font-size: 18px;
   font-weight: 800;
   color: var(--intake-summary-accent);
+}
+
+.taxCaveat {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--intake-summary-label);
+}
+
+.quickSummaryTotalGroup {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
 .summaryDisclaimer {
@@ -813,7 +897,7 @@
   font-family: var(--font-headline);
   font-size: var(--text-lg);
   font-weight: 800;
-  color: var(--pop-green);
+  color: var(--badge-success-text);
   margin-bottom: var(--space-sm);
 }
 
@@ -821,8 +905,16 @@
   font-family: var(--font-code);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
-  margin: 0;
-  line-height: 1.5;
+  margin: 0 auto;
+  max-width: 56ch;
+  line-height: 1.55;
+}
+
+.submittedRef {
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  margin: 10px auto 0 auto;
 }
 
 .intentBarContainer {

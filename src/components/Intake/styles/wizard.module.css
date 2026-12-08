@@ -498,15 +498,24 @@
   color: var(--color-text-muted);
 }
 
-.socialProofBox {
-  margin-top: 12px;
+.checkoutReassurance {
+  margin-top: 8px;
   padding: 10px 14px;
-  background: rgba(90, 142, 182, 0.08);
-  border-left: 3px solid var(--pop-blue);
+  background: var(--badge-info-bg);
+  border-left: 3px solid var(--intake-accent);
   border-radius: 4px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--color-text-muted);
+  max-width: 460px;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .checkoutReassurance {
+    text-align: center;
+    max-width: none;
+  }
 }
 
 /* ── Goal Archetype Cards (Step 1) ── */

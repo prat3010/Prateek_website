@@ -199,4 +199,86 @@ describe('QuickServiceFlow Component', () => {
     expect(screen.queryByLabelText(/Contact Email/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /1-CLICK GOOGLE FAST-PASS/i })).toBeNull();
   });
+
+  it('keeps Submit and Google Fast-Pass buttons clickable when agreedToTerms is false and displays excluding applicable taxes in both INR & USD', () => {
+    const onQuickSubmit = vi.fn();
+    const onQuickFastPass = vi.fn();
+
+    const baseProps = {
+      quickServices: mockQuickServices,
+      selectedQuickServices: ['chatbot'],
+      setSelectedQuickServices: vi.fn(),
+      quickStep: 2,
+      setQuickStep: vi.fn(),
+      quickFormData: {
+        companyName: 'Acme',
+        contactEmail: 'founder@acme.io',
+        contactPhone: '',
+        siteUrl: '',
+        additionalNotes: '',
+        agreedToTerms: false,
+      },
+      setQuickFormData: vi.fn(),
+      selectedQuickCategory: 'all' as const,
+      setSelectedQuickCategory: vi.fn(),
+      quickQuote: { totalINR: 15000, totalUSD: 200 },
+      submitting: false,
+      generatingPdf: false,
+      errorMsg: '',
+      activePopoverId: null,
+      setActivePopoverId: vi.fn(),
+      popoverAnchor: null,
+      setPopoverAnchor: vi.fn(),
+      onResetServiceType: vi.fn(),
+      onQuickSubmit,
+      onQuickFastPass,
+      onDownloadPDF: vi.fn(),
+      togglePopover: vi.fn(),
+      user: null,
+    };
+
+    const { rerender } = render(<QuickServiceFlow {...baseProps} currency="INR" />);
+
+    expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Fixed price after review/i)).toBeDefined();
+    expect(screen.getByText(/Estimated build investment/i)).toBeDefined();
+
+    const submitBtn = screen.getByRole('button', { name: /Send my brief for review/i });
+    const fastPassBtn = screen.getByRole('button', { name: /1-CLICK GOOGLE FAST-PASS/i });
+    expect(submitBtn).not.toBeDisabled();
+    expect(fastPassBtn).not.toBeDisabled();
+
+    fireEvent.click(submitBtn);
+    fireEvent.click(fastPassBtn);
+    expect(onQuickSubmit).toHaveBeenCalledTimes(1);
+    expect(onQuickFastPass).toHaveBeenCalledTimes(1);
+
+    rerender(<QuickServiceFlow {...baseProps} currency="USD" />);
+    expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
+
+    // Valid email must NOT be marked aria-invalid even when server error contains "email"
+    rerender(
+      <QuickServiceFlow
+        {...baseProps}
+        currency="USD"
+        errorMsg="Your scope draft was saved locally, but sending your brief failed (Email service is not configured.)."
+      />
+    );
+    const emailInput = document.getElementById('quick-contact-email') as HTMLInputElement;
+    expect(emailInput.getAttribute('aria-invalid')).toBe('false');
+    expect(document.getElementById('quick-contact-email-error')).toBeNull();
+
+    // Invalid email + validation error DOES flag aria-invalid and renders inline alert
+    rerender(
+      <QuickServiceFlow
+        {...baseProps}
+        currency="USD"
+        quickFormData={{ ...baseProps.quickFormData, contactEmail: 'invalid-email' }}
+        errorMsg="Please enter a valid contact email so we can send your brief."
+      />
+    );
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+    expect(emailInput.className).toContain('inputError');
+    expect(document.getElementById('quick-contact-email-error')).not.toBeNull();
+  });
 });

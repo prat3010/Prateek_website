@@ -61,9 +61,14 @@ export default function Navbar({ items, className }: NavbarProps) {
     { value: 'noir', label: 'NOIR', icon: <Moon size={14} strokeWidth={2.5} /> },
   ] as [SegmentedOption, SegmentedOption], []);
 
+  const isScopingPage = Boolean(pathname?.startsWith('/scoping'));
+
   const isAudiencePage = useMemo(() => {
-    return pathname === '/' || !pathname || pathname.startsWith('/blog');
-  }, [pathname]);
+    return pathname === '/' || !pathname || pathname.startsWith('/blog') || isScopingPage;
+  }, [pathname, isScopingPage]);
+
+  const showAudienceToggle = isScopingPage ? true : Boolean(audience && isAudiencePage);
+  const activeAudienceValue: Audience = audience ?? (isScopingPage ? 'business' : 'developer');
 
   const navItems = useMemo(() => {
     if (items) return items;
@@ -132,6 +137,7 @@ export default function Navbar({ items, className }: NavbarProps) {
         { label: 'Retriever AI', href: '/rag' },
         { label: 'Terminal', href: '/terminal' },
         { label: 'Client Portal', href: '/dashboard' },
+        { label: 'Contact', href: '/#contact' },
       ];
     }
     if (pathname?.startsWith('/terminal')) {
@@ -372,7 +378,7 @@ export default function Navbar({ items, className }: NavbarProps) {
   /* ---------- Close mobile menu on desktop resize ---------- */
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth > 920) {
+      if (window.innerWidth > 1100) {
         setMobileOpen(false);
       }
     };
@@ -662,14 +668,14 @@ export default function Navbar({ items, className }: NavbarProps) {
         )}
 
         {/* ---- Communication Identity Toggle ---- */}
-        {audience && isAudiencePage && (
+        {showAudienceToggle && (
           <SegmentedToggle
             id="audience-toggle"
             options={audienceOptions}
-            activeValue={audience}
+            activeValue={activeAudienceValue}
             onChange={handleAudienceChange}
             className={styles.audienceSegmented}
-            ariaLabel={audience === 'developer' ? 'Switch to Business perspective' : 'Switch to Developer perspective'}
+            ariaLabel={activeAudienceValue === 'developer' ? 'Switch to Business perspective' : 'Switch to Developer perspective'}
           />
         )}
 
@@ -803,16 +809,16 @@ export default function Navbar({ items, className }: NavbarProps) {
           );
         })}
 
-        {audience && isAudiencePage && (
+        {showAudienceToggle && (
           <div className={styles.mobileAudienceRow}>
             <span className={styles.mobileAudienceLabel}>Perspective:</span>
             <SegmentedToggle
               id="audience-toggle-mobile"
               options={audienceOptions}
-              activeValue={audience}
+              activeValue={activeAudienceValue}
               onChange={handleAudienceChange}
               className={styles.audienceSegmented}
-              ariaLabel={audience === 'developer' ? 'Switch to Business perspective' : 'Switch to Developer perspective'}
+              ariaLabel={activeAudienceValue === 'developer' ? 'Switch to Business perspective' : 'Switch to Developer perspective'}
             />
           </div>
         )}

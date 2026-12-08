@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import type { User } from '@supabase/supabase-js';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { useIntakeFormState } from '../useIntakeFormState';
 import type { ResumeData } from '@/data/resume';
@@ -32,6 +33,7 @@ vi.mock('sonner', () => ({
     success: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -584,5 +586,266 @@ describe('useIntakeFormState - applyBlueprint', () => {
 
     const redirectUrl = result.current.getDashboardRedirectUrl(payload);
     expect(redirectUrl).toContain('paymentStructure=40%2F30%2F30');
+  });
+
+  it('handleSubmitOnline requires valid guest email, focuses #intake-contact-email, and blocks blank/invalid email', async () => {
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock;
+
+    const input = document.createElement('input');
+    input.id = 'intake-contact-email';
+    document.body.appendChild(input);
+    const focusSpy = vi.spyOn(input, 'focus');
+
+    const rafOriginal = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => {
+      cb(0);
+      return 0;
+    };
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, null, false)
+      );
+
+      act(() => {
+        result.current.setCurrentStep(4);
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetAudience: 'B2B Founders',
+          agreedToTerms: true,
+          contactEmail: '',
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.errorMsg.toLowerCase()).toContain('email');
+      expect(result.current.submitted).toBe(false);
+      expect(focusSpy).toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      window.requestAnimationFrame = rafOriginal;
+      document.body.removeChild(input);
+    }
+  });
+
+  it('handleSubmitOnline checks /api/contact res.ok and refuses fake success when contact endpoint fails', async () => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      const target = String(url);
+      if (target === '/api/contact') {
+        return {
+          ok: false,
+          status: 500,
+          json: async () => ({ error: 'Email service is not configured.' }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({ success: true }),
+      } as Response;
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const { result } = renderHook(() =>
+      useIntakeFormState(mockResumeData, null, null, false)
+    );
+
+    act(() => {
+      result.current.setCurrentStep(4);
+      result.current.setFormData((prev) => ({
+        ...prev,
+        targetAudience: 'SaaS Founders',
+        contactEmail: 'founder@acme.io',
+        agreedToTerms: true,
+      }));
+    });
+
+    await act(async () => {
+      await result.current.handleSubmitOnline({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+    });
+
+    expect(result.current.submitted).toBe(false);
+    expect(result.current.errorMsg).toContain('Email service is not configured.');
+  });
+
+  it('does NOT auto-redirect logged-in users after 1200ms in full-project submit or 0ms in quick-service submit', async () => {
+    vi.useFakeTimers();
+    const originalLocation = window.location;
+    let assignedHref = '';
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        get href() {
+          return assignedHref || 'http://localhost:3000/scoping';
+        },
+        set href(val: string) {
+          assignedHref = val;
+        },
+      },
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true }),
+    });
+    global.fetch = fetchMock;
+
+    const loggedInUser = {
+      id: 'user-1',
+      email: 'client@acme.io',
+      user_metadata: { full_name: 'Client User' },
+    } as unknown as User;
+
+    try {
+      // 1. Full project submit (previously redirected after 1200ms)
+      const { result: fullResult } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, loggedInUser, false)
+      );
+
+      act(() => {
+        fullResult.current.setCurrentStep(4);
+        fullResult.current.setFormData((prev) => ({
+          ...prev,
+          targetAudience: 'Healthcare SMBs',
+          agreedToTerms: true,
+        }));
+      });
+
+      await act(async () => {
+        await fullResult.current.handleSubmitOnline({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+
+      expect(fullResult.current.submitted).toBe(true);
+      expect(fullResult.current.submittedEmail).toBe('client@acme.io');
+      expect(assignedHref).toBe('');
+
+      // 2. Quick service submit (previously redirected at 0ms)
+      const { result: quickResult } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, loggedInUser, false)
+      );
+
+      act(() => {
+        quickResult.current.setServiceType('quick');
+        quickResult.current.setSelectedQuickServices(['chatbot']);
+        quickResult.current.setQuickFormData((prev) => ({
+          ...prev,
+          agreedToTerms: true,
+        }));
+      });
+
+      await act(async () => {
+        await quickResult.current.handleQuickSubmit();
+      });
+
+      expect(quickResult.current.submitted).toBe(true);
+      expect(quickResult.current.submittedEmail).toBe('client@acme.io');
+      expect(assignedHref).toBe('');
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('injects #recaptcha-script, sends recaptchaToken to /api/contact, handles onerror + retry, and keeps emailSubmitAttempted false when targetAudience fails', async () => {
+    const originalFetch = global.fetch;
+    const originalGrecaptcha = window.grecaptcha;
+    vi.stubEnv('NEXT_PUBLIC_RECAPTCHA_SITE_KEY', 'test-site-key-123');
+    document.getElementById('recaptcha-script')?.remove();
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true }),
+    });
+    global.fetch = fetchMock;
+
+    const executeMock = vi.fn().mockResolvedValue('verified-recaptcha-token');
+    window.grecaptcha = {
+      ready: (cb: () => void) => cb(),
+      execute: executeMock,
+    };
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, null, false)
+      );
+
+      const injected = document.getElementById('recaptcha-script') as HTMLScriptElement | null;
+      expect(injected).not.toBeNull();
+      expect(injected?.src).toContain('https://www.google.com/recaptcha/api.js?render=test-site-key-123');
+
+      // Step 1 validation failure (blank targetAudience) must not trigger emailSubmitAttempted
+      act(() => {
+        result.current.setCurrentStep(4);
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetAudience: '',
+          contactEmail: 'founder@acme.io',
+          agreedToTerms: true,
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.currentStep).toBe(1);
+      expect(result.current.emailSubmitAttempted).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Valid submission includes recaptchaToken
+      act(() => {
+        result.current.setCurrentStep(4);
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetAudience: 'B2B Operations',
+          contactEmail: 'founder@acme.io',
+          agreedToTerms: true,
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      });
+
+      expect(executeMock).toHaveBeenCalledWith('test-site-key-123', { action: 'submit_scope' });
+      const contactCall = fetchMock.mock.calls.find(([url]) => url === '/api/contact');
+      expect(contactCall).toBeDefined();
+      const payload = JSON.parse((contactCall?.[1] as RequestInit).body as string);
+      expect(payload.recaptchaToken).toBe('verified-recaptcha-token');
+      expect(result.current.submitted).toBe(true);
+
+      // Script error marks recaptchaUnavailable, and loadRecaptchaScript(true) replaces script node
+      act(() => {
+        injected?.onerror?.(new Event('error'));
+      });
+      expect(result.current.recaptchaUnavailable).toBe(true);
+
+      act(() => {
+        result.current.loadRecaptchaScript(true);
+      });
+      const reloaded = document.getElementById('recaptcha-script') as HTMLScriptElement | null;
+      expect(reloaded).not.toBeNull();
+      expect(reloaded).not.toBe(injected);
+      act(() => {
+        reloaded?.onload?.(new Event('load'));
+      });
+      expect(result.current.recaptchaUnavailable).toBe(false);
+    } finally {
+      global.fetch = originalFetch;
+      window.grecaptcha = originalGrecaptcha;
+      document.getElementById('recaptcha-script')?.remove();
+      vi.unstubAllEnvs();
+    }
   });
 });

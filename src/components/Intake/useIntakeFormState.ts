@@ -25,8 +25,6 @@ import { useAuth } from '@/context/AuthContext';
 import { signInWithGoogle } from '@/lib/auth';
 import type { User } from '@supabase/supabase-js';
 
-const SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
-
 export const normalizeGoalLabel = (s: string): string =>
   s.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u{FE00}-\u{FE0F}\u{200D}\s]+/gu, '').trim();
 
@@ -202,7 +200,9 @@ export function useIntakeFormState(
   const [showEngineOverride, setShowEngineOverride] = useState(false);
   const [showMobileFormula, setShowMobileFormula] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState('');
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [emailSubmitAttempted, setEmailSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -210,6 +210,71 @@ export function useIntakeFormState(
   const [popoverAnchor, setPopoverAnchor] = useState<{ x: number; y: number } | null>(null);
   const [lockedHintId, setLockedHintId] = useState<string | null>(null);
   const [recaptchaUnavailable, setRecaptchaUnavailable] = useState(false);
+
+  const injectRecaptchaScript = useCallback((forceReload = false) => {
+    const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
+    if (!siteKey || typeof document === 'undefined') return;
+    const existing = document.getElementById('recaptcha-script');
+    if (existing) {
+      if (!forceReload) return;
+      existing.remove();
+    }
+    const script = document.createElement('script');
+    script.id = 'recaptcha-script';
+    script.src = `https://www.google.com/recaptcha/api.js?render=${siteKey}`;
+    script.async = true;
+    script.onload = () => setRecaptchaUnavailable(false);
+    script.onerror = () => setRecaptchaUnavailable(true);
+    document.head.appendChild(script);
+  }, []);
+
+  useEffect(() => {
+    injectRecaptchaScript(false);
+  }, [injectRecaptchaScript]);
+
+  const loadRecaptchaScript = useCallback((forceReload = false) => {
+    if (forceReload) {
+      setRecaptchaUnavailable(false);
+    }
+    injectRecaptchaScript(forceReload);
+  }, [injectRecaptchaScript]);
+
+  const executeRecaptcha = useCallback(async (action: string): Promise<string | undefined> => {
+    const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
+    if (!siteKey || typeof window === 'undefined' || recaptchaUnavailable) {
+      return undefined;
+    }
+
+    if (!window.grecaptcha) {
+      injectRecaptchaScript(false);
+      const deadline = Date.now() + 2500;
+      while (!window.grecaptcha && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+
+    if (!window.grecaptcha) {
+      setRecaptchaUnavailable(true);
+      return undefined;
+    }
+
+    try {
+      return await new Promise<string>((resolve) => {
+        window.grecaptcha!.ready(() => {
+          window.grecaptcha!.execute(siteKey, { action })
+            .then((token) => resolve(token))
+            .catch(() => {
+              setRecaptchaUnavailable(true);
+              resolve('');
+            });
+        });
+      });
+    } catch (rcErr) {
+      console.warn('reCAPTCHA execution warning:', rcErr);
+      setRecaptchaUnavailable(true);
+      return undefined;
+    }
+  }, [recaptchaUnavailable, injectRecaptchaScript]);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [appliedPromo, setAppliedPromo] = useState<PromoDiscountInfo | null>(null);
@@ -224,22 +289,6 @@ export function useIntakeFormState(
   const [chatTranscript, setChatTranscript] = useState<
     Array<{ role: string; content: string; timestamp?: string }>
   >([]);
-  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimerRef.current) {
-        clearTimeout(redirectTimerRef.current);
-      }
-    };
-  }, []);
-
-  const cancelAutoRedirect = useCallback(() => {
-    if (redirectTimerRef.current) {
-      clearTimeout(redirectTimerRef.current);
-      redirectTimerRef.current = null;
-    }
-  }, []);
 
   const [formData, setFormData] = useState<IntakeFormData>(() => {
     let restoredBaseEngineId = initialEngineObj.id;
@@ -612,7 +661,6 @@ export function useIntakeFormState(
   }, [formData, user, selectedEngine, totalCost, activeMaintenancePlan, features]);
 
   const handleDownloadPDF = useCallback(async () => {
-    cancelAutoRedirect();
     setGeneratingPdf(true);
     try {
       await generateQuestionnairePDF(resumeData, buildQuestionnaireData(), isNoir, currency);
@@ -628,7 +676,7 @@ export function useIntakeFormState(
     } finally {
       setGeneratingPdf(false);
     }
-  }, [resumeData, buildQuestionnaireData, isNoir, currency, cancelAutoRedirect]);
+  }, [resumeData, buildQuestionnaireData, isNoir, currency]);
 
   const buildQuickServiceData = useCallback(() => {
     const selectedServiceObjs = quickServices.filter((s: QuickServiceItem) => selectedQuickServices.includes(s.id));
@@ -953,7 +1001,6 @@ export function useIntakeFormState(
   }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user]);
 
   const handleProceedToDashboard = useCallback(() => {
-    cancelAutoRedirect();
     const scopePayload = serviceType === 'quick' ? buildQuickScopePayload() : buildScopePayload();
     const redirectUrl = getDashboardRedirectUrl(scopePayload);
     if (user?.email) {
@@ -961,13 +1008,21 @@ export function useIntakeFormState(
     } else {
       window.location.href = `/login?redirect_to=${encodeURIComponent(redirectUrl)}`;
     }
-  }, [cancelAutoRedirect, serviceType, buildQuickScopePayload, buildScopePayload, getDashboardRedirectUrl, user]);
+  }, [serviceType, buildQuickScopePayload, buildScopePayload, getDashboardRedirectUrl, user]);
 
   const handleQuickFastPass = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
+    setSubmitAttempted(true);
     if (!quickFormData.agreedToTerms) {
       setErrorMsg('Please accept the standard commercial terms before using Fast-Pass.');
       toast.error('Please accept the standard commercial terms before using Fast-Pass.');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const checkbox = document.getElementById('quick-agreed-to-terms');
+          checkbox?.focus();
+          checkbox?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
       return;
     }
     setErrorMsg('');
@@ -999,9 +1054,17 @@ export function useIntakeFormState(
   }, [selectedQuickServices.length, quickFormData.agreedToTerms, buildQuickScopePayload, getDashboardRedirectUrl]);
 
   const handleFastPass = useCallback(async () => {
+    setSubmitAttempted(true);
     if (!formData.agreedToTerms) {
       setErrorMsg('Please accept the standard commercial terms before using Fast-Pass.');
       toast.error('Please accept the standard commercial terms before using Fast-Pass.');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const checkbox = document.getElementById('intake-agreed-to-terms');
+          checkbox?.focus();
+          checkbox?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
       return;
     }
     if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
@@ -1057,10 +1120,6 @@ export function useIntakeFormState(
   const handleSubmitOnline = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitAttempted(true);
-    if (!formData.agreedToTerms) {
-      setErrorMsg('Please accept the standard commercial terms before submitting.');
-      return;
-    }
 
     if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
       setErrorMsg('Please specify a target audience persona or industry in Step 1 before submitting.');
@@ -1069,15 +1128,36 @@ export function useIntakeFormState(
         requestAnimationFrame(() => {
           const input = document.getElementById('intake-target-audience');
           input?.focus();
-          input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
         });
       }
       return;
     }
 
+    setEmailSubmitAttempted(true);
+    const effectiveEmail = (user?.email || formData.contactEmail || '').trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!user && formData.contactEmail && !emailRegex.test(formData.contactEmail.trim())) {
-      setErrorMsg('Please enter a valid contact email address (e.g., founder@company.com).');
+    if (!user && (!effectiveEmail || !emailRegex.test(effectiveEmail))) {
+      setErrorMsg('Please enter a valid contact email address (e.g., founder@company.com) so I can send your fixed quote.');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const input = document.getElementById('intake-contact-email');
+          input?.focus();
+          input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
+      return;
+    }
+
+    if (!formData.agreedToTerms) {
+      setErrorMsg('Please accept the commercial terms below before sending your brief.');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const checkbox = document.getElementById('intake-agreed-to-terms');
+          checkbox?.focus();
+          checkbox?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
       return;
     }
 
@@ -1102,20 +1182,7 @@ export function useIntakeFormState(
         console.warn('Intake draft API warning:', draftErr);
       }
 
-      let recaptchaToken: string | undefined;
-      if (SITE_KEY && typeof window !== 'undefined' && window.grecaptcha && !recaptchaUnavailable) {
-        try {
-          recaptchaToken = await new Promise<string>((resolve) => {
-            window.grecaptcha!.ready(() => {
-              window.grecaptcha!.execute(SITE_KEY, { action: 'submit_scope' })
-                .then((token) => resolve(token))
-                .catch(() => resolve(''));
-            });
-          });
-        } catch (rcErr) {
-          console.warn('reCAPTCHA execution warning:', rcErr);
-        }
-      }
+      const recaptchaToken = await executeRecaptcha('submit_scope');
 
       const pdfBase64 = await generateQuestionnairePDFBase64(
         resumeData,
@@ -1123,22 +1190,6 @@ export function useIntakeFormState(
         isNoir,
         currency
       ).then((res) => res.base64).catch(() => undefined);
-
-      fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formData.companyName || user?.user_metadata?.full_name || 'Client',
-          email: user?.email || formData.contactEmail || 'lead@unauthenticated.client',
-          message: `[Interactive Scoping Brief Created — ${generatedScopeCode}]`,
-          recaptchaToken,
-          pdfAttachment: pdfBase64
-            ? { content: pdfBase64, filename: `${generatedScopeCode}-Scoping-Brief.pdf` }
-            : undefined,
-          attachmentBase64: pdfBase64,
-          attachmentFileName: `${generatedScopeCode}-Scoping-Brief.pdf`,
-        }),
-      }).catch((err) => console.warn('Background contact notify warning:', err));
 
       if (user?.email) {
         try {
@@ -1156,41 +1207,71 @@ export function useIntakeFormState(
           });
         } catch (saveErr) {
           console.warn('Save scope API warning:', saveErr);
-          toast.warning('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
+          toast.warning?.('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
         }
+      }
+
+      let contactOk = false;
+      let contactErrorDetail = '';
+      try {
+        const contactRes = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: formData.companyName || user?.user_metadata?.full_name || 'Client',
+            email: effectiveEmail,
+            message: `[Interactive Scoping Brief Created — ${generatedScopeCode}]`,
+            recaptchaToken,
+            pdfAttachment: pdfBase64
+              ? { content: pdfBase64, filename: `${generatedScopeCode}-Scoping-Brief.pdf` }
+              : undefined,
+            attachmentBase64: pdfBase64,
+            attachmentFileName: `${generatedScopeCode}-Scoping-Brief.pdf`,
+          }),
+        });
+        if (contactRes.ok) {
+          contactOk = true;
+        } else {
+          const errBody = await contactRes.json().catch(() => null);
+          contactErrorDetail =
+            errBody && typeof errBody.error === 'string' && errBody.error.trim()
+              ? errBody.error.trim()
+              : `status ${contactRes.status}`;
+        }
+      } catch (contactErr) {
+        contactErrorDetail = contactErr instanceof Error ? contactErr.message : 'network error';
+      }
+
+      if (!contactOk) {
+        setErrorMsg(
+          `Your scope draft was saved locally, but sending your brief failed (${contactErrorDetail}). Please try again or reach me directly via the contact form.`
+        );
+        toast.error('Could not send your brief. Please try again.');
+        return;
       }
 
       try {
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
       } catch {}
-      toast.success('Scope Saved!', {
-        description: 'Preparing your client workspace environment...',
+      toast.success('Your brief is with me.', {
+        description: "I'll review your scope personally and reply within 24 hours.",
       });
 
+      setSubmittedEmail(effectiveEmail);
       setSubmitted(true);
-
-      const redirectUrl = getDashboardRedirectUrl(scopePayload);
-      if (user?.email) {
-        redirectTimerRef.current = setTimeout(() => {
-          window.location.href = redirectUrl;
-        }, 1200);
-      }
     } catch (err: unknown) {
       console.error('Intake form submission error:', err);
       setErrorMsg('Something went wrong during submission. Please try again.');
     } finally {
       setSubmitting(false);
     }
-  }, [formData, user, generatedScopeCode, currency, recaptchaUnavailable, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload, getDashboardRedirectUrl]);
+  }, [formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload]);
 
   const handleQuickSubmit = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
-    if (!quickFormData.agreedToTerms) {
-      setErrorMsg('Please accept the standard commercial terms before submitting.');
-      return;
-    }
+    setSubmitAttempted(true);
 
-    const effectiveEmail = (user?.email || quickFormData.contactEmail).trim();
+    const effectiveEmail = (user?.email || quickFormData.contactEmail || '').trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!user && (!effectiveEmail || !emailRegex.test(effectiveEmail))) {
       setErrorMsg('Please enter a valid contact email address (e.g., founder@company.com) or use 1-Click Google Fast-Pass.');
@@ -1198,7 +1279,19 @@ export function useIntakeFormState(
         requestAnimationFrame(() => {
           const input = document.getElementById('quick-contact-email');
           input?.focus();
-          input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
+      return;
+    }
+
+    if (!quickFormData.agreedToTerms) {
+      setErrorMsg('Please accept the standard commercial terms before submitting.');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const checkbox = document.getElementById('quick-agreed-to-terms');
+          checkbox?.focus();
+          checkbox?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
         });
       }
       return;
@@ -1224,20 +1317,7 @@ export function useIntakeFormState(
         console.warn('Quick service intake draft API warning:', draftErr);
       }
 
-      let recaptchaToken: string | undefined;
-      if (SITE_KEY && typeof window !== 'undefined' && window.grecaptcha && !recaptchaUnavailable) {
-        try {
-          recaptchaToken = await new Promise<string>((resolve) => {
-            window.grecaptcha!.ready(() => {
-              window.grecaptcha!.execute(SITE_KEY, { action: 'submit_quick_scope' })
-                .then((token) => resolve(token))
-                .catch(() => resolve(''));
-            });
-          });
-        } catch (rcErr) {
-          console.warn('reCAPTCHA execution warning:', rcErr);
-        }
-      }
+      const recaptchaToken = await executeRecaptcha('submit_quick_scope');
 
       const pdfBase64 = await generateQuestionnairePDFBase64(
         resumeData,
@@ -1245,31 +1325,6 @@ export function useIntakeFormState(
         isNoir,
         currency
       ).then((res) => res.base64).catch(() => undefined);
-
-      fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: quickFormData.companyName.trim() || user?.user_metadata?.full_name || 'Quick Service Client',
-          email: effectiveEmail || 'lead@unauthenticated.client',
-          message: `[Quick Service Scoping Brief Created — ${generatedScopeCode}]`,
-          recaptchaToken,
-          pdfAttachment: pdfBase64
-            ? { content: pdfBase64, filename: `${generatedScopeCode}-Quick-Service-Brief.pdf` }
-            : undefined,
-          attachmentBase64: pdfBase64,
-          attachmentFileName: `${generatedScopeCode}-Quick-Service-Brief.pdf`,
-        }),
-      }).catch((err) => console.warn('Quick service contact notify warning:', err));
-
-      try {
-        confetti({ particleCount: 100, spread: 70, origin: { y: 0.5 } });
-      } catch {}
-      toast.success('Quick Service Scope Saved!', {
-        description: user?.email
-          ? 'Preparing your client workspace environment...'
-          : 'Your quick service brief has been captured and sent.',
-      });
 
       if (user?.email) {
         try {
@@ -1287,13 +1342,57 @@ export function useIntakeFormState(
           });
         } catch (saveErr) {
           console.warn('Quick service save scope API warning:', saveErr);
-          toast.warning('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
+          toast.warning?.('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
         }
-        const redirectUrl = getDashboardRedirectUrl(quickScopePayload);
-        window.location.href = redirectUrl;
+      }
+
+      let contactOk = false;
+      let contactErrorDetail = '';
+      try {
+        const contactRes = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: quickFormData.companyName.trim() || user?.user_metadata?.full_name || 'Quick Service Client',
+            email: effectiveEmail,
+            message: `[Quick Service Scoping Brief Created — ${generatedScopeCode}]`,
+            recaptchaToken,
+            pdfAttachment: pdfBase64
+              ? { content: pdfBase64, filename: `${generatedScopeCode}-Quick-Service-Brief.pdf` }
+              : undefined,
+            attachmentBase64: pdfBase64,
+            attachmentFileName: `${generatedScopeCode}-Quick-Service-Brief.pdf`,
+          }),
+        });
+        if (contactRes.ok) {
+          contactOk = true;
+        } else {
+          const errBody = await contactRes.json().catch(() => null);
+          contactErrorDetail =
+            errBody && typeof errBody.error === 'string' && errBody.error.trim()
+              ? errBody.error.trim()
+              : `status ${contactRes.status}`;
+        }
+      } catch (contactErr) {
+        contactErrorDetail = contactErr instanceof Error ? contactErr.message : 'network error';
+      }
+
+      if (!contactOk) {
+        setErrorMsg(
+          `Your scope draft was saved locally, but sending your brief failed (${contactErrorDetail}). Please try again or reach me directly via the contact form.`
+        );
+        toast.error('Could not send your brief. Please try again.');
         return;
       }
 
+      try {
+        confetti({ particleCount: 100, spread: 70, origin: { y: 0.5 } });
+      } catch {}
+      toast.success('Your brief is with me.', {
+        description: "I'll review your scope personally and reply within 24 hours.",
+      });
+
+      setSubmittedEmail(effectiveEmail);
       setSubmitted(true);
     } catch (err: unknown) {
       console.error('Quick service submit error:', err);
@@ -1301,7 +1400,7 @@ export function useIntakeFormState(
     } finally {
       setSubmitting(false);
     }
-  }, [quickFormData, selectedQuickServices.length, currency, generatedScopeCode, user, recaptchaUnavailable, resumeData, buildQuickServiceData, buildQuickScopePayload, isNoir, getAccessToken, getDashboardRedirectUrl]);
+  }, [quickFormData, selectedQuickServices.length, currency, generatedScopeCode, user, executeRecaptcha, resumeData, buildQuickServiceData, buildQuickScopePayload, isNoir, getAccessToken]);
 
   return {
     goals,
@@ -1332,8 +1431,11 @@ export function useIntakeFormState(
     setShowMobileFormula,
     submitted,
     setSubmitted,
+    submittedEmail,
     submitAttempted,
     setSubmitAttempted,
+    emailSubmitAttempted,
+    setEmailSubmitAttempted,
     submitting,
     generatingPdf,
     errorMsg,
@@ -1347,6 +1449,7 @@ export function useIntakeFormState(
     triggerLockedHint,
     recaptchaUnavailable,
     setRecaptchaUnavailable,
+    loadRecaptchaScript,
     formData,
     setFormData,
     currentArchetype,
@@ -1383,7 +1486,6 @@ export function useIntakeFormState(
     handleQuickSubmit,
     handleFastPass,
     handleQuickFastPass,
-    cancelAutoRedirect,
     handleProceedToDashboard,
     chatSessionId,
     setChatSessionId,

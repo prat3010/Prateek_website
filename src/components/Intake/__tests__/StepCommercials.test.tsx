@@ -85,7 +85,197 @@ describe('StepCommercials Component', () => {
 
     expect(screen.getByText(/VOLUME BUNDLE SAVINGS \(-10%\)/i)).toBeDefined();
     expect(screen.getByText(/₹6,000/i)).toBeDefined();
-    expect(screen.getByText(/TOTAL BUILD INVESTMENT \(ESTIMATE\)/i)).toBeDefined();
+    expect(screen.getByText(/Estimated build investment/i)).toBeDefined();
+    expect(screen.getByText(/Fixed price after review/i)).toBeDefined();
+    expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('always renders excluding applicable taxes in USD mode and retains 18% GST detail for corporate_gst', () => {
+    const totalCost = {
+      totalINR: 165000,
+      totalUSD: 2100,
+      featuresINR: 60000,
+      featuresUSD: 800,
+      brandOpt: { label: 'Included', priceINR: 0, priceUSD: 0 },
+    };
+
+    const { rerender } = render(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="USD"
+        priceInCurrency={(inr, usd) => `$${usd} / ₹${inr.toLocaleString()}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/18% GST/i)).toBeNull();
+
+    rerender(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'corporate_gst',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="USD"
+        priceInCurrency={(inr, usd) => `$${usd} / ₹${inr.toLocaleString()}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Applicable 18% GST/i)).toBeDefined();
+  });
+
+  it('opens and scrolls to the terms accordion when clicking the MSA button inside the checkbox row without toggling checkbox', () => {
+    const onChangeField = vi.fn();
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const rafOriginal = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => {
+      cb(0);
+      return 0;
+    };
+
+    try {
+      render(
+        <StepCommercials
+          selectedEngine={mockEngine}
+          totalCost={{
+            totalINR: 200000,
+            totalUSD: 2500,
+            featuresINR: 80000,
+            featuresUSD: 1000,
+            brandOpt: { label: 'Included', priceINR: 0, priceUSD: 0 },
+          }}
+          maintenancePlans={mockMaintenance}
+          formData={{
+            selectedFeatures: ['auth'],
+            selectedMaintenanceId: 'essential',
+            timeline: 'Standard (3–4 weeks)',
+            additionalNotes: '',
+            hostingOwnership: 'client_owned',
+            taxInvoicingPreference: 'standard',
+            agreedToTerms: false,
+          }}
+          autoMaintenancePlanId="essential"
+          activePopoverId={null}
+          setActivePopoverId={vi.fn()}
+          popoverAnchor={null}
+          setPopoverAnchor={vi.fn()}
+          currency="INR"
+          priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+          timelineOptions={['Standard (3–4 weeks)']}
+          termsList={mockTerms}
+          togglePopover={vi.fn()}
+          onChangeField={onChangeField}
+        />
+      );
+
+      expect(screen.queryByText(/Clause 1:/i)).toBeNull();
+      const msaBtn = screen.getByRole('button', {
+        name: /Master Services Agreement & Standard Commercial Terms/i,
+      });
+      fireEvent.click(msaBtn);
+
+      const termsList = document.getElementById('intake-commercial-terms-list');
+      expect(screen.getByText(/Clause 1: 50% upfront deposit/i)).toBeDefined();
+      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(termsList);
+      expect(onChangeField).not.toHaveBeenCalledWith('agreedToTerms', true);
+
+      // Clicking MSA button again while already expanded keeps it open, re-scrolls, and keeps focus
+      fireEvent.click(msaBtn);
+      expect(screen.getByText(/Clause 1: 50% upfront deposit/i)).toBeDefined();
+      expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(termsList);
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+      window.requestAnimationFrame = rafOriginal;
+    }
+  });
+
+  it('sets aria-required, aria-invalid, and error styling on #intake-contact-email when contactEmailError is true for guests', () => {
+    render(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={{
+          totalINR: 200000,
+          totalUSD: 2500,
+          featuresINR: 80000,
+          featuresUSD: 1000,
+          brandOpt: { label: 'Included', priceINR: 0, priceUSD: 0 },
+        }}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+          contactEmail: '',
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={vi.fn()}
+        contactEmailError={true}
+        user={null}
+      />
+    );
+
+    const emailInput = document.getElementById('intake-contact-email') as HTMLInputElement;
+    expect(emailInput).toBeTruthy();
+    expect(emailInput.getAttribute('aria-required')).toBe('true');
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+    expect(emailInput.className).toContain('inputError');
+    expect(screen.getByText(/Please enter a valid contact email address/i)).toBeDefined();
   });
 
   it('renders itemized promo code savings line when promoDiscount is active', () => {

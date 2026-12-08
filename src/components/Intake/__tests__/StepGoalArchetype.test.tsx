@@ -12,8 +12,9 @@ const { goals, engines, features } = questionnaireDefaults as {
 };
 
 describe('StepGoalArchetype Component', () => {
-  it('renders Paid Discovery Wedge without raw emojis and collapses all-archetypes list initially', () => {
-    render(
+  it('renders Paid Architecture Audit without wedge or 60-minute copy and collapses all-archetypes list initially', () => {
+    const onGoalChange = vi.fn();
+    const { container } = render(
       <StepGoalArchetype
         goals={goals}
         engines={engines}
@@ -30,16 +31,25 @@ describe('StepGoalArchetype Component', () => {
         setSelectedGoalCategory={vi.fn()}
         currency="INR"
         user={null}
-        onGoalChange={vi.fn()}
+        onGoalChange={onGoalChange}
         onScopeStartTypeChange={vi.fn()}
         onResetServiceType={vi.fn()}
         onChangeField={vi.fn()}
       />
     );
 
-    // No raw brain emoji in Paid Discovery Wedge heading
-    const wedgeTitle = screen.getByRole('heading', { name: /AI Strategy & Solutioning Audit/i });
-    expect(wedgeTitle.textContent).not.toContain('🧠');
+    // No raw brain emoji in audit heading, and zero "wedge" or "60-minute" wording
+    const auditTitle = screen.getByRole('heading', { name: /AI Strategy & Solutioning Audit/i });
+    expect(auditTitle.textContent).not.toContain('🧠');
+    expect(screen.getByText(/NOT SURE YET\? — Paid Architecture Audit/i)).toBeDefined();
+    expect(screen.getByText(/async 3-page custom build plan within 48 hours/i)).toBeDefined();
+    const auditBtn = screen.getByRole('button', { name: /Start with a paid architecture audit/i });
+    expect(auditBtn).toBeDefined();
+    expect(container.textContent).not.toMatch(/wedge/i);
+    expect(container.textContent).not.toMatch(/60-minute/i);
+
+    fireEvent.click(auditBtn);
+    expect(onGoalChange).toHaveBeenCalled();
 
     // Initial 'all' view caps visible cards at 6 with expand toggle
     const initialRadios = screen.getByRole('radiogroup', { name: /Primary Project Archetype/i })

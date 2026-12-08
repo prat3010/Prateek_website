@@ -78,6 +78,7 @@ interface StepCommercialsProps {
   termsList: string[];
   togglePopover: (e: React.MouseEvent, id: string) => void;
   onChangeField: (field: string, value: string | boolean) => void;
+  contactEmailError?: boolean;
   agreedToTermsError?: boolean;
   stepHeadingRef?: React.RefObject<HTMLDivElement | null>;
   user?: User | null;
@@ -99,6 +100,7 @@ export function StepCommercials({
   termsList,
   togglePopover,
   onChangeField,
+  contactEmailError,
   agreedToTermsError,
   stepHeadingRef,
   user,
@@ -106,7 +108,35 @@ export function StepCommercials({
   const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const popoverTriggerRef = useRef<HTMLButtonElement | null>(null);
   const careCardRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const [isFullTermsOpen, setIsFullTermsOpen] = useState(false);
+  const termsSectionRef = useRef<HTMLDivElement>(null);
+  const termsContentRef = useRef<HTMLDivElement>(null);
+  const pendingTermsScrollRef = useRef(false);
+  const [termsExpanded, setTermsExpanded] = useState(false);
+
+  const focusAndScrollTerms = useCallback(() => {
+    termsSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    termsContentRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (termsExpanded && pendingTermsScrollRef.current) {
+      pendingTermsScrollRef.current = false;
+      requestAnimationFrame(() => {
+        focusAndScrollTerms();
+      });
+    }
+  }, [termsExpanded, focusAndScrollTerms]);
+
+  const handleOpenAndScrollToTerms = useCallback(() => {
+    if (termsExpanded) {
+      requestAnimationFrame(() => {
+        focusAndScrollTerms();
+      });
+      return;
+    }
+    pendingTermsScrollRef.current = true;
+    setTermsExpanded(true);
+  }, [termsExpanded, focusAndScrollTerms]);
 
   const selectedCareId = formData.selectedMaintenanceId || autoMaintenancePlanId;
   const selectedCareIdx = maintenancePlans.findIndex((p) => p.id === selectedCareId);
@@ -258,19 +288,25 @@ export function StepCommercials({
         )}
 
         <div className={styles.summaryTotalRow} aria-live="polite" aria-atomic="true">
-          <span className={styles.summaryTotalLabel}>TOTAL BUILD INVESTMENT (ESTIMATE)</span>
-          <span className={styles.summaryTotalValue}>
-            <NumberFlow
-              value={currency === 'INR' ? totalCost.totalINR : totalCost.totalUSD}
-              locales={currency === 'INR' ? 'en-IN' : 'en-US'}
-              format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-            />
-          </span>
+          <div className={styles.summaryTotalLabelGroup}>
+            <span className={styles.summaryTotalLabel}>Estimated build investment</span>
+            <span className={styles.summaryTotalSub}>Fixed price after review</span>
+          </div>
+          <div className={styles.summaryTotalValueGroup}>
+            <span className={styles.summaryTotalValue}>
+              <NumberFlow
+                value={currency === 'INR' ? totalCost.totalINR : totalCost.totalUSD}
+                locales={currency === 'INR' ? 'en-IN' : 'en-US'}
+                format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+              />
+            </span>
+            <span className={styles.taxCaveat}>excluding applicable taxes</span>
+          </div>
         </div>
       </div>
 
       <p className={styles.summaryDisclaimer}>
-        Baseline quote. Final formal line-item quotation issued prior to development start.
+        Instant estimate (excluding applicable taxes). Fixed price confirmed after personal review within 24 hours.
       </p>
 
       {/* Maintenance Selector */}
@@ -520,18 +556,32 @@ export function StepCommercials({
           <div className={styles.field}>
             <label className={styles.label} htmlFor="intake-contact-email">
               <Mail size={14} className={styles.inlineIcon} />
-              Contact Email {!user && '(Required to save proposal)'}
+              Contact Email {!user && (
+                <>
+                  (Required to send brief){' '}
+                  <span className={styles.requiredIndicator} aria-hidden="true">*</span>
+                </>
+              )}
             </label>
             <input
               id="intake-contact-email"
               type="email"
               inputMode="email"
-              className={styles.input}
+              required={!user}
+              aria-required={!user ? 'true' : undefined}
+              aria-invalid={Boolean(contactEmailError)}
+              aria-describedby={contactEmailError ? 'intake-contact-email-error' : undefined}
+              className={`${styles.input} ${contactEmailError ? styles.inputError : ''}`}
               aria-label="Contact Email"
               placeholder="e.g., founder@company.com"
               value={formData.contactEmail || ''}
               onChange={(e) => onChangeField('contactEmail', e.target.value)}
             />
+            {contactEmailError && (
+              <p id="intake-contact-email-error" className={`${styles.fieldHint} ${styles.formError}`} role="alert">
+                Please enter a valid contact email address so I can reply with your fixed quote.
+              </p>
+            )}
           </div>
 
           <div className={styles.field}>
@@ -554,7 +604,7 @@ export function StepCommercials({
       </div>
 
       {/* Structured Commercial Guarantees + Expandable Full Terms */}
-      <div className={styles.field}>
+      <div className={`${styles.field} ${styles.termsSectionAnchor}`} ref={termsSectionRef} id="intake-commercial-terms">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
           <label className={styles.label} style={{ margin: 0 }}>
             <FileCode size={14} className={styles.inlineIcon} />
@@ -563,10 +613,11 @@ export function StepCommercials({
           <button
             type="button"
             className={styles.termsAccordionToggle}
-            onClick={() => setIsFullTermsOpen((prev) => !prev)}
-            aria-expanded={isFullTermsOpen}
+            onClick={() => setTermsExpanded((prev) => !prev)}
+            aria-expanded={termsExpanded}
+            aria-controls="intake-commercial-terms-list"
           >
-            <span>{isFullTermsOpen ? 'Hide Full Legal Terms (8 Clauses) ▲' : 'View Full Legal Terms (8 Clauses) ▼'}</span>
+            <span>{termsExpanded ? 'Hide Full Legal Terms (8 Clauses) ▲' : 'View Full Legal Terms (8 Clauses) ▼'}</span>
           </button>
         </div>
 
@@ -614,8 +665,13 @@ export function StepCommercials({
           </div>
         </div>
 
-        {isFullTermsOpen && (
-          <div className={styles.termsContentBox}>
+        {termsExpanded && (
+          <div
+            id="intake-commercial-terms-list"
+            ref={termsContentRef}
+            tabIndex={-1}
+            className={styles.termsContentBox}
+          >
             {termsList.map((t, idx) => (
               <p key={idx}>{t}</p>
             ))}
@@ -698,21 +754,38 @@ export function StepCommercials({
 
       {/* Mandated Pre-submission Agreement Checkbox */}
       <div className={styles.termsCheckboxBox}>
-        <label className={styles.checkboxLabel}>
+        <div className={styles.checkboxLabel}>
           <input
+            id="intake-agreed-to-terms"
             type="checkbox"
             className={styles.checkboxInput}
             checked={formData.agreedToTerms}
+            aria-labelledby="intake-terms-prefix intake-terms-link intake-terms-suffix"
             onChange={(e) => onChangeField('agreedToTerms', e.target.checked)}
           />
-          <span>
-            <strong>I agree to the Master Services Agreement &amp; Standard Commercial Terms</strong>{' '}
-            ({activeSplit === '40/30/30'
-              ? '40% upfront / 30% staging beta / 30% live launch split'
-              : '50% upfront deposit lock'}
-            , 30-day warranty, liability capped at fees paid, New Delhi jurisdiction, and 100% IP transfer upon final payment).
+          <span className={styles.checkboxTextGroup}>
+            <label id="intake-terms-prefix" htmlFor="intake-agreed-to-terms" className={styles.checkboxInlineLabel}>
+              I agree to the{' '}
+            </label>
+            <button
+              type="button"
+              id="intake-terms-link"
+              className={styles.termsInlineBtn}
+              onClick={handleOpenAndScrollToTerms}
+              aria-expanded={termsExpanded}
+              aria-controls="intake-commercial-terms-list"
+            >
+              Master Services Agreement &amp; Standard Commercial Terms
+            </button>
+            <label id="intake-terms-suffix" htmlFor="intake-agreed-to-terms" className={styles.checkboxInlineLabel}>
+              {' '}
+              ({activeSplit === '40/30/30'
+                ? '40% upfront / 30% staging beta / 30% live launch split'
+                : '50% upfront deposit lock'}
+              , 30-day warranty, liability capped at fees paid, New Delhi jurisdiction, and 100% IP transfer upon final payment).
+            </label>
           </span>
-        </label>
+        </div>
         {agreedToTermsError && !formData.agreedToTerms && (
           <p className={`${styles.fieldHint} ${styles.formError}`} role="alert">
             You must accept the terms to submit your scope.

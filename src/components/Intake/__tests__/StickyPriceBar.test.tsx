@@ -37,8 +37,36 @@ describe('StickyPriceBar Component', () => {
     );
 
     expect(screen.getByText(/Live Pure Additive Arithmetic Formula/i)).toBeDefined();
-    expect(screen.getByText(/Estimated Total:/i)).toBeDefined();
+    expect(screen.getByText(/Instant estimate:/i)).toBeDefined();
     expect(screen.getByText(/₹75,000/i)).toBeDefined();
+    expect(screen.getByText(/excluding applicable taxes/i)).toBeDefined();
+    expect(screen.getByText(/Fixed price after review/i)).toBeDefined();
+  });
+
+  it('always displays excluding applicable taxes in USD currency mode as well', () => {
+    const totalCost = {
+      totalINR: 75000,
+      totalUSD: 1000,
+      featuresINR: 30000,
+      featuresUSD: 400,
+      brandPriceINR: 0,
+      brandPriceUSD: 0,
+    };
+
+    render(
+      <StickyPriceBar
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        currency="USD"
+        priceInCurrency={(inr, usd) => `$${usd} / ₹${inr.toLocaleString()}`}
+        showMobileFormula={false}
+        setShowMobileFormula={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Instant estimate:/i)).toBeDefined();
+    expect(screen.getByText(/\$1,000/i)).toBeDefined();
+    expect(screen.getByText(/excluding applicable taxes/i)).toBeDefined();
   });
 
   it('renders embedded NEXT STEP progression CTA when currentStep < 4', () => {

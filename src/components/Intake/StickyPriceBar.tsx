@@ -78,25 +78,28 @@ export function StickyPriceBar({
         </span>
       </div>
       <div className={styles.stickyRight}>
-        <div className={styles.stickyTotal}>
-          <span>Estimated Total: </span>
-          {currency === 'INR' ? (
-            <>
-              <NumberFlow value={totalCost.totalINR} locales="en-IN" format={{ style: 'currency', currency: 'INR', maximumFractionDigits: 0 }} />
-              <span className={styles.currencyDivider}>/</span>
-              <span className={styles.secondaryCurrency}>
-                <NumberFlow value={totalCost.totalUSD} locales="en-US" format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }} />
-              </span>
-            </>
-          ) : (
-            <>
-              <NumberFlow value={totalCost.totalUSD} locales="en-US" format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }} />
-              <span className={styles.currencyDivider}>/</span>
-              <span className={styles.secondaryCurrency}>
+        <div className={styles.stickyTotalGroup}>
+          <div className={styles.stickyTotal}>
+            <span>Instant estimate: </span>
+            {currency === 'INR' ? (
+              <>
                 <NumberFlow value={totalCost.totalINR} locales="en-IN" format={{ style: 'currency', currency: 'INR', maximumFractionDigits: 0 }} />
-              </span>
-            </>
-          )}
+                <span className={styles.currencyDivider}>/</span>
+                <span className={styles.secondaryCurrency}>
+                  <NumberFlow value={totalCost.totalUSD} locales="en-US" format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }} />
+                </span>
+              </>
+            ) : (
+              <>
+                <NumberFlow value={totalCost.totalUSD} locales="en-US" format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }} />
+                <span className={styles.currencyDivider}>/</span>
+                <span className={styles.secondaryCurrency}>
+                  <NumberFlow value={totalCost.totalINR} locales="en-IN" format={{ style: 'currency', currency: 'INR', maximumFractionDigits: 0 }} />
+                </span>
+              </>
+            )}
+          </div>
+          <span className={styles.stickyTaxNote}>excluding applicable taxes &middot; Fixed price after review</span>
         </div>
         {onOpenCopilot ? (
           <MagneticButton strength={0.25}>
