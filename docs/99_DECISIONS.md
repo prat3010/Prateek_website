@@ -877,12 +877,12 @@ This document serves as the registry of critical architectural design decisions 
   1. **Awaited session stitching**: `/auth/callback` explicitly awaits `stitchAnonymousSession` with latency instrumentation inside a protected `try/catch` block before emitting the HTTP 303 redirect.
   2. **Guaranteed lead persistence & confirmation auto-replies**: Created the `contact_submissions` table with RLS enabled. `/api/contact` writes to `contact_submissions` and `intake_leads` *before* attempting Resend email delivery. Dispatches `sendContactConfirmationNotification()` to visitors and `sendUserWelcomeNotification()` to new users upon initial signup (deduplicating admin alerts).
   3. **Automatic tenant member linking**: Razorpay payment verification webhooks check for linked `retriever_tenant_id` on project scopes and upsert the client into `rag_tenant_members` as `owner`.
-  4. **Strict RLS & credential isolation**: Migration `20261106_enable_missing_rls.sql` enforces RLS across all legacy tables and establishes `rag_tenant_credentials` with owner-only access.
+  4. **Strict RLS & credential isolation**: Migration `20261106000000_enable_missing_rls.sql` enforces RLS across all legacy tables and establishes `rag_tenant_credentials` with owner-only access.
   5. **Self-service cancellation & lifecycle cron**: Created `/api/client/cancel-razorpay-subscription` (with scope-level email and tenant owner role validation) and `/api/cron/lifecycle-checks` (authenticated via `CRON_SECRET` using `timingSafeCompare`) to audit expiring 7-day trials and overdue invoices.
   6. **UI containment & multi-tenancy**: Wrapped client dashboard views in `SectionErrorBoundary`, added a Settings tab in `/dashboard`, and enabled tenant workspace switching via `?tenantId=` on `/api/rag/tenant`.
 * **Consequences**:
   * **Pros**: Guaranteed inbound lead capture, zero workspace orphanage on SOW deposits, complete multi-tenant credential isolation, automated operational lifecycle auditing, and graceful client crash containment.
-  * **Cons**: Database migration `20261106_enable_missing_rls.sql` must be applied to Supabase environments; `CRON_SECRET` must be configured in cron runners.
+  * **Cons**: Database migration `20261106000000_enable_missing_rls.sql` must be applied to Supabase environments; `CRON_SECRET` must be configured in cron runners.
 
 ---
 

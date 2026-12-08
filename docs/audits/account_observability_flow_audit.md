@@ -824,7 +824,7 @@ This section consolidates and classifies the 12 primary architectural failure mo
 ### Phase 0: Critical Security & Reliability (P0 — Immediate Execution)
 
 1. **Enable RLS on Unprotected Tables with Zero Public SELECT on `promo_codes` (Fix for RSK-05)**:
-   - Create migration `supabase/migrations/20261106_enable_missing_rls.sql`:
+   - Create migration `supabase/migrations/20261106000000_enable_missing_rls.sql`:
      ```sql
      ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
      -- CRITICAL SECURITY REQUIREMENT: ZERO public SELECT policies!
@@ -1049,7 +1049,7 @@ npm test src/app/auth/__tests__/callback.test.ts \
 > 1. **RSK-01 (Dangling Async Session Stitching):** Fully awaited inside `try/catch` with performance timing instrumentation in `src/app/auth/callback/route.ts` before HTTP 303 redirection.
 > 2. **RSK-02 (Inbound Contact Lead Loss):** Created `contact_submissions` table with RLS enabled; `/api/contact` persists to DB *prior* to external Resend email delivery.
 > 3. **RSK-03 (Tenant Workspace Orphanage):** Deposit verification webhooks automatically upsert clients into `rag_tenant_members` as `owner`.
-> 4. **RSK-04 (Unshielded Tables & Key Exposure):** Applied migration `20261106_enable_missing_rls.sql` enforcing RLS across legacy tables and isolating master keys in `rag_tenant_credentials`.
+> 4. **RSK-04 (Unshielded Tables & Key Exposure):** Applied migration `20261106000000_enable_missing_rls.sql` enforcing RLS across legacy tables and isolating master keys in `rag_tenant_credentials`.
 > 5. **RSK-05 (Missing Client Self-Service Cancellation):** Implemented `/api/client/cancel-razorpay-subscription` with verified session token checks.
 > 6. **RSK-06 (Unmonitored Lifecycle Transitions):** Implemented `/api/cron/lifecycle-checks` authenticated with `CRON_SECRET` to monitor expiring 7-day trials and overdue invoices.
 > 7. **RSK-07 (Client Dashboard Error Cascades):** Wrapped dashboard views in `SectionErrorBoundary`, added Settings tab, and enabled workspace switching via `?tenantId=`.

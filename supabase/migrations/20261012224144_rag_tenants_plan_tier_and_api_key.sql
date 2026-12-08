@@ -1,11 +1,4 @@
--- ============================================================
--- Migration: RAG Tenants Plan Tier Check & Persistent API Key
--- Description:
---   1. Expands rag_tenants_plan_tier_check to include 'pro' and 'business'.
---   2. Adds api_key column to rag_tenants to persist workspace ret_live_... keys across sessions.
---   3. Adds ON UPDATE CASCADE to rag_tenant_members_tenant_id_fkey so OCI tenant UUID reconciliation cascades cleanly.
--- ============================================================
-
+-- Allow 'pro' and 'business' plan tiers on rag_tenants alongside legacy tiers
 ALTER TABLE public.rag_tenants
   DROP CONSTRAINT IF EXISTS rag_tenants_plan_tier_check;
 
@@ -13,9 +6,11 @@ ALTER TABLE public.rag_tenants
   ADD CONSTRAINT rag_tenants_plan_tier_check
   CHECK (plan_tier IN ('starter', 'pro', 'business', 'growth', 'enterprise', 'free'));
 
+-- Persist the workspace's Retriever engine API key (ret_live_...) so returning sessions stay authenticated
 ALTER TABLE public.rag_tenants
   ADD COLUMN IF NOT EXISTS api_key TEXT DEFAULT '';
 
+-- Allow tenant_id reconciliation with the Retriever OCI backend to cascade cleanly to memberships
 ALTER TABLE public.rag_tenant_members
   DROP CONSTRAINT IF EXISTS rag_tenant_members_tenant_id_fkey;
 
