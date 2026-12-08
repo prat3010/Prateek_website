@@ -2,7 +2,16 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
 import { getPlaygroundItemBySlug, type PlaygroundItem } from '@/data/playgroundItems';
-import { calculatePlaygroundPrice, generateOrderNumber } from '@/lib/playgroundCommerce';
+import {
+  calculatePlaygroundPrice,
+  generateOrderNumber,
+  generatePlaygroundLicenseKey,
+  inviteCustomerToGitHubRepo,
+  resolvePlaygroundTierPackage,
+} from '@/lib/playgroundCommerce';
+import { sendPlaygroundFulfillmentEmail } from '@/lib/emailNotification';
+import { PROMO_CODE_PATTERN, recordPromoRedemptionServer, validatePromoCodeServer } from '@/lib/promo';
+import type { PromoDiscountInfo } from '@/lib/pricing';
 
 interface CreateOrderInput {
   productSlug: string;
@@ -124,16 +133,135 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Product not found in catalog' }, { status: 404 });
     }
 
-    // 2. Compute canonical amount in requested currency
-    const { amount, tier } = calculatePlaygroundPrice(product, tierId, currency);
-    if (amount <= 0) {
+    // 2. Compute canonical amount in requested currency & apply unified promo validation
+    const { amount: baseAmount, tier } = calculatePlaygroundPrice(product, tierId, currency);
+    if (baseAmount <= 0) {
       return NextResponse.json({ error: 'Invalid product pricing' }, { status: 400 });
     }
+
+    const cleanReferral = referralCode ? referralCode.trim().toUpperCase() : '';
+    let validatedPromo: PromoDiscountInfo | null = null;
+    if (cleanReferral) {
+      if (!PROMO_CODE_PATTERN.test(cleanReferral)) {
+        return NextResponse.json(
+          { error: 'Referral/promo code format is invalid.' },
+          { status: 400 }
+        );
+      }
+      const promoCheck = await validatePromoCodeServer({
+        code: cleanReferral,
+        currency,
+        subtotal: baseAmount,
+      });
+      if (promoCheck.valid) {
+        validatedPromo = promoCheck.promo;
+      } else if (promoCheck.status === 400 || promoCheck.status === 503) {
+        // Reject explicitly deactivated, expired, maxed, or currency-mismatched codes
+        return NextResponse.json({ error: promoCheck.error }, { status: promoCheck.status });
+      }
+      // Note: 404 keeps pure partner-slug attribution functional without applying buyer discount.
+    }
+
+    const discountAmount = validatedPromo
+      ? currency === 'USD'
+        ? validatedPromo.discountAmountUSD
+        : validatedPromo.discountAmountINR
+      : 0;
+    const amount = Math.max(0, baseAmount - discountAmount);
 
     const canonicalTierId = tier?.id || tierId;
     const orderNumber = generateOrderNumber();
     const downloadToken = crypto.randomBytes(32).toString('hex');
-    const amountInSubunits = Math.round(amount * 100);
+
+    if (amount === 0 && validatedPromo) {
+      if (!supabase) {
+        return NextResponse.json(
+          { error: 'Database service unavailable. Checkout order could not be recorded.' },
+          { status: 503 }
+        );
+      }
+      const nowIso = new Date().toISOString();
+      const { data: orderData, error: zeroDbErr } = await supabase
+        .from('playground_orders')
+        .insert({
+          order_number: orderNumber,
+          product_id: productId,
+          product_slug: product.slug,
+          product_title: product.title,
+          customer_name: customerName.trim(),
+          customer_email: customerEmail.toLowerCase().trim(),
+          tier_id: canonicalTierId,
+          amount: 0,
+          currency,
+          status: 'paid',
+          razorpay_payment_id: 'PROMO_ZERO_COST',
+          paid_at: nowIso,
+          download_token: downloadToken,
+          github_username: githubUsername?.trim() || null,
+          referral_code: cleanReferral || null,
+          metadata: { promoCode: validatedPromo },
+        })
+        .select('id')
+        .single();
+
+      if (zeroDbErr || !orderData?.id) {
+        return NextResponse.json({ error: 'Could not record zero-cost playground order' }, { status: 500 });
+      }
+
+      const tierResolution = resolvePlaygroundTierPackage(product, canonicalTierId);
+      const licenseKey = generatePlaygroundLicenseKey();
+      await supabase.from('playground_licenses').insert({
+        license_key: licenseKey,
+        order_id: orderData.id,
+        customer_email: customerEmail.toLowerCase().trim(),
+        product_slug: product.slug,
+        license_type: tierResolution.licenseType,
+        is_active: true,
+      });
+
+      const downloadGatewayUrl = `/api/playground/download?token=${encodeURIComponent(downloadToken)}&order=${encodeURIComponent(orderNumber)}`;
+      sendPlaygroundFulfillmentEmail({
+        customerName: customerName.trim() || 'Valued Customer',
+        customerEmail: customerEmail.toLowerCase().trim(),
+        orderNumber,
+        productTitle: product.title,
+        productSlug: product.slug,
+        amount: 0,
+        currency,
+        licenseKey,
+        downloadSignedUrl: downloadGatewayUrl,
+        downloadToken,
+        githubUsername: githubUsername?.trim() || undefined,
+        githubRepoSource: product?.githubRepoSource,
+      }).catch((emailErr) => console.warn('Failed to send zero-cost fulfillment email:', emailErr));
+
+      if (githubUsername?.trim() && product?.githubRepoSource) {
+        inviteCustomerToGitHubRepo(product.githubRepoSource, githubUsername.trim()).catch(() => {});
+      }
+
+      await recordPromoRedemptionServer({
+        supabaseClient: supabase,
+        code: validatedPromo.code,
+        playgroundOrderId: orderData.id,
+        clientEmail: customerEmail.toLowerCase().trim(),
+        currency,
+        discountAmountINR: validatedPromo.discountAmountINR,
+        discountAmountUSD: validatedPromo.discountAmountUSD,
+        source: 'playground',
+      });
+
+      return NextResponse.json({
+        zeroCostSettled: true,
+        orderId: orderData.id,
+        orderNumber,
+        licenseKey,
+        downloadUrl: downloadGatewayUrl,
+        amount: 0,
+        currency,
+      });
+    }
+
+    const amountInSubunits = Math.max(100, Math.round(amount * 100));
 
     // 3. Fail closed if Razorpay credentials or database are absent
     if (!KEY_ID || !KEY_SECRET) {
@@ -166,7 +294,8 @@ export async function POST(req: Request) {
           status: 'pending',
           download_token: downloadToken,
           github_username: githubUsername?.trim() || null,
-          referral_code: referralCode?.trim() || null,
+          referral_code: cleanReferral || null,
+          ...(validatedPromo ? { metadata: { promoCode: validatedPromo } } : {}),
         })
         .select('id')
         .single();

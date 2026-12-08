@@ -8,7 +8,7 @@ const MAX_FIXED_DISCOUNT = 1_000_000;
 const COLUMNS =
   'code, discount_type, discount_value, currency, max_uses, used_count, is_active, expires_at, partner_id, created_at, updated_at';
 
-type DiscountType = 'percentage' | 'fixed';
+type DiscountType = 'percentage' | 'fixed' | 'fixed_price';
 type PromoCurrency = 'ALL' | 'INR' | 'USD';
 
 interface PromoCodeRow {
@@ -43,7 +43,7 @@ function normalizeCode(value: unknown): string | null {
 }
 
 function parseDiscountType(value: unknown): DiscountType | null {
-  return value === 'percentage' || value === 'fixed' ? value : null;
+  return value === 'percentage' || value === 'fixed' || value === 'fixed_price' ? value : null;
 }
 
 function parseDiscountValue(value: unknown, type: DiscountType): number | null {
@@ -53,6 +53,13 @@ function parseDiscountValue(value: unknown, type: DiscountType): number | null {
     return numeric <= 100 ? Math.round(numeric * 100) / 100 : null;
   }
   return numeric <= MAX_FIXED_DISCOUNT ? Math.round(numeric) : null;
+}
+
+function discountValueError(type: DiscountType): string {
+  if (type === 'percentage') {
+    return 'Percentage discounts must be greater than 0 and at most 100.';
+  }
+  return `${type === 'fixed_price' ? 'Fixed total amount' : 'Fixed discount'} must be greater than 0 and at most ${MAX_FIXED_DISCOUNT.toLocaleString('en-IN')}.`;
 }
 
 function parseCurrency(value: unknown): PromoCurrency | null {
@@ -98,7 +105,25 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Could not load promo codes.' }, { status: 500 });
     }
 
-    return NextResponse.json({ promoCodes: (data || []) as PromoCodeRow[] });
+    // Best-effort redemption history summary (non-blocking if table not queried in minimal test mocks)
+    let recentRedemptions: unknown[] = [];
+    try {
+      const { data: redemptionsData, error: redemptionsErr } = await supabase
+        .from('promo_redemptions')
+        .select('id, promo_code, scope_code, client_email, currency, discount_amount_inr, discount_amount_usd, commission_amount, source, created_at')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (!redemptionsErr && Array.isArray(redemptionsData)) {
+        recentRedemptions = redemptionsData;
+      }
+    } catch {
+      // Non-blocking audit enrichment
+    }
+
+    return NextResponse.json({
+      promoCodes: (data || []) as PromoCodeRow[],
+      recentRedemptions,
+    });
   } catch (err) {
     console.error('Admin promo codes GET error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -129,22 +154,23 @@ export async function POST(req: Request) {
       );
     }
     if (!discountType) {
-      return NextResponse.json({ error: 'Discount type must be percentage or fixed.' }, { status: 400 });
-    }
-    const discountValue = parseDiscountValue(payload?.discountValue, discountType);
-    if (discountValue === null) {
       return NextResponse.json(
-        {
-          error:
-            discountType === 'percentage'
-              ? 'Percentage discounts must be greater than 0 and at most 100.'
-              : 'Fixed discounts must be greater than 0.',
-        },
+        { error: 'Discount type must be percentage, fixed, or fixed_price.' },
         { status: 400 }
       );
     }
+    const discountValue = parseDiscountValue(payload?.discountValue, discountType);
+    if (discountValue === null) {
+      return NextResponse.json({ error: discountValueError(discountType) }, { status: 400 });
+    }
     if (!currency) {
       return NextResponse.json({ error: 'Currency must be ALL, INR, or USD.' }, { status: 400 });
+    }
+    if ((discountType === 'fixed' || discountType === 'fixed_price') && currency === 'ALL') {
+      return NextResponse.json(
+        { error: 'Fixed discounts and fixed-total promos must target INR or USD explicitly.' },
+        { status: 400 }
+      );
     }
     if (maxUses === 'invalid') {
       return NextResponse.json({ error: 'Maximum uses must be a whole number of 1 or more.' }, { status: 400 });
@@ -224,19 +250,14 @@ export async function PATCH(req: Request) {
     if ('discountType' in payload || 'discountValue' in payload) {
       const discountType = parseDiscountType(payload.discountType ?? row.discount_type);
       if (!discountType) {
-        return NextResponse.json({ error: 'Discount type must be percentage or fixed.' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'Discount type must be percentage, fixed, or fixed_price.' },
+          { status: 400 }
+        );
       }
       const discountValue = parseDiscountValue(payload.discountValue ?? row.discount_value, discountType);
       if (discountValue === null) {
-        return NextResponse.json(
-          {
-            error:
-              discountType === 'percentage'
-                ? 'Percentage discounts must be greater than 0 and at most 100.'
-                : 'Fixed discounts must be greater than 0.',
-          },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: discountValueError(discountType) }, { status: 400 });
       }
       update.discount_type = discountType;
       update.discount_value = discountValue;
@@ -248,6 +269,15 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: 'Currency must be ALL, INR, or USD.' }, { status: 400 });
       }
       update.currency = currency;
+    }
+
+    const resultingType = (update.discount_type as DiscountType | undefined) ?? row.discount_type;
+    const resultingCurrency = (update.currency as PromoCurrency | undefined) ?? row.currency;
+    if ((resultingType === 'fixed' || resultingType === 'fixed_price') && resultingCurrency === 'ALL') {
+      return NextResponse.json(
+        { error: 'Fixed discounts and fixed-total promos must target INR or USD explicitly.' },
+        { status: 400 }
+      );
     }
 
     if ('maxUses' in payload) {

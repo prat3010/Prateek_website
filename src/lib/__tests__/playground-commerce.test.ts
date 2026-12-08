@@ -470,5 +470,265 @@ describe('Playground Commerce & Settlement Engine', () => {
       vi.doUnmock('@/data/supabase');
     });
   });
+
+  describe('Unified Playground Promo Validation & Affiliate Redemption', () => {
+    it('applies fixed_price promo in create-order, rejects % wildcards/inactive codes, and settles zero-cost orders', async () => {
+      const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+      let promoRow: Record<string, unknown> | null = null;
+      const insertedOrders: Array<Record<string, unknown>> = [];
+
+      const makeChain = (table: string) => {
+        const chain: Record<string, ReturnType<typeof vi.fn>> = {
+          select: vi.fn(),
+          eq: vi.fn(),
+          maybeSingle: vi.fn(async () => {
+            if (table === 'promo_codes') return { data: promoRow, error: null };
+            return { data: null, error: null };
+          }),
+          single: vi.fn(async () => ({ data: { id: 'pg-order-uuid-1' }, error: null })),
+          insert: vi.fn((payload: Record<string, unknown>) => {
+            if (table === 'playground_orders') insertedOrders.push(payload);
+            return chain;
+          }),
+          update: vi.fn(() => chain),
+        };
+        chain.select.mockReturnValue(chain);
+        chain.eq.mockReturnValue(chain);
+        return chain;
+      };
+
+      const mockSupabase = {
+        from: vi.fn((table: string) => makeChain(table)),
+        rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
+          rpcCalls.push({ fn, args });
+          return { data: [{ redeemed: true }], error: null };
+        }),
+      };
+
+      vi.doMock('@/data/supabase', () => ({ supabase: mockSupabase }));
+      vi.resetModules();
+
+      const { POST: createOrderPOST } = await import(
+        '@/app/api/playground/checkout/create-order/route'
+      );
+
+      try {
+        // 1. Wildcard injection attempt rejected with 400
+        const badReq = new Request('http://localhost/api/playground/checkout/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productSlug: 'retriever',
+            tierId: 'pro-starter',
+            customerName: 'Buyer One',
+            customerEmail: 'buyer@example.com',
+            currency: 'INR',
+            referralCode: '%ninety%',
+          }),
+        });
+        expect((await createOrderPOST(badReq)).status).toBe(400);
+
+        // 2. Explicitly inactive promo code rejected with 400
+        promoRow = {
+          code: 'DEADCODE',
+          discount_type: 'percentage',
+          discount_value: 20,
+          currency: 'ALL',
+          max_uses: null,
+          used_count: 0,
+          is_active: false,
+          expires_at: null,
+        };
+        const inactiveReq = new Request('http://localhost/api/playground/checkout/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productSlug: 'retriever',
+            tierId: 'pro-starter',
+            customerName: 'Buyer One',
+            customerEmail: 'buyer@example.com',
+            currency: 'INR',
+            referralCode: 'DEADCODE',
+          }),
+        });
+        expect((await createOrderPOST(inactiveReq)).status).toBe(400);
+
+        // 3. fixed_price = 5 sets payable amount to 5 INR (500 paise at Razorpay)
+        promoRow = {
+          code: 'TESTFIVE',
+          discount_type: 'fixed_price',
+          discount_value: 5,
+          currency: 'INR',
+          max_uses: 10,
+          used_count: 0,
+          is_active: true,
+          expires_at: null,
+        };
+        vi.stubEnv('NODE_ENV', 'test');
+        vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_key');
+        vi.stubEnv('RAZORPAY_KEY_SECRET', 'rzp_test_secret');
+        const fetchMock = vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ id: 'order_pg_five_123', amount: 500, currency: 'INR' }), {
+            status: 200,
+          })
+        );
+        vi.stubGlobal('fetch', fetchMock);
+
+        const fiveReq = new Request('http://localhost/api/playground/checkout/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productSlug: 'retriever',
+            tierId: 'pro-starter',
+            customerName: 'Buyer One',
+            customerEmail: 'buyer@example.com',
+            currency: 'INR',
+            referralCode: 'TESTFIVE',
+          }),
+        });
+        const fiveRes = await createOrderPOST(fiveReq);
+        expect(fiveRes.status).toBe(200);
+        const fiveJson = await fiveRes.json();
+        expect(fiveJson.amount).toBe(500);
+        expect(fiveJson.razorpayOrderId).toBe('order_pg_five_123');
+
+        // 4. 100% promo settles immediately without Razorpay payment and records redemption
+        promoRow = {
+          code: 'PGFREE100',
+          discount_type: 'percentage',
+          discount_value: 100,
+          currency: 'ALL',
+          max_uses: 5,
+          used_count: 0,
+          is_active: true,
+          expires_at: null,
+        };
+        const freeReq = new Request('http://localhost/api/playground/checkout/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productSlug: 'retriever',
+            tierId: 'pro-starter',
+            customerName: 'Buyer Free',
+            customerEmail: 'free@example.com',
+            currency: 'INR',
+            referralCode: 'PGFREE100',
+          }),
+        });
+        const freeRes = await createOrderPOST(freeReq);
+        expect(freeRes.status).toBe(200);
+        const freeJson = await freeRes.json();
+        expect(freeJson.zeroCostSettled).toBe(true);
+        expect(freeJson.amount).toBe(0);
+        expect(freeJson.licenseKey).toMatch(/^PRTK-PLAY-/);
+        expect(insertedOrders.some((o) => o.amount === 0 && o.status === 'paid')).toBe(true);
+        expect(rpcCalls).toHaveLength(1);
+        expect(rpcCalls[0]).toEqual({
+          fn: 'redeem_promo_code',
+          args: expect.objectContaining({
+            p_code: 'PGFREE100',
+            p_playground_order_id: 'pg-order-uuid-1',
+            p_source: 'playground',
+          }),
+        });
+      } finally {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+        vi.doUnmock('@/data/supabase');
+      }
+    });
+
+    it('enforces exact .eq match & expiry in recordPlaygroundAffiliateCommission', async () => {
+      const { recordPlaygroundAffiliateCommission } = await import('@/lib/playgroundCommerce');
+      const eqCalls: Array<[string, unknown]> = [];
+      const ilikeSpy = vi.fn();
+      const updateSpy = vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }));
+      const rpcSpy = vi.fn().mockResolvedValue({ data: [{ redeemed: true }], error: null });
+
+      let promoRow: Record<string, unknown> | null = {
+        code: 'EXPIREDPARTNER',
+        partner_id: 'partner-expired',
+        is_active: true,
+        expires_at: '2020-01-01T00:00:00.000Z',
+      };
+
+      const fakeSupabase = {
+        from: vi.fn((table: string) => ({
+          select: vi.fn(() => ({
+            eq: vi.fn((col: string, val: unknown) => {
+              eqCalls.push([col, val]);
+              return { maybeSingle: vi.fn().mockResolvedValue({ data: promoRow, error: null }) };
+            }),
+            ilike: ilikeSpy,
+          })),
+          update: table === 'playground_orders' ? updateSpy : vi.fn(),
+        })),
+        rpc: rpcSpy,
+      } as unknown as SupabaseClient;
+
+      const expiredResult = await recordPlaygroundAffiliateCommission(fakeSupabase, {
+        id: 'order-1',
+        order_number: 'ORD-PLAY-1',
+        product_slug: 'retriever',
+        product_title: 'Retriever',
+        customer_name: 'Buyer',
+        customer_email: 'buyer@example.com',
+        tier_id: 'pro-starter',
+        amount: 1000,
+        currency: 'INR',
+        status: 'paid',
+        download_count: 0,
+        max_downloads: 5,
+        download_token: 'tok_1',
+        referral_code: 'EXPIREDPARTNER',
+        metadata: {},
+      });
+      expect(expiredResult).toBeNull();
+      expect(ilikeSpy).not.toHaveBeenCalled();
+      expect(eqCalls).toContainEqual(['code', 'EXPIREDPARTNER']);
+
+      promoRow = {
+        code: 'PARTNER20',
+        partner_id: 'partner-abc',
+        is_active: true,
+        expires_at: null,
+      };
+      const validResult = await recordPlaygroundAffiliateCommission(fakeSupabase, {
+        id: 'order-2',
+        order_number: 'ORD-PLAY-2',
+        product_slug: 'retriever',
+        product_title: 'Retriever',
+        customer_name: 'Buyer',
+        customer_email: 'buyer@example.com',
+        tier_id: 'pro-starter',
+        amount: 1000,
+        currency: 'INR',
+        status: 'paid',
+        download_count: 0,
+        max_downloads: 5,
+        download_token: 'tok_2',
+        referral_code: 'partner20',
+        metadata: { promoCode: { discountAmountINR: 200, discountAmountUSD: 0 } },
+      });
+      expect(validResult).toEqual({ partnerId: 'partner-abc', commissionAmount: 200 });
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          referral_partner_id: 'partner-abc',
+          metadata: expect.objectContaining({
+            commissionAmount: 200,
+            commissionRate: 0.2,
+          }),
+        })
+      );
+      expect(rpcSpy).toHaveBeenCalledWith(
+        'redeem_promo_code',
+        expect.objectContaining({
+          p_code: 'PARTNER20',
+          p_commission: 200,
+          p_source: 'playground',
+        })
+      );
+    });
+  });
 });
 

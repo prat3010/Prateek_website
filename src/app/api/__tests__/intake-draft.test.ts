@@ -158,7 +158,6 @@ describe('POST /api/client/intake-draft', () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-
     expect(mocks.insertFn).toHaveBeenCalled();
     const inserted = mocks.insertFn.mock.calls[0][0];
     expect(inserted.chat_session_id).toBe('retriever-sess-999');
@@ -233,5 +232,29 @@ describe('POST /api/client/intake-draft', () => {
     const json = await res.json();
     expect(json.error).toContain('Forbidden');
     expect(mocks.updateFn).not.toHaveBeenCalled();
+  });
+
+  it('persists promo_code from metadata.promoCode to intake_leads', async () => {
+    const payload = {
+      companyName: 'Promo Lead Co',
+      contactEmail: 'promo@lead.co',
+      baseEngineTitle: 'Landing Page Core Engine',
+      totalCostINR: 27000,
+      totalCostUSD: 360,
+      metadata: {
+        promoCode: { code: 'prateeq10' },
+      },
+    };
+
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const inserted = mocks.insertFn.mock.calls[0][0];
+    expect(inserted.promo_code).toBe('PRATEEQ10');
   });
 });

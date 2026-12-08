@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import type { ClientScope, ScopeChangeOrderEntity } from '@/lib/clientOrder';
 import { dbToClientScope } from '@/lib/clientOrder';
-import { recalculateCanonicalScopeQuote, type PricingCatalog } from '@/lib/pricing';
+import { recalculateCanonicalScopeQuote, type PricingCatalog, type PromoDiscountInfo } from '@/lib/pricing';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 
 interface UseDashboardScopesProps {
@@ -58,9 +58,15 @@ const parsePendingScopeFromStorageOrUrl = (catalog?: PricingCatalog): ClientScop
       const curr = parsed.currency === 'USD' ? 'USD' : 'INR';
       const timeline = parsed.timeline || 'Standard Turnaround (2-4 Weeks)';
       const businessKpi = parsed.businessKPI || parsed.business_kpi || '';
-      const resolvedPromo = parsed.promoCode || parsed.appliedPromoCode || null;
+      const parsedMeta = (typeof parsed.metadata === 'object' && parsed.metadata ? parsed.metadata : {}) as Record<string, unknown>;
+      const resolvedPromo =
+        (parsedMeta.promoCode as PromoDiscountInfo | undefined) ||
+        (parsedMeta.appliedPromoCode as PromoDiscountInfo | undefined) ||
+        (parsed.promoCode as PromoDiscountInfo | undefined) ||
+        (parsed.appliedPromoCode as PromoDiscountInfo | undefined) ||
+        null;
       const metadata: Record<string, unknown> = {
-        ...(typeof parsed.metadata === 'object' && parsed.metadata ? parsed.metadata : {}),
+        ...parsedMeta,
         brandAssetOption: brand,
         maintenancePlan: plan,
         businessKPI: businessKpi,
@@ -124,9 +130,11 @@ const parsePendingScopeFromStorageOrUrl = (catalog?: PricingCatalog): ClientScop
     const plan = searchParams.get('plan') || defaultSelfPlanName;
     const timeline = searchParams.get('timeline') || 'Standard Turnaround (2-4 Weeks)';
     const paymentStructure = searchParams.get('paymentStructure') === '40/30/30' ? '40/30/30' : '50/50';
+    const urlPromo = searchParams.get('promo')?.trim().toUpperCase() || '';
     const metadata: Record<string, unknown> = {
       brandAssetOption: brand,
       maintenancePlan: plan,
+      ...(urlPromo ? { pendingPromoCode: urlPromo } : {}),
     };
 
     const canonical = recalculateCanonicalScopeQuote(
@@ -227,6 +235,9 @@ export function useDashboardScopes({
         if (res.status === 401) setAuthGateError(true);
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
+          if (typeof data.promoWarning === 'string' && data.promoWarning.trim()) {
+            toast.warning(`Promo notice: ${data.promoWarning}`);
+          }
           if (data.scope?.id) {
             setScopes((prev) =>
               prev.map((s) =>
@@ -243,6 +254,7 @@ export function useDashboardScopes({
                       signedByEmail:
                         'signed_by_email' in data.scope ? (data.scope.signed_by_email ?? undefined) : s.signedByEmail,
                       sow_hash: 'sow_hash' in data.scope ? (data.scope.sow_hash ?? undefined) : s.sow_hash,
+                      metadata: 'metadata' in data.scope && data.scope.metadata ? data.scope.metadata : s.metadata,
                       pricing_snapshot:
                         'pricing_snapshot' in data.scope ? data.scope.pricing_snapshot : s.pricing_snapshot,
                       catalog_version:
@@ -318,13 +330,67 @@ export function useDashboardScopes({
         });
 
         const freshPendingScope = parsePendingScopeFromStorageOrUrl(catalog);
+        const pendingCode = String(freshPendingScope?.metadata?.pendingPromoCode || '').trim();
+        let resolvedPendingScope = freshPendingScope;
+        if (freshPendingScope && pendingCode && !freshPendingScope.metadata?.promoCode) {
+          try {
+            const sub =
+              freshPendingScope.currency === 'USD'
+                ? freshPendingScope.total_cost_usd
+                : freshPendingScope.total_cost_inr;
+            const promoRes = await fetch('/api/scoping/validate-promo', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                code: pendingCode,
+                currency: freshPendingScope.currency === 'USD' ? 'USD' : 'INR',
+                subtotal: sub,
+              }),
+            });
+            const promoJson = await promoRes.json().catch(() => null);
+            const cleanMeta = { ...(freshPendingScope.metadata || {}) };
+            delete cleanMeta.pendingPromoCode;
+            if (promoRes.ok && promoJson?.valid) {
+              const appliedPromoObj: PromoDiscountInfo = {
+                code: promoJson.code,
+                discountType: promoJson.discountType,
+                discountValue: Number(promoJson.discountValue) || 0,
+                discountAmountINR: Number(promoJson.discountAmountINR) || 0,
+                discountAmountUSD: Number(promoJson.discountAmountUSD) || 0,
+                promoCurrency: promoJson.promoCurrency,
+              };
+              const recalc = recalculateCanonicalScopeQuote(
+                {
+                  baseEngineTitle: freshPendingScope.base_engine,
+                  selectedFeatures: freshPendingScope.features,
+                  brandAssetOption: freshPendingScope.brand_asset,
+                  maintenancePlan: freshPendingScope.maintenance_plan,
+                  promoCode: appliedPromoObj,
+                  fallbackINR: freshPendingScope.total_cost_inr,
+                  fallbackUSD: freshPendingScope.total_cost_usd,
+                },
+                catalog
+              );
+              resolvedPendingScope = {
+                ...freshPendingScope,
+                total_cost_inr: recalc.totalINR,
+                total_cost_usd: recalc.totalUSD,
+                metadata: { ...cleanMeta, promoCode: appliedPromoObj },
+              };
+            } else {
+              resolvedPendingScope = { ...freshPendingScope, metadata: cleanMeta };
+            }
+          } catch {
+            // Non-blocking fallback
+          }
+        }
 
         setScopes((prev) => {
           const existingCodes = new Set(dbScopes.map((s) => s.scope_code));
           const scopesToPersist: ClientScope[] = [];
 
-          if (freshPendingScope && !existingCodes.has(freshPendingScope.scope_code)) {
-            scopesToPersist.push(freshPendingScope);
+          if (resolvedPendingScope && !existingCodes.has(resolvedPendingScope.scope_code)) {
+            scopesToPersist.push(resolvedPendingScope);
           }
 
           prev.forEach((s) => {
@@ -339,7 +405,7 @@ export function useDashboardScopes({
             void saveScopeToDatabase(scopeToPersist);
           });
 
-          if (scopesToPersist.length > 0 || (freshPendingScope && existingCodes.has(freshPendingScope.scope_code))) {
+          if (scopesToPersist.length > 0 || (resolvedPendingScope && existingCodes.has(resolvedPendingScope.scope_code))) {
             clearPendingScopeFromStorage();
           }
 

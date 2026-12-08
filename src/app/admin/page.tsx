@@ -56,6 +56,7 @@ export interface IntakeLeadRecord {
   status: string;
   chat_session_id?: string;
   chat_transcript?: Array<{ role: string; content: string; timestamp?: string }>;
+  promo_code?: string | null;
   created_at: string;
   visitor_country?: string;
   model_used?: string;
@@ -93,6 +94,9 @@ export interface ClientRecord {
   total_cost_usd?: number;
   currency?: string;
   payment_structure?: string;
+  features?: string[];
+  brand_asset?: string;
+  metadata?: Record<string, unknown>;
   deposit_paid?: boolean;
   beta_paid?: boolean;
   balance_paid?: boolean;
@@ -360,7 +364,12 @@ export default function AdminControlCenter() {
           companyName: scope.company_name,
           contactPhone: scope.client_phone || scope.phone || '',
           baseEngineTitle: scope.base_engine || 'Full-Stack Web Engine',
+          selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
+          brandAssetOption: scope.brand_asset,
+          maintenancePlan: scope.maintenance_plan,
+          paymentStructure: scope.payment_structure || '50/50',
           currency: scope.currency || 'INR',
+          metadata: scope.metadata || {},
           deliveryStage: newStage,
           depositPaid: payments.deposit_paid,
           betaPaid: Boolean(payments.beta_paid),

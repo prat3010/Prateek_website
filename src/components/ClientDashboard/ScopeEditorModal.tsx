@@ -13,6 +13,7 @@ import {
   calcQuote,
   calculateChangeOrderDelta,
   findDependentFeatures,
+  formatPromoEffectLabel,
   matchMaintenancePlan,
   resolveFeatureDependencies,
   formatPricePair,
@@ -323,41 +324,88 @@ function ScopeEditorModalInner({
     setCascadeDependents([]);
   };
 
+  const validatePromoForCustomizer = async (codeToCheck: string, targetCurrency: Currency) => {
+    const trimmed = codeToCheck.trim();
+    if (!trimmed) return null;
+    const subtotal =
+      targetCurrency === 'INR'
+        ? Math.max(0, custQuote.grossTotalINR - custQuote.bundleDiscountAmountINR)
+        : Math.max(0, custQuote.grossTotalUSD - custQuote.bundleDiscountAmountUSD);
+    const res = await fetch('/api/scoping/validate-promo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: trimmed,
+        subtotal,
+        currency: targetCurrency,
+      }),
+    });
+    const data = await res.json();
+    const promoCodeStr = data.code || data.promo?.code;
+    if (res.ok && data.valid && promoCodeStr) {
+      const nextPromo: PromoDiscountInfo = {
+        code: promoCodeStr,
+        discountType: data.discountType || data.promo?.discount_type || 'percentage',
+        discountValue: Number(data.discountValue ?? data.promo?.discount_value) || 0,
+        discountAmountINR: Number(data.discountAmountINR ?? data.promo?.discount_amount_inr) || 0,
+        discountAmountUSD: Number(data.discountAmountUSD ?? data.promo?.discount_amount_usd) || 0,
+        promoCurrency: data.promoCurrency || data.promo?.currency,
+      };
+      return { ok: true as const, promo: nextPromo };
+    }
+    return { ok: false as const, error: String(data.error || 'Invalid promo code') };
+  };
+
+  const handleCurrencyChange = (nextCurrency: Currency) => {
+    setCustCurrency(nextCurrency);
+    if (!custPromoCode) return;
+    if (custPromoCode.promoCurrency && custPromoCode.promoCurrency !== 'ALL' && custPromoCode.promoCurrency !== nextCurrency) {
+      const removedCode = custPromoCode.code;
+      const lockedCurr = custPromoCode.promoCurrency;
+      setCustPromoCode(null);
+      setPromoMessage(`Promo '${removedCode}' is locked to ${lockedCurr} and was removed.`);
+      return;
+    }
+    if (!scope.deposit_paid) {
+      void validatePromoForCustomizer(custPromoCode.code, nextCurrency).then((res) => {
+        if (res?.ok) {
+          setCustPromoCode(res.promo);
+        } else if (res) {
+          const removedCode = custPromoCode.code;
+          setCustPromoCode(null);
+          setPromoMessage(`Promo '${removedCode}' cleared: ${res.error}`);
+        }
+      });
+    }
+  };
+
   const handleValidateCustomizerPromo = async () => {
-    if (!promoInput.trim()) return;
+    if (!promoInput.trim() || scope.deposit_paid) return;
     setPromoLoading(true);
     setPromoMessage(null);
     try {
-      const subtotal =
-        custCurrency === 'INR' ? custQuote.grossTotalINR : custQuote.grossTotalUSD;
-      const res = await fetch('/api/scoping/validate-promo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: promoInput.trim(),
-          subtotal,
-          currency: custCurrency,
-        }),
-      });
-      const data = await res.json();
-      const promoCodeStr = data.code || data.promo?.code;
-      if (data.valid && promoCodeStr) {
-        setCustPromoCode({
-          code: promoCodeStr,
-          discountType: data.discountType || data.promo?.discount_type || 'percentage',
-          discountValue: Number(data.discountValue ?? data.promo?.discount_value) || 0,
-          discountAmountINR: Number(data.discountAmountINR ?? data.promo?.discount_amount_inr) || 0,
-          discountAmountUSD: Number(data.discountAmountUSD ?? data.promo?.discount_amount_usd) || 0,
-        });
-        setPromoMessage(`Promo '${promoCodeStr}' applied!`);
-      } else {
-        setPromoMessage(`${data.error || 'Invalid promo code'}`);
+      const result = await validatePromoForCustomizer(promoInput, custCurrency);
+      if (result?.ok) {
+        setCustPromoCode(result.promo);
+        setPromoInput('');
+        setPromoMessage(
+          `Promo '${result.promo.code}' applied (${formatPromoEffectLabel(result.promo, custCurrency)})!`
+        );
+      } else if (result) {
+        setPromoMessage(result.error);
       }
     } catch {
       setPromoMessage('Failed to validate promo code.');
     } finally {
       setPromoLoading(false);
     }
+  };
+
+  const handleRemoveCustomizerPromo = () => {
+    if (scope.deposit_paid) return;
+    setCustPromoCode(null);
+    setPromoInput('');
+    setPromoMessage('Promo code removed. Save draft to update project totals.');
   };
 
   const handleSave = async () => {
@@ -395,14 +443,21 @@ function ScopeEditorModalInner({
                 resetSignature: true,
               }
             : {}),
-          metadata: {
-            ...scope.metadata,
-            engineId: custEngineId,
-            featureIds: custFeatureIds,
-            brandAssetOption: custQuote.brandAsset?.label || scope.brand_asset,
-            maintenancePlan: custQuote.maintenancePlan?.name || scope.maintenance_plan,
-            ...(custPromoCode ? { promoCode: custPromoCode } : {}),
-          },
+          metadata: (() => {
+            const nextMeta: Record<string, unknown> = {
+              ...scope.metadata,
+              engineId: custEngineId,
+              featureIds: custFeatureIds,
+              brandAssetOption: custQuote.brandAsset?.label || scope.brand_asset,
+              maintenancePlan: custQuote.maintenancePlan?.name || scope.maintenance_plan,
+            };
+            delete nextMeta.promoCode;
+            delete nextMeta.appliedPromoCode;
+            if (custPromoCode) {
+              nextMeta.promoCode = custPromoCode;
+            }
+            return nextMeta;
+          })(),
         };
         const saved = await onSaveDraft(updatedScope);
         if (saved === false) {
@@ -514,14 +569,14 @@ function ScopeEditorModalInner({
                   <button
                     type="button"
                     className={`${styles.currencyBtn} ${custCurrency === 'INR' ? styles.currencyBtnActive : ''}`}
-                    onClick={() => setCustCurrency('INR')}
+                    onClick={() => handleCurrencyChange('INR')}
                   >
                     ₹ INR
                   </button>
                   <button
                     type="button"
                     className={`${styles.currencyBtn} ${custCurrency === 'USD' ? styles.currencyBtnActive : ''}`}
-                    onClick={() => setCustCurrency('USD')}
+                    onClick={() => handleCurrencyChange('USD')}
                   >
                     $ USD
                   </button>
@@ -613,24 +668,48 @@ function ScopeEditorModalInner({
               <h4 className={styles.customizerSectionTitle}>
                 {scope.deposit_paid ? '3. Promo & Referral Code' : '4. Promo & Referral Code'}
               </h4>
-              <div className={styles.promoInputRow}>
-                <input
-                  type="text"
-                  placeholder="e.g. VIP20 or FOUNDER"
-                  value={promoInput}
-                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                  className={styles.promoInput}
-                />
-                <button
-                  type="button"
-                  onClick={handleValidateCustomizerPromo}
-                  disabled={promoLoading || !promoInput.trim()}
-                  className={styles.promoApplyBtn}
-                >
-                  {promoLoading ? 'Checking...' : 'Apply Code'}
-                </button>
-              </div>
-              {promoMessage && <p className={styles.promoFeedbackText}>{promoMessage}</p>}
+              {scope.deposit_paid ? (
+                <p className={styles.promoLockedNote}>
+                  {custPromoCode
+                    ? `Contracted Promo: ${custPromoCode.code} (${formatPromoEffectLabel(custPromoCode, custCurrency)}). Change Orders bill incremental modules at standard catalog rates.`
+                    : 'Deposit settled — Change Orders bill incremental modules at standard catalog rates.'}
+                </p>
+              ) : (
+                <>
+                  {custPromoCode ? (
+                    <div className={styles.promoActivePillRow}>
+                      <span className={styles.promoFeedbackText}>
+                        Applied: <strong>{custPromoCode.code}</strong> ({formatPromoEffectLabel(custPromoCode, custCurrency)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRemoveCustomizerPromo}
+                        className={styles.promoRemoveBtn}
+                      >
+                        Remove Promo
+                      </button>
+                    </div>
+                  ) : null}
+                  <div className={styles.promoInputRow}>
+                    <input
+                      type="text"
+                      placeholder="e.g. VIP20 or FOUNDER"
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      className={styles.promoInput}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleValidateCustomizerPromo}
+                      disabled={promoLoading || !promoInput.trim()}
+                      className={styles.promoApplyBtn}
+                    >
+                      {promoLoading ? 'Checking...' : 'Apply Code'}
+                    </button>
+                  </div>
+                  {promoMessage && <p className={styles.promoFeedbackText}>{promoMessage}</p>}
+                </>
+              )}
             </div>
 
             {/* 4. Live Quote Summary */}

@@ -18,7 +18,7 @@ import {
   type PromoDiscountInfo,
 } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
-import { validatePromoCodeServer } from '@/lib/promo';
+import { recordPromoRedemptionServer, validatePromoCodeServer } from '@/lib/promo';
 
 export async function POST(req: Request) {
   try {
@@ -138,8 +138,16 @@ export async function POST(req: Request) {
       (rawIncomingMeta.promoCode as Partial<PromoDiscountInfo> | undefined) ??
       (rawIncomingMeta.appliedPromoCode as Partial<PromoDiscountInfo> | undefined) ??
       null;
+    const rawExistingPromo =
+      (existingMeta.promoCode as Partial<PromoDiscountInfo> | undefined) ??
+      (existingMeta.appliedPromoCode as Partial<PromoDiscountInfo> | undefined) ??
+      null;
     const incomingPromoCode =
-      typeof rawIncomingPromo?.code === 'string' ? rawIncomingPromo.code.trim().toUpperCase() : '';
+      typeof rawIncomingPromo?.code === 'string'
+        ? rawIncomingPromo.code.trim().toUpperCase()
+        : isAdmin && !('promoCode' in rawIncomingMeta) && typeof rawExistingPromo?.code === 'string'
+          ? rawExistingPromo.code.trim().toUpperCase()
+          : '';
 
     const hasPaidMilestones = Boolean(
       existingScope?.deposit_paid || existingScope?.beta_paid || existingScope?.balance_paid
@@ -164,6 +172,7 @@ export async function POST(req: Request) {
     let resolvedCatalogVersion: number | undefined;
     let pricingSnapshot: PricingSnapshot | null = null;
     let validatedPromo: PromoDiscountInfo | null = null;
+    let promoWarning: string | null = null;
     let computedSowHash: string | undefined = shouldResetSignature
       ? undefined
       : payload.sowHash || existingScope?.sow_hash || undefined;
@@ -218,13 +227,24 @@ export async function POST(req: Request) {
       const catalog = await getActivePricingCatalog();
       const currency = payload.currency === 'USD' ? 'USD' : 'INR';
 
-      // First compute gross subtotal without promo so client cannot forge discount amounts
+      const effectiveFeatures =
+        Array.isArray(payload.selectedFeatures) && payload.selectedFeatures.length > 0
+          ? payload.selectedFeatures
+          : isAdmin && !Array.isArray(rawObj.selectedFeatures) && Array.isArray(existingScope?.features)
+            ? existingScope.features
+            : payload.selectedFeatures || [];
+      const effectiveBrandAsset =
+        payload.brandAssetOption || (isAdmin ? existingScope?.brand_asset : undefined);
+      const effectiveMaintenancePlan =
+        payload.maintenancePlan || (isAdmin ? existingScope?.maintenance_plan : undefined);
+
+      // First compute post-bundle subtotal without promo so client cannot forge discount amounts
       const grossCanonical = recalculateCanonicalScopeQuote(
         {
           baseEngineTitle: payload.baseEngineTitle,
-          selectedFeatures: payload.selectedFeatures || [],
-          brandAssetOption: payload.brandAssetOption,
-          maintenancePlan: payload.maintenancePlan,
+          selectedFeatures: effectiveFeatures,
+          brandAssetOption: effectiveBrandAsset,
+          maintenancePlan: effectiveMaintenancePlan,
           promoCode: null,
           fallbackINR: Number(payload.totalCostINR) || 0,
           fallbackUSD: Number(payload.totalCostUSD) || 0,
@@ -233,26 +253,28 @@ export async function POST(req: Request) {
       );
 
       if (incomingPromoCode) {
-        const grossSubtotal =
+        const postBundleSubtotal =
           currency === 'USD'
             ? (grossCanonical.grossTotalUSD ?? grossCanonical.totalUSD)
             : (grossCanonical.grossTotalINR ?? grossCanonical.totalINR);
         const promoValidation = await validatePromoCodeServer({
           code: incomingPromoCode,
           currency,
-          subtotal: grossSubtotal,
+          subtotal: postBundleSubtotal,
         });
         if (promoValidation.valid) {
           validatedPromo = promoValidation.promo;
+        } else {
+          promoWarning = promoValidation.error;
         }
       }
 
       const canonical = recalculateCanonicalScopeQuote(
         {
           baseEngineTitle: payload.baseEngineTitle,
-          selectedFeatures: payload.selectedFeatures || [],
-          brandAssetOption: payload.brandAssetOption,
-          maintenancePlan: payload.maintenancePlan,
+          selectedFeatures: effectiveFeatures,
+          brandAssetOption: effectiveBrandAsset,
+          maintenancePlan: effectiveMaintenancePlan,
           promoCode: validatedPromo,
           fallbackINR: Number(payload.totalCostINR) || 0,
           fallbackUSD: Number(payload.totalCostUSD) || 0,
@@ -293,7 +315,7 @@ export async function POST(req: Request) {
     }
 
     const sanitizedMetadata: Record<string, unknown> = {
-      ...(lockedExisting ? existingMeta : {}),
+      ...(lockedExisting || isAdmin ? existingMeta : {}),
       ...rawIncomingMeta,
       ...((payload.chatSessionId || typeof rawObj.chatSessionId === 'string')
         ? { chatSessionId: payload.chatSessionId || rawObj.chatSessionId }
@@ -305,7 +327,7 @@ export async function POST(req: Request) {
     delete sanitizedMetadata.appliedPromoCode;
     if (validatedPromo) {
       sanitizedMetadata.promoCode = validatedPromo;
-    } else {
+    } else if (!isAdmin || incomingPromoCode || 'promoCode' in rawIncomingMeta) {
       delete sanitizedMetadata.promoCode;
     }
 
@@ -321,13 +343,15 @@ export async function POST(req: Request) {
         : payload.baseEngineTitle || 'Full-Stack Web Engine',
       features: lockedExisting && Array.isArray(existingScope?.features)
         ? existingScope.features
-        : payload.selectedFeatures || [],
+        : isAdmin && !Array.isArray(rawObj.selectedFeatures) && Array.isArray(existingScope?.features)
+          ? existingScope.features
+          : payload.selectedFeatures || [],
       brand_asset: lockedExisting && existingScope?.brand_asset
         ? existingScope.brand_asset
-        : payload.brandAssetOption || 'Standard',
+        : payload.brandAssetOption || (isAdmin ? existingScope?.brand_asset : undefined) || 'Standard',
       maintenance_plan: lockedExisting && existingScope?.maintenance_plan
         ? existingScope.maintenance_plan
-        : payload.maintenancePlan || 'Self-Managed (30-Day Warranty)',
+        : payload.maintenancePlan || (isAdmin ? existingScope?.maintenance_plan : undefined) || 'Self-Managed (30-Day Warranty)',
       total_cost_inr: verifiedCostINR,
       total_cost_usd: verifiedCostUSD,
       currency: lockedExisting && existingScope?.currency
@@ -410,6 +434,20 @@ export async function POST(req: Request) {
         console.warn('Insert client_scopes DB error:', insertErr);
         return NextResponse.json({ error: insertErr.message }, { status: 500 });
       }
+    }
+
+    if (isAdmin && rawObj.depositPaid === true && !existingScope?.deposit_paid && validatedPromo?.code && savedScopeId) {
+      await recordPromoRedemptionServer({
+        supabaseClient: supabase,
+        code: validatedPromo.code,
+        scopeId: savedScopeId,
+        scopeCode,
+        clientEmail,
+        currency: String(scopeData.currency || 'INR'),
+        discountAmountINR: validatedPromo.discountAmountINR,
+        discountAmountUSD: validatedPromo.discountAmountUSD,
+        source: 'admin',
+      });
     }
 
     // If admin provided deliverables in payload, upsert into project_deliverables
@@ -499,6 +537,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       message: 'Scope brief persisted successfully.',
+      ...(promoWarning ? { promoWarning } : {}),
       scope: {
         id: savedScopeId || `scope-${scopeCode}`,
         scope_code: scopeCode,
@@ -507,6 +546,7 @@ export async function POST(req: Request) {
         signed_at: scopeData.signed_at ?? null,
         signed_by_email: scopeData.signed_by_email ?? '',
         sow_hash: scopeData.sow_hash ?? '',
+        metadata: sanitizedMetadata,
         ...(resolvedCatalogVersion !== undefined ? { catalog_version: resolvedCatalogVersion } : {}),
         ...(pricingSnapshot ? { pricing_snapshot: pricingSnapshot } : {}),
       },

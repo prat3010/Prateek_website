@@ -848,4 +848,100 @@ describe('useIntakeFormState - applyBlueprint', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('restores metadata.promoCode from localStorage, preserves ?promo= in dashboard redirect, and clears currency-locked promos on toggle', async () => {
+    const originalFetch = global.fetch;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => {
+          store[key] = String(val);
+        }),
+        removeItem: vi.fn((key: string) => {
+          delete store[key];
+        }),
+        clear: vi.fn(() => {
+          for (const k of Object.keys(store)) delete store[k];
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    try {
+      localStorage.setItem(
+        'prateeq_pending_scope',
+        JSON.stringify({
+          baseEngine: 'saas',
+          selectedFeatures: ['auth'],
+          currency: 'INR',
+          metadata: {
+            promoCode: {
+              code: 'TESTFIVE',
+              discountType: 'fixed_price',
+              discountValue: 5,
+              discountAmountINR: 159995,
+              discountAmountUSD: 0,
+              promoCurrency: 'INR',
+            },
+          },
+        })
+      );
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, null, false)
+      );
+
+      expect(result.current.appliedPromo?.code).toBe('TESTFIVE');
+      expect(result.current.appliedPromo?.discountType).toBe('fixed_price');
+      expect(result.current.getDashboardRedirectUrl({ scopeCode: 'SCOPE-123' })).toContain('promo=TESTFIVE');
+
+      const fetchSpy = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            valid: true,
+            code: 'TESTFIVE',
+            discountType: 'fixed_price',
+            discountValue: 5,
+            discountAmountINR: 159995,
+            discountAmountUSD: 0,
+            promoCurrency: 'INR',
+          }),
+          { status: 200 }
+        )
+      );
+      global.fetch = fetchSpy as unknown as typeof fetch;
+
+      act(() => {
+        result.current.removePromoCode();
+      });
+      expect(result.current.appliedPromo).toBeNull();
+
+      let applyRes: { ok: boolean; error?: string } | undefined;
+      await act(async () => {
+        applyRes = await result.current.applyPromoCode('TESTFIVE');
+      });
+      expect(applyRes?.ok).toBe(true);
+      expect(result.current.appliedPromo?.code).toBe('TESTFIVE');
+      const validateCall = fetchSpy.mock.calls.find(([url]) => url === '/api/scoping/validate-promo');
+      expect(validateCall).toBeDefined();
+
+      // Switching currency to USD must clear INR-locked fixed_price promo
+      act(() => {
+        result.current.setCurrency('USD');
+      });
+      expect(result.current.currency).toBe('USD');
+      expect(result.current.appliedPromo).toBeNull();
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+      global.fetch = originalFetch;
+    }
+  });
 });

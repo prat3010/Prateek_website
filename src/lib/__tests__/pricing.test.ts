@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import {
   calcQuote,
+  calcQuickServiceQuote,
+  calculateChangeOrderDelta,
   formatMoney,
   formatPricePair,
+  formatPromoEffectLabel,
   packageTotalForArchetype,
   packageTotals,
   resolveDefaultCurrency,
@@ -428,6 +431,75 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(q.balanceINR).toBe(q.netTotalINR - q.depositINR - q.betaINR);
     expect(q.depositINR + q.betaINR + q.balanceINR).toBe(q.netTotalINR);
     expect(q.depositUSD + q.betaUSD + q.balanceUSD).toBe(q.netTotalUSD);
+  });
+
+  it('pins netTotal to ₹5 with fixed_price promo regardless of selected modules and preserves ₹3/₹2 50/50 split', () => {
+    const fixedPricePromo = {
+      code: 'TESTFIVE',
+      discountType: 'fixed_price' as const,
+      discountValue: 5,
+      discountAmountINR: 0,
+      discountAmountUSD: 0,
+      promoCurrency: 'INR' as const,
+    };
+
+    const q = calcQuote(
+      engines as BaseEngineItem[],
+      features as FeatureItem[],
+      brandAssets as BrandAssetOption[],
+      maintenancePlans as MaintenancePlanOption[],
+      {
+        engineId: 'saas',
+        featureIds: ['auth', 'payments', 'ai_rag', 'admin', 'crm', 'email'],
+        brandAssetId: 'none',
+        maintenancePlanId: 'standard',
+        promoCode: fixedPricePromo,
+      },
+      'INR'
+    );
+
+    expect(q.netTotalINR).toBe(5);
+    expect(q.depositINR).toBe(3);
+    expect(q.balanceINR).toBe(2);
+    expect(q.promoDiscountAmountINR).toBe(q.grossTotalINR - q.bundleDiscountAmountINR - 5);
+    expect(formatPromoEffectLabel(fixedPricePromo, 'INR')).toBe('Fixed total ₹5');
+  });
+
+  it('supports promo discounts in calcQuickServiceQuote and prevents fixed_price from zeroing post-deposit Change Orders', () => {
+    const qs = (questionnaireDefaults as unknown as { quickServices: import('@/data/resume').QuickServiceItem[] }).quickServices;
+    const firstQuick = qs[0];
+    const quickFixedQuote = calcQuickServiceQuote(
+      qs,
+      [firstQuick.id],
+      'INR',
+      {
+        code: 'TESTFIVE',
+        discountType: 'fixed_price',
+        discountValue: 5,
+        discountAmountINR: 0,
+        discountAmountUSD: 0,
+        promoCurrency: 'INR',
+      }
+    );
+    expect(quickFixedQuote.grossTotalINR).toBe(firstQuick.priceINR);
+    expect(quickFixedQuote.netTotalINR).toBe(5);
+    expect(quickFixedQuote.depositINR).toBe(3);
+
+    const coDelta = calculateChangeOrderDelta({
+      baseEngineTitle: 'Landing Page Core Engine',
+      currentFeatures: [],
+      addedFeatures: [features[0].label],
+      removedFeatures: [],
+      promoCode: {
+        code: 'TESTFIVE',
+        discountType: 'fixed_price',
+        discountValue: 5,
+        discountAmountINR: 29995,
+        discountAmountUSD: 350,
+        promoCurrency: 'INR',
+      },
+    });
+    expect(coDelta.deltaINR).toBeGreaterThan(5);
   });
 });
 

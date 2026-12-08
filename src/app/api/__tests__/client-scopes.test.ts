@@ -415,4 +415,28 @@ describe('POST /api/client/save-scope', () => {
     expect(body.scope.pricing_snapshot.netTotalINR).toBe(27000);
     expect(body.scope.total_cost_inr).toBe(27000);
   });
+
+  it('returns promoWarning and metadata sync on save-scope when promo code is invalid', async () => {
+    mocks.state.existingOrder = false;
+    mocks.state.lockedExistingScope = null;
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-WARN-1',
+        companyName: 'Warn Corp',
+        baseEngineTitle: 'Landing Page Core Engine',
+        selectedFeatures: [],
+        metadata: {
+          promoCode: { code: 'DOES_NOT_EXIST_999' },
+        },
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.promoWarning).toBeTruthy();
+    expect(body.scope.metadata?.promoCode).toBeUndefined();
+    expect(body.scope.total_cost_inr).toBe(30000);
+  });
 });

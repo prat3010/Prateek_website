@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import Portal from '@/components/ui/Portal';
 import { useLenis } from 'lenis/react';
 import type { ClientScope } from '@/lib/clientOrder';
+import { formatPromoEffectLabel, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface SowSignoffModalProps {
@@ -162,6 +163,21 @@ export function SowSignoffModal({
                     : `₹${scope.total_cost_inr.toLocaleString('en-IN')}`}
                 </span>
               </div>
+              {(() => {
+                const promoObj = (scope.metadata?.promoCode || scope.metadata?.appliedPromoCode) as
+                  | PromoDiscountInfo
+                  | undefined;
+                if (!promoObj?.code) return null;
+                const scopeCurr: Currency = scope.currency === 'USD' ? 'USD' : 'INR';
+                return (
+                  <div className={styles.signoffSummaryRow}>
+                    <span className={styles.summaryLabel}>Promo Applied:</span>
+                    <span className={styles.summaryValue}>
+                      {promoObj.code} ({formatPromoEffectLabel(promoObj, scopeCurr)})
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className={styles.paymentStructureSection}>

@@ -184,25 +184,28 @@ CREATE TABLE IF NOT EXISTS processed_webhooks (
 );
 ```
 
-### **`promo_codes` Table**
+### **`promo_codes` & `promo_redemptions` Tables**
 
 ```sql
 CREATE TABLE IF NOT EXISTS promo_codes (
-  code VARCHAR(50) PRIMARY KEY,
-  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed')),
-  discount_value NUMERIC NOT NULL,
-  currency VARCHAR(10) DEFAULT 'ALL',
-  max_uses INTEGER DEFAULT NULL,
-  used_count INTEGER DEFAULT 0,
+  code VARCHAR(50) PRIMARY KEY CHECK (code = UPPER(TRIM(code)) AND code ~ '^[A-Z0-9_-]{3,50}$'),
+  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed', 'fixed_price')),
+  discount_value NUMERIC NOT NULL CHECK (discount_value > 0),
+  currency VARCHAR(10) DEFAULT 'ALL' CHECK (currency IN ('ALL', 'INR', 'USD')),
+  max_uses INTEGER DEFAULT NULL CHECK (max_uses IS NULL OR max_uses >= 1),
+  used_count INTEGER DEFAULT 0 CHECK (used_count >= 0),
   is_active BOOLEAN DEFAULT TRUE,
   expires_at TIMESTAMPTZ DEFAULT NULL,
   partner_id VARCHAR(100) DEFAULT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CHECK (discount_type <> 'percentage' OR discount_value <= 100),
+  CHECK (discount_type NOT IN ('fixed', 'fixed_price') OR currency IN ('INR', 'USD'))
 );
 ```
 
-`increment_promo_code_usage(p_code TEXT)` is a `SECURITY DEFINER` RPC pinned to `public` search_path and granted strictly to `service_role` (revoked from `PUBLIC`, `anon`, and `authenticated`).
+- `redeem_promo_code(...)` (`SECURITY DEFINER`, `service_role` only, alongside legacy `increment_promo_code_usage(p_code TEXT)`) atomically increments `used_count` while inserting an idempotent `promo_redemptions` audit record (`source IN ('webhook', 'admin', 'playground', 'zero_cost')`).
+- `POST /api/client/create-razorpay-order` re-validates `metadata.promoCode` live (`409 PROMO_NO_LONGER_VALID` on expired/deactivated/exhausted codes) and handles authenticated `₹0` zero-cost milestone settlement when a valid `100%` or zero-balance promo clears the payable amount.
 
 ---
 
@@ -234,12 +237,11 @@ Payment, webhook, promo, and polling tests are maintained across:
 
 ## **Related Architecture & Cross-References**
 
-- [Client Workspace & Escrow Ledger PRD](27_Client_Workspace_and_Escrow_Ledger_PRD.md)
+- [50% Scope Deposit Escrow & CPQ Math](25_SOTA_Scoping_Engine_PRD.md)
 - [Client Workspace Invoice Ledger](09_Section_Specifications/13_Client_Workspace_Dashboard.md)
+- [HMAC Signature Verification & Webhooks](16_Security_and_Privacy.md)
+- [RAG SaaS Subscriptions Billing](24_RAG_App_Studio_PRD.md)
+- [Payment Milestones (M64, M67)](UNIFIED_MASTER_ROADMAP.md)
 - [Architecture Node: Create Order API](architecture_nodes/API_client_create_razorpay_order.md)
 - [Architecture Node: Verify Payment API](architecture_nodes/API_client_verify_razorpay_payment.md)
-- [Architecture Node: Razorpay Webhook API](architecture_nodes/API_webhooks_razorpay.md)
-- [Architecture Node: Admin Promo Codes API](architecture_nodes/API_admin_promo_codes.md)
-- [Architecture Node: Validate Promo API](architecture_nodes/API_scoping_validate_promo.md)
 - [Architecture Node: Invoices Schema](architecture_nodes/Schema_invoices.md)
-- [Architecture Node: Promo Codes Schema](architecture_nodes/Schema_promo_codes.md)

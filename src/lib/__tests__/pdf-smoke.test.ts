@@ -220,4 +220,90 @@ describe('commercial PDF render smoke tests', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pageCount(pdf)).toBe(3);
   }, 60000);
+
+  it.each([
+    ['azure', false],
+    ['noir', true],
+  ] as const)('ScopingBriefPDF keeps exact 3 pages with bundle + fixed_price promo breakdown in %s theme', async (_theme, isNoir) => {
+    const pdf = await renderToPdf(
+      React.createElement(ScopingBriefPDF, {
+        isNoir,
+        currency: 'INR',
+        data: {
+          companyName: 'Promo Brief Co',
+          projectGoal: 'AI SaaS Platform',
+          projectCategory: 'Full-Stack SaaS MVP Core',
+          features: [
+            'User Auth & Client Portal',
+            'AI Token & Credit Usage Metering Ledger',
+            'Stripe & Razorpay Subscriptions',
+          ],
+          paymentStructure: '50/50',
+          grossTotalINR: 200000,
+          grossTotalUSD: 2500,
+          bundleDiscountPercent: 10,
+          bundleDiscountAmountINR: 15000,
+          bundleDiscountAmountUSD: 200,
+          promoCode: {
+            code: 'TESTFIVE',
+            discountType: 'fixed_price',
+            discountValue: 5,
+            discountAmountINR: 184995,
+            discountAmountUSD: 0,
+            promoCurrency: 'INR',
+          },
+          promoDiscountAmountINR: 184995,
+          promoDiscountAmountUSD: 0,
+          totalBuildCostINR: 5,
+          totalBuildCostUSD: 2300,
+          maintenancePlan: 'Standard Care Plan',
+          maintenanceCostINR: 10000,
+          maintenanceCostUSD: 140,
+        },
+      }) as React.ReactElement<DocumentProps>
+    );
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(pdf)).toBe(3);
+  }, 60000);
+
+  it.each([
+    ['azure', false],
+    ['noir', true],
+  ] as const)('ProposalExecutiveBriefPDF keeps exact 1 page with bundle + fixed_price promo breakdown in %s theme', async (_theme, isNoir) => {
+    const pdf = await renderToPdf(
+      React.createElement(ProposalExecutiveBriefPDF, {
+        isNoir,
+        currency: 'INR',
+        data: {
+          companyName: 'Promo Exec Co',
+          projectGoal: 'AI SaaS Platform',
+          projectCategory: 'Full-Stack SaaS MVP Core',
+          features: ['User Auth & Client Portal', 'AI Token & Credit Usage Metering Ledger'],
+          paymentStructure: '50/50',
+          grossTotalINR: 180000,
+          grossTotalUSD: 2200,
+          bundleDiscountPercent: 10,
+          bundleDiscountAmountINR: 12000,
+          bundleDiscountAmountUSD: 150,
+          promoCode: {
+            code: 'TESTFIVE',
+            discountType: 'fixed_price',
+            discountValue: 5,
+            discountAmountINR: 167995,
+            discountAmountUSD: 0,
+            promoCurrency: 'INR',
+          },
+          promoDiscountAmountINR: 167995,
+          promoDiscountAmountUSD: 0,
+          totalBuildCostINR: 5,
+          totalBuildCostUSD: 2050,
+          maintenancePlan: 'Self-Managed',
+          maintenanceCostINR: 0,
+          maintenanceCostUSD: 0,
+        },
+      }) as React.ReactElement<DocumentProps>
+    );
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(pdf)).toBe(1);
+  }, 60000);
 });

@@ -234,3 +234,22 @@ Before completing any task modifying domain logic or API routes:
 - **Symptom**: `TypeError: Cannot read properties of undefined (reading 'toLowerCase')` in `generateOnboardingChecklist`, causing `save-scope` to return 500.
 - **Root Cause**: `isOnboardingChecklistComplete(scope)` was called with a partial row (id + scope code only), but the generator assumes fields like `base_engine`, `features`, and totals exist.
 - **Enforced Solution**: Normalize the partial scope inside `isOnboardingChecklistComplete` before generating (empty strings, empty arrays, zero totals, `INR` default). Keep the API passing only the fields it actually has.
+
+---
+
+## 5. Module Boundaries, Schema Auditing & React Effects
+
+### Quirk: `server-only` Transitively Breaking Client/jsdom Vitest Suites
+- **Context / Framework**: Next.js `server-only` (`src/data/supabase.ts`) + shared domain modules (`src/lib/playgroundCommerce.ts`, `src/lib/promo.ts`)
+- **Symptom**: Client-side or jsdom Vitest suites (such as `playground-commerce.test.ts`) fail at import time if a shared utility imports `@/lib/promo`, because `promo.ts` imports `@/data/supabase` (`import 'server-only'`).
+- **Enforced Solution**: Extract Supabase-client-injected helpers (`recordPromoRedemptionServer`, `PROMO_CODE_PATTERN`) into a standalone pure module without `@/data/supabase` imports (`src/lib/promoRedemption.ts`), so client-safe modules call RPCs using their passed-in `SupabaseClient` without importing `server-only`.
+
+### Quirk: `scripts/audit_db.py` Schema Prefix Sensitivity
+- **Context / Framework**: `scripts/audit_db.py` regex parsing `supabase_schema.sql`
+- **Symptom**: Declaring `CREATE TABLE IF NOT EXISTS public.my_table` causes `audit_db.py` to either miss or mismatch table extraction depending on pattern matching.
+- **Enforced Solution**: Write `CREATE TABLE IF NOT EXISTS promo_redemptions (` (unqualified table name inside `supabase_schema.sql`) and keep policy/RPC internals qualified (`public.promo_codes`, `public.promo_redemptions`) inside `SECURITY DEFINER SET search_path = ''` functions. Verify sync with `python3 scripts/audit_db.py`.
+
+### Quirk: ESLint `react-hooks/set-state-in-effect` Flagging Async Helpers
+- **Context / Framework**: ESLint React Compiler plugin (`react-hooks/set-state-in-effect`) in Next.js 16 / React 19
+- **Symptom**: Calling a hook callback (`applyPromoCode(...)`) inside `useEffect` triggers a lint error if that callback contains `setState` in its body, even when `setState` executes after `await fetch(...)`.
+- **Enforced Solution**: Keep network helpers (`requestPromoValidation(...)`) pure at module scope without `setState`, call `.then((res) => { if (!cancelled && res.ok) setState(res.promo); })` inside `useEffect` with cancellation + StrictMode cleanup, and reserve callback wrappers for event handlers.

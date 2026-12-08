@@ -15,6 +15,7 @@ import {
   type TerminalScopeSession,
 } from '@/lib/terminalScoping';
 import { generateQuestionnairePDF } from '@/utils/pdfGenerator';
+import { calcQuote } from '@/lib/pricing';
 import {
   TERMINAL_PITCH_LINES,
   TERMINAL_ARCHITECTURE_LINES,
@@ -510,16 +511,53 @@ export function useTerminalCommands({
 
             if (result.triggerExportPdf) {
               try {
-                const selectedEngine = engines.find((e) => e.id === result.nextSession.selectedEngineId) || engines[0];
+                const { engines, features, brandAssets, maintenancePlans } = questionnaireDefaults as {
+                  engines: BaseEngineItem[];
+                  features: FeatureItem[];
+                  brandAssets: BrandAssetOption[];
+                  maintenancePlans: MaintenancePlanOption[];
+                };
+                const terminalQuote = calcQuote(
+                  engines,
+                  features,
+                  brandAssets,
+                  maintenancePlans,
+                  {
+                    engineId: result.nextSession.selectedEngineId,
+                    featureIds: result.nextSession.selectedFeatures,
+                    brandAssetId: result.nextSession.selectedBrandAssetId,
+                    maintenancePlanId: result.nextSession.selectedMaintenancePlanId,
+                    promoCode: result.nextSession.appliedPromo,
+                  },
+                  result.nextSession.currency
+                );
+                const selectedEngine = terminalQuote.engine || engines[0];
                 const questionnaireData = {
                   companyName: result.nextSession.companyName,
                   projectGoal: result.nextSession.projectGoal,
-                  features: features
-                    .filter((f) => result.nextSession.selectedFeatures.includes(f.id))
-                    .map((f) => f.label),
+                  features: terminalQuote.features.map((f) => f.label),
                   timeline: `${selectedEngine.tier}`,
-                  totalBuildCostINR: selectedEngine.priceINR,
-                  totalBuildCostUSD: selectedEngine.priceUSD,
+                  baseEngineTitle: selectedEngine.title,
+                  baseEnginePriceINR: selectedEngine.priceINR,
+                  baseEnginePriceUSD: selectedEngine.priceUSD,
+                  brandAssetOption: terminalQuote.brandAsset?.label,
+                  brandAssetPriceINR: terminalQuote.brandPriceINR,
+                  brandAssetPriceUSD: terminalQuote.brandPriceUSD,
+                  maintenancePlan: terminalQuote.maintenancePlan?.name,
+                  maintenancePriceINR: terminalQuote.maintenancePriceINR,
+                  maintenancePriceUSD: terminalQuote.maintenancePriceUSD,
+                  maintenanceCostINR: terminalQuote.maintenancePriceINR,
+                  maintenanceCostUSD: terminalQuote.maintenancePriceUSD,
+                  grossTotalINR: terminalQuote.grossTotalINR,
+                  grossTotalUSD: terminalQuote.grossTotalUSD,
+                  bundleDiscountPercent: terminalQuote.bundleDiscountPercent,
+                  bundleDiscountAmountINR: terminalQuote.bundleDiscountAmountINR,
+                  bundleDiscountAmountUSD: terminalQuote.bundleDiscountAmountUSD,
+                  promoCode: terminalQuote.promoDiscount,
+                  promoDiscountAmountINR: terminalQuote.promoDiscountAmountINR,
+                  promoDiscountAmountUSD: terminalQuote.promoDiscountAmountUSD,
+                  totalBuildCostINR: terminalQuote.netTotalINR,
+                  totalBuildCostUSD: terminalQuote.netTotalUSD,
                 };
                 await generateQuestionnairePDF(profileData, questionnaireData, isNoir, result.nextSession.currency);
                 toast.success('Downloaded Scoping Proposal PDF');

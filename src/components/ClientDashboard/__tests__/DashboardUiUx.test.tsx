@@ -590,4 +590,84 @@ describe('Client Dashboard UI/UX improvements', () => {
     });
     expect((screen.getAllByRole('checkbox')[0] as HTMLInputElement).checked).toBe(false);
   });
+
+  it('supports removing promos on unpaid drafts, locks promos after deposit_paid, and shows promo badge on ScopeCard', async () => {
+    const unpaidPromoScope = makeScope({
+      deposit_paid: false,
+      currency: 'INR',
+      metadata: {
+        promoCode: {
+          code: 'TESTFIVE',
+          discountType: 'fixed_price',
+          discountValue: 5,
+          discountAmountINR: 149995,
+          discountAmountUSD: 0,
+          promoCurrency: 'INR',
+        },
+      },
+    });
+    const onSaveDraft = vi.fn().mockResolvedValue(true);
+
+    const { unmount } = render(
+      <ScopeEditorModal
+        scope={unpaidPromoScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={onSaveDraft}
+        onSubmitChangeOrder={vi.fn()}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    expect(screen.getAllByText(/TESTFIVE/i).length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByRole('button', { name: /Remove Promo/i }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Save Updated Architecture/i }));
+    });
+
+    expect(onSaveDraft).toHaveBeenCalledTimes(1);
+    const savedPayload = onSaveDraft.mock.calls[0][0];
+    expect(savedPayload.metadata).not.toHaveProperty('promoCode');
+    expect(savedPayload.metadata).not.toHaveProperty('appliedPromoCode');
+    unmount();
+
+    // Paid scope must lock promo editing cleanly
+    const paidPromoScope = makeScope({
+      deposit_paid: true,
+      currency: 'INR',
+      total_cost_inr: 5,
+      metadata: unpaidPromoScope.metadata,
+    });
+
+    const { unmount: unmountPaid } = render(
+      <ScopeEditorModal
+        scope={paidPromoScope}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={vi.fn()}
+        onSubmitChangeOrder={vi.fn()}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    expect(screen.getByText(/Contracted Promo: TESTFIVE \(Fixed total ₹5\)/i)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Apply Code/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remove Promo/i })).toBeNull();
+    unmountPaid();
+
+    // ScopeCard renders applied promo pill
+    render(
+      <ScopeCard
+        scope={paidPromoScope}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Promo: TESTFIVE \(Fixed total ₹5\)/i)).toBeDefined();
+  });
 });

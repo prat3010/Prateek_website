@@ -49,6 +49,7 @@ interface ScopingPageProps {
     care?: string;
     currency?: string;
     split?: string;
+    promo?: string;
   }>;
 }
 
@@ -69,20 +70,22 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
     careId?: string;
     currency?: 'INR' | 'USD';
     paymentStructure?: '50/50' | '40/30/30';
+    promoCode?: string;
   } | null = null;
   
   const featureIds = params?.features ? params.features.split(',').map(f => f.trim()).filter(Boolean) : undefined;
   const currency = params?.currency?.toUpperCase() === 'USD' ? 'USD' : params?.currency?.toUpperCase() === 'INR' ? 'INR' : undefined;
   const paymentStructure = params?.split === '40/30/30' ? '40/30/30' : undefined;
+  const promoCode = params?.promo?.trim() ? params.promo.trim().toUpperCase() : undefined;
 
   if (params?.type === 'full') {
-    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure };
+    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure, promoCode };
   } else if (params?.type === 'quick') {
-    preset = { serviceType: 'quick', quickServiceId: params?.service };
+    preset = { serviceType: 'quick', quickServiceId: params?.service, currency, promoCode };
   } else if (params?.type === 'care') {
-    preset = { serviceType: 'care' };
-  } else if (params?.engine || params?.goal || featureIds || params?.brand || params?.care || currency || paymentStructure) {
-    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure };
+    preset = { serviceType: 'care', currency, promoCode };
+  } else if (params?.engine || params?.goal || featureIds || params?.brand || params?.care || currency || paymentStructure || promoCode) {
+    preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure, promoCode };
   }
 
   const serviceJsonLd = {

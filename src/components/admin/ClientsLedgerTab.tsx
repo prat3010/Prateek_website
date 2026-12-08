@@ -77,6 +77,12 @@ export function ClientsLedgerTab(props: any) {
                             {c.currency === 'USD'
                               ? `$${Number(c.total_cost_usd || 0).toLocaleString('en-US')}`
                               : `₹${Number(c.total_cost_inr || 0).toLocaleString('en-IN')}`}
+                            {(() => {
+                              const p = (c.metadata?.promoCode || c.metadata?.appliedPromoCode) as
+                                | { code?: string }
+                                | undefined;
+                              return p?.code ? ` • Promo: ${p.code}` : '';
+                            })()}
                           </p>
                         </div>
                         <span

@@ -1,9 +1,22 @@
 import { supabase } from '@/data/supabase';
-import { getSettlementFxRate, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
+import {
+  computePromoDiscount,
+  getSettlementFxRate,
+  type Currency,
+  type PromoCurrency,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
+import {
+  PROMO_CODE_PATTERN,
+  recordPromoRedemptionServer,
+  type RedeemPromoInput,
+} from '@/lib/promoRedemption';
+
+export { PROMO_CODE_PATTERN, recordPromoRedemptionServer, type RedeemPromoInput };
 
 export interface PromoCodeRow {
   code: string;
-  discount_type: 'percentage' | 'fixed';
+  discount_type: 'percentage' | 'fixed' | 'fixed_price';
   discount_value: number;
   currency: string;
   max_uses: number | null;
@@ -77,24 +90,39 @@ export async function validatePromoCodeServer(input: {
     return { valid: false, status: 400, error: 'Please enter a promo code.' };
   }
 
+  if (!PROMO_CODE_PATTERN.test(rawCode)) {
+    return { valid: false, status: 400, error: 'Promo code must be 3–50 characters (letters, numbers, dashes, underscores).' };
+  }
+
   let promoData: PromoCodeRow | null = null;
+  let dbQueryError = false;
 
   if (supabase) {
     try {
-      const query = supabase
-        .from('promo_codes')
-        .select('*')
-        .ilike('code', rawCode);
-      const { data, error } = await (typeof query.maybeSingle === 'function'
-        ? query.maybeSingle()
+      const tableQuery = supabase.from('promo_codes').select('*');
+      const eqQuery = typeof tableQuery?.eq === 'function' ? tableQuery.eq('code', rawCode) : null;
+      const { data, error } = await (typeof eqQuery?.maybeSingle === 'function'
+        ? eqQuery.maybeSingle()
         : Promise.resolve({ data: null, error: null }));
 
-      if (!error && data && typeof data === 'object' && 'discount_type' in data) {
+      if (error) {
+        dbQueryError = true;
+        console.error('Promo lookup query error:', error);
+      } else if (data && typeof data === 'object' && 'discount_type' in data) {
         promoData = data as PromoCodeRow;
       }
-    } catch {
-      // Fall back to baseline codes when promo_codes query is mocked/unavailable
+    } catch (err) {
+      dbQueryError = true;
+      console.error('Promo lookup exception:', err);
     }
+  }
+
+  if (dbQueryError) {
+    return {
+      valid: false,
+      status: 503,
+      error: 'Promo verification service temporarily unavailable. Please try again shortly.',
+    };
   }
 
   const allowBundledFallback = process.env.NODE_ENV !== 'production';
@@ -121,7 +149,9 @@ export async function validatePromoCodeServer(input: {
     return { valid: false, status: 400, error: `Promo code "${rawCode}" has expired.` };
   }
 
-  if (promoData.max_uses !== null && promoData.used_count >= promoData.max_uses) {
+  const usedCount = Number(promoData.used_count ?? 0);
+  const maxUses = promoData.max_uses === null || promoData.max_uses === undefined ? null : Number(promoData.max_uses);
+  if (maxUses !== null && Number.isFinite(maxUses) && usedCount >= maxUses) {
     return {
       valid: false,
       status: 400,
@@ -129,50 +159,78 @@ export async function validatePromoCodeServer(input: {
     };
   }
 
-  if (promoData.currency !== 'ALL' && promoData.currency !== currency) {
+  const rawCurrency = String(promoData.currency || 'ALL').trim().toUpperCase();
+  const promoCurrency: PromoCurrency =
+    rawCurrency === 'INR' || rawCurrency === 'USD' ? rawCurrency : 'ALL';
+
+  if (
+    (promoData.discount_type === 'fixed' || promoData.discount_type === 'fixed_price') &&
+    promoCurrency === 'ALL'
+  ) {
     return {
       valid: false,
       status: 400,
-      error: `Promo code "${rawCode}" is only applicable in ${promoData.currency}.`,
+      error: `Promo code "${rawCode}" must be locked to INR or USD currency.`,
     };
   }
 
-  const fxRate = getSettlementFxRate();
-  let discountAmountINR = 0;
-  let discountAmountUSD = 0;
-
-  if (promoData.discount_type === 'percentage') {
-    const rate = promoData.discount_value / 100;
-    if (currency === 'INR') {
-      discountAmountINR = Math.round(subtotal * rate);
-      discountAmountUSD = Math.round((subtotal / fxRate) * rate);
-    } else {
-      discountAmountUSD = Math.round(subtotal * rate);
-      discountAmountINR = Math.round(subtotal * fxRate * rate);
-    }
-  } else {
-    if (promoData.currency === 'INR') {
-      discountAmountINR = promoData.discount_value;
-      discountAmountUSD = Math.round(promoData.discount_value / fxRate);
-    } else if (promoData.currency === 'USD') {
-      discountAmountUSD = promoData.discount_value;
-      discountAmountINR = Math.round(promoData.discount_value * fxRate);
-    } else {
-      discountAmountINR =
-        currency === 'INR' ? promoData.discount_value : Math.round(promoData.discount_value * fxRate);
-      discountAmountUSD =
-        currency === 'USD' ? promoData.discount_value : Math.round(promoData.discount_value / fxRate);
-    }
+  if (promoCurrency !== 'ALL' && promoCurrency !== currency) {
+    return {
+      valid: false,
+      status: 400,
+      error: `Promo code "${rawCode}" is only applicable in ${promoCurrency}.`,
+    };
   }
+
+  const discountValue = Number(promoData.discount_value);
+  if (!Number.isFinite(discountValue) || discountValue <= 0) {
+    return { valid: false, status: 400, error: `Promo code "${rawCode}" has an invalid discount configuration.` };
+  }
+
+  if (promoData.discount_type === 'percentage' && discountValue > 100) {
+    return { valid: false, status: 400, error: `Promo code "${rawCode}" exceeds 100% maximum discount.` };
+  }
+
+  const fxRate = getSettlementFxRate();
+  const subtotalINR = currency === 'INR' ? subtotal : Math.round(subtotal * fxRate);
+  const subtotalUSD = currency === 'USD' ? subtotal : Math.round(subtotal / fxRate);
+
+  const seedFixedINR =
+    promoData.discount_type === 'fixed'
+      ? promoCurrency === 'INR'
+        ? Math.round(discountValue)
+        : Math.round(discountValue * fxRate)
+      : 0;
+  const seedFixedUSD =
+    promoData.discount_type === 'fixed'
+      ? promoCurrency === 'USD'
+        ? Math.round(discountValue)
+        : Math.round(discountValue / fxRate)
+      : 0;
+
+  const { discountINR: discountAmountINR, discountUSD: discountAmountUSD } = computePromoDiscount(
+    subtotalINR,
+    subtotalUSD,
+    {
+      code: promoData.code,
+      discountType: promoData.discount_type,
+      discountValue,
+      discountAmountINR: seedFixedINR,
+      discountAmountUSD: seedFixedUSD,
+      promoCurrency,
+    },
+    fxRate
+  );
 
   return {
     valid: true,
     promo: {
       code: promoData.code,
       discountType: promoData.discount_type,
-      discountValue: promoData.discount_value,
+      discountValue,
       discountAmountINR,
       discountAmountUSD,
+      promoCurrency,
     },
     partnerId: promoData.partner_id,
   };

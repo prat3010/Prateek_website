@@ -70,6 +70,9 @@ export function IntakeLeadsTab(props: any) {
                             <span className={styles.cardSubMeta} style={{ marginTop: 0, fontFamily: 'var(--font-code, monospace)' }}>
                               Code: {lead.scope_code}
                             </span>
+                            {lead.promo_code ? (
+                              <span className={styles.pillSuccess}>Promo: {lead.promo_code}</span>
+                            ) : null}
                             {lead.visitor_country && lead.visitor_country !== 'Unknown' && (
                               <span className={styles.pillNeutral}>{lead.visitor_country}</span>
                             )}

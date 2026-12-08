@@ -34,8 +34,8 @@ test_suites:
 
 - **Endpoint:** `POST /api/scoping/validate-promo`
 - **Path:** `src/app/api/scoping/validate-promo/route.ts`
-- **Authentication:** Public
-- **Database Target:** Supabase table `promo_codes` with local JSON fallback table.
+- **Authentication:** Public (protected by sliding-window IP rate limit via `checkRateLimit` — 20 requests/60s)
+- **Validation & Pricing Engine:** Exact uppercase `.eq('code', ...)` lookup against Supabase table `promo_codes` (`percentage`, currency-locked `fixed`, or currency-locked `fixed_price` total override) computed via `computePromoDiscount()` against post-bundle subtotals (`grossTotal - bundleDiscount`). Dev/test environments fall back cleanly to `FALLBACK_PROMO_CODES` when no DB record matches and no DB error occurred; database outages return `503`.
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `HIGH` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_CPQ_FEATURE_OR_ENGINE](../runbooks/RUNBOOK_NEW_CPQ_FEATURE_OR_ENGINE.md)

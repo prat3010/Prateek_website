@@ -286,6 +286,15 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
 
   const totalINR = data?.totalBuildCostINR ?? defaultQuote.totalINR;
   const totalUSD = data?.totalBuildCostUSD ?? defaultQuote.totalUSD;
+  const bundlePercent = data?.bundleDiscountPercent ?? 0;
+  const bundleINR = data?.bundleDiscountAmountINR ?? 0;
+  const bundleUSD = data?.bundleDiscountAmountUSD ?? 0;
+  const promoObj = data?.promoCode ?? null;
+  const promoINR = data?.promoDiscountAmountINR ?? 0;
+  const promoUSD = data?.promoDiscountAmountUSD ?? 0;
+  const grossINR = data?.grossTotalINR ?? totalINR + bundleINR + promoINR;
+  const grossUSD = data?.grossTotalUSD ?? totalUSD + bundleUSD + promoUSD;
+  const hasDiscounts = bundleINR > 0 || bundleUSD > 0 || promoINR > 0 || promoUSD > 0 || Boolean(promoObj?.code);
   const maintenanceINR = data?.maintenanceCostINR ?? defaultQuote.maintenancePriceINR;
   const maintenanceUSD = data?.maintenanceCostUSD ?? defaultQuote.maintenancePriceUSD;
   const paymentStructure = normalizePaymentStructure(data?.paymentStructure);
@@ -422,6 +431,25 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
               <Text style={styles.priceVal}>Included</Text>
             </View>
           </View>
+
+          {hasDiscounts ? (
+            <View style={[styles.tableRow, { paddingTop: 4, paddingBottom: 4 }]} wrap={false}>
+              <View style={styles.colModule}>
+                <Text style={styles.moduleDesc}>
+                  {cleanPDFText(
+                    `Gross Subtotal: ${formatPricePair(grossINR, grossUSD, currency)}` +
+                      (bundlePercent > 0 ? ` | Volume Bundle (-${bundlePercent}%): -${formatPricePair(bundleINR, bundleUSD, currency)}` : '') +
+                      (promoObj?.code || promoINR > 0 || promoUSD > 0
+                        ? ` | ${promoObj?.discountType === 'fixed_price' ? 'Fixed Total' : 'Promo'} (${promoObj?.code || 'APPLIED'}): -${formatPricePair(promoINR, promoUSD, currency)}`
+                        : '')
+                  )}
+                </Text>
+              </View>
+              <View style={styles.colPrice}>
+                <Text style={styles.priceVal}>Verified</Text>
+              </View>
+            </View>
+          ) : null}
 
           <View style={styles.tableTotalRow} wrap={false}>
             <View style={styles.colModule}>

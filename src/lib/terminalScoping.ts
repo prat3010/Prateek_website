@@ -290,9 +290,10 @@ export function formatTerminalCartTable(
     lines.push(` Volume Bundle Discount:                         ${discountStr.padStart(20)}`);
   }
 
-  if (quote.promoDiscountAmountINR > 0 || quote.promoDiscountAmountUSD > 0) {
-    const promoStr = `-${fmt(quote.promoDiscountAmountINR, quote.promoDiscountAmountUSD)} [${session.appliedPromo?.code}]`;
-    lines.push(` Promo / Partner Code:                           ${promoStr.padStart(20)}`);
+  if (quote.promoDiscountAmountINR > 0 || quote.promoDiscountAmountUSD > 0 || session.appliedPromo) {
+    const promoLabel = session.appliedPromo?.discountType === 'fixed_price' ? 'Fixed Total' : 'Promo';
+    const promoStr = `-${fmt(quote.promoDiscountAmountINR, quote.promoDiscountAmountUSD)} [${session.appliedPromo?.code || promoLabel}]`;
+    lines.push(` ${promoLabel.padEnd(48)} ${promoStr.padStart(20)}`);
   }
 
   lines.push('========================================================================');
@@ -460,9 +461,22 @@ export async function handleTerminalScopeCommand(
       };
     }
 
-    const updatedSession = { ...session, currency: newCurr };
+    let promoNoticeLine: { text: string; type: 'output' } | null = null;
+    let nextPromo = session.appliedPromo;
+    if (nextPromo?.promoCurrency && nextPromo.promoCurrency !== 'ALL' && nextPromo.promoCurrency !== newCurr) {
+      promoNoticeLine = {
+        text: `Notice: Cleared promo '${nextPromo.code}' (locked to ${nextPromo.promoCurrency}).`,
+        type: 'output',
+      };
+      nextPromo = null;
+    }
+
+    const updatedSession = { ...session, currency: newCurr, appliedPromo: nextPromo };
     return {
-      lines: [{ text: `✓ Switched active currency to ${newCurr}`, type: 'success' }],
+      lines: [
+        { text: `✓ Switched active currency to ${newCurr}`, type: 'success' },
+        ...(promoNoticeLine ? [promoNoticeLine] : []),
+      ],
       nextSession: updatedSession,
     };
   }
@@ -607,12 +621,18 @@ export async function handleTerminalScopeCommand(
         session.currency
       );
 
+      const postBundleSubtotal = Math.max(
+        0,
+        quote.grossTotal -
+          (session.currency === 'INR' ? quote.bundleDiscountAmountINR : quote.bundleDiscountAmountUSD)
+      );
+
       const res = await fetch('/api/scoping/validate-promo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: promoCode,
-          subtotal: quote.grossTotal,
+          subtotal: postBundleSubtotal,
           currency: session.currency,
         }),
       });
@@ -633,6 +653,7 @@ export async function handleTerminalScopeCommand(
           discountValue: data.discountValue,
           discountAmountINR: data.discountAmountINR,
           discountAmountUSD: data.discountAmountUSD,
+          promoCurrency: data.promoCurrency,
         },
       };
 
@@ -641,9 +662,14 @@ export async function handleTerminalScopeCommand(
           ? `₹${data.discountAmountINR?.toLocaleString('en-IN')}`
           : `$${data.discountAmountUSD?.toLocaleString('en-US')}`;
 
+      const effectMsg =
+        data.discountType === 'fixed_price'
+          ? `Fixed Total: ${session.currency === 'INR' ? `₹${Number(data.discountValue).toLocaleString('en-IN')}` : `$${Number(data.discountValue).toLocaleString('en-US')}`} (Savings: -${discountStr})`
+          : `Discount: -${discountStr}`;
+
       return {
         lines: [
-          { text: `✓ Promo code [${data.code}] applied! Discount: -${discountStr}`, type: 'success' },
+          { text: `✓ Promo code [${data.code}] applied! ${effectMsg}`, type: 'success' },
           { text: `Type 'cart' to inspect updated ledger.`, type: 'output' },
         ],
         nextSession: updatedSession,

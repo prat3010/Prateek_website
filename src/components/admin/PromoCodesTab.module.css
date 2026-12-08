@@ -403,3 +403,22 @@
     justify-content: center;
   }
 }
+
+.warningBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--badge-draft-bg);
+  border: 1px solid var(--badge-draft-border);
+  color: var(--badge-draft-text);
+  font-size: 12px;
+}
+
+.redemptionsSection {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

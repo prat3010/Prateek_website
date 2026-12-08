@@ -69,6 +69,26 @@ export function formatMoney(amount: number, currency: Currency): string {
   return currency === 'INR' ? `₹${formatted}` : `$${formatted}`;
 }
 
+/** Formats promo badge summary consistently across scoping, cart, dashboard, and admin. */
+export function formatPromoEffectLabel(promo: PromoDiscountInfo, currency: Currency): string {
+  if (promo.discountType === 'percentage') {
+    return `-${promo.discountValue}%`;
+  }
+  if (promo.discountType === 'fixed_price') {
+    const targetCurr: Currency = promo.promoCurrency === 'USD' ? 'USD' : promo.promoCurrency === 'INR' ? 'INR' : currency;
+    const rawTarget = Math.max(0, Math.round(Number(promo.discountValue) || 0));
+    const displayTarget =
+      targetCurr === currency
+        ? rawTarget
+        : currency === 'INR'
+          ? Math.round(rawTarget * getSettlementFxRate())
+          : Math.round(rawTarget / getSettlementFxRate());
+    return `Fixed total ${formatMoney(displayTarget, currency)}`;
+  }
+  const amount = currency === 'INR' ? promo.discountAmountINR : promo.discountAmountUSD;
+  return `-${formatMoney(amount, currency)}`;
+}
+
 /** Full dual-currency display (primary currency first). */
 export function formatPricePair(inr: number, usd: number, currency: Currency): string {
   const inrStr = `₹${inr.toLocaleString('en-IN')}`;
@@ -95,12 +115,82 @@ export function resolveDefaultCurrency(region?: string | null | undefined): Curr
   return 'INR';
 }
 
+export type PromoCurrency = 'ALL' | 'INR' | 'USD';
+
 export interface PromoDiscountInfo {
   code: string;
-  discountType: 'percentage' | 'fixed';
+  discountType: 'percentage' | 'fixed' | 'fixed_price';
   discountValue: number;
   discountAmountINR: number;
   discountAmountUSD: number;
+  promoCurrency?: PromoCurrency;
+}
+
+/**
+ * Computes canonical INR & USD promo discounts against post-bundle subtotals.
+ * Reused across calcQuote, calcQuickServiceQuote, recalculateCanonicalScopeQuote,
+ * and server promo validation so client and server quotes never diverge.
+ */
+export function computePromoDiscount(
+  baseAfterBundleINR: number,
+  baseAfterBundleUSD: number,
+  promo: PromoDiscountInfo | null | undefined,
+  fxRate: number = getSettlementFxRate(),
+): { discountINR: number; discountUSD: number } {
+  const safeBaseINR = Math.max(0, Math.round(Number(baseAfterBundleINR) || 0));
+  const safeBaseUSD = Math.max(0, Math.round(Number(baseAfterBundleUSD) || 0));
+  if (!promo) return { discountINR: 0, discountUSD: 0 };
+
+  const numericValue = Number(promo.discountValue);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return { discountINR: 0, discountUSD: 0 };
+  }
+
+  const safeFx = Number.isFinite(fxRate) && fxRate > 0 ? fxRate : USD_TO_INR_RATE;
+
+  if (promo.discountType === 'percentage') {
+    const cappedPct = Math.min(100, Math.max(0, numericValue));
+    return {
+      discountINR: Math.min(safeBaseINR, Math.round((safeBaseINR * cappedPct) / 100)),
+      discountUSD: Math.min(safeBaseUSD, Math.round((safeBaseUSD * cappedPct) / 100)),
+    };
+  }
+
+  if (promo.discountType === 'fixed_price') {
+    const targetINR =
+      promo.promoCurrency === 'USD'
+        ? Math.max(0, Math.round(Math.round(numericValue) * safeFx))
+        : Math.max(0, Math.round(numericValue));
+    const targetUSD =
+      promo.promoCurrency === 'USD'
+        ? Math.max(0, Math.round(numericValue))
+        : Math.max(0, Math.round(targetINR / safeFx));
+
+    return {
+      discountINR: Math.max(0, safeBaseINR - targetINR),
+      discountUSD: Math.max(0, safeBaseUSD - targetUSD),
+    };
+  }
+
+  // 'fixed' off: honor explicit stored INR/USD values when present (including intentional 0),
+  // otherwise derive safely from promoCurrency without ever exceeding the base total.
+  const rawINR =
+    typeof promo.discountAmountINR === 'number' && Number.isFinite(promo.discountAmountINR)
+      ? Math.round(promo.discountAmountINR)
+      : promo.promoCurrency === 'USD'
+        ? Math.round(numericValue * safeFx)
+        : Math.round(numericValue);
+  const rawUSD =
+    typeof promo.discountAmountUSD === 'number' && Number.isFinite(promo.discountAmountUSD)
+      ? Math.round(promo.discountAmountUSD)
+      : promo.promoCurrency === 'USD'
+        ? Math.round(numericValue)
+        : Math.round(numericValue / safeFx);
+
+  return {
+    discountINR: Math.min(safeBaseINR, Math.max(0, rawINR)),
+    discountUSD: Math.min(safeBaseUSD, Math.max(0, rawUSD)),
+  };
 }
 
 export type PaymentStructure = '50/50' | '40/30/30';
@@ -260,21 +350,11 @@ export function calcQuote(
   const bundleDiscountAmountUSD = Math.round((featuresUSD * bundleDiscountPercent) / 100);
 
   // Promo Code Discount Calculation
-  let promoDiscountAmountINR = 0;
-  let promoDiscountAmountUSD = 0;
   const promo = selection.promoCode ?? null;
-
-  if (promo) {
-    if (promo.discountType === 'percentage') {
-      const baseAfterBundleINR = Math.max(0, grossTotalINR - bundleDiscountAmountINR);
-      const baseAfterBundleUSD = Math.max(0, grossTotalUSD - bundleDiscountAmountUSD);
-      promoDiscountAmountINR = Math.round((baseAfterBundleINR * promo.discountValue) / 100);
-      promoDiscountAmountUSD = Math.round((baseAfterBundleUSD * promo.discountValue) / 100);
-    } else if (promo.discountType === 'fixed') {
-      promoDiscountAmountINR = promo.discountAmountINR ?? promo.discountValue;
-      promoDiscountAmountUSD = promo.discountAmountUSD ?? promo.discountValue;
-    }
-  }
+  const baseAfterBundleINR = Math.max(0, grossTotalINR - bundleDiscountAmountINR);
+  const baseAfterBundleUSD = Math.max(0, grossTotalUSD - bundleDiscountAmountUSD);
+  const { discountINR: promoDiscountAmountINR, discountUSD: promoDiscountAmountUSD } =
+    computePromoDiscount(baseAfterBundleINR, baseAfterBundleUSD, promo);
 
   const netTotalINR = Math.max(0, grossTotalINR - bundleDiscountAmountINR - promoDiscountAmountINR);
   const netTotalUSD = Math.max(0, grossTotalUSD - bundleDiscountAmountUSD - promoDiscountAmountUSD);
@@ -404,20 +484,65 @@ export function packageTotals(
 }
 
 /**
- * Calculate total for selected quick services (simple sum, no engine/brand/care).
+ * Calculate total for selected quick services (no engine/brand/care),
+ * supporting percentage, fixed, and fixed_price promo overrides uniformly.
  */
 export function calcQuickServiceQuote(
   quickServices: QuickServiceItem[],
   selectedIds: string[],
   currency: Currency,
-): { total: number; totalINR: number; totalUSD: number; items: QuickServiceItem[] } {
-  const items = quickServices.filter(s => selectedIds.includes(s.id));
-  const totalINR = items.reduce((sum, s) => sum + s.priceINR, 0);
-  const totalUSD = items.reduce((sum, s) => sum + s.priceUSD, 0);
+  promoCode?: PromoDiscountInfo | null,
+  paymentStructure?: PaymentStructure | string,
+): {
+  total: number;
+  totalINR: number;
+  totalUSD: number;
+  grossTotal: number;
+  grossTotalINR: number;
+  grossTotalUSD: number;
+  promoDiscount: PromoDiscountInfo | null;
+  promoDiscountAmountINR: number;
+  promoDiscountAmountUSD: number;
+  netTotal: number;
+  netTotalINR: number;
+  netTotalUSD: number;
+  deposit: number;
+  depositINR: number;
+  depositUSD: number;
+  balance: number;
+  balanceINR: number;
+  balanceUSD: number;
+  items: QuickServiceItem[];
+} {
+  const items = quickServices.filter((s) => selectedIds.includes(s.id));
+  const grossTotalINR = items.reduce((sum, s) => sum + s.priceINR, 0);
+  const grossTotalUSD = items.reduce((sum, s) => sum + s.priceUSD, 0);
+  const promo = promoCode ?? null;
+  const { discountINR: promoDiscountAmountINR, discountUSD: promoDiscountAmountUSD } =
+    computePromoDiscount(grossTotalINR, grossTotalUSD, promo);
+  const netTotalINR = Math.max(0, grossTotalINR - promoDiscountAmountINR);
+  const netTotalUSD = Math.max(0, grossTotalUSD - promoDiscountAmountUSD);
+  const breakdown = calculateMilestoneBreakdown(netTotalINR, netTotalUSD, currency, paymentStructure);
+
   return {
-    total: currency === 'INR' ? totalINR : totalUSD,
-    totalINR,
-    totalUSD,
+    total: currency === 'INR' ? netTotalINR : netTotalUSD,
+    totalINR: netTotalINR,
+    totalUSD: netTotalUSD,
+    grossTotal: currency === 'INR' ? grossTotalINR : grossTotalUSD,
+    grossTotalINR,
+    grossTotalUSD,
+    promoDiscount: promo,
+    promoDiscountAmountINR,
+    promoDiscountAmountUSD,
+    netTotal: currency === 'INR' ? netTotalINR : netTotalUSD,
+    netTotalINR,
+    netTotalUSD,
+    deposit: breakdown.deposit,
+    depositINR: breakdown.depositINR,
+    depositUSD: breakdown.depositUSD,
+    balance: breakdown.balance,
+    balanceINR: breakdown.balanceINR,
+    balanceUSD: breakdown.balanceUSD,
     items,
   };
 }
@@ -916,7 +1041,10 @@ export function calculateChangeOrderDelta(
         (b) => b.id.toLowerCase() === rawBrand.toLowerCase() || b.label.toLowerCase() === rawBrand.toLowerCase()
       ) || activeCatalog.brandAssets[0];
 
-    const promo = input.promoCode ?? input.snapshot?.promoCode ?? null;
+    // Fixed-price overrides cap the initial contracted package only; post-deposit Change Order
+    // add-ons are billed at standard catalog (or percentage/fixed-off) rates.
+    const rawPromo = input.promoCode ?? input.snapshot?.promoCode ?? null;
+    const promo = rawPromo?.discountType === 'fixed_price' ? null : rawPromo;
     const beforeQuote = calcQuote(
       enginesWithSnapshot,
       mergedFeatures,
@@ -1024,25 +1152,15 @@ export function recalculateCanonicalScopeQuote(
     const matchedQuickIds = matchedQuickItems.map((qs) => qs.id);
 
     if (matchedQuickIds.length > 0) {
-      const qQuote = calcQuickServiceQuote(quickServices, matchedQuickIds, 'INR');
-      const grossINR = qQuote.totalINR;
-      const grossUSD = qQuote.totalUSD;
       const promo = input.promoCode ?? null;
-      let promoDiscountAmountINR = 0;
-      let promoDiscountAmountUSD = 0;
+      const qQuote = calcQuickServiceQuote(quickServices, matchedQuickIds, 'INR', promo);
+      const grossINR = qQuote.grossTotalINR;
+      const grossUSD = qQuote.grossTotalUSD;
+      const promoDiscountAmountINR = qQuote.promoDiscountAmountINR;
+      const promoDiscountAmountUSD = qQuote.promoDiscountAmountUSD;
 
-      if (promo) {
-        if (promo.discountType === 'percentage') {
-          promoDiscountAmountINR = Math.round((grossINR * promo.discountValue) / 100);
-          promoDiscountAmountUSD = Math.round((grossUSD * promo.discountValue) / 100);
-        } else if (promo.discountType === 'fixed') {
-          promoDiscountAmountINR = promo.discountAmountINR ?? promo.discountValue;
-          promoDiscountAmountUSD = promo.discountAmountUSD ?? promo.discountValue;
-        }
-      }
-
-      const netINR = Math.max(0, grossINR - promoDiscountAmountINR);
-      const netUSD = Math.max(0, grossUSD - promoDiscountAmountUSD);
+      const netINR = qQuote.netTotalINR;
+      const netUSD = qQuote.netTotalUSD;
       const breakdown = calculateMilestoneBreakdown(netINR, netUSD, 'INR');
 
       const quickQuoteResult: QuoteResult = {

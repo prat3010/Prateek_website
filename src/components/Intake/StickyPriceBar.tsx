@@ -58,7 +58,11 @@ export function StickyPriceBar({
           {hasDiscount ? (
             <span className={styles.discountBadge}>
               <Sparkles size={11} />
-              {totalCost.bundleDiscountPercent && totalCost.bundleDiscountPercent > 0 ? `${totalCost.bundleDiscountPercent}% Bundle Active` : 'Promo Active'}
+              {totalCost.bundleDiscountPercent && totalCost.bundleDiscountPercent > 0 && totalCost.promoDiscount
+                ? `${totalCost.bundleDiscountPercent}% Bundle + ${totalCost.promoDiscount.code}`
+                : totalCost.bundleDiscountPercent && totalCost.bundleDiscountPercent > 0
+                  ? `${totalCost.bundleDiscountPercent}% Bundle Active`
+                  : `${totalCost.promoDiscount?.code || 'Promo'} Active`}
             </span>
           ) : null}
           <button

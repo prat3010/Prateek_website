@@ -358,8 +358,9 @@ NODES = {
 
 - **Endpoint:** `POST /api/client/create-razorpay-order`
 - **Security:** Verified Supabase Session Token (`sessionVerify.ts`)
-- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json`, applies promo code, calculates exact 50% deposit amount.
-- **Output:** `{ orderId, amount, currency, keyId, clientScopeId }`
+- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier, live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount.
+- **Zero-Cost Settlement:** When a verified promo reduces the payable milestone to zero and SOW is signed, settles idempotently (`zeroCostSettled: true`), writes a zero-amount paid invoice, and calls `redeem_promo_code(..., source: 'zero_cost')`.
+- **Output:** `{ orderId, amount, currency, keyId, clientScopeId }` or `{ zeroCostSettled: true, invoiceNumber, scopeCode, currency, amount: 0 }`
 
 ---
 
@@ -529,14 +530,15 @@ NODES = {
 
 - **Endpoint:** `POST /api/webhooks/razorpay`
 - **Path:** `src/app/api/webhooks/razorpay/route.ts`
-- **Security:** Verifies `x-razorpay-signature` header using `RAZORPAY_WEBHOOK_SECRET`
-- **Events Handled:** `payment.captured`, `payment.failed`, `subscription.charged`, `subscription.cancelled`
+- **Security:** Verifies `x-razorpay-signature` header using `RAZORPAY_WEBHOOK_SECRET`, deduplicates via `processed_webhooks` (releasing claims on settlement failures), and enforces atomic compare-and-set (`deposit_paid = false -> true`) before recording `redeem_promo_code(..., source: 'webhook')`.
+- **Events Handled:** `payment.captured`, `order.paid`, `payment.failed`, `subscription.charged`, `subscription.cancelled`
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
 - [14_Razorpay_Payments_and_Invoicing](../14_Razorpay_Payments_and_Invoicing.md)
 - [Schema: invoices](Schema_invoices.md)
+- [Schema: promo_codes](Schema_promo_codes.md)
 - [Engine: Digital SOW Escrow Freeze](Engine_Digital_SOW_Escrow_Freeze.md)
 """,
 
@@ -1393,30 +1395,57 @@ CREATE TABLE IF NOT EXISTS invoices (
 - [Engine: Digital SOW Escrow Freeze](Engine_Digital_SOW_Escrow_Freeze.md)
 """,
 
-    "Schema_promo_codes.md": """# Schema: `promo_codes`
+    "Schema_promo_codes.md": """# Schema: `promo_codes` & `promo_redemptions`
 
-#db #ecommerce #cpq #marketing
+#db #ecommerce #cpq #marketing #promo
 
-> **Dynamic Discount & Campaign Allocation Engine.**
+> **Service-role-protected promotional discount, fixed-price override, and atomic redemption ledger.**
 
-## 📊 PostgreSQL Table Definition
+## 📊 PostgreSQL Table Definitions
 ```sql
 CREATE TABLE IF NOT EXISTS promo_codes (
-    code TEXT PRIMARY KEY,
-    discount_percentage NUMERIC(5, 2) NOT NULL,
-    max_uses INT DEFAULT 10,
-    times_used INT DEFAULT 0,
-    valid_until TIMESTAMPTZ,
-    applicable_engines TEXT[] DEFAULT '{"landing","multipage","saas"}',
-    is_active BOOLEAN DEFAULT TRUE
+  code VARCHAR(50) PRIMARY KEY CHECK (code = UPPER(TRIM(code)) AND code ~ '^[A-Z0-9_-]{3,50}$'),
+  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed', 'fixed_price')),
+  discount_value NUMERIC NOT NULL CHECK (discount_value > 0),
+  currency VARCHAR(10) DEFAULT 'ALL' CHECK (currency IN ('ALL', 'INR', 'USD')),
+  max_uses INTEGER DEFAULT NULL CHECK (max_uses IS NULL OR max_uses >= 1),
+  used_count INTEGER DEFAULT 0 CHECK (used_count >= 0),
+  is_active BOOLEAN DEFAULT TRUE,
+  expires_at TIMESTAMPTZ DEFAULT NULL,
+  partner_id VARCHAR(100) DEFAULT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CHECK (discount_type <> 'percentage' OR discount_value <= 100),
+  CHECK (discount_type NOT IN ('fixed', 'fixed_price') OR currency IN ('INR', 'USD'))
+);
+
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  promo_code TEXT NOT NULL,
+  scope_id UUID REFERENCES client_scopes(id) ON DELETE SET NULL,
+  scope_code TEXT,
+  client_email TEXT,
+  playground_order_id UUID REFERENCES playground_orders(id) ON DELETE SET NULL,
+  currency TEXT NOT NULL DEFAULT 'INR',
+  discount_amount_inr NUMERIC NOT NULL DEFAULT 0,
+  discount_amount_usd NUMERIC NOT NULL DEFAULT 0,
+  commission_amount NUMERIC NOT NULL DEFAULT 0,
+  source TEXT NOT NULL CHECK (source IN ('webhook', 'admin', 'playground', 'zero_cost')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 ```
+
+- **RPC:** `public.redeem_promo_code(...)` (`SECURITY DEFINER SET search_path = ''`, granted strictly to `service_role`) atomically increments `used_count` under `used_count < max_uses` and writes an idempotent `promo_redemptions` row enforced by partial unique indexes on `scope_id` and `playground_order_id`.
+- **Lead Tracking:** `intake_leads.promo_code` captures unauthenticated draft promo codes for `/admin` leads visibility.
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
 - [25_SOTA_Scoping_Engine_PRD](../25_SOTA_Scoping_Engine_PRD.md)
+- [API: scoping/validate-promo](API_scoping_validate_promo.md)
+- [API: admin/promo-codes](API_admin_promo_codes.md)
 - [API: client/create-razorpay-order](API_client_create_razorpay_order.md)
+- [API: webhooks/razorpay](API_webhooks_razorpay.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
 """,
 

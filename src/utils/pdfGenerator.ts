@@ -2,7 +2,7 @@ import React from 'react';
 import { pdf, type DocumentProps } from '@react-pdf/renderer';
 import type { ResumeData } from '../data/resume';
 import type { Persona } from '../lib/skills';
-import type { Currency, PaymentStructure } from '@/lib/pricing';
+import type { Currency, PaymentStructure, PromoDiscountInfo } from '@/lib/pricing';
 import { ScopingBriefPDF } from '@/components/pdf/ScopingBriefPDF';
 import { ProposalExecutiveBriefPDF } from '@/components/pdf/ProposalExecutiveBriefPDF';
 import { DeveloperResumePDF } from '@/components/pdf/DeveloperResumePDF';
@@ -44,6 +44,14 @@ export interface QuestionnaireData {
   paymentStructure?: PaymentStructure | string;
   totalBuildCostINR?: number;
   totalBuildCostUSD?: number;
+  grossTotalINR?: number;
+  grossTotalUSD?: number;
+  bundleDiscountPercent?: number;
+  bundleDiscountAmountINR?: number;
+  bundleDiscountAmountUSD?: number;
+  promoCode?: PromoDiscountInfo | null;
+  promoDiscountAmountINR?: number;
+  promoDiscountAmountUSD?: number;
   additionalNotes?: string;
 }
 

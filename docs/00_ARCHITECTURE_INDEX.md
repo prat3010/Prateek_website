@@ -203,7 +203,7 @@
 | `Schema_project_files` | **Schema: `project_files`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_project_files.md](architecture_nodes/Schema_project_files.md) |
 | `Schema_project_messages` | **Schema: `project_messages`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/Schema_project_messages.md](architecture_nodes/Schema_project_messages.md) |
 | `Schema_projects` | **Schema: `projects` (Portfolio Work)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_projects.md](architecture_nodes/Schema_projects.md) |
-| `Schema_promo_codes` | **Schema: `promo_codes`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_promo_codes.md](architecture_nodes/Schema_promo_codes.md) |
+| `Schema_promo_codes` | **Schema: `promo_codes` & `promo_redemptions`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_promo_codes.md](architecture_nodes/Schema_promo_codes.md) |
 | `Schema_rag_tenants` | **Schema: `rag_tenants` (Multi-Tenant Workspaces)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_rag_tenants.md](architecture_nodes/Schema_rag_tenants.md) |
 | `Schema_retriever_inference_logs` | **Schema: `inference_logs` & `chat_feedback`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_retriever_inference_logs.md](architecture_nodes/Schema_retriever_inference_logs.md) |
 | `Schema_skills` | **Schema: `skills` & `certificates`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_skills.md](architecture_nodes/Schema_skills.md) |

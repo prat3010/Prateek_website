@@ -480,6 +480,9 @@ export default function IntakeForm({
               quickQuote={quickQuote}
               currency={currency}
               user={user}
+              promoCode={appliedPromo}
+              onApplyPromo={applyPromoCode}
+              onRemovePromo={removePromoCode}
               submitting={submitting}
               generatingPdf={generatingPdf}
               errorMsg={errorMsg}
@@ -650,6 +653,9 @@ export default function IntakeForm({
                     agreedToTermsError={(submitted || submitAttempted) && !formData.agreedToTerms}
                     stepHeadingRef={stepHeadingRef}
                     user={user}
+                    promoCode={appliedPromo}
+                    onApplyPromo={applyPromoCode}
+                    onRemovePromo={removePromoCode}
                   />
                 )}
 

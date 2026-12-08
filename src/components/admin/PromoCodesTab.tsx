@@ -15,7 +15,7 @@ import styles from './PromoCodesTab.module.css';
 
 interface PromoCodeRow {
   code: string;
-  discount_type: 'percentage' | 'fixed';
+  discount_type: 'percentage' | 'fixed' | 'fixed_price';
   discount_value: number;
   currency: 'ALL' | 'INR' | 'USD';
   max_uses: number | null;
@@ -25,6 +25,19 @@ interface PromoCodeRow {
   partner_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface PromoRedemptionRow {
+  id: string;
+  promo_code: string;
+  scope_code: string | null;
+  client_email: string | null;
+  currency: string;
+  discount_amount_inr: number;
+  discount_amount_usd: number;
+  commission_amount: number;
+  source: string;
+  created_at: string;
 }
 
 interface PromoCodesTabProps {
@@ -85,6 +98,11 @@ function statusOf(row: PromoCodeRow): { label: string; tone: 'active' | 'inactiv
 
 function discountLabel(row: PromoCodeRow): string {
   if (row.discount_type === 'percentage') return `${row.discount_value}% off`;
+  if (row.discount_type === 'fixed_price') {
+    return row.currency === 'USD'
+      ? `Set total to $${row.discount_value.toLocaleString('en-US')}`
+      : `Set total to ₹${row.discount_value.toLocaleString('en-IN')}`;
+  }
   if (row.currency === 'INR') return `₹${row.discount_value.toLocaleString('en-IN')} off`;
   if (row.currency === 'USD') return `$${row.discount_value.toLocaleString('en-US')} off`;
   return `${row.discount_value.toLocaleString('en-IN')} off`;
@@ -103,6 +121,7 @@ function expiryLabel(iso: string | null): string {
 
 export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
   const [rows, setRows] = useState<PromoCodeRow[]>([]);
+  const [redemptions, setRedemptions] = useState<PromoRedemptionRow[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingCode, setEditingCode] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -129,6 +148,7 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
         return;
       }
       setRows(Array.isArray(data?.promoCodes) ? data.promoCodes : []);
+      setRedemptions(Array.isArray(data?.recentRedemptions) ? data.recentRedemptions : []);
     } catch {
       setError('Network error while loading promo codes.');
     } finally {
@@ -250,9 +270,22 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
   const valueLabel =
     form.discountType === 'percentage'
       ? 'Discount (%)'
-      : form.currency === 'USD'
-        ? 'Discount (USD)'
-        : 'Discount (INR)';
+      : form.discountType === 'fixed_price'
+        ? form.currency === 'USD'
+          ? 'Fixed Total (USD)'
+          : 'Fixed Total (INR)'
+        : form.currency === 'USD'
+          ? 'Discount (USD)'
+          : 'Discount (INR)';
+
+  const numericDiscountInput = Number(form.discountValue);
+  const showsHighDiscountWarning =
+    (form.discountType === 'percentage' && numericDiscountInput >= 50) ||
+    (form.discountType === 'fixed_price' &&
+      Number.isFinite(numericDiscountInput) &&
+      numericDiscountInput > 0 &&
+      numericDiscountInput <= 100 &&
+      form.maxUses.trim() === '');
 
   return (
     <section className={styles.panel} aria-label="Promo code management">
@@ -338,15 +371,21 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
             <select
               className={styles.select}
               value={form.discountType}
-              onChange={(event) =>
+              onChange={(event) => {
+                const nextType = event.target.value as DiscountType;
                 setForm((current) => ({
                   ...current,
-                  discountType: event.target.value as DiscountType,
-                }))
-              }
+                  discountType: nextType,
+                  currency:
+                    (nextType === 'fixed' || nextType === 'fixed_price') && current.currency === 'ALL'
+                      ? 'INR'
+                      : current.currency,
+                }));
+              }}
             >
-              <option value="percentage">Percentage</option>
-              <option value="fixed">Fixed amount</option>
+              <option value="percentage">Percentage (% off)</option>
+              <option value="fixed">Fixed discount off</option>
+              <option value="fixed_price">Fixed total (Set payable price)</option>
             </select>
           </label>
 
@@ -360,7 +399,13 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
               step={form.discountType === 'percentage' ? '0.01' : '1'}
               value={form.discountValue}
               onChange={(event) => setForm((current) => ({ ...current, discountValue: event.target.value }))}
-              placeholder={form.discountType === 'percentage' ? '10' : '5000'}
+              placeholder={
+                form.discountType === 'percentage'
+                  ? '10'
+                  : form.discountType === 'fixed_price'
+                    ? '5'
+                    : '5000'
+              }
               required
             />
           </label>
@@ -374,7 +419,12 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
                 setForm((current) => ({ ...current, currency: event.target.value as PromoCurrency }))
               }
             >
-              <option value="ALL">All currencies</option>
+              <option
+                value="ALL"
+                disabled={form.discountType === 'fixed' || form.discountType === 'fixed_price'}
+              >
+                All currencies {form.discountType !== 'percentage' ? '(% only)' : ''}
+              </option>
               <option value="INR">INR only</option>
               <option value="USD">USD only</option>
             </select>
@@ -424,9 +474,20 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
           </label>
         </div>
 
+        {showsHighDiscountWarning && (
+          <div className={styles.warningBanner} role="status">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>
+              High-impact discount without a max-uses cap — set <strong>Maximum uses</strong> or an expiry date for live INR 5 payment tests so codes stay strictly private.
+            </span>
+          </div>
+        )}
+
         <div className={styles.formFooter}>
           <span className={styles.hint}>
-            Percentage value: 10 means 10% off. Fixed value is in the selected currency.
+            {form.discountType === 'fixed_price'
+              ? 'Fixed total: overrides final project price (e.g. 5 sets INR 5 total -> INR 3 deposit + INR 2 balance in 50/50).'
+              : 'Percentage: % off post-bundle subtotal. Fixed discount: subtracts an INR/USD amount.'}
           </span>
           <button type="submit" className={styles.primaryBtn} disabled={isSaving}>
             {isSaving ? (
@@ -491,6 +552,32 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
           })
         )}
       </div>
+      {redemptions.length > 0 && (
+        <div className={styles.redemptionsSection}>
+          <h3 className={styles.formTitle}>Recent Verified Redemptions ({redemptions.length})</h3>
+          <div className={styles.list}>
+            {redemptions.slice(0, 15).map((item) => (
+              <div key={item.id} className={styles.row}>
+                <div className={styles.rowMain}>
+                  <span className={styles.code}>
+                    {item.promo_code} {item.scope_code ? `→ #${item.scope_code}` : ''}
+                  </span>
+                  <span className={styles.meta}>
+                    {item.client_email || 'Anonymous'} · {item.source} ·{' '}
+                    {item.currency === 'USD'
+                      ? `-$${Number(item.discount_amount_usd || 0).toLocaleString('en-US')}`
+                      : `-₹${Number(item.discount_amount_inr || 0).toLocaleString('en-IN')}`}
+                    {Number(item.commission_amount) > 0
+                      ? ` · Partner comm: ${Number(item.commission_amount).toLocaleString()}`
+                      : ''}{' '}
+                    · {new Date(item.created_at).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

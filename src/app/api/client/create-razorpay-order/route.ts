@@ -4,6 +4,7 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { calculateInvoiceTotals, SELLER_CONFIG } from '@/lib/invoicing';
 import { createRazorpayOrderSchema, isScopeCommerciallyLocked } from '@/lib/clientOrder';
 import {
+  buildPricingSnapshot,
   calculateMilestoneBreakdown,
   getSettlementFxRate,
   normalizePaymentStructure,
@@ -11,6 +12,7 @@ import {
   type PromoDiscountInfo,
 } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
+import { recordPromoRedemptionServer, validatePromoCodeServer } from '@/lib/promo';
 
 function getInternationalPaymentPayload(isUSD: boolean) {
   if (!isUSD || !SELLER_CONFIG.internationalPayment?.achAccount) {
@@ -184,6 +186,7 @@ export async function POST(req: Request) {
       payment_structure?: string;
       signed_at?: string | null;
       sow_hash?: string | null;
+      onboarding_checklist?: Record<string, unknown>;
       deposit_paid?: boolean;
       beta_paid?: boolean;
       balance_paid?: boolean;
@@ -297,6 +300,44 @@ export async function POST(req: Request) {
       (scope.metadata?.appliedPromoCode as PromoDiscountInfo | undefined) ??
       null;
 
+    // Re-validate stored promo against live promo_codes before issuing unpaid scope payment orders
+    let verifiedPromo: PromoDiscountInfo | null = storedPromo;
+    if (!scope.deposit_paid && storedPromo?.code) {
+      const grossCanonical = recalculateCanonicalScopeQuote(
+        {
+          baseEngineTitle: scope.base_engine,
+          selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
+          brandAssetOption: scope.brand_asset,
+          maintenancePlan: scope.maintenance_plan,
+          promoCode: null,
+          fallbackINR: Number(scope.total_cost_inr || 0),
+          fallbackUSD: Number(scope.total_cost_usd || 0),
+        },
+        catalog
+      );
+      const postBundleSubtotal = isUSD
+        ? (grossCanonical.grossTotalUSD ?? grossCanonical.totalUSD)
+        : (grossCanonical.grossTotalINR ?? grossCanonical.totalINR);
+
+      const livePromoCheck = await validatePromoCodeServer({
+        code: storedPromo.code,
+        currency: isUSD ? 'USD' : 'INR',
+        subtotal: postBundleSubtotal,
+      });
+
+      if (!livePromoCheck.valid) {
+        return NextResponse.json(
+          {
+            error: livePromoCheck.error,
+            code: 'PROMO_NO_LONGER_VALID',
+            promoCode: storedPromo.code,
+          },
+          { status: 409 }
+        );
+      }
+      verifiedPromo = livePromoCheck.promo;
+    }
+
     // Recalculate canonical quote from the active catalog for drafts and drift detection
     const canonical = recalculateCanonicalScopeQuote(
       {
@@ -304,7 +345,7 @@ export async function POST(req: Request) {
         selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
         brandAssetOption: scope.brand_asset,
         maintenancePlan: scope.maintenance_plan,
-        promoCode: storedPromo,
+        promoCode: verifiedPromo,
         fallbackINR: Number(scope.total_cost_inr || 0),
         fallbackUSD: Number(scope.total_cost_usd || 0),
       },
@@ -341,18 +382,18 @@ export async function POST(req: Request) {
           // Non-blocking audit log
         }
       }
+    } else if (canonical.matched) {
+      verifiedInr = canonical.totalINR;
+      verifiedUsd = canonical.totalUSD;
     } else {
-      verifiedInr = canonical.matched
-        ? canonical.totalINR
-        : Number(scope.total_cost_inr || canonical.totalINR || 0);
-      verifiedUsd = canonical.matched
-        ? canonical.totalUSD
-        : Number(scope.total_cost_usd || canonical.totalUSD || 0);
+      verifiedInr = Number(scope.total_cost_inr || canonical.totalINR || 0);
+      verifiedUsd = Number(scope.total_cost_usd || canonical.totalUSD || 0);
     }
 
     const rawTotal = isUSD ? verifiedUsd : verifiedInr;
+    const hasVerifiedZeroPromo = Boolean(verifiedPromo && rawTotal === 0);
 
-    if (rawTotal <= 0) {
+    if (rawTotal <= 0 && !hasVerifiedZeroPromo) {
       return NextResponse.json({ error: 'Invalid scope cost amount.' }, { status: 400 });
     }
 
@@ -384,6 +425,159 @@ export async function POST(req: Request) {
       percentageText = isThreePart ? '40%' : '50%';
       milestoneName = `${percentageText} Scope Deposit & Development Lock`;
       itemDescription = `${percentageText} deposit lock for project scope ${scopeCode}`;
+    }
+
+    // Authenticated Zero-Cost Settlement (100% / zero-balance promo or zero residual final balance)
+    if (depositAmount <= 0 && verifiedPromo) {
+      const isSigned = Boolean(
+        scope.signed_at || scope.sow_hash || scope.onboarding_checklist?.sow_accepted
+      );
+      if (!isSigned) {
+        return NextResponse.json(
+          { error: 'Please accept and sign the Statement of Work before confirming your scope.' },
+          { status: 400 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const zeroSnapshot = canonical.quote
+        ? buildPricingSnapshot(canonical.quote, {
+            catalogVersion: catalog.version ?? 0,
+            catalogChecksum: catalog.checksum,
+          })
+        : undefined;
+
+      const scopeUpdateFields: Record<string, unknown> = isBetaPayment
+        ? {
+            beta_paid: true,
+            beta_amount_inr: 0,
+            beta_amount_usd: 0,
+            beta_paid_at: nowIso,
+            beta_payment_id: 'PROMO_ZERO_COST',
+            delivery_stage: 'staging',
+            status: 'Staging Beta Settled (Promo) — Ready for QA',
+            updated_at: nowIso,
+          }
+        : isBalancePayment
+          ? {
+              balance_paid: true,
+              is_fully_paid: true,
+              balance_amount_inr: 0,
+              balance_amount_usd: 0,
+              balance_paid_at: nowIso,
+              final_payment_id: 'PROMO_ZERO_COST',
+              delivery_stage: 'live',
+              status: 'Project Settled — Production Live',
+              updated_at: nowIso,
+            }
+          : {
+              deposit_paid: true,
+              beta_paid: true,
+              balance_paid: true,
+              is_fully_paid: true,
+              total_cost_inr: verifiedInr,
+              total_cost_usd: verifiedUsd,
+              ...(zeroSnapshot ? { pricing_snapshot: zeroSnapshot } : {}),
+              metadata: {
+                ...(scope.metadata || {}),
+                promoCode: verifiedPromo,
+              },
+              delivery_stage: 'engineering',
+              status: 'Zero-Cost Scope Confirmed — In Development',
+              updated_at: nowIso,
+            };
+
+      let settledError: { message?: string } | null = null;
+      let wonZeroRace = true;
+      if (scope.id) {
+        const updateQuery = supabase.from('client_scopes').update(scopeUpdateFields).eq('id', scope.id);
+        const lockCol = isBetaPayment ? 'beta_paid' : isBalancePayment ? 'balance_paid' : 'deposit_paid';
+        if (typeof (updateQuery as unknown as { eq?: unknown }).eq === 'function') {
+          const cas = (updateQuery as unknown as {
+            eq: (c: string, v: unknown) => {
+              select?: (cols: string) => Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>;
+            };
+          }).eq(lockCol, false);
+          const casRes = typeof cas.select === 'function'
+            ? await cas.select('id')
+            : await (cas as unknown as Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>);
+          settledError = casRes?.error ?? null;
+          if (Array.isArray(casRes?.data) && casRes.data.length === 0) {
+            wonZeroRace = false;
+          }
+        } else {
+          const res = await (updateQuery as unknown as Promise<{ error: { message?: string } | null }>);
+          settledError = res?.error ?? null;
+        }
+      }
+
+      if (settledError) {
+        return NextResponse.json({ error: 'Could not confirm zero-cost milestone settlement.' }, { status: 500 });
+      }
+
+      const invSuffix = isBetaPayment ? 'BETA' : isBalancePayment ? 'BAL' : 'ZERO';
+      const zeroInvoiceNumber = `INV-${scopeCode}-${invSuffix}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+
+      if (wonZeroRace) {
+        try {
+          await supabase.from('invoices').insert({
+            invoice_number: zeroInvoiceNumber,
+            scope_id: scope?.id || null,
+            client_id: scope?.client_id || null,
+            customer_name: scope?.company_name || 'Valued Client',
+            customer_email: clientEmail,
+            place_of_supply: 'Delhi',
+            is_gst: false,
+            line_items: [
+              {
+                name: `${milestoneName} (100% Promo: ${verifiedPromo.code})`,
+                description: itemDescription,
+                sac_hsn: '998314',
+                rate: 0,
+                quantity: 1,
+                tax_rate: 0,
+                tax_type: 'inclusive',
+              },
+            ],
+            tax_breakup: { cgst: 0, sgst: 0, igst: 0, total_tax: 0 },
+            milestone_name: milestoneName,
+            amount: 0,
+            currency: originalCurrency,
+            payment_status: 'paid',
+            razorpay_payment_id: 'PROMO_ZERO_COST',
+            paid_at: nowIso,
+            issue_date: nowIso,
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+        } catch (invErr) {
+          console.warn('Zero-cost invoice ledger insert warning:', invErr);
+        }
+
+        if (!isBetaPayment && !isBalancePayment && verifiedPromo.code) {
+          await recordPromoRedemptionServer({
+            supabaseClient: supabase,
+            code: verifiedPromo.code,
+            scopeId: scope?.id || null,
+            scopeCode,
+            clientEmail,
+            currency: originalCurrency,
+            discountAmountINR: verifiedPromo.discountAmountINR,
+            discountAmountUSD: verifiedPromo.discountAmountUSD,
+            source: 'zero_cost',
+          });
+        }
+      }
+
+      return NextResponse.json({
+        zeroCostSettled: true,
+        alreadySettled: !wonZeroRace,
+        invoiceNumber: zeroInvoiceNumber,
+        scopeCode,
+        currency: originalCurrency,
+        amount: 0,
+        message: 'Milestone confirmed at zero balance via promo code.',
+      });
     }
 
     // Support native USD if international cards/currency is enabled, with fallback to INR

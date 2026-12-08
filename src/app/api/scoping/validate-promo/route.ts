@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validatePromoCodeServer } from '@/lib/promo';
 import type { Currency } from '@/lib/pricing';
+import { applyRateLimitHeaders, checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = await checkRateLimit(req, {
+      scope: 'scoping_validate_promo',
+      limit: 20,
+      windowSeconds: 60,
+    });
+    if (!rl.success) {
+      return rateLimitResponse(rl);
+    }
+
     const body = await req.json();
     const rawCode = (body.code || '').trim().toUpperCase();
     const currency: Currency = body.currency === 'USD' ? 'USD' : 'INR';
@@ -16,21 +26,25 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.valid) {
-      return NextResponse.json(
-        { valid: false, error: result.error },
-        { status: result.status }
+      return applyRateLimitHeaders(
+        NextResponse.json({ valid: false, error: result.error }, { status: result.status }),
+        rl
       );
     }
 
-    return NextResponse.json({
-      valid: true,
-      code: result.promo.code,
-      discountType: result.promo.discountType,
-      discountValue: result.promo.discountValue,
-      discountAmountINR: result.promo.discountAmountINR,
-      discountAmountUSD: result.promo.discountAmountUSD,
-      partnerId: result.partnerId,
-    });
+    return applyRateLimitHeaders(
+      NextResponse.json({
+        valid: true,
+        code: result.promo.code,
+        discountType: result.promo.discountType,
+        discountValue: result.promo.discountValue,
+        discountAmountINR: result.promo.discountAmountINR,
+        discountAmountUSD: result.promo.discountAmountUSD,
+        promoCurrency: result.promo.promoCurrency || 'ALL',
+        partnerId: result.partnerId,
+      }),
+      rl
+    );
   } catch (err) {
     console.error('Error validating promo code:', err);
     return NextResponse.json(

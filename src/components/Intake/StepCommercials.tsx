@@ -29,6 +29,7 @@ import {
   type PaymentStructure,
   type PromoDiscountInfo,
 } from '@/lib/pricing';
+import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
 import type { User } from '@supabase/supabase-js';
 import styles from './intakeStyles';
 
@@ -82,6 +83,9 @@ interface StepCommercialsProps {
   agreedToTermsError?: boolean;
   stepHeadingRef?: React.RefObject<HTMLDivElement | null>;
   user?: User | null;
+  promoCode?: PromoDiscountInfo | null;
+  onApplyPromo?: (code: string) => Promise<ApplyPromoResult>;
+  onRemovePromo?: () => void;
 }
 
 export function StepCommercials({
@@ -104,6 +108,9 @@ export function StepCommercials({
   agreedToTermsError,
   stepHeadingRef,
   user,
+  promoCode,
+  onApplyPromo,
+  onRemovePromo,
 }: StepCommercialsProps) {
   const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const popoverTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -267,7 +274,8 @@ export function StepCommercials({
           <div className={`${styles.summaryRow} ${styles.summarySavingsRow}`}>
             <span className={styles.summarySavingsLabel}>
               <Sparkles size={13} className={styles.inlineIcon} />
-              PROMO CODE SAVINGS ({totalCost.promoDiscount.code || 'APPLIED'})
+              PROMO CODE SAVINGS ({totalCost.promoDiscount.code || 'APPLIED'}
+              {totalCost.promoDiscount.discountType === 'fixed_price' ? ' · Fixed Total' : ''})
             </span>
             <span className={styles.summarySavingsValue}>
               -{currency === 'INR' ? (
@@ -284,6 +292,18 @@ export function StepCommercials({
                 />
               )}
             </span>
+          </div>
+        )}
+
+        {onApplyPromo && onRemovePromo && (
+          <div className={styles.fieldMarginTop}>
+            <PromoCodeInlineBox
+              promoCode={promoCode ?? totalCost.promoDiscount ?? null}
+              currency={currency}
+              onApplyPromo={onApplyPromo}
+              onRemovePromo={onRemovePromo}
+              inputId="step4-promo-code"
+            />
           </div>
         )}
 

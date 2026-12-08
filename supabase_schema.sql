@@ -925,12 +925,14 @@ CREATE TABLE IF NOT EXISTS intake_leads (
   ip_hash TEXT,
   notes_internal TEXT DEFAULT '',
   chat_session_id TEXT,
-  chat_transcript JSONB DEFAULT '[]'::jsonb
+  chat_transcript JSONB DEFAULT '[]'::jsonb,
+  promo_code TEXT DEFAULT NULL
 );
 
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS ip_hash TEXT;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS chat_session_id TEXT;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS chat_transcript JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS promo_code TEXT DEFAULT NULL;
 ALTER TABLE intake_leads ENABLE ROW LEVEL SECURITY;
 -- Direct public reads/writes are disabled; all interactions go through service-role API routes.
 
@@ -939,6 +941,7 @@ CREATE INDEX IF NOT EXISTS idx_intake_leads_token ON intake_leads (draft_token);
 CREATE INDEX IF NOT EXISTS idx_intake_leads_status ON intake_leads (status);
 CREATE INDEX IF NOT EXISTS idx_intake_leads_created_at ON intake_leads (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_intake_leads_ip_hash ON intake_leads (ip_hash);
+CREATE INDEX IF NOT EXISTS idx_intake_leads_promo_code ON intake_leads (promo_code) WHERE promo_code IS NOT NULL;
 
 -- ============================================================
 -- 11. Lead Conversion & Scope Binding Stored Procedure
@@ -1273,24 +1276,57 @@ GRANT ALL ON contact_submissions TO service_role;
 -- 15. Scoping Promo Codes & Referral Engine (RSK-05)
 -- Zero public SELECT policies: validation occurs strictly server-side via service role client
 CREATE TABLE IF NOT EXISTS promo_codes (
-  code VARCHAR(50) PRIMARY KEY,
-  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed')),
-  discount_value NUMERIC NOT NULL,
-  currency VARCHAR(10) DEFAULT 'ALL',
-  max_uses INTEGER DEFAULT NULL,
-  used_count INTEGER DEFAULT 0,
+  code VARCHAR(50) PRIMARY KEY CHECK (code = UPPER(TRIM(code)) AND code ~ '^[A-Z0-9_-]{3,50}$'),
+  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percentage', 'fixed', 'fixed_price')),
+  discount_value NUMERIC NOT NULL CHECK (discount_value > 0),
+  currency VARCHAR(10) DEFAULT 'ALL' CHECK (currency IN ('ALL', 'INR', 'USD')),
+  max_uses INTEGER DEFAULT NULL CHECK (max_uses IS NULL OR max_uses >= 1),
+  used_count INTEGER DEFAULT 0 CHECK (used_count >= 0),
   is_active BOOLEAN DEFAULT TRUE,
   expires_at TIMESTAMPTZ DEFAULT NULL,
   partner_id VARCHAR(100) DEFAULT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CHECK (discount_type <> 'percentage' OR discount_value <= 100),
+  CHECK (discount_type NOT IN ('fixed', 'fixed_price') OR currency IN ('INR', 'USD'))
 );
 
 ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow service role full access promo_codes" ON promo_codes;
 CREATE POLICY "Allow service role full access promo_codes" ON promo_codes TO service_role USING (true) WITH CHECK (true);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_promo_codes_upper_code_unique ON promo_codes (UPPER(code));
 CREATE INDEX IF NOT EXISTS idx_promo_codes_upper ON promo_codes (UPPER(code));
+
+-- 15b. Promo Redemption Audit Ledger (service_role only)
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  promo_code TEXT NOT NULL,
+  scope_id UUID REFERENCES client_scopes(id) ON DELETE SET NULL,
+  scope_code TEXT,
+  client_email TEXT,
+  playground_order_id UUID REFERENCES playground_orders(id) ON DELETE SET NULL,
+  currency TEXT NOT NULL DEFAULT 'INR',
+  discount_amount_inr NUMERIC NOT NULL DEFAULT 0,
+  discount_amount_usd NUMERIC NOT NULL DEFAULT 0,
+  commission_amount NUMERIC NOT NULL DEFAULT 0,
+  source TEXT NOT NULL CHECK (source IN ('webhook', 'admin', 'playground', 'zero_cost')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+ALTER TABLE promo_redemptions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow service role full access promo_redemptions" ON promo_redemptions;
+CREATE POLICY "Allow service role full access promo_redemptions"
+  ON promo_redemptions TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON promo_redemptions FROM PUBLIC, anon, authenticated;
+GRANT ALL ON promo_redemptions TO service_role;
+
+CREATE INDEX IF NOT EXISTS idx_promo_redemptions_code_created
+  ON promo_redemptions (UPPER(promo_code), created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_promo_redemptions_scope_unique
+  ON promo_redemptions (scope_id) WHERE scope_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_promo_redemptions_playground_unique
+  ON promo_redemptions (playground_order_id) WHERE playground_order_id IS NOT NULL;
 
 -- 16. Email Delivery Audit Ledger
 CREATE TABLE IF NOT EXISTS email_logs (
@@ -1572,6 +1608,103 @@ $$;
 
 REVOKE ALL ON FUNCTION increment_promo_code_usage(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION increment_promo_code_usage(TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.redeem_promo_code(
+  p_code TEXT,
+  p_scope_id UUID DEFAULT NULL,
+  p_scope_code TEXT DEFAULT NULL,
+  p_client_email TEXT DEFAULT NULL,
+  p_playground_order_id UUID DEFAULT NULL,
+  p_currency TEXT DEFAULT 'INR',
+  p_discount_inr NUMERIC DEFAULT 0,
+  p_discount_usd NUMERIC DEFAULT 0,
+  p_commission NUMERIC DEFAULT 0,
+  p_source TEXT DEFAULT 'webhook'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_code TEXT;
+  v_normalized_source TEXT;
+  v_already_exists BOOLEAN := FALSE;
+BEGIN
+  v_normalized_source := CASE
+    WHEN p_source IN ('webhook', 'admin', 'playground', 'zero_cost') THEN p_source
+    ELSE 'webhook'
+  END;
+
+  IF p_scope_id IS NOT NULL THEN
+    SELECT EXISTS (
+      SELECT 1 FROM public.promo_redemptions WHERE scope_id = p_scope_id
+    ) INTO v_already_exists;
+    IF v_already_exists THEN
+      RETURN jsonb_build_object('redeemed', true, 'already_recorded', true, 'reason', 'already_recorded');
+    END IF;
+  END IF;
+
+  IF p_playground_order_id IS NOT NULL THEN
+    SELECT EXISTS (
+      SELECT 1 FROM public.promo_redemptions WHERE playground_order_id = p_playground_order_id
+    ) INTO v_already_exists;
+    IF v_already_exists THEN
+      RETURN jsonb_build_object('redeemed', true, 'already_recorded', true, 'reason', 'already_recorded');
+    END IF;
+  END IF;
+
+  UPDATE public.promo_codes
+  SET used_count = COALESCE(used_count, 0) + 1,
+      updated_at = timezone('utc'::text, now())
+  WHERE UPPER(code) = UPPER(TRIM(p_code))
+    AND is_active = TRUE
+    AND (expires_at IS NULL OR expires_at > NOW())
+    AND (max_uses IS NULL OR COALESCE(used_count, 0) < max_uses)
+  RETURNING code INTO v_code;
+
+  IF v_code IS NULL THEN
+    RETURN jsonb_build_object('redeemed', false, 'already_recorded', false, 'reason', 'unavailable_or_exhausted');
+  END IF;
+
+  BEGIN
+    INSERT INTO public.promo_redemptions (
+      promo_code,
+      scope_id,
+      scope_code,
+      client_email,
+      playground_order_id,
+      currency,
+      discount_amount_inr,
+      discount_amount_usd,
+      commission_amount,
+      source
+    ) VALUES (
+      v_code,
+      p_scope_id,
+      NULLIF(TRIM(COALESCE(p_scope_code, '')), ''),
+      NULLIF(LOWER(TRIM(COALESCE(p_client_email, ''))), ''),
+      p_playground_order_id,
+      CASE WHEN UPPER(COALESCE(p_currency, 'INR')) = 'USD' THEN 'USD' ELSE 'INR' END,
+      GREATEST(0, COALESCE(p_discount_inr, 0)),
+      GREATEST(0, COALESCE(p_discount_usd, 0)),
+      GREATEST(0, COALESCE(p_commission, 0)),
+      v_normalized_source
+    );
+  EXCEPTION WHEN unique_violation THEN
+    UPDATE public.promo_codes
+    SET used_count = GREATEST(0, COALESCE(used_count, 1) - 1),
+        updated_at = timezone('utc'::text, now())
+    WHERE code = v_code;
+    RETURN jsonb_build_object('redeemed', true, 'already_recorded', true, 'reason', 'already_recorded');
+  END;
+
+  RETURN jsonb_build_object('redeemed', true, 'already_recorded', false, 'reason', 'ok', 'code', v_code);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.redeem_promo_code(TEXT, UUID, TEXT, TEXT, UUID, TEXT, NUMERIC, NUMERIC, NUMERIC, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.redeem_promo_code(TEXT, UUID, TEXT, TEXT, UUID, TEXT, NUMERIC, NUMERIC, NUMERIC, TEXT) TO service_role;
 
 
 

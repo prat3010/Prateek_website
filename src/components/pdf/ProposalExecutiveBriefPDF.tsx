@@ -260,8 +260,15 @@ export function ProposalExecutiveBriefPDF({
     currency
   );
 
-  const totalBuildINR = data?.totalBuildCostINR || defaultQuote.totalINR;
-  const totalBuildUSD = data?.totalBuildCostUSD || defaultQuote.totalUSD;
+  const totalBuildINR = data?.totalBuildCostINR ?? defaultQuote.totalINR;
+  const totalBuildUSD = data?.totalBuildCostUSD ?? defaultQuote.totalUSD;
+  const bundlePercent = data?.bundleDiscountPercent ?? 0;
+  const bundleINR = data?.bundleDiscountAmountINR ?? 0;
+  const bundleUSD = data?.bundleDiscountAmountUSD ?? 0;
+  const promoObj = data?.promoCode ?? null;
+  const promoINR = data?.promoDiscountAmountINR ?? 0;
+  const promoUSD = data?.promoDiscountAmountUSD ?? 0;
+  const hasAdjustments = bundleINR > 0 || bundleUSD > 0 || promoINR > 0 || promoUSD > 0 || Boolean(promoObj?.code);
   const careCostINR = data?.maintenanceCostINR ?? 0;
   const careCostUSD = data?.maintenanceCostUSD ?? 0;
 
@@ -348,6 +355,25 @@ export function ProposalExecutiveBriefPDF({
             <Text style={[styles.metaKey, styles.tableCol2]}>Monthly</Text>
             <Text style={[styles.metaValue, styles.tableCol3]}>{careFormatted}</Text>
           </View>
+
+          {hasAdjustments ? (
+            <View style={styles.tableRowAlt}>
+              <Text style={[styles.metaValue, styles.tableCol1]}>
+                {cleanPDFText(
+                  [
+                    bundlePercent > 0 ? `${bundlePercent}% Volume Bundle` : '',
+                    promoObj?.code ? `${promoObj.discountType === 'fixed_price' ? 'Fixed Total' : 'Promo'} (${promoObj.code})` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' + ') || 'Applied Discounts'
+                )}
+              </Text>
+              <Text style={[styles.metaKey, styles.tableCol2]}>Adjustment</Text>
+              <Text style={[styles.metaValue, styles.tableCol3]}>
+                {cleanPDFText(`-${formatPricePair(bundleINR + promoINR, bundleUSD + promoUSD, currency)}`)}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Investment Total Bar */}

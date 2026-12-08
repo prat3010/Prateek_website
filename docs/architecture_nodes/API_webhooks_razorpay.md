@@ -25,6 +25,7 @@ test_suites:
 downstream:
   - ../14_Razorpay_Payments_and_Invoicing
   - Schema_invoices
+  - Schema_promo_codes
   - Engine_Digital_SOW_Escrow_Freeze
 ---
 
@@ -39,14 +40,15 @@ downstream:
 
 - **Endpoint:** `POST /api/webhooks/razorpay`
 - **Path:** `src/app/api/webhooks/razorpay/route.ts`
-- **Security:** Verifies `x-razorpay-signature` header using `RAZORPAY_WEBHOOK_SECRET`
-- **Events Handled:** `payment.captured`, `payment.failed`, `subscription.charged`, `subscription.cancelled`
+- **Security:** Verifies `x-razorpay-signature` header using `RAZORPAY_WEBHOOK_SECRET`, deduplicates via `processed_webhooks` (releasing claims on settlement failures), and enforces atomic compare-and-set (`deposit_paid = false -> true`) before recording `redeem_promo_code(..., source: 'webhook')`.
+- **Events Handled:** `payment.captured`, `order.paid`, `payment.failed`, `subscription.charged`, `subscription.cancelled`
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
 - [14_Razorpay_Payments_and_Invoicing](../14_Razorpay_Payments_and_Invoicing.md)
 - [Schema: invoices](Schema_invoices.md)
+- [Schema: promo_codes](Schema_promo_codes.md)
 - [Engine: Digital SOW Escrow Freeze](Engine_Digital_SOW_Escrow_Freeze.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints

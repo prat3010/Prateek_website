@@ -3,8 +3,9 @@ import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
 import { resolvePlanSpecAsync as resolvePlanSpec } from '@/lib/subscriptionPlans';
 import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
-import { mergeChangeOrderIntoScope, type PricingSnapshot } from '@/lib/pricing';
+import { mergeChangeOrderIntoScope, type PricingSnapshot, type PromoDiscountInfo } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
+import { recordPromoRedemptionServer } from '@/lib/promo';
 import {
   sendPaymentConfirmationNotifications,
   sendRetrieverSubscriptionNotifications,
@@ -529,23 +530,47 @@ export async function POST(req: Request) {
             console.warn('Could not auto-provision Retriever tenant on deposit capture:', tenantErr);
           }
 
-          const { error: updateScopeError } = await supabase
+          const scopeUpdatePayload = {
+            deposit_paid: true,
+            balance_paid: isFullMilestone,
+            is_fully_paid: isFullMilestone,
+            delivery_stage: isFullMilestone ? 'live' : 'engineering',
+            status: isFullMilestone ? 'Project Settled — Production Live' : 'Deposit Paid — In Development',
+            sow_hash: sowHash,
+            retriever_tenant_id: provisionedTenantId,
+            metadata: {
+              ...(targetScopeRow?.metadata || {}),
+              ...(provisionedApiKey ? { retriever_api_key: provisionedApiKey } : {}),
+            },
+            updated_at: nowIso,
+          };
+
+          // Atomic compare-and-set transition (`deposit_paid = false -> true`) prevents
+          // concurrent webhooks (`payment.captured` + `order.paid`) from double-redeeming promos.
+          let wonDepositTransition = true;
+          let updateScopeError: { message?: string } | null = null;
+          const baseScopeUpdate = supabase
             .from('client_scopes')
-            .update({
-              deposit_paid: true,
-              balance_paid: isFullMilestone,
-              is_fully_paid: isFullMilestone,
-              delivery_stage: isFullMilestone ? 'live' : 'engineering',
-              status: isFullMilestone ? 'Project Settled — Production Live' : 'Deposit Paid — In Development',
-              sow_hash: sowHash,
-              retriever_tenant_id: provisionedTenantId,
-              metadata: {
-                ...(targetScopeRow?.metadata || {}),
-                ...(provisionedApiKey ? { retriever_api_key: provisionedApiKey } : {}),
-              },
-              updated_at: nowIso,
-            })
+            .update(scopeUpdatePayload)
             .eq('id', invoice.scope_id);
+
+          if (typeof (baseScopeUpdate as unknown as { eq?: unknown }).eq === 'function') {
+            const casQuery = (baseScopeUpdate as unknown as {
+              eq: (col: string, val: unknown) => {
+                select?: (cols: string) => Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>;
+              };
+            }).eq('deposit_paid', false);
+            const casRes = typeof casQuery.select === 'function'
+              ? await casQuery.select('id')
+              : await (casQuery as unknown as Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>);
+            updateScopeError = casRes?.error ?? null;
+            if (Array.isArray(casRes?.data) && casRes.data.length === 0) {
+              wonDepositTransition = false;
+            }
+          } else {
+            const simpleRes = await (baseScopeUpdate as unknown as Promise<{ error: { message?: string } | null }>);
+            updateScopeError = simpleRes?.error ?? null;
+          }
 
           if (updateScopeError) {
             console.error('Webhook scope deposit update failure:', updateScopeError);
@@ -553,20 +578,23 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Could not activate payment scope.' }, { status: 500 });
           }
 
-          // Atomically increment promo_codes.used_count on verified deposit capture
+          // Atomically record promo redemption + audit ledger on winning deposit transition
           const promoObj =
             ((targetScopeRow?.metadata?.promoCode || targetScopeRow?.metadata?.appliedPromoCode) as
-              | { code?: string }
+              | Partial<PromoDiscountInfo>
               | undefined) || null;
-          if (promoObj?.code && typeof (supabase as unknown as { rpc?: unknown }).rpc === 'function') {
-            try {
-              await (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> }).rpc(
-                'increment_promo_code_usage',
-                { p_code: promoObj.code }
-              );
-            } catch (promoErr) {
-              console.warn('Promo usage increment warning:', promoErr);
-            }
+          if (wonDepositTransition && promoObj?.code) {
+            await recordPromoRedemptionServer({
+              supabaseClient: supabase,
+              code: promoObj.code,
+              scopeId: invoice.scope_id,
+              scopeCode: targetScopeRow?.scope_code || null,
+              clientEmail: invoice.customer_email || targetScopeRow?.client_email || null,
+              currency: invoice.currency || targetScopeRow?.currency || 'INR',
+              discountAmountINR: Number(promoObj.discountAmountINR) || 0,
+              discountAmountUSD: Number(promoObj.discountAmountUSD) || 0,
+              source: 'webhook',
+            });
           }
         }
       }

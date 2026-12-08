@@ -36,12 +36,12 @@ downstream:
 
 > **Admin-only promo-code manager so codes can be created and retired without SQL.**
 
-- **Endpoints:** `GET` (list codes), `POST` (create), `PATCH` (edit / activate / deactivate)
+- **Endpoints:** `GET` (list codes & recent `promo_redemptions`), `POST` (create), `PATCH` (edit / activate / deactivate)
 - **Path:** `src/app/api/admin/promo-codes/route.ts`
 - **Authentication:** verified Bearer token + `isAdminEmail`; writes use the service role
-- **Rules:** percentage or fixed INR discount, optional max uses and expiry, server-side validation
+- **Rules:** `percentage` (`ALL | INR | USD`, `<= 100%`), `fixed` (`INR | USD` discount off), or `fixed_price` (`INR | USD` fixed payable total override, e.g. `₹5` live test), optional `max_uses` and `expires_at`, server-side validation
 - **Deletion:** none; deactivate instead to preserve redemption history
-- **Usage counting:** only the signed Razorpay `payment.captured` webhook increments `used_count`
+- **Usage counting:** atomic `redeem_promo_code()` RPC triggered on deposit CAS transition (`webhooks/razorpay`), authenticated zero-cost settlement (`create-razorpay-order`), admin manual settlement (`save-scope`), and Playground order settlement (`playgroundCommerce.ts`)
 
 ---
 

@@ -262,4 +262,68 @@ describe('ArchitectureCartDrawer', () => {
     expect(screen.getByText(/30% Staging Beta/i)).toBeDefined();
     expect(screen.getByText(/30% Final Balance/i)).toBeDefined();
   });
+
+  it('renders fixed_price badge (Fixed total ₹5) and structured promo validation error message', async () => {
+    const fixedPromo = {
+      code: 'TESTFIVE',
+      discountType: 'fixed_price' as const,
+      discountValue: 5,
+      discountAmountINR: 104995,
+      discountAmountUSD: 0,
+      promoCurrency: 'INR' as const,
+    };
+    const fixedQuote = calcQuote(
+      engines,
+      features,
+      brandAssets,
+      maintenancePlans,
+      {
+        engineId: 'saas',
+        featureIds: ['auth', 'payments'],
+        brandAssetId: 'ready',
+        maintenancePlanId: 'self',
+        paymentStructure: '50/50',
+        promoCode: fixedPromo,
+      },
+      'INR'
+    );
+
+    const { unmount } = render(
+      <ArchitectureCartDrawer
+        {...defaultProps}
+        currency="INR"
+        quote={fixedQuote}
+        promoCode={fixedPromo}
+      />
+    );
+
+    expect(screen.getByText(/TESTFIVE applied \(Fixed total ₹5\)/i)).toBeDefined();
+    expect(screen.getByText('₹3')).toBeDefined();
+    expect(screen.getByText('₹2')).toBeDefined();
+    unmount();
+
+    const structuredReject = vi.fn().mockResolvedValue({
+      ok: false,
+      error: 'Promo code LOCKED5 is valid only for INR orders.',
+    });
+
+    render(
+      <ArchitectureCartDrawer
+        {...defaultProps}
+        promoCode={null}
+        onApplyPromo={structuredReject}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Promo code or partner referral/i), {
+      target: { value: 'LOCKED5' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Apply$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Promo code LOCKED5 is valid only for INR orders.'
+      );
+    });
+  });
 });

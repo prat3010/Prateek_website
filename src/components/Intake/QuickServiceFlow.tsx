@@ -30,7 +30,8 @@ import {
 } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import type { QuickServiceItem } from '@/data/resume';
-import { formatPricePair, type Currency } from '@/lib/pricing';
+import { formatPricePair, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
+import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
 import { QUICK_CATEGORIES } from './useIntakeFormState';
 import styles from './intakeStyles';
 import type { User } from '@supabase/supabase-js';
@@ -115,9 +116,20 @@ interface QuickServiceFlowProps {
   }>>;
   selectedQuickCategory: 'all' | 'ai' | 'integration' | 'performance';
   setSelectedQuickCategory: (cat: 'all' | 'ai' | 'integration' | 'performance') => void;
-  quickQuote: { totalINR: number; totalUSD: number };
+  quickQuote: {
+    totalINR: number;
+    totalUSD: number;
+    grossTotalINR?: number;
+    grossTotalUSD?: number;
+    promoDiscount?: PromoDiscountInfo | null;
+    promoDiscountAmountINR?: number;
+    promoDiscountAmountUSD?: number;
+  };
   currency: Currency;
   user: User | null;
+  promoCode?: PromoDiscountInfo | null;
+  onApplyPromo?: (code: string) => Promise<ApplyPromoResult>;
+  onRemovePromo?: () => void;
   submitting: boolean;
   generatingPdf: boolean;
   errorMsg: string;
@@ -146,6 +158,9 @@ export function QuickServiceFlow({
   quickQuote,
   currency,
   user,
+  promoCode,
+  onApplyPromo,
+  onRemovePromo,
   submitting,
   generatingPdf,
   errorMsg,
@@ -548,6 +563,18 @@ export function QuickServiceFlow({
             />
           </div>
 
+          {onApplyPromo && onRemovePromo && (
+            <div className={styles.field}>
+              <PromoCodeInlineBox
+                promoCode={promoCode ?? quickQuote.promoDiscount ?? null}
+                currency={currency}
+                onApplyPromo={onApplyPromo}
+                onRemovePromo={onRemovePromo}
+                inputId="quick-promo-code"
+              />
+            </div>
+          )}
+
           <div className={styles.quoteSummary}>
             <h4 className={styles.quoteTitle}>Quick Service Instant Estimate</h4>
             <table className={styles.quoteTable}>
@@ -566,6 +593,21 @@ export function QuickServiceFlow({
                       <td className={styles.itemPrice}>{formatPricePair(svc.priceINR, svc.priceUSD, currency)}</td>
                     </tr>
                   ))}
+                {quickQuote.promoDiscount && (
+                  <tr className={`${styles.quoteRow} ${styles.summarySavingsRow}`}>
+                    <td>
+                      Promo ({quickQuote.promoDiscount.code}
+                      {quickQuote.promoDiscount.discountType === 'fixed_price' ? ' · Fixed Total' : ''})
+                    </td>
+                    <td className={styles.itemPrice}>
+                      -{formatPricePair(
+                        quickQuote.promoDiscountAmountINR || 0,
+                        quickQuote.promoDiscountAmountUSD || 0,
+                        currency
+                      )}
+                    </td>
+                  </tr>
+                )}
                 <tr className={`${styles.quoteRow} ${styles.quoteRowTotal}`}>
                   <td>
                     <div className={styles.summaryTotalLabelGroup}>

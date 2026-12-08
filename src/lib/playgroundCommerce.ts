@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PlaygroundItem, PlaygroundPricingTier } from '@/data/playgroundItems';
+import { PROMO_CODE_PATTERN, recordPromoRedemptionServer } from '@/lib/promoRedemption';
 
 /**
  * Timing-safe HMAC SHA-256 signature verification for Razorpay payment webhooks and browser callbacks.
@@ -188,32 +189,68 @@ export async function inviteCustomerToGitHubRepo(
 }
 
 /**
- * Records partner referral attribution for digital goods.
+ * Records partner referral attribution and atomic promo redemption for digital goods.
  * Digital products earn a 20% referral commission for registered partners.
  */
 export async function recordPlaygroundAffiliateCommission(
   supabaseAdmin: SupabaseClient,
   order: PlaygroundOrderRow
 ): Promise<{ partnerId?: string; commissionAmount: number } | null> {
-  const referralCode = order.referral_code;
-  if (!referralCode) return null;
+  const rawReferral = (order.referral_code || '').trim().toUpperCase();
+  if (!rawReferral || !PROMO_CODE_PATTERN.test(rawReferral)) return null;
 
   try {
-    // Check promo_codes table for partner attribution
+    // Exact uppercase match (prevents SQL ILIKE wildcard matching) + active/expiry enforcement
     const { data: promo } = await supabaseAdmin
       .from('promo_codes')
-      .select('partner_id')
-      .ilike('code', referralCode)
-      .single();
+      .select('code, partner_id, is_active, expires_at, max_uses, used_count')
+      .eq('code', rawReferral)
+      .maybeSingle();
 
-    const partnerId = promo?.partner_id || referralCode;
+    const isPromoValid = Boolean(
+      promo &&
+      promo.is_active &&
+      (!promo.expires_at || new Date(promo.expires_at) >= new Date())
+    );
+
+    if (promo && !isPromoValid) {
+      return null;
+    }
+
+    const partnerId = promo?.partner_id || rawReferral;
     const rate = 0.20; // 20% digital product commission
     const commissionAmount = Math.round(Number(order.amount) * rate);
 
+    const existingMeta =
+      order.metadata && typeof order.metadata === 'object' ? order.metadata : {};
     await supabaseAdmin
       .from('playground_orders')
-      .update({ referral_partner_id: partnerId })
+      .update({
+        referral_partner_id: partnerId,
+        metadata: {
+          ...existingMeta,
+          commissionAmount,
+          commissionRate: rate,
+        },
+      })
       .eq('id', order.id);
+
+    if (promo?.code) {
+      const promoMeta = existingMeta.promoCode as
+        | { discountAmountINR?: number; discountAmountUSD?: number }
+        | undefined;
+      await recordPromoRedemptionServer({
+        supabaseClient: supabaseAdmin,
+        code: promo.code,
+        playgroundOrderId: order.id,
+        clientEmail: order.customer_email,
+        currency: order.currency,
+        discountAmountINR: Number(promoMeta?.discountAmountINR) || 0,
+        discountAmountUSD: Number(promoMeta?.discountAmountUSD) || 0,
+        commissionAmount,
+        source: 'playground',
+      });
+    }
 
     return { partnerId, commissionAmount };
   } catch (err) {

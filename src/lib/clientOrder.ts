@@ -467,6 +467,7 @@ export interface IntakeDraftPayload {
   additionalNotes?: string;
   chatSessionId?: string;
   chatTranscript?: Array<{ role: string; content: string; timestamp?: string }>;
+  promoCode?: string;
 }
 
 export const intakeDraftSchema = {
@@ -488,6 +489,17 @@ export const intakeDraftSchema = {
           item !== null && typeof item === 'object' && typeof (item as Record<string, unknown>).role === 'string' && typeof (item as Record<string, unknown>).content === 'string'
         )
       : undefined;
+
+    const metaObj = obj.metadata && typeof obj.metadata === 'object' ? (obj.metadata as Record<string, unknown>) : null;
+    const rawMetaPromo = metaObj?.promoCode && typeof metaObj.promoCode === 'object'
+      ? (metaObj.promoCode as Record<string, unknown>).code
+      : undefined;
+    const rawPromo = typeof obj.promoCode === 'string'
+      ? obj.promoCode
+      : typeof rawMetaPromo === 'string'
+        ? rawMetaPromo
+        : undefined;
+    const promoCode = rawPromo && rawPromo.trim() ? rawPromo.trim().toUpperCase().slice(0, 50) : undefined;
 
     return {
       success: true,
@@ -513,6 +525,7 @@ export const intakeDraftSchema = {
         additionalNotes: typeof obj.additionalNotes === 'string' ? obj.additionalNotes.trim() : undefined,
         chatSessionId: typeof obj.chatSessionId === 'string' ? obj.chatSessionId.trim() : undefined,
         chatTranscript,
+        promoCode,
       },
     };
   },

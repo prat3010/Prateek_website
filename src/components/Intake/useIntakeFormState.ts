@@ -28,6 +28,67 @@ import type { User } from '@supabase/supabase-js';
 export const normalizeGoalLabel = (s: string): string =>
   s.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u{FE00}-\u{FE0F}\u{200D}\s]+/gu, '').trim();
 
+function computePostBundleSubtotal(params: {
+  serviceType: 'full' | 'quick' | 'care' | null;
+  currency: Currency;
+  quickServices: QuickServiceItem[];
+  selectedQuickServices: string[];
+  grossTotalINR: number;
+  grossTotalUSD: number;
+  bundleDiscountAmountINR?: number;
+  bundleDiscountAmountUSD?: number;
+}): number {
+  if (params.serviceType === 'quick') {
+    return params.currency === 'INR'
+      ? params.quickServices
+          .filter((s) => params.selectedQuickServices.includes(s.id))
+          .reduce((sum, s) => sum + s.priceINR, 0)
+      : params.quickServices
+          .filter((s) => params.selectedQuickServices.includes(s.id))
+          .reduce((sum, s) => sum + s.priceUSD, 0);
+  }
+  return Math.max(
+    0,
+    params.currency === 'INR'
+      ? params.grossTotalINR - (params.bundleDiscountAmountINR || 0)
+      : params.grossTotalUSD - (params.bundleDiscountAmountUSD || 0)
+  );
+}
+
+async function requestPromoValidation(
+  code: string,
+  currency: Currency,
+  subtotal: number
+): Promise<{ ok: true; promo: PromoDiscountInfo } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/scoping/validate-promo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, currency, subtotal }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.valid) {
+      return {
+        ok: true,
+        promo: {
+          code: data.code,
+          discountType: data.discountType,
+          discountValue: data.discountValue,
+          discountAmountINR: data.discountAmountINR,
+          discountAmountUSD: data.discountAmountUSD,
+          promoCurrency: data.promoCurrency,
+        },
+      };
+    }
+    return {
+      ok: false,
+      error: typeof data.error === 'string' ? data.error : 'Invalid or expired promo code.',
+    };
+  } catch {
+    return { ok: false, error: 'Failed to validate promo code.' };
+  }
+}
+
 export interface IntakePreset {
   goalId?: string;
   engineId?: string;
@@ -38,6 +99,7 @@ export interface IntakePreset {
   careId?: string;
   currency?: 'INR' | 'USD';
   paymentStructure?: '50/50' | '40/30/30';
+  promoCode?: string;
 }
 
 export interface IntakeFormData {
@@ -182,7 +244,7 @@ export function useIntakeFormState(
   const [serviceType, setServiceType] = useState<'full' | 'quick' | 'care' | null>(() =>
     initialPreset?.serviceType === 'care' ? 'full' : initialPreset?.serviceType || null
   );
-  const [currency, setCurrency] = useState<Currency>(() => initialPreset?.currency || resolveDefaultCurrency(null));
+  const [currency, setCurrencyState] = useState<Currency>(() => initialPreset?.currency || resolveDefaultCurrency(null));
   const [selectedQuickServices, setSelectedQuickServices] = useState<string[]>(() =>
     initialPreset?.quickServiceId ? [initialPreset.quickServiceId] : []
   );
@@ -277,7 +339,27 @@ export function useIntakeFormState(
   }, [recaptchaUnavailable, injectRecaptchaScript]);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [appliedPromo, setAppliedPromo] = useState<PromoDiscountInfo | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<PromoDiscountInfo | null>(() => {
+    if (typeof window === 'undefined' || initialPreset?.engineId || initialPreset?.featureIds) {
+      return null;
+    }
+    try {
+      const stored = localStorage.getItem('prateeq_pending_scope');
+      if (stored) {
+        const parsed = JSON.parse(stored) as Record<string, unknown>;
+        const meta = (parsed?.metadata || {}) as Record<string, unknown>;
+        const rawPromo = (meta.promoCode || parsed?.promoCode || parsed?.appliedPromoCode) as
+          | PromoDiscountInfo
+          | undefined;
+        if (rawPromo && typeof rawPromo.code === 'string' && rawPromo.code.trim()) {
+          return rawPromo;
+        }
+      }
+    } catch {
+      // Ignore corrupt localStorage payload
+    }
+    return null;
+  });
   const [cascadeState, setCascadeState] = useState<{ targetFeature: FeatureItem; dependentFeatures: FeatureItem[] } | null>(null);
   const [chatSessionId, setChatSessionId] = useState<string | null>(() => {
     if (typeof document !== 'undefined') {
@@ -502,37 +584,109 @@ export function useIntakeFormState(
     };
   }, [engines, features, brandAssets, maintenancePlans, selectedEngine.id, formData.selectedFeatures, formData.selectedBrandAssetId, formData.selectedMaintenanceId, formData.paymentStructure, autoMaintenancePlanId, appliedPromo, currency]);
 
-  const applyPromoCode = useCallback(async (code: string) => {
-    try {
-      const res = await fetch('/api/scoping/validate-promo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code,
-          currency,
-          subtotal: totalCost.grossTotal,
-        }),
+  const applyPromoCode = useCallback(
+    async (code: string, targetCurrency?: Currency): Promise<{ ok: boolean; error?: string }> => {
+      const effectiveCurrency = targetCurrency ?? currency;
+      const postBundleSubtotal = computePostBundleSubtotal({
+        serviceType,
+        currency: effectiveCurrency,
+        quickServices,
+        selectedQuickServices,
+        grossTotalINR: totalCost.grossTotalINR,
+        grossTotalUSD: totalCost.grossTotalUSD,
+        bundleDiscountAmountINR: totalCost.bundleDiscountAmountINR,
+        bundleDiscountAmountUSD: totalCost.bundleDiscountAmountUSD,
       });
-      const data = await res.json();
-      if (data.valid) {
-        setAppliedPromo({
-          code: data.code,
-          discountType: data.discountType,
-          discountValue: data.discountValue,
-          discountAmountINR: data.discountAmountINR,
-          discountAmountUSD: data.discountAmountUSD,
-        });
-        return true;
+      const result = await requestPromoValidation(code, effectiveCurrency, postBundleSubtotal);
+      if (result.ok) {
+        setAppliedPromo(result.promo);
+        return { ok: true };
       }
-      return false;
-    } catch {
-      return false;
-    }
-  }, [currency, totalCost.grossTotal]);
+      return { ok: false, error: result.error };
+    },
+    [
+      currency,
+      serviceType,
+      quickServices,
+      selectedQuickServices,
+      totalCost.grossTotalINR,
+      totalCost.grossTotalUSD,
+      totalCost.bundleDiscountAmountINR,
+      totalCost.bundleDiscountAmountUSD,
+    ]
+  );
 
   const removePromoCode = useCallback(() => {
     setAppliedPromo(null);
   }, []);
+
+  const setCurrency = useCallback(
+    (nextCurr: Currency) => {
+      setCurrencyState(nextCurr);
+      if (!appliedPromo) return;
+      if (appliedPromo.promoCurrency && appliedPromo.promoCurrency !== 'ALL' && appliedPromo.promoCurrency !== nextCurr) {
+        const clearedCode = appliedPromo.code;
+        const requiredCurr = appliedPromo.promoCurrency;
+        setAppliedPromo(null);
+        toast.info(`Promo "${clearedCode}" only applies in ${requiredCurr} and was cleared.`);
+        return;
+      }
+      void applyPromoCode(appliedPromo.code, nextCurr).then((res) => {
+        if (!res.ok) {
+          const clearedCode = appliedPromo.code;
+          setAppliedPromo(null);
+          if (res.error) {
+            toast.info(`Promo "${clearedCode}" cleared: ${res.error}`);
+          }
+        }
+      });
+    },
+    [appliedPromo, applyPromoCode]
+  );
+
+  const presetPromoHydratedRef = useRef(false);
+  useEffect(() => {
+    const presetCode = initialPreset?.promoCode;
+    if (presetPromoHydratedRef.current || !presetCode || appliedPromo) return;
+    let cancelled = false;
+    let settled = false;
+    presetPromoHydratedRef.current = true;
+    const effectiveCurrency = initialPreset?.currency || currency;
+    const postBundleSubtotal = computePostBundleSubtotal({
+      serviceType,
+      currency: effectiveCurrency,
+      quickServices,
+      selectedQuickServices,
+      grossTotalINR: totalCost.grossTotalINR,
+      grossTotalUSD: totalCost.grossTotalUSD,
+      bundleDiscountAmountINR: totalCost.bundleDiscountAmountINR,
+      bundleDiscountAmountUSD: totalCost.bundleDiscountAmountUSD,
+    });
+    void requestPromoValidation(presetCode, effectiveCurrency, postBundleSubtotal).then((res) => {
+      settled = true;
+      if (!cancelled && res.ok) {
+        setAppliedPromo(res.promo);
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (!settled) {
+        presetPromoHydratedRef.current = false;
+      }
+    };
+  }, [
+    initialPreset?.promoCode,
+    initialPreset?.currency,
+    appliedPromo,
+    currency,
+    serviceType,
+    quickServices,
+    selectedQuickServices,
+    totalCost.grossTotalINR,
+    totalCost.grossTotalUSD,
+    totalCost.bundleDiscountAmountINR,
+    totalCost.bundleDiscountAmountUSD,
+  ]);
 
   const removeFeature = useCallback((featureId: string) => {
     setFormData((prev) => ({
@@ -601,8 +755,14 @@ export function useIntakeFormState(
   }, []);
 
   const quickQuote = useMemo(() => {
-    return calcQuickServiceQuote(quickServices, selectedQuickServices, currency);
-  }, [quickServices, selectedQuickServices, currency]);
+    return calcQuickServiceQuote(
+      quickServices,
+      selectedQuickServices,
+      currency,
+      appliedPromo,
+      formData.paymentStructure
+    );
+  }, [quickServices, selectedQuickServices, currency, appliedPromo, formData.paymentStructure]);
 
   const [generatedScopeCode] = useState(() => {
     if (typeof document !== 'undefined') {
@@ -630,6 +790,14 @@ export function useIntakeFormState(
       assetsStatus: totalCost.brandOpt.label,
       totalBuildCostINR: totalCost.totalINR,
       totalBuildCostUSD: totalCost.totalUSD,
+      grossTotalINR: totalCost.grossTotalINR,
+      grossTotalUSD: totalCost.grossTotalUSD,
+      bundleDiscountPercent: totalCost.bundleDiscountPercent,
+      bundleDiscountAmountINR: totalCost.bundleDiscountAmountINR,
+      bundleDiscountAmountUSD: totalCost.bundleDiscountAmountUSD,
+      promoCode: appliedPromo,
+      promoDiscountAmountINR: totalCost.promoDiscountAmountINR,
+      promoDiscountAmountUSD: totalCost.promoDiscountAmountUSD,
       maintenanceCostINR: activeMaintenancePlan.priceINR,
       maintenanceCostUSD: activeMaintenancePlan.priceUSD,
       selectedBaseEngineId: formData.selectedBaseEngineId,
@@ -658,7 +826,7 @@ export function useIntakeFormState(
         formData.additionalNotes,
       ].filter(Boolean).join(' | '),
     };
-  }, [formData, user, selectedEngine, totalCost, activeMaintenancePlan, features]);
+  }, [formData, user, selectedEngine, totalCost, activeMaintenancePlan, features, appliedPromo]);
 
   const handleDownloadPDF = useCallback(async () => {
     setGeneratingPdf(true);
@@ -681,7 +849,13 @@ export function useIntakeFormState(
   const buildQuickServiceData = useCallback(() => {
     const selectedServiceObjs = quickServices.filter((s: QuickServiceItem) => selectedQuickServices.includes(s.id));
     const serviceLabels = selectedServiceObjs.map((s: QuickServiceItem) => s.label);
-    const quote = calcQuickServiceQuote(quickServices, selectedQuickServices, currency);
+    const quote = calcQuickServiceQuote(
+      quickServices,
+      selectedQuickServices,
+      currency,
+      appliedPromo,
+      formData.paymentStructure
+    );
     const engineTitle = `Quick Service: ${serviceLabels.join(', ') || 'Custom Tasks'}`;
     const effectiveEmail = quickFormData.contactEmail.trim() || user?.email || '';
     const effectivePhone = quickFormData.contactPhone.trim();
@@ -697,6 +871,11 @@ export function useIntakeFormState(
       assetsStatus: 'Not Applicable (Existing Site)',
       totalBuildCostINR: quote.totalINR,
       totalBuildCostUSD: quote.totalUSD,
+      grossTotalINR: quote.grossTotalINR,
+      grossTotalUSD: quote.grossTotalUSD,
+      promoCode: appliedPromo,
+      promoDiscountAmountINR: quote.promoDiscountAmountINR,
+      promoDiscountAmountUSD: quote.promoDiscountAmountUSD,
       maintenanceCostINR: 0,
       maintenanceCostUSD: 0,
       selectedBaseEngineId: 'quick_service',
@@ -720,7 +899,7 @@ export function useIntakeFormState(
         quickFormData.additionalNotes,
       ].filter(Boolean).join(' | '),
     };
-  }, [quickServices, selectedQuickServices, quickFormData, currency, user]);
+  }, [quickServices, selectedQuickServices, quickFormData, currency, user, appliedPromo, formData.paymentStructure]);
 
   const handleDownloadQuickPDF = useCallback(async () => {
     setGeneratingPdf(true);
@@ -753,6 +932,7 @@ export function useIntakeFormState(
     if (formData.selectedBrandAssetId) params.set('brand', formData.selectedBrandAssetId);
     if (formData.selectedMaintenanceId) params.set('care', formData.selectedMaintenanceId);
     if (formData.paymentStructure === '40/30/30') params.set('split', '40/30/30');
+    if (appliedPromo?.code) params.set('promo', appliedPromo.code);
     params.set('currency', currency);
 
     const shareableUrl = `${window.location.origin}/scoping?${params.toString()}`;
@@ -760,7 +940,7 @@ export function useIntakeFormState(
     toast.success('Shareable Custom Quote URL copied!', {
       description: 'Anyone with this link can view and load your exact configuration.',
     });
-  }, [goals, formData, serviceType, currency]);
+  }, [goals, formData, serviceType, currency, appliedPromo]);
 
   const togglePopover = useCallback((e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -950,6 +1130,7 @@ export function useIntakeFormState(
     maintenancePlan?: string;
     paymentStructure?: string;
     timeline?: string;
+    promoCode?: string | null;
   }) => {
     const params = new URLSearchParams({
       imported: 'true',
@@ -967,11 +1148,19 @@ export function useIntakeFormState(
     if (payload.maintenancePlan) params.set('plan', payload.maintenancePlan);
     if (payload.paymentStructure === '40/30/30') params.set('paymentStructure', payload.paymentStructure);
     if (payload.timeline) params.set('timeline', payload.timeline);
+    const resolvedPromoCode = payload.promoCode || appliedPromo?.code;
+    if (resolvedPromoCode) params.set('promo', resolvedPromoCode);
     return `/dashboard?${params.toString()}`;
-  }, []);
+  }, [appliedPromo?.code]);
 
   const buildQuickScopePayload = useCallback(() => {
-    const quote = calcQuickServiceQuote(quickServices, selectedQuickServices, currency);
+    const quote = calcQuickServiceQuote(
+      quickServices,
+      selectedQuickServices,
+      currency,
+      appliedPromo,
+      formData.paymentStructure
+    );
     const selectedServiceObjs = quickServices.filter((s: QuickServiceItem) => selectedQuickServices.includes(s.id));
     const serviceLabels = selectedServiceObjs.map((s: QuickServiceItem) => s.label);
     const effectiveEmail = quickFormData.contactEmail.trim() || user?.email || '';
@@ -997,18 +1186,32 @@ export function useIntakeFormState(
       paymentStructure: '50/50',
       inspirationLinks: quickFormData.siteUrl || '',
       additionalNotes: quickFormData.additionalNotes || '',
+      metadata: {
+        ...(appliedPromo ? { promoCode: appliedPromo } : {}),
+        promoDiscountAmountINR: quote.promoDiscountAmountINR,
+        promoDiscountAmountUSD: quote.promoDiscountAmountUSD,
+      },
     };
-  }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user]);
+  }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user, appliedPromo, formData.paymentStructure]);
 
   const handleProceedToDashboard = useCallback(() => {
     const scopePayload = serviceType === 'quick' ? buildQuickScopePayload() : buildScopePayload();
-    const redirectUrl = getDashboardRedirectUrl(scopePayload);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('prateeq_pending_scope', JSON.stringify(scopePayload));
+      } catch {}
+      document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(scopePayload))}; path=/; max-age=86400; SameSite=Lax;`;
+    }
+    const redirectUrl = getDashboardRedirectUrl({
+      ...scopePayload,
+      promoCode: appliedPromo?.code,
+    });
     if (user?.email) {
       window.location.href = redirectUrl;
     } else {
       window.location.href = `/login?redirect_to=${encodeURIComponent(redirectUrl)}`;
     }
-  }, [serviceType, buildQuickScopePayload, buildScopePayload, getDashboardRedirectUrl, user]);
+  }, [serviceType, buildQuickScopePayload, buildScopePayload, getDashboardRedirectUrl, user, appliedPromo?.code]);
 
   const handleQuickFastPass = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;

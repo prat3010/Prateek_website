@@ -9,7 +9,6 @@ import {
   TrendingUp,
   ArrowRight,
   Download,
-  Tag,
   Clock,
   AlertCircle,
   Lock,
@@ -28,6 +27,7 @@ import {
   estimateScopeTimeline,
   type TimelineEstimateResult,
 } from '@/lib/pricing';
+import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
 import styles from './ArchitectureCartDrawer.module.css';
 
 interface ArchitectureCartDrawerProps {
@@ -40,7 +40,7 @@ interface ArchitectureCartDrawerProps {
   onAddFeature: (featureId: string) => void;
   onSwitchEngine: () => void;
   promoCode: PromoDiscountInfo | null;
-  onApplyPromo: (code: string) => Promise<boolean>;
+  onApplyPromo: (code: string) => Promise<ApplyPromoResult>;
   onRemovePromo: () => void;
   onProceed: () => void;
   onExportPdf: () => void;
@@ -66,10 +66,6 @@ export function ArchitectureCartDrawer({
   lockedFeatureIds = [],
   generatingPdf = false,
 }: ArchitectureCartDrawerProps) {
-  const [promoInput, setPromoInput] = useState('');
-  const [promoLoading, setPromoLoading] = useState(false);
-  const [promoError, setPromoError] = useState('');
-
   const drawerRef = React.useRef<HTMLDivElement>(null);
   const closeBtnRef = React.useRef<HTMLButtonElement>(null);
   const lastActiveElementRef = React.useRef<HTMLElement | null>(null);
@@ -244,26 +240,6 @@ export function ArchitectureCartDrawer({
 
     return recs.slice(0, 2);
   }, [quote.features, quote.engine, allFeatures]);
-
-  const handleApplyPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!promoInput.trim()) return;
-    setPromoLoading(true);
-    setPromoError('');
-    try {
-      const success = await onApplyPromo(promoInput.trim());
-      if (success) {
-        setPromoInput('');
-        toast.success(`Promo code applied successfully!`);
-      } else {
-        setPromoError('Invalid or expired promo code.');
-      }
-    } catch {
-      setPromoError('Failed to validate promo code.');
-    } finally {
-      setPromoLoading(false);
-    }
-  };
 
   const handleRemoveFeatureWithToast = (feature: FeatureItem) => {
     onRemoveFeature(feature.id);
@@ -485,50 +461,12 @@ export function ArchitectureCartDrawer({
             ) : null}
 
             {/* Promo Code Box */}
-            <div className={styles.promoSection}>
-              <div className={styles.sectionTitle}>
-                <span>Promo Code / Partner Referral</span>
-              </div>
-              {promoCode ? (
-                <div className={styles.promoBadgeActive}>
-                  <div className={styles.promoBadgeText}>
-                    <Tag size={14} />
-                    <span>
-                      {promoCode.code} applied (
-                      {promoCode.discountType === 'percentage'
-                        ? `-${promoCode.discountValue}%`
-                        : `-${formatMoney(currency === 'INR' ? promoCode.discountAmountINR : promoCode.discountAmountUSD, currency)}`}
-                      )
-                    </span>
-                  </div>
-                  <button type="button" className={styles.promoRemoveBtn} onClick={onRemovePromo}>
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleApplyPromo} className={styles.promoForm}>
-                  <input
-                    type="text"
-                    className={styles.promoInput}
-                    aria-label="Promo code or partner referral"
-                    placeholder="ENTER PROMO CODE (e.g. PRATEEQ10)"
-                    value={promoInput}
-                    onChange={(e) => {
-                      setPromoInput(e.target.value);
-                      setPromoError('');
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className={styles.promoApplyBtn}
-                    disabled={promoLoading || !promoInput.trim()}
-                  >
-                    {promoLoading ? 'Checking...' : 'Apply'}
-                  </button>
-                </form>
-              )}
-              {promoError ? <div className={styles.promoError} role="alert">{promoError}</div> : null}
-            </div>
+            <PromoCodeInlineBox
+              promoCode={promoCode}
+              currency={currency}
+              onApplyPromo={onApplyPromo}
+              onRemovePromo={onRemovePromo}
+            />
 
             {/* Milestone 84: ML Sprint Delivery Confidence & Complexity Meter */}
             <div className={styles.sprintMeterCard}>

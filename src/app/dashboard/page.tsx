@@ -360,12 +360,6 @@ export default function ClientDashboardPage() {
       // Ensure scope is persisted to database before initiating payment
       await saveScopeToDatabase(scope);
 
-      const isLoaded = await loadRazorpayScript();
-      if (!isLoaded) {
-        toast.error('Could not load Razorpay checkout SDK. Please check your network connection.');
-        return;
-      }
-
       const selectedStructure = paymentStructure || scope.payment_structure || '50/50';
       const isThreePart = selectedStructure === '40/30/30';
       const pctText = isThreePart ? '40%' : '50%';
@@ -389,11 +383,31 @@ export default function ClientDashboardPage() {
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
+        if (res.status === 409 && errJson?.code === 'PROMO_NO_LONGER_VALID') {
+          await refreshScopes({ silent: true });
+          toast.error(
+            `Promo "${errJson.promoCode || ''}" is no longer valid: ${errJson.error}. Open Customize Stack to remove or replace it before checking out.`
+          );
+          return;
+        }
         toast.error(`Order Creation Error: ${errJson.error || 'Failed to initialize payment'}`);
         return;
       }
 
       const orderData = await res.json();
+
+      if (orderData.zeroCostSettled) {
+        await refreshScopes({ silent: true });
+        await loadInvoices();
+        toast.success(orderData.message || 'Scope confirmed at zero balance via promo code!');
+        return;
+      }
+
+      const isLoaded = await loadRazorpayScript();
+      if (!isLoaded) {
+        toast.error('Could not load Razorpay checkout SDK. Please check your network connection.');
+        return;
+      }
 
       if (typeof window === 'undefined' || !window.Razorpay) {
         toast.error('Payment gateway script failed to load. Please refresh and try again.');
@@ -478,12 +492,6 @@ export default function ClientDashboardPage() {
     }
 
     try {
-      const isLoaded = await loadRazorpayScript();
-      if (!isLoaded) {
-        toast.error('Could not load Razorpay checkout SDK. Please check your network connection.');
-        return;
-      }
-
       const isThreePart = scope.payment_structure === '40/30/30';
       const pctText = isBeta ? '30%' : isThreePart ? '30%' : '50%';
       const accessToken = await getAccessToken();
@@ -507,6 +515,19 @@ export default function ClientDashboardPage() {
       }
 
       const orderData = await res.json();
+
+      if (orderData.zeroCostSettled) {
+        await refreshScopes({ silent: true });
+        await loadInvoices();
+        toast.success(orderData.message || 'Milestone confirmed at zero balance via promo code!');
+        return;
+      }
+
+      const isLoaded = await loadRazorpayScript();
+      if (!isLoaded) {
+        toast.error('Could not load Razorpay checkout SDK. Please check your network connection.');
+        return;
+      }
 
       if (typeof window === 'undefined' || !window.Razorpay) {
         toast.error('Payment gateway script failed to load. Please refresh and try again.');

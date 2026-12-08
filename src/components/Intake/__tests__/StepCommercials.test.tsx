@@ -654,4 +654,96 @@ describe('StepCommercials Component', () => {
     expect(screen.getByText(/^₹80,000 \/ \$1,000$/)).toBeDefined();
     expect(screen.getAllByText(/^₹60,000 \/ \$750$/).length).toBe(2);
   });
+
+  it('renders inline PromoCodeInlineBox in Step 4 and supports applying and removing promos', async () => {
+    const onApplyPromo = vi.fn().mockResolvedValue({ ok: true });
+    const onRemovePromo = vi.fn();
+    const totalCost = {
+      totalINR: 5,
+      totalUSD: 2000,
+      featuresINR: 40000,
+      featuresUSD: 500,
+      brandOpt: { label: 'Included', priceINR: 0, priceUSD: 0 },
+      promoDiscountAmountINR: 159995,
+      promoDiscountAmountUSD: 0,
+    };
+
+    const { rerender } = render(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={vi.fn()}
+        promoCode={null}
+        onApplyPromo={onApplyPromo}
+        onRemovePromo={onRemovePromo}
+      />
+    );
+
+    const promoInput = screen.getByLabelText(/Promo code or partner referral/i);
+    fireEvent.change(promoInput, { target: { value: 'TESTFIVE' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Apply$/i }));
+    expect(onApplyPromo).toHaveBeenCalledWith('TESTFIVE');
+
+    rerender(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={vi.fn()}
+        promoCode={{
+          code: 'TESTFIVE',
+          discountType: 'fixed_price',
+          discountValue: 5,
+          discountAmountINR: 159995,
+          discountAmountUSD: 0,
+          promoCurrency: 'INR',
+        }}
+        onApplyPromo={onApplyPromo}
+        onRemovePromo={onRemovePromo}
+      />
+    );
+
+    expect(screen.getByText(/TESTFIVE applied \(Fixed total ₹5\)/i)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+    expect(onRemovePromo).toHaveBeenCalled();
+  });
 });

@@ -966,6 +966,21 @@ This document serves as the registry of critical architectural design decisions 
 
 ---
 
+# **ADR 57: Hardened Promo Engine, `fixed_price` Override, Zero-Cost Settlement & Atomic Redemption Ledger**
+
+* **Status**: Approved & Implemented
+* **Context**: Promo lookup previously used wildcard `.ilike` without format/bounds constraints, `useIntakeFormState` persisted promo metadata inside `metadata.promoCode` while `useDashboardScopes` looked only for top-level `promoCode` and omitted `?promo=` query propagation, Playground checkout skipped buyer discounts and had inconsistent affiliate validation, and there was no safe way to override a live multi-lakh quote down to an exact test total (e.g., `₹5`) or settle `100%` promos without opening Razorpay (`100` paise floor).
+* **Decision**:
+  1. **Currency-Locked Fixed Amounts (`D1`)**: Added `fixed_price` (`discount_type IN ('percentage', 'fixed', 'fixed_price')`) to set an exact payable project total (`net = min(postBundleSubtotal, discountValue)`). Both `fixed` and `fixed_price` are strictly currency-locked (`currency IN ('INR', 'USD')`, rejecting `'ALL'`) at Postgres `CHECK` constraint, API validation, and `/admin` UI levels; `percentage` supports `'ALL' | 'INR' | 'USD'` up to `100`.
+  2. **Native Zero-Cost Settlement (`D2`)**: When a verified promo reduces the milestone amount to `0` and the client has signed the SOW (`signed_at` / `sow_hash` / `onboarding_checklist.sow_accepted`), `POST /api/client/create-razorpay-order` settles idempotently (`zeroCostSettled: true`, `₹0` paid invoice, atomic `redeem_promo_code(..., source: 'zero_cost')`) instead of launching Razorpay.
+  3. **Unified Portfolio + Playground Engine (`D3`)**: Both portfolio scoping and `/playground` checkout share `validatePromoCodeServer()` (uppercase `.eq('code', ...)` with `PROMO_CODE_PATTERN` `^[A-Z0-9_-]{3,50}$`, IP rate limit `20/60s` on `/api/scoping/validate-promo`, `503` on DB errors) and `recordPromoRedemptionServer()` via `public.redeem_promo_code(...)` + `public.promo_redemptions` (`service_role` only, idempotent unique partial indexes on `scope_id` and `playground_order_id`).
+  4. **Full Surface Parity & Continuity (`D4`)**: Restored `metadata.promoCode` cleanly across `localStorage`, `?promo=` redirects, `intake_leads.promo_code`, `ScopeEditorModal` (with Remove Promo on unpaid drafts and read-only lock after `deposit_paid`), Step 4 (`StepCommercials`), `QuickServiceFlow`, Terminal, PDFs (`ScopingBriefPDF`, `ProposalExecutiveBriefPDF`), and `/admin`. Webhook redemption runs inside an atomic `deposit_paid = false -> true` compare-and-set transition (`source: 'webhook'`).
+* **Consequences**:
+  * **Pros**: Eliminates wildcard enumeration, quota races, silent promo loss across `/scoping` → `/dashboard`, and enables cheap `₹5` live Razorpay testing (`₹3` deposit + `₹2` balance on 50/50) with auditable redemption history.
+  * **Cons**: Switching currency clears currency-locked (`fixed`/`fixed_price`) promos automatically and notifies the user via toast. Change Orders post-deposit continue billing incremental modules at standard catalog rates without re-applying `fixed_price` caps.
+
+---
+
 # **Acceptance Criteria**
 - Registry records cover the core v2 architectural choices.
 - Format follows standard ADR structures (Context, Decision, Consequences).

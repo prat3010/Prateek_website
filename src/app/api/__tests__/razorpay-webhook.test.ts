@@ -4,6 +4,9 @@ import crypto from 'crypto';
 const mocks = vi.hoisted(() => {
   const state = {
     failScopeUpdate: false,
+    scopeCasData: null as Array<Record<string, unknown>> | null,
+    scopeMetadata: {} as Record<string, unknown>,
+    rpcCalls: [] as Array<{ fn: string; args: Record<string, unknown> }>,
     ledgerDeletes: [] as string[],
     ledgerInserts: [] as Array<Record<string, unknown>>,
     invoiceUpdates: [] as Array<Record<string, unknown>>,
@@ -51,7 +54,9 @@ const mocks = vi.hoisted(() => {
     if (table === 'scope_change_orders') return { data: null, error: null };
     if (table === 'project_deliverables') return { data: null, error: null };
     if (table === 'invoices') return { data: invoiceRow, error: null };
-    if (table === 'client_scopes') return { data: scopeRow, error: null };
+    if (table === 'client_scopes') {
+      return { data: { ...scopeRow, metadata: state.scopeMetadata }, error: null };
+    }
     return { data: null, error: null };
   };
 
@@ -64,6 +69,11 @@ const mocks = vi.hoisted(() => {
     return query;
   };
 
+  const rpcFn = vi.fn(async (fn: string, args: Record<string, unknown>) => {
+    state.rpcCalls.push({ fn, args });
+    return { data: [{ redeemed: true, already_redeemed: false, reason: 'ok', used_count: 1 }], error: null };
+  });
+
   const fromFn = vi.fn((table: string) => ({
     select: vi.fn(() => makeSelectQuery(table)),
     insert: vi.fn(async (row: Record<string, unknown>) => {
@@ -73,13 +83,29 @@ const mocks = vi.hoisted(() => {
     update: vi.fn((values: Record<string, unknown>) => {
       if (table === 'invoices') state.invoiceUpdates.push(values);
       if (table === 'client_scopes') state.scopeUpdates.push(values);
+      const makeResult = async () => {
+        if (table === 'client_scopes' && state.failScopeUpdate) {
+          return { data: null, error: { message: 'simulated scope update failure' } };
+        }
+        return {
+          data:
+            table === 'client_scopes' && state.scopeCasData !== null
+              ? state.scopeCasData
+              : [{ id: 'updated-record' }],
+          error: null,
+        };
+      };
       return {
-        eq: vi.fn(async () => {
-          if (table === 'client_scopes' && state.failScopeUpdate) {
-            return { data: null, error: { message: 'simulated scope update failure' } };
-          }
-          return { data: [{ id: 'updated-record' }], error: null };
-        }),
+        eq: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            select: vi.fn(() => makeResult()),
+            then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+              makeResult().then(resolve, reject),
+          })),
+          select: vi.fn(() => makeResult()),
+          then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+            makeResult().then(resolve, reject),
+        })),
       };
     }),
     upsert: vi.fn(async () => ({ data: null, error: null })),
@@ -91,12 +117,12 @@ const mocks = vi.hoisted(() => {
     })),
   }));
 
-  return { state, fromFn };
+  return { state, fromFn, rpcFn };
 });
 
 vi.mock('@/data/supabase', () => ({
   get supabase() {
-    return { from: mocks.fromFn };
+    return { from: mocks.fromFn, rpc: mocks.rpcFn };
   },
 }));
 
@@ -172,6 +198,9 @@ function capturedPaymentRequest(eventId: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.state.failScopeUpdate = false;
+  mocks.state.scopeCasData = null;
+  mocks.state.scopeMetadata = {};
+  mocks.state.rpcCalls = [];
   mocks.state.ledgerDeletes = [];
   mocks.state.ledgerInserts = [];
   mocks.state.invoiceUpdates = [];
@@ -203,5 +232,44 @@ describe('Razorpay webhook settlement ledger', () => {
     expect(res.status).toBe(500);
     expect(mocks.state.ledgerInserts).toHaveLength(1);
     expect(mocks.state.ledgerDeletes).toEqual(['evt_test_retry']);
+  });
+
+  it('invokes redeem_promo_code once when atomic CAS deposit transition wins', async () => {
+    mocks.state.scopeCasData = [{ id: 'scope-uuid-1' }];
+    mocks.state.scopeMetadata = {
+      promoCode: {
+        code: 'TESTFIVE',
+        discountAmountINR: 44995,
+        discountAmountUSD: 0,
+      },
+    };
+
+    const res = await webhookPOST(capturedPaymentRequest('evt_promo_cas_win'));
+    expect(res.status).toBe(200);
+    expect(mocks.state.rpcCalls).toHaveLength(1);
+    expect(mocks.state.rpcCalls[0]).toEqual({
+      fn: 'redeem_promo_code',
+      args: expect.objectContaining({
+        p_code: 'TESTFIVE',
+        p_scope_id: 'scope-uuid-1',
+        p_scope_code: 'SCOPE-10001',
+        p_source: 'webhook',
+      }),
+    });
+  });
+
+  it('skips redeem_promo_code when concurrent webhook loses atomic CAS transition', async () => {
+    mocks.state.scopeCasData = [];
+    mocks.state.scopeMetadata = {
+      promoCode: {
+        code: 'TESTFIVE',
+        discountAmountINR: 44995,
+        discountAmountUSD: 0,
+      },
+    };
+
+    const res = await webhookPOST(capturedPaymentRequest('evt_promo_cas_loss'));
+    expect(res.status).toBe(200);
+    expect(mocks.state.rpcCalls).toHaveLength(0);
   });
 });

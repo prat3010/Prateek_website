@@ -249,6 +249,33 @@ describe('POST /api/admin/promo-codes', () => {
     expect(json.promoCode.currency).toBe('INR');
     expect(json.promoCode.partner_id).toBe('agency-a');
   });
+
+  it('supports creating fixed_price total overrides (e.g. ₹5 test code) and rejects ALL currency on fixed/fixed_price', async () => {
+    const badFixed = await POST(
+      request({ code: 'BADALLFIXED', discountType: 'fixed', discountValue: 5000, currency: 'ALL' })
+    );
+    expect(badFixed.status).toBe(400);
+
+    const badFixedPrice = await POST(
+      request({ code: 'BADALLFP', discountType: 'fixed_price', discountValue: 5, currency: 'ALL' })
+    );
+    expect(badFixedPrice.status).toBe(400);
+
+    const res = await POST(
+      request({
+        code: 'TESTFIVE',
+        discountType: 'fixed_price',
+        discountValue: 5,
+        currency: 'INR',
+        maxUses: 5,
+      })
+    );
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.promoCode.discount_type).toBe('fixed_price');
+    expect(json.promoCode.discount_value).toBe(5);
+    expect(json.promoCode.currency).toBe('INR');
+  });
 });
 
 describe('PATCH /api/admin/promo-codes', () => {
@@ -281,6 +308,11 @@ describe('PATCH /api/admin/promo-codes', () => {
 
   it('rejects an empty change set', async () => {
     const res = await PATCH(request({ code: 'PRATEEQ10' }));
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects switching a fixed/fixed_price code back to ALL currency on PATCH', async () => {
+    const res = await PATCH(request({ code: 'FOUNDER50', currency: 'ALL' }));
     expect(res.status).toBe(400);
   });
 });

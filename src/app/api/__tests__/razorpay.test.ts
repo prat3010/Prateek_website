@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => {
     invalidToken: false,
     invalidSignature: false,
     catalogRow: null as Record<string, unknown> | null,
+    promoRow: null as Record<string, unknown> | null,
+    promoError: null as { message: string } | null,
   };
 
   const mockScopeRow: Record<string, unknown> = {
@@ -34,14 +36,14 @@ const mocks = vi.hoisted(() => {
     milestone_name: '50% Scope Deposit & Development Lock',
   };
 
-  const makeSelectQuery = (data: unknown) => {
+  const makeSelectQuery = (data: unknown, error: unknown = null) => {
     const query: Record<string, ReturnType<typeof vi.fn>> = {
       eq: vi.fn(),
       ilike: vi.fn(),
       or: vi.fn(),
       order: vi.fn(),
       limit: vi.fn(),
-      maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data, error }),
     };
     query.eq.mockReturnValue(query);
     query.ilike.mockReturnValue(query);
@@ -62,24 +64,33 @@ const mocks = vi.hoisted(() => {
 
   const insertFn = vi.fn().mockResolvedValue({ data: null, error: null });
   const upsertFn = vi.fn().mockResolvedValue({ data: null, error: null });
+  const rpcFn = vi.fn().mockResolvedValue({
+    data: [{ redeemed: true, already_redeemed: false, reason: 'ok', used_count: 1 }],
+    error: null,
+  });
   const updateFn = vi.fn((..._args: unknown[]) => {
     void _args;
     return makeUpdateQuery();
   });
   const fromFn = vi.fn((table: string) => {
     let rowData: unknown = null;
+    let queryError: unknown = null;
     if (table === 'invoices') rowData = mockInvoiceRow;
     else if (table === 'client_scopes') rowData = mockScopeRow;
     else if (table === 'pricing_catalog_versions') rowData = state.catalogRow;
+    else if (table === 'promo_codes') {
+      rowData = state.promoRow;
+      queryError = state.promoError;
+    }
     return {
-      select: vi.fn(() => makeSelectQuery(rowData)),
+      select: vi.fn(() => makeSelectQuery(rowData, queryError)),
       insert: insertFn,
       update: updateFn,
       upsert: upsertFn,
     };
   });
 
-  return { state, mockScopeRow, mockInvoiceRow, fromFn, insertFn, upsertFn, updateFn };
+  return { state, mockScopeRow, mockInvoiceRow, fromFn, insertFn, upsertFn, updateFn, rpcFn };
 });
 
 vi.mock('@/lib/retrieverProvision', () => ({
@@ -94,6 +105,7 @@ vi.mock('@/data/supabase', () => ({
   get supabase() {
     return {
       from: mocks.fromFn,
+      rpc: mocks.rpcFn,
     };
   },
 }));
@@ -122,6 +134,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.state.invalidToken = false;
   mocks.state.invalidSignature = false;
+  mocks.state.promoRow = null;
+  mocks.state.promoError = null;
   process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
   process.env.RAZORPAY_KEY_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
@@ -639,5 +653,210 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     const json = await res.json();
     expect(json.planTier).toBe('starter');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', () => {
+  it('computes 300-paise deposit order for INR fixed_price = 5 promo (50/50 split)', async () => {
+    const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body || '{}'));
+      return new Response(
+        JSON.stringify({
+          id: 'order_fixed_five_123',
+          amount: payload.amount,
+          currency: payload.currency,
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const prevFeatures = mocks.mockScopeRow.features;
+    const prevEngine = mocks.mockScopeRow.base_engine;
+    const prevBrand = mocks.mockScopeRow.brand_asset;
+    const prevMaint = mocks.mockScopeRow.maintenance_plan;
+    const prevTotalInr = mocks.mockScopeRow.total_cost_inr;
+    const prevMetadata = mocks.mockScopeRow.metadata;
+
+    mocks.mockScopeRow.features = [];
+    mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
+    mocks.mockScopeRow.brand_asset = 'I Have Everything Ready';
+    mocks.mockScopeRow.maintenance_plan = 'Self-Managed (Complimentary 30-Day Warranty)';
+    mocks.mockScopeRow.total_cost_inr = 5;
+    mocks.mockScopeRow.metadata = {
+      promoCode: {
+        code: 'TESTFIVE',
+        discountType: 'fixed_price',
+        discountValue: 5,
+        discountAmountINR: 29995,
+        discountAmountUSD: 0,
+        promoCurrency: 'INR',
+      },
+    };
+    mocks.state.promoRow = {
+      code: 'TESTFIVE',
+      discount_type: 'fixed_price',
+      discount_value: 5,
+      currency: 'INR',
+      max_uses: 10,
+      used_count: 0,
+      is_active: true,
+      expires_at: null,
+      min_order_amount: 0,
+    };
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.orderId).toBe('order_fixed_five_123');
+      // 50/50 milestone breakdown of INR 5 yields INR 3 upfront deposit = 300 paise
+      expect(json.amount).toBe(300);
+      expect(json.currency).toBe('INR');
+    } finally {
+      mocks.mockScopeRow.features = prevFeatures;
+      mocks.mockScopeRow.base_engine = prevEngine;
+      mocks.mockScopeRow.brand_asset = prevBrand;
+      mocks.mockScopeRow.maintenance_plan = prevMaint;
+      mocks.mockScopeRow.total_cost_inr = prevTotalInr;
+      mocks.mockScopeRow.metadata = prevMetadata;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returns 409 PROMO_NO_LONGER_VALID when a stored promo was deactivated before checkout', async () => {
+    const prevFeatures = mocks.mockScopeRow.features;
+    const prevEngine = mocks.mockScopeRow.base_engine;
+    const prevMetadata = mocks.mockScopeRow.metadata;
+
+    mocks.mockScopeRow.features = [];
+    mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
+    mocks.mockScopeRow.metadata = {
+      promoCode: {
+        code: 'NINETYNINE',
+        discountType: 'percentage',
+        discountValue: 99,
+        discountAmountINR: 29700,
+        discountAmountUSD: 396,
+        promoCurrency: 'ALL',
+      },
+    };
+    mocks.state.promoRow = {
+      code: 'NINETYNINE',
+      discount_type: 'percentage',
+      discount_value: 99,
+      currency: 'ALL',
+      max_uses: null,
+      used_count: 0,
+      is_active: false,
+      expires_at: null,
+    };
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.code).toBe('PROMO_NO_LONGER_VALID');
+      expect(json.promoCode).toBe('NINETYNINE');
+    } finally {
+      mocks.mockScopeRow.features = prevFeatures;
+      mocks.mockScopeRow.base_engine = prevEngine;
+      mocks.mockScopeRow.metadata = prevMetadata;
+    }
+  });
+
+  it('requires SOW sign-off and executes atomic zero-cost settlement for 100% promos', async () => {
+    const prevFeatures = mocks.mockScopeRow.features;
+    const prevEngine = mocks.mockScopeRow.base_engine;
+    const prevBrand = mocks.mockScopeRow.brand_asset;
+    const prevMaint = mocks.mockScopeRow.maintenance_plan;
+    const prevTotalInr = mocks.mockScopeRow.total_cost_inr;
+    const prevMetadata = mocks.mockScopeRow.metadata;
+    const prevSignedAt = mocks.mockScopeRow.signed_at;
+
+    mocks.mockScopeRow.features = [];
+    mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
+    mocks.mockScopeRow.brand_asset = 'I Have Everything Ready';
+    mocks.mockScopeRow.maintenance_plan = 'Self-Managed (Complimentary 30-Day Warranty)';
+    mocks.mockScopeRow.total_cost_inr = 0;
+    mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.metadata = {
+      promoCode: {
+        code: 'FREE100',
+        discountType: 'percentage',
+        discountValue: 100,
+        discountAmountINR: 30000,
+        discountAmountUSD: 400,
+        promoCurrency: 'ALL',
+      },
+    };
+    mocks.state.promoRow = {
+      code: 'FREE100',
+      discount_type: 'percentage',
+      discount_value: 100,
+      currency: 'ALL',
+      max_uses: 5,
+      used_count: 0,
+      is_active: true,
+      expires_at: null,
+    };
+
+    try {
+      // Unsigned SOW must be rejected with 400
+      const unsignedReq = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const unsignedRes = await createOrderPOST(unsignedReq);
+      expect(unsignedRes.status).toBe(400);
+
+      // Signed SOW settles cleanly at ₹0 without opening Razorpay checkout
+      mocks.mockScopeRow.signed_at = '2026-12-08T12:00:00.000Z';
+      const signedReq = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const signedRes = await createOrderPOST(signedReq);
+      expect(signedRes.status).toBe(200);
+      const json = await signedRes.json();
+      expect(json.zeroCostSettled).toBe(true);
+      expect(json.amount).toBe(0);
+      expect(mocks.insertFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 0,
+          payment_status: 'paid',
+          razorpay_payment_id: 'PROMO_ZERO_COST',
+        })
+      );
+      expect(mocks.rpcFn).toHaveBeenCalledWith(
+        'redeem_promo_code',
+        expect.objectContaining({
+          p_code: 'FREE100',
+          p_source: 'zero_cost',
+          p_scope_code: 'SCOPE-10001',
+        })
+      );
+    } finally {
+      mocks.mockScopeRow.features = prevFeatures;
+      mocks.mockScopeRow.base_engine = prevEngine;
+      mocks.mockScopeRow.brand_asset = prevBrand;
+      mocks.mockScopeRow.maintenance_plan = prevMaint;
+      mocks.mockScopeRow.total_cost_inr = prevTotalInr;
+      mocks.mockScopeRow.metadata = prevMetadata;
+      mocks.mockScopeRow.signed_at = prevSignedAt;
+    }
   });
 });

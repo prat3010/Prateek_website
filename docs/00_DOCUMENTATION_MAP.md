@@ -94,6 +94,13 @@ Welcome to the **Prateek Sharma Engineering Platform Documentation Map**. This c
 
 ---
 
+## 🔍 5.6 Audits & Field Research
+
+- 🧭 **[`audits/scoping_dual_audience_trust_brief_2026-12-08.md`](audits/scoping_dual_audience_trust_brief_2026-12-08.md):** `/scoping` dual-audience trust brief — how to serve non-technical buyers and technical evaluators with one ledger and two voices, without duplicating the wizard.
+- 🛡️ **[`audits/account_observability_flow_audit.md`](audits/account_observability_flow_audit.md):** End-to-end account creation, telemetry, lifecycle emails, RLS, and payment flow audit.
+
+---
+
 ## 🚀 6. SRE & Operational Runbooks (`docs/runbooks/`)
 
 - 🕹️ **[`runbooks/RUNBOOK_PLAYGROUND_ADD_ITEM.md`](runbooks/RUNBOOK_PLAYGROUND_ADD_ITEM.md):** Adding a new project, game, SaaS, or AI prompt to The Playground.

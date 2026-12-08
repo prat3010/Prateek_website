@@ -22,7 +22,7 @@ import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage } from '@
 import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
-import { formatMoney, matchMaintenancePlan } from '@/lib/pricing';
+import { formatMoney, formatPromoEffectLabel, matchMaintenancePlan, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
@@ -216,6 +216,18 @@ export function ScopeCard({
           <span className={styles.paymentStructureText}>
             {scope.payment_structure || '50/50 Deposit'}
           </span>
+          {(() => {
+            const promoObj = (scope.metadata?.promoCode || scope.metadata?.appliedPromoCode) as
+              | PromoDiscountInfo
+              | undefined;
+            if (!promoObj?.code) return null;
+            const scopeCurr: Currency = scope.currency === 'USD' ? 'USD' : 'INR';
+            return (
+              <span className={styles.promoAppliedBadge}>
+                Promo: {promoObj.code} ({formatPromoEffectLabel(promoObj, scopeCurr)})
+              </span>
+            );
+          })()}
         </div>
       </div>
 
