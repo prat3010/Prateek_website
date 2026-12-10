@@ -78,6 +78,8 @@ export interface OnlineEvaluationSummaryResponse {
   avg_hallucination_index?: number;
   hallucination_count?: number;
   total_alerts?: number;
+  evaluation_mode?: "deterministic_heuristic" | string;
+  metric_kind?: "lexical_support" | string;
 }
 
 export interface EntityTripleItem {
@@ -124,6 +126,8 @@ export interface GroundingDiffResponse {
   faithfulness_score: number;
   hallucination_index: number;
   claims: ClaimClassification[];
+  evaluation_mode?: "deterministic_heuristic" | string;
+  metric_kind?: "lexical_support" | string;
 }
 
 export interface LoraAdapterInfo {

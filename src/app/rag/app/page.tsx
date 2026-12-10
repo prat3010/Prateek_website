@@ -92,6 +92,7 @@ export default function RagAppStudioPage() {
       }
 
       const res = await fetch("/api/rag/tenant", {
+        method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
         },

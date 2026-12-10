@@ -666,6 +666,7 @@ CREATE TABLE IF NOT EXISTS rag_tenants (
   plan_tier TEXT DEFAULT 'starter' CHECK (plan_tier IN ('starter', 'pro', 'business', 'growth', 'enterprise', 'free')),
   api_key TEXT DEFAULT '',
   api_key_hash TEXT DEFAULT '',
+  api_key_ciphertext TEXT,
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
@@ -713,8 +714,9 @@ CREATE INDEX IF NOT EXISTS idx_rag_tenant_members_email ON rag_tenant_members (e
 -- Protects master administrative API keys from standard workspace members
 CREATE TABLE IF NOT EXISTS rag_tenant_credentials (
   tenant_id UUID PRIMARY KEY REFERENCES rag_tenants(tenant_id) ON DELETE CASCADE,
-  api_key TEXT NOT NULL,
+  api_key TEXT,
   api_key_hash TEXT DEFAULT '',
+  api_key_ciphertext TEXT,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );

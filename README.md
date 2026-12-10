@@ -139,6 +139,10 @@ RETRIEVER_GUEST_USER_ID=your_guest_user_id
 RETRIEVER_PORTFOLIO_TENANT_ID=your_portfolio_tenant_id
 RETRIEVER_PORTFOLIO_API_KEY=your_portfolio_api_key
 
+# AES-256-GCM key (base64, 32 bytes) used to encrypt RAG workspace API keys at rest.
+# Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+RAG_KEY_ENCRYPTION_KEY=your_base64_32_byte_key
+
 # Optional GitHub Token (to avoid anonymous rate limit on status tracker)
 GITHUB_TOKEN=your_github_token
 ```

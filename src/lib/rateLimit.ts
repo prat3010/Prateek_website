@@ -5,6 +5,12 @@ export interface RateLimitOptions {
   limit: number;
   windowSeconds: number;
   identifier?: string;
+  /**
+   * Public AI/terminal routes must use a shared store in production. Without
+   * Upstash they fail closed (503) instead of silently using per-instance
+   * memory on Vercel.
+   */
+  requireSharedStore?: boolean;
 }
 
 export interface RateLimitResult {
@@ -14,6 +20,7 @@ export interface RateLimitResult {
   reset: number; // Unix timestamp in seconds when the window resets
   retryAfter: number; // Seconds until the client can retry
   engine: 'upstash' | 'memory';
+  unavailable?: boolean;
 }
 
 // In-Memory Sliding-Window Store with self-cleaning garbage collection
@@ -196,6 +203,17 @@ export async function checkRateLimit(
     if (upstashResult) {
       return upstashResult;
     }
+  } else if (options.requireSharedStore && process.env.NODE_ENV === 'production') {
+    // Vercel runs many instances; per-instance memory is not a rate limit.
+    return {
+      success: false,
+      unavailable: true,
+      limit,
+      remaining: 0,
+      reset: Math.ceil((Date.now() + windowSeconds * 1000) / 1000),
+      retryAfter: windowSeconds,
+      engine: 'memory',
+    };
   }
 
   // Fall back to robust in-memory sliding window
@@ -206,6 +224,25 @@ export async function checkRateLimit(
  * Formats a standard RFC-compliant 429 Too Many Requests response.
  */
 export function rateLimitResponse(result: RateLimitResult): NextResponse {
+  if (result.unavailable) {
+    return NextResponse.json(
+      {
+        error: 'rate_limit_unavailable',
+        message:
+          'This endpoint requires a shared rate-limit store in production. Configure UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.',
+        engine: result.engine,
+      },
+      {
+        status: 503,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Retry-After': String(result.retryAfter),
+          'X-RateLimit-Backend': result.engine,
+        },
+      }
+    );
+  }
+
   return NextResponse.json(
     {
       error: 'Too Many Requests',
@@ -221,6 +258,7 @@ export function rateLimitResponse(result: RateLimitResult): NextResponse {
         'X-RateLimit-Limit': String(result.limit),
         'X-RateLimit-Remaining': String(result.remaining),
         'X-RateLimit-Reset': String(result.reset),
+        'X-RateLimit-Backend': result.engine,
       },
     }
   );
@@ -233,5 +271,6 @@ export function applyRateLimitHeaders(res: NextResponse, result: RateLimitResult
   res.headers.set('X-RateLimit-Limit', String(result.limit));
   res.headers.set('X-RateLimit-Remaining', String(result.remaining));
   res.headers.set('X-RateLimit-Reset', String(result.reset));
+  res.headers.set('X-RateLimit-Backend', result.engine);
   return res;
 }

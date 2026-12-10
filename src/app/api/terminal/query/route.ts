@@ -56,7 +56,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-      return NextResponse.json({ error: 'Supabase service role key is not configured' }, { status: 500 });
+      return NextResponse.json({
+        results: [],
+        source: 'degraded',
+        degraded: true,
+        error: 'search_unavailable',
+        message: 'Knowledge search is not configured on this deployment.',
+      });
     }
 
     // 2. Fallback: Server-side Postgres websearch full-text query (no 500-row JS scanning)
@@ -75,7 +81,21 @@ export async function POST(req: NextRequest) {
     const res = await fetch(url.toString(), { headers });
     if (!res.ok) {
       const errText = await res.text();
-      return NextResponse.json({ error: `Supabase query failed: ${errText}` }, { status: 502 });
+      const missingTable =
+        res.status === 404 ||
+        errText.includes('42P01') ||
+        errText.includes('document_chunks') ||
+        errText.toLowerCase().includes('does not exist');
+
+      return NextResponse.json({
+        results: [],
+        source: 'degraded',
+        degraded: true,
+        error: missingTable ? 'document_chunks_unavailable' : 'search_upstream_error',
+        message: missingTable
+          ? 'The knowledge index is not initialized for this workspace yet.'
+          : 'Knowledge search is temporarily unavailable. Try again shortly.',
+      });
     }
 
     const chunks = await res.json();
@@ -91,6 +111,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ results, source: 'postgres_fts' });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({
+      results: [],
+      source: 'degraded',
+      degraded: true,
+      error: 'search_unavailable',
+      message: `Knowledge search is temporarily unavailable: ${message}`,
+    });
   }
 }

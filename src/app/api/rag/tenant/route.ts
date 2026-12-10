@@ -1,7 +1,199 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
-import { ensureRetrieverEngineTenant } from '@/lib/retrieverProvision';
+import { ensureRetrieverEngineTenant, ProvisioningError } from '@/lib/retrieverProvision';
+import { decryptSecret, encryptSecret, hashSecret } from '@/lib/secretBox';
 import { getVerifiedSessionUser } from '@/lib/sessionVerify';
+
+interface SessionUser {
+  id: string;
+  email: string;
+}
+
+interface TenantMember {
+  tenant_id: string;
+  role: string;
+  email: string;
+  user_id: string | null;
+}
+
+interface TenantRow {
+  tenant_id: string;
+  name?: string | null;
+  plan_tier?: string | null;
+  is_active?: boolean | null;
+  created_at?: string | null;
+  api_key?: string | null;
+  api_key_hash?: string | null;
+  api_key_ciphertext?: string | null;
+}
+
+interface SubscriptionRow {
+  plan_tier?: string | null;
+  is_active?: boolean | null;
+  razorpay_subscription_id?: string | null;
+  current_period_end?: string | null;
+}
+
+interface CredentialRow {
+  api_key?: string | null;
+  api_key_hash?: string | null;
+  api_key_ciphertext?: string | null;
+}
+
+function isProvisioningError(err: unknown): err is ProvisioningError {
+  if (typeof ProvisioningError === 'function' && err instanceof ProvisioningError) {
+    return true;
+  }
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { name?: unknown }).name === 'ProvisioningError'
+  );
+}
+
+function resolveWorkspaceState(tenant: TenantRow | null, sub: SubscriptionRow | null) {
+  const activePlanTier = sub?.plan_tier || tenant?.plan_tier || 'starter';
+  const isSubActive = sub?.is_active ?? tenant?.is_active ?? true;
+  const hasPaidRazorpaySub = Boolean(
+    sub?.razorpay_subscription_id && String(sub.razorpay_subscription_id).trim() !== ''
+  );
+  const isPaidSubscription =
+    isSubActive && (hasPaidRazorpaySub || (activePlanTier !== 'starter' && activePlanTier !== 'free'));
+
+  const createdAtMs = tenant?.created_at ? new Date(tenant.created_at).getTime() : Date.now();
+  const elapsedDays = Math.floor((Date.now() - createdAtMs) / (1000 * 60 * 60 * 24));
+
+  let trialDaysRemaining = 7;
+  if (!isSubActive) {
+    trialDaysRemaining = 0;
+  } else if (isPaidSubscription) {
+    trialDaysRemaining = 365;
+  } else {
+    trialDaysRemaining = Math.max(0, 7 - elapsedDays);
+  }
+
+  const isExpired = !isSubActive || (!isPaidSubscription && trialDaysRemaining <= 0);
+
+  return { activePlanTier, isSubActive, isPaidSubscription, isExpired, trialDaysRemaining };
+}
+
+async function findMembership(
+  sessionUser: SessionUser,
+  requestedTenantId: string | null
+): Promise<TenantMember | null> {
+  if (!supabase) return null;
+
+  let memberQuery = supabase
+    .from('rag_tenant_members')
+    .select('tenant_id, role, email, user_id');
+
+  if (requestedTenantId) {
+    memberQuery = memberQuery.eq('tenant_id', requestedTenantId);
+  }
+
+  const { data } = await memberQuery
+    .or(`user_id.eq.${sessionUser.id},email.eq.${sessionUser.email}`)
+    .limit(1)
+    .maybeSingle();
+
+  return (data as TenantMember | null) ?? null;
+}
+
+async function loadTenant(tenantId: string): Promise<TenantRow | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from('rag_tenants').select('*').eq('tenant_id', tenantId).maybeSingle();
+  return (data as TenantRow | null) ?? null;
+}
+
+async function loadSubscription(tenantId: string): Promise<SubscriptionRow | null> {
+  if (!supabase) return null;
+  const { data } = await supabase
+    .from('rag_subscriptions')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  return (data as SubscriptionRow | null) ?? null;
+}
+
+async function loadCredentials(tenantId: string): Promise<CredentialRow | null> {
+  if (!supabase) return null;
+  const { data } = await supabase
+    .from('rag_tenant_credentials')
+    .select('api_key, api_key_hash, api_key_ciphertext')
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  return (data as CredentialRow | null) ?? null;
+}
+
+/** Reads the stored workspace key, preferring encrypted material over legacy plaintext. */
+async function loadStoredApiKey(
+  tenant: TenantRow | null,
+  credentials: CredentialRow | null
+): Promise<{ apiKey: string; isLegacy: boolean }> {
+  if (tenant?.api_key_ciphertext) {
+    return { apiKey: decryptSecret(tenant.api_key_ciphertext), isLegacy: false };
+  }
+  if (credentials?.api_key_ciphertext) {
+    return { apiKey: decryptSecret(credentials.api_key_ciphertext), isLegacy: false };
+  }
+  const legacy = (tenant?.api_key || credentials?.api_key || '').trim();
+  return { apiKey: legacy, isLegacy: Boolean(legacy) };
+}
+
+async function persistWorkspaceKey(params: {
+  tenantId: string;
+  previousTenantId: string;
+  planTier: string;
+  apiKey: string;
+  nowIso: string;
+}): Promise<void> {
+  if (!supabase) return;
+
+  const { tenantId, previousTenantId, planTier, apiKey, nowIso } = params;
+  const apiKeyHash = hashSecret(apiKey);
+  const apiKeyCiphertext = encryptSecret(apiKey);
+  const tenantChanged = tenantId !== previousTenantId;
+
+  const tenantUpdate: Record<string, unknown> = {
+    api_key: '',
+    api_key_hash: apiKeyHash,
+    api_key_ciphertext: apiKeyCiphertext,
+    plan_tier: planTier,
+    updated_at: nowIso,
+  };
+  if (tenantChanged) {
+    tenantUpdate.tenant_id = tenantId;
+  }
+
+  const { error: tenantErr } = await supabase
+    .from('rag_tenants')
+    .update(tenantUpdate)
+    .eq('tenant_id', previousTenantId);
+  if (tenantErr) {
+    console.warn('RAG tenant key reconciliation warning:', tenantErr.message);
+  }
+
+  if (tenantChanged) {
+    await supabase
+      .from('rag_subscriptions')
+      .update({ tenant_id: tenantId, updated_at: nowIso })
+      .eq('tenant_id', previousTenantId);
+  }
+
+  const { error: credErr } = await supabase.from('rag_tenant_credentials').upsert(
+    {
+      tenant_id: tenantId,
+      api_key: '',
+      api_key_hash: apiKeyHash,
+      api_key_ciphertext: apiKeyCiphertext,
+      updated_at: nowIso,
+    },
+    { onConflict: 'tenant_id' }
+  );
+  if (credErr) {
+    console.warn('RAG tenant credential reconciliation warning:', credErr.message);
+  }
+}
 
 export async function GET(req: Request) {
   try {
@@ -17,175 +209,194 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const requestedTenantId = searchParams.get('tenantId');
 
-    // 1. Check existing tenant membership for this user or email (Multi-tenancy support, RSK-12)
-    let memberQuery = supabase
-      .from('rag_tenant_members')
-      .select('tenant_id, role, email, user_id');
-
-    if (requestedTenantId) {
-      memberQuery = memberQuery.eq('tenant_id', requestedTenantId);
+    const member = await findMembership(sessionUser, requestedTenantId);
+    if (!member) {
+      return NextResponse.json(
+        { error: 'No RAG workspace is provisioned for this account. Provision one with POST /api/rag/tenant.' },
+        { status: 404 }
+      );
     }
 
-    const { data: member } = await memberQuery
-      .or(`user_id.eq.${sessionUser.id},email.eq.${sessionUser.email}`)
-      .limit(1)
-      .maybeSingle();
+    const tenant = await loadTenant(member.tenant_id);
+    const sub = await loadSubscription(member.tenant_id);
+    const credentials = await loadCredentials(member.tenant_id);
+    const state = resolveWorkspaceState(tenant, sub);
+    const hasApiKey = Boolean(
+      tenant?.api_key_hash ||
+        tenant?.api_key_ciphertext ||
+        tenant?.api_key ||
+        credentials?.api_key_hash ||
+        credentials?.api_key_ciphertext ||
+        credentials?.api_key
+    );
 
+    return NextResponse.json({
+      tenantId: member.tenant_id,
+      userId: sessionUser.id,
+      email: sessionUser.email,
+      role: member.role,
+      planTier: state.activePlanTier,
+      name: tenant?.name || 'My Workspace',
+      isActive: state.isSubActive,
+      isPaidSubscription: state.isPaidSubscription,
+      isExpired: state.isExpired,
+      hasApiKey,
+      currentPeriodEnd: sub?.current_period_end || null,
+      trialDaysRemaining: state.trialDaysRemaining,
+      createdAt: tenant?.created_at || null,
+      availableWorkspaces: [{ tenantId: member.tenant_id, role: member.role }],
+    });
+  } catch (err: unknown) {
+    console.error('Get RAG Tenant API error:', err);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    if (!supabase) {
+      return NextResponse.json({ error: 'Supabase client unavailable' }, { status: 503 });
+    }
+
+    const sessionUser = await getVerifiedSessionUser(req);
+    if (!sessionUser) {
+      return NextResponse.json({ error: 'Unauthorized: valid session required.' }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const requestedTenantId = searchParams.get('tenantId');
+    const nowIso = new Date().toISOString();
+
+    const member = await findMembership(sessionUser, requestedTenantId);
+
+    // 1. Existing membership: reconcile engine provisioning and return the stored key.
     if (member) {
-      if (!member.user_id && sessionUser.id) {
-        try {
-          await supabase
-            .from('rag_tenant_members')
-            .update({ user_id: sessionUser.id, updated_at: new Date().toISOString() })
-            .eq('tenant_id', member.tenant_id)
-            .eq('email', member.email);
-        } catch {}
-      }
-      const { data: tenant } = await supabase
-        .from('rag_tenants')
-        .select('*')
-        .eq('tenant_id', member.tenant_id)
-        .maybeSingle();
+      const tenant = await loadTenant(member.tenant_id);
+      const sub = await loadSubscription(member.tenant_id);
+      const state = resolveWorkspaceState(tenant, sub);
+      const credentials = await loadCredentials(member.tenant_id);
 
-      const { data: sub } = await supabase
-        .from('rag_subscriptions')
-        .select('*')
-        .eq('tenant_id', member.tenant_id)
-        .maybeSingle();
+      let tenantId = member.tenant_id;
+      const stored = await loadStoredApiKey(tenant, credentials);
+      let apiKey = stored.apiKey;
 
-      const activePlanTier = sub?.plan_tier || tenant?.plan_tier || 'starter';
-      const isSubActive = sub?.is_active ?? tenant?.is_active ?? true;
-      const hasPaidRazorpaySub = Boolean(sub?.razorpay_subscription_id && String(sub.razorpay_subscription_id).trim() !== '');
-      const isPaidSubscription =
-        isSubActive && (hasPaidRazorpaySub || (activePlanTier !== 'starter' && activePlanTier !== 'free'));
-
-      const createdAtMs = tenant?.created_at ? new Date(tenant.created_at).getTime() : Date.now();
-      const elapsedDays = Math.floor((Date.now() - createdAtMs) / (1000 * 60 * 60 * 24));
-
-      let trialDaysRemaining = 7;
-      if (!isSubActive) {
-        // Cancelled or suspended subscription
-        trialDaysRemaining = 0;
-      } else if (isPaidSubscription) {
-        // Active paid Starter, Pro, or Business subscription
-        trialDaysRemaining = 365;
-      } else {
-        // Unpaid 7-day Starter free trial
-        trialDaysRemaining = Math.max(0, 7 - elapsedDays);
-      }
-
-      const isExpired = !isSubActive || (!isPaidSubscription && trialDaysRemaining <= 0);
-
-      let workspaceTenantId = member.tenant_id;
-      let workspaceApiKey = (tenant?.api_key as string | undefined)?.trim() || '';
-
-      if (!workspaceApiKey) {
-        try {
-          const { data: credRow } = await supabase
-            .from('rag_tenant_credentials')
-            .select('api_key')
-            .eq('tenant_id', workspaceTenantId)
-            .maybeSingle();
-          if (credRow?.api_key) {
-            workspaceApiKey = credRow.api_key;
-          }
-        } catch {}
-      }
-
-      // Self-heal returning workspaces missing a stored API key or OCI provisioning
-      if (!workspaceApiKey || workspaceTenantId.startsWith('tenant_')) {
-        const reconciled = await ensureRetrieverEngineTenant({
-          existingTenantId: workspaceTenantId,
-          existingApiKey: workspaceApiKey,
+      if (!apiKey || tenantId.startsWith('tenant_')) {
+        const provisioned = await ensureRetrieverEngineTenant({
+          existingTenantId: tenantId,
+          existingApiKey: apiKey || null,
           workspaceName: tenant?.name || `${sessionUser.email.split('@')[0]}'s Workspace`,
-          planTier: activePlanTier,
+          planTier: state.activePlanTier,
         });
-        workspaceTenantId = reconciled.tenantId;
-        workspaceApiKey = reconciled.apiKey;
+
+        tenantId = provisioned.tenantId;
+        apiKey = provisioned.apiKey;
+        await persistWorkspaceKey({
+          tenantId,
+          previousTenantId: member.tenant_id,
+          planTier: state.activePlanTier,
+          apiKey,
+          nowIso,
+        });
+      } else if (stored.isLegacy) {
+        // Opportunistically replace a legacy plaintext key with encrypted material.
+        await persistWorkspaceKey({
+          tenantId,
+          previousTenantId: member.tenant_id,
+          planTier: state.activePlanTier,
+          apiKey,
+          nowIso,
+        });
+      }
+
+      if (!member.user_id) {
+        await supabase
+          .from('rag_tenant_members')
+          .update({ user_id: sessionUser.id, updated_at: nowIso })
+          .eq('tenant_id', tenantId)
+          .eq('email', member.email);
       }
 
       return NextResponse.json({
-        tenantId: workspaceTenantId,
+        tenantId,
         userId: sessionUser.id,
         email: sessionUser.email,
         role: member.role,
-        planTier: activePlanTier,
+        planTier: state.activePlanTier,
         name: tenant?.name || 'My Workspace',
-        isActive: isSubActive,
-        isPaidSubscription,
-        isExpired,
-        apiKey: workspaceApiKey,
+        isActive: state.isSubActive,
+        isPaidSubscription: state.isPaidSubscription,
+        isExpired: state.isExpired,
+        hasApiKey: true,
+        apiKey,
         currentPeriodEnd: sub?.current_period_end || null,
-        trialDaysRemaining,
-        createdAt: tenant?.created_at,
-        availableWorkspaces: [{ tenantId: workspaceTenantId, role: member.role }],
+        trialDaysRemaining: state.trialDaysRemaining,
+        createdAt: tenant?.created_at || null,
+        availableWorkspaces: [{ tenantId, role: member.role }],
       });
     }
 
-    // 2. Bootstrap default workspace for new authenticated user
+    // 2. No membership: provision the engine tenant first, then persist rows.
     const displayName = sessionUser.email.split('@')[0];
     const workspaceName = `${displayName}'s Workspace`;
-    const nowIso = new Date().toISOString();
 
     const provisioned = await ensureRetrieverEngineTenant({
       workspaceName,
       planTier: 'starter',
     });
 
-    const newTenantId = provisioned.tenantId;
-    const mintedApiKey = provisioned.apiKey;
+    const apiKeyHash = hashSecret(provisioned.apiKey);
+    const apiKeyCiphertext = encryptSecret(provisioned.apiKey);
 
-    const { data: newTenant, error: tenantErr } = await supabase
-      .from('rag_tenants')
-      .insert({
-        tenant_id: newTenantId,
-        name: workspaceName,
-        plan_tier: 'starter',
-        api_key: mintedApiKey,
-        api_key_hash: provisioned.apiKeyHash,
-        is_active: true,
-        created_at: nowIso,
-        updated_at: nowIso,
-      })
-      .select()
-      .maybeSingle();
+    const { error: tenantErr } = await supabase.from('rag_tenants').insert({
+      tenant_id: provisioned.tenantId,
+      name: workspaceName,
+      plan_tier: 'starter',
+      api_key_hash: apiKeyHash,
+      api_key_ciphertext: apiKeyCiphertext,
+      is_active: true,
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
 
-    if (tenantErr) {
-      console.warn('Bootstrapping rag_tenants warning:', tenantErr.message);
+    if (tenantErr && tenantErr.code !== '23505') {
+      console.error('Bootstrapping rag_tenants failed:', tenantErr.message);
+      return NextResponse.json({ error: 'Could not persist the workspace record.' }, { status: 500 });
     }
 
-    try {
-      await supabase.from('rag_tenant_credentials').insert({
-        tenant_id: newTenantId,
-        api_key: mintedApiKey,
-        api_key_hash: provisioned.apiKeyHash,
+    const { error: credErr } = await supabase.from('rag_tenant_credentials').upsert(
+      {
+        tenant_id: provisioned.tenantId,
+        api_key_hash: apiKeyHash,
+        api_key_ciphertext: apiKeyCiphertext,
         created_at: nowIso,
         updated_at: nowIso,
-      });
-    } catch {}
+      },
+      { onConflict: 'tenant_id' }
+    );
+    if (credErr) {
+      console.warn('Bootstrapping rag_tenant_credentials warning:', credErr.message);
+    }
 
-    const { error: memberErr } = await supabase
-      .from('rag_tenant_members')
-      .insert({
-        tenant_id: newTenantId,
-        user_id: sessionUser.id,
-        email: sessionUser.email,
-        role: 'owner',
-        created_at: nowIso,
-        updated_at: nowIso,
-      });
+    const { error: memberErr } = await supabase.from('rag_tenant_members').insert({
+      tenant_id: provisioned.tenantId,
+      user_id: sessionUser.id,
+      email: sessionUser.email,
+      role: 'owner',
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
 
-    if (memberErr) {
+    if (memberErr && memberErr.code !== '23505') {
       console.warn('Bootstrapping rag_tenant_members warning:', memberErr.message);
     }
 
     // Seed baseline starter subscription record
     await supabase.from('rag_subscriptions').upsert(
       {
-        tenant_id: newTenantId,
+        tenant_id: provisioned.tenantId,
         plan_tier: 'starter',
         monthly_token_limit: 250000,
-        api_key_hash: provisioned.apiKeyHash,
+        api_key_hash: apiKeyHash,
         is_active: true,
         created_at: nowIso,
         updated_at: nowIso,
@@ -194,21 +405,37 @@ export async function GET(req: Request) {
     );
 
     return NextResponse.json({
-      tenantId: newTenantId,
+      tenantId: provisioned.tenantId,
       userId: sessionUser.id,
       email: sessionUser.email,
       role: 'owner',
-      planTier: newTenant?.plan_tier || 'starter',
-      name: newTenant?.name || workspaceName,
+      planTier: 'starter',
+      name: workspaceName,
       isActive: true,
       isPaidSubscription: false,
       isExpired: false,
-      apiKey: mintedApiKey,
+      hasApiKey: true,
+      apiKey: provisioned.apiKey,
       trialDaysRemaining: 7,
       createdAt: nowIso,
     });
   } catch (err: unknown) {
-    console.error('Get RAG Tenant API error:', err);
+    if (isProvisioningError(err)) {
+      console.error(
+        'RAG tenant provisioning failed:',
+        err.message,
+        err.upstreamStatus ?? 'no upstream status'
+      );
+      return NextResponse.json(
+        {
+          error: `${err.message} No workspace data was saved. Retry shortly; if the problem persists, contact support.`,
+          upstreamStatus: err.upstreamStatus,
+        },
+        { status: 503 }
+      );
+    }
+
+    console.error('Provision RAG Tenant API error:', err);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

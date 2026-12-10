@@ -117,6 +117,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_mock_key';
   process.env.RAZORPAY_KEY_SECRET = 'test_secret_mock_key';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'test_secret_mock_key';
+  process.env.RAG_KEY_ENCRYPTION_KEY = Buffer.alloc(32, 13).toString('base64');
 });
 
 const authorizedHeaders = { Authorization: 'Bearer valid-token' };

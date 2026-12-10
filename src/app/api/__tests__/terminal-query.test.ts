@@ -50,4 +50,53 @@ describe('POST /api/terminal/query', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toContain('wfts');
   });
+
+  it('returns a degraded 200 when document_chunks is missing', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    delete process.env.RETRIEVER_API_URL;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ message: 'relation "document_chunks" does not exist' }),
+          { status: 404 }
+        )
+      )
+    );
+
+    const { POST } = await import('@/app/api/terminal/query/route');
+    const res = await POST(
+      new NextRequest('http://localhost/api/terminal/query', {
+        method: 'POST',
+        body: JSON.stringify({ query: 'pgvector' }),
+      })
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.degraded).toBe(true);
+    expect(data.results).toEqual([]);
+    expect(data.error).toBe('document_chunks_unavailable');
+  });
+
+  it('returns a degraded 200 when search is not configured', async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.RETRIEVER_API_URL;
+
+    const { POST } = await import('@/app/api/terminal/query/route');
+    const res = await POST(
+      new NextRequest('http://localhost/api/terminal/query', {
+        method: 'POST',
+        body: JSON.stringify({ query: 'pgvector' }),
+      })
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.degraded).toBe(true);
+    expect(data.error).toBe('search_unavailable');
+  });
 });

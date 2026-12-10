@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from '../client/copilot/route';
 import { RetrieverClient } from '@/lib/rag-client';
+import { encryptSecret, hashSecret } from '@/lib/secretBox';
 
 const mocks = vi.hoisted(() => {
   const state = {
     scopes: [] as Record<string, unknown>[],
     changeOrders: [] as Record<string, unknown>[],
+    tenantKeys: {} as Record<string, Record<string, unknown> | null>,
     unauthorized: false,
   };
 
@@ -57,6 +59,18 @@ vi.mock('@/data/supabase', () => ({
             }),
           };
         }
+        if (table === 'rag_tenants' || table === 'rag_tenant_credentials') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: mocks.state.tenantKeys[table] ?? null,
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
         return mocks.chain;
       }),
     };
@@ -73,6 +87,8 @@ describe('POST /api/client/copilot', () => {
     vi.clearAllMocks();
     mocks.state.unauthorized = false;
     mocks.state.changeOrders = [];
+    mocks.state.tenantKeys = {};
+    process.env.RAG_KEY_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString('base64');
     mocks.state.scopes = [
       {
         id: 'scope-101',
@@ -263,6 +279,48 @@ describe('POST /api/client/copilot', () => {
     createSessionSpy.mockRestore();
     chatCompleteSpy.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  it('prefers the encrypted tenant key over legacy scope metadata', async () => {
+    const engineKey = 'ret_live_encrypted_tenant_key_88';
+    mocks.state.scopes = [
+      {
+        id: 'scope-250',
+        scope_code: 'SCOPE-9910',
+        company_name: 'Encrypted Key Systems',
+        client_email: 'client@example.com',
+        base_engine: 'SaaS AI Platform Engine',
+        features: ['pgvector Semantic Search'],
+        retriever_tenant_id: 'ten_encrypted_9910',
+        metadata: {},
+        deposit_paid: true,
+      },
+    ];
+    mocks.state.tenantKeys.rag_tenants = {
+      api_key: '',
+      api_key_hash: hashSecret(engineKey),
+      api_key_ciphertext: encryptSecret(engineKey),
+    };
+
+    const createSessionSpy = vi
+      .spyOn(RetrieverClient.prototype, 'createSession')
+      .mockResolvedValue({ sessionId: 'sess-encrypted-123', createdAt: '2026-10-20T00:00:00Z' });
+    const chatCompleteSpy = vi
+      .spyOn(RetrieverClient.prototype, 'chatComplete')
+      .mockResolvedValue({ text: 'Encrypted workspace answered.', citations: [] });
+
+    const req = new NextRequest('http://localhost:3000/api/client/copilot', {
+      method: 'POST',
+      body: JSON.stringify({ query: 'What is in my encrypted workspace?' }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(createSessionSpy).toHaveBeenCalled();
+    expect(chatCompleteSpy).toHaveBeenCalled();
+
+    createSessionSpy.mockRestore();
+    chatCompleteSpy.mockRestore();
   });
 
   it('returns a truthful 502 when the authentic Retriever call fails', async () => {

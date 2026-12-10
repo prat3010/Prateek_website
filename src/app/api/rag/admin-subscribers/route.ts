@@ -86,7 +86,11 @@ export async function GET(req: Request) {
         monthlyTokenLimit: Number(sub?.monthly_token_limit) || 250000,
         tokensUsedThisMonth: Number(sub?.tokens_used_this_month) || 0,
         currentPeriodEnd: sub?.current_period_end || null,
-        hasApiKey: Boolean(t.api_key && String(t.api_key).trim() !== ''),
+        hasApiKey: Boolean(
+          (t.api_key_ciphertext && String(t.api_key_ciphertext).trim() !== '') ||
+            (t.api_key_hash && String(t.api_key_hash).trim() !== '') ||
+            (t.api_key && String(t.api_key).trim() !== '')
+        ),
         createdAt: t.created_at,
         updatedAt: t.updated_at,
       };

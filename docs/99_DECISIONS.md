@@ -999,6 +999,21 @@ This document serves as the registry of critical architectural design decisions 
 
 ---
 
+# **ADR 59: Truthful RAG Tenant Provisioning, Read-Only GET & AES-256-GCM Key Storage**
+
+* **Status**: Approved & Implemented
+* **Context**: `ensureRetrieverEngineTenant` fell back to minting a local `ret_live_<random>` key whenever the Retriever engine failed, so `/api/rag/tenant` could persist and return a workspace credential that the engine would never accept. `GET /api/rag/tenant` also performed provisioning and writes (side-effecting GET), and raw `ret_live_*` keys were stored in plaintext in `rag_tenants.api_key` / `rag_tenant_credentials.api_key`.
+* **Decision**:
+  1. **No synthetic keys**: `src/lib/retrieverProvision.ts` throws a typed `ProvisioningError` (safe message plus `upstreamStatus`) when the engine is unreachable, rejects tenant creation, or fails to issue a key. It no longer writes to Supabase; persistence lives in the route.
+  2. **Honest failure**: `POST /api/rag/tenant` returns `503` on `ProvisioningError` and inserts no `rag_tenants`, `rag_tenant_members`, or `rag_tenant_credentials` rows because engine provisioning completes first.
+  3. **Read/write split**: `GET /api/rag/tenant` is read-only and returns tenant/membership metadata plus `hasApiKey` (never the raw key); it no longer calls the provisioning helper or backfills `user_id`. `POST /api/rag/tenant` owns idempotent provisioning, treats duplicate membership `23505` as success, and is the only response that includes the workspace key.
+  4. **Encrypted at rest**: `src/lib/secretBox.ts` encrypts keys with AES-256-GCM (`RAG_KEY_ENCRYPTION_KEY`, 32-byte base64) and hashes them with SHA-256. New rows store `api_key_hash` + `api_key_ciphertext`; legacy plaintext remains readable until the next POST re-encrypts it. Missing/invalid keys throw at use time with no hardcoded fallback.
+* **Consequences**:
+  * **Pros**: A failed provisioning can no longer produce a permanently unauthenticated workspace; GET is cache/proxy-safe; a database dump no longer exposes usable workspace keys; retries are idempotent.
+  * **Cons**: Tenant provisioning now hard-depends on `RAG_KEY_ENCRYPTION_KEY` and a reachable Retriever engine. Existing plaintext `api_key` columns remain for backward-compatible reads and should be cleared after re-encryption.
+
+---
+
 # **Acceptance Criteria**
 - Registry records cover the core v2 architectural choices.
 - Format follows standard ADR structures (Context, Decision, Consequences).

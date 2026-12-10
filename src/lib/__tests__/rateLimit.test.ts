@@ -143,4 +143,43 @@ describe('Universal Rate Limiter (Edge AI Token Shield)', () => {
     expect(res.engine).toBe('memory');
     expect(res.success).toBe(true);
   });
+
+  it('fails closed in production for public routes without a shared store', async () => {
+    const previous = process.env.NODE_ENV;
+    // NODE_ENV is typed readonly by Next; assignment is fine at runtime.
+    (process.env as Record<string, string>).NODE_ENV = 'production';
+    try {
+      const req = new NextRequest('http://localhost:3000/api/terminal/ai-chat', {
+        headers: { 'x-forwarded-for': '20.21.22.23' },
+      });
+      const result = await checkRateLimit(req, {
+        scope: 'production_terminal',
+        limit: 20,
+        windowSeconds: 60,
+        requireSharedStore: true,
+      });
+      expect(result.success).toBe(false);
+      expect(result.unavailable).toBe(true);
+
+      const response = rateLimitResponse(result);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('X-RateLimit-Backend')).toBe('memory');
+    } finally {
+      (process.env as Record<string, string>).NODE_ENV = previous || 'test';
+    }
+  });
+
+  it('allows memory fallback in development when no store is configured', async () => {
+    const req = new NextRequest('http://localhost:3000/api/terminal/ai-chat', {
+      headers: { 'x-forwarded-for': '30.31.32.33' },
+    });
+    const result = await checkRateLimit(req, {
+      scope: `dev_require_shared_${Date.now()}`,
+      limit: 20,
+      windowSeconds: 60,
+      requireSharedStore: true,
+    });
+    expect(result.success).toBe(true);
+    expect(result.engine).toBe('memory');
+  });
 });

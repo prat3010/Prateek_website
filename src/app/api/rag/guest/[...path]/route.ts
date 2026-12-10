@@ -152,6 +152,7 @@ async function handleGuestRequest(
     scope: isChat ? 'rag-guest-chat' : 'rag-guest-search',
     limit: isChat ? 10 : 30,
     windowSeconds: 60,
+    requireSharedStore: true,
   });
   if (!rateLimit.success) {
     return rateLimitResponse(rateLimit);

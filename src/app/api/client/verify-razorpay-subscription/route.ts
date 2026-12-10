@@ -10,6 +10,8 @@ import {
   sendPaymentConfirmationNotifications,
 } from '@/lib/emailNotification';
 import { ensureRetrieverEngineTenant } from '@/lib/retrieverProvision';
+import { loadTenantApiKey } from '@/lib/ragTenantKeys';
+import { encryptSecret, hashSecret } from '@/lib/secretBox';
 import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
 import { getVerifiedSessionUser } from '@/lib/sessionVerify';
 
@@ -340,12 +342,8 @@ export async function POST(req: Request) {
 
     let existingApiKey: string | null = null;
     if (member?.tenant_id) {
-      const { data: existingTenant } = await supabase
-        .from('rag_tenants')
-        .select('api_key')
-        .eq('tenant_id', member.tenant_id)
-        .maybeSingle();
-      existingApiKey = (existingTenant?.api_key as string | null) || null;
+      const storedKey = await loadTenantApiKey(member.tenant_id);
+      existingApiKey = storedKey?.apiKey || null;
     }
 
     // 3. Provision or reconcile tenant on Retriever OCI backend & ensure API key
@@ -357,6 +355,8 @@ export async function POST(req: Request) {
     });
 
     const targetTenantId = provisioned.tenantId;
+    const apiKeyHash = provisioned.apiKeyHash || hashSecret(provisioned.apiKey);
+    const apiKeyCiphertext = encryptSecret(provisioned.apiKey);
 
     if (!member?.tenant_id) {
       await supabase.from('rag_tenants').insert({
@@ -364,8 +364,9 @@ export async function POST(req: Request) {
         client_id: clientId,
         name: workspaceName,
         plan_tier: planTier,
-        api_key: provisioned.apiKey,
-        api_key_hash: provisioned.apiKeyHash,
+        api_key: '',
+        api_key_hash: apiKeyHash,
+        api_key_ciphertext: apiKeyCiphertext,
         is_active: true,
         created_at: nowIso,
         updated_at: nowIso,
@@ -387,13 +388,25 @@ export async function POST(req: Request) {
         .update?.({
           client_id: clientId,
           plan_tier: planTier,
-          api_key: provisioned.apiKey,
-          api_key_hash: provisioned.apiKeyHash,
+          api_key: '',
+          api_key_hash: apiKeyHash,
+          api_key_ciphertext: apiKeyCiphertext,
           is_active: true,
           updated_at: nowIso,
         })
         ?.eq?.('tenant_id', targetTenantId);
     }
+
+    await supabase.from('rag_tenant_credentials').upsert(
+      {
+        tenant_id: targetTenantId,
+        api_key: '',
+        api_key_hash: apiKeyHash,
+        api_key_ciphertext: apiKeyCiphertext,
+        updated_at: nowIso,
+      },
+      { onConflict: 'tenant_id' }
+    );
 
     // 4. Upsert subscription ledger
     const currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();

@@ -34,6 +34,7 @@ export function InteractiveWidgetCustomizer() {
         .then((token) => {
           if (!token) return;
           fetch("/api/rag/tenant", {
+            method: "POST",
             headers: { Authorization: `Bearer ${token}` },
           })
             .then((res) => (res.ok ? res.json() : null))

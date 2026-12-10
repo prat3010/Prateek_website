@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import crypto from 'crypto';
+import { decryptSecret, hashSecret } from '@/lib/secretBox';
 
 const mocks = vi.hoisted(() => {
   const state = {
@@ -139,6 +140,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
   process.env.RAZORPAY_KEY_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
+  process.env.RAG_KEY_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64');
 });
 
 const authorizedHeaders = { Authorization: 'Bearer valid-token' };
@@ -376,7 +378,27 @@ describe('POST /api/webhooks/razorpay', () => {
     const scopeUpdate = updateCalls.find((call) => call[0]?.retriever_tenant_id === 'ret_tenant_auto_prov_123')?.[0];
     expect(scopeUpdate).toBeDefined();
     expect(scopeUpdate?.deposit_paid).toBe(true);
-    expect(scopeUpdate?.metadata?.retriever_api_key).toBe('ret_api_key_secret_456');
+    expect(scopeUpdate?.metadata?.retriever_api_key).toBeUndefined();
+
+    const tenantWrites = (mocks.upsertFn.mock.calls as Array<[Record<string, unknown>]>)
+      .map((call) => call[0])
+      .filter((row) => row.tenant_id === 'ret_tenant_auto_prov_123');
+    expect(tenantWrites.length).toBeGreaterThan(0);
+    for (const row of tenantWrites) {
+      expect(row.api_key).toBe('');
+      expect(row.api_key_hash === hashSecret('ret_api_key_secret_456') || row.api_key_hash === undefined).toBe(true);
+      if (row.api_key_ciphertext) {
+        expect(decryptSecret(String(row.api_key_ciphertext))).toBe('ret_api_key_secret_456');
+      }
+    }
+
+    // Regression: the raw workspace key must never be persisted anywhere.
+    const allWrites = [
+      ...(mocks.insertFn.mock.calls as Array<[Record<string, unknown>]>),
+      ...(mocks.upsertFn.mock.calls as Array<[Record<string, unknown>]>),
+    ].map((call) => call[0]);
+    expect(allWrites.some((row) => row.retriever_api_key === 'ret_api_key_secret_456')).toBe(false);
+    expect(allWrites.some((row) => row.api_key === 'ret_api_key_secret_456')).toBe(false);
   });
 
   it('creates 30% staging beta order and handles beta capture without marking scope fully paid', async () => {
@@ -607,6 +629,18 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.planTier).toBe('pro');
+
+    const tenantInsert = (mocks.insertFn.mock.calls as Array<[Record<string, unknown>]>)
+      .map((call) => call[0])
+      .find((row) => row.tenant_id === 'ret_tenant_auto_prov_123');
+    expect(tenantInsert?.api_key).toBe('');
+    expect(decryptSecret(String(tenantInsert?.api_key_ciphertext))).toBe('ret_api_key_secret_456');
+
+    const credentialWrite = (mocks.upsertFn.mock.calls as Array<[Record<string, unknown>]>)
+      .map((call) => call[0])
+      .find((row) => row.tenant_id === 'ret_tenant_auto_prov_123');
+    expect(credentialWrite?.api_key).toBe('');
+    expect(decryptSecret(String(credentialWrite?.api_key_ciphertext))).toBe('ret_api_key_secret_456');
     vi.unstubAllGlobals();
   });
 

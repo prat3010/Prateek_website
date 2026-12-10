@@ -1,6 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/sessionVerify', () => ({
+  getVerifiedSessionEmail: vi.fn().mockResolvedValue(null),
+}));
+
 import { POST } from '../terminal/ai-chat/route';
+import { signTuiToken } from '@/lib/tuiToken';
+
+const TOKEN_SECRET = 'test-tui-token-secret-0123456789';
+
+function authHeaders(subject: string): Record<string, string> {
+  return { authorization: `Bearer ${signTuiToken(subject).token}` };
+}
 
 describe('/api/terminal/ai-chat route', () => {
   const originalFetch = global.fetch;
@@ -8,6 +21,7 @@ describe('/api/terminal/ai-chat route', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.TUI_TOKEN_SECRET = TOKEN_SECRET;
     process.env.RETRIEVER_PORTFOLIO_TENANT_ID = 'portfolio_tenant';
     process.env.RETRIEVER_PORTFOLIO_API_KEY = 'portfolio_key';
   });
@@ -20,6 +34,7 @@ describe('/api/terminal/ai-chat route', () => {
   it('returns 400 if query is missing or empty', async () => {
     const req = new NextRequest('http://localhost/api/terminal/ai-chat', {
       method: 'POST',
+      headers: authHeaders('terminal-test'),
       body: JSON.stringify({ query: '   ' }),
     });
 
@@ -53,6 +68,7 @@ describe('/api/terminal/ai-chat route', () => {
 
     const req = new NextRequest('http://localhost/api/terminal/ai-chat', {
       method: 'POST',
+      headers: authHeaders('terminal-test'),
       body: JSON.stringify({
         query: 'What are Prateek top projects?',
         history: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: 'hey there' }],
@@ -103,6 +119,7 @@ describe('/api/terminal/ai-chat route', () => {
 
     const req = new NextRequest('http://localhost/api/terminal/ai-chat', {
       method: 'POST',
+      headers: authHeaders('terminal-test'),
       body: JSON.stringify({ query: 'Say hello', history: [], stream: true }),
     });
 
@@ -129,6 +146,7 @@ describe('/api/terminal/ai-chat route', () => {
 
     const req = new NextRequest('http://localhost/api/terminal/ai-chat', {
       method: 'POST',
+      headers: authHeaders('terminal-test'),
       body: JSON.stringify({ query: 'ping' }),
     });
 
@@ -145,6 +163,7 @@ describe('/api/terminal/ai-chat route', () => {
 
     const req = new NextRequest('http://localhost/api/terminal/ai-chat', {
       method: 'POST',
+      headers: authHeaders('terminal-test'),
       body: JSON.stringify({ query: 'ping' }),
     });
 

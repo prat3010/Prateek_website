@@ -277,7 +277,7 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
         <div>
           <div style={{ marginBottom: "1.25rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
             <p style={{ fontSize: "0.85rem", color: "var(--color-text-muted, #888)", margin: 0 }}>
-              Live telemetry aggregated from verified chat responses, evaluating context faithfulness, prompt relevancy, and NLI entailment.
+              Live telemetry aggregated from verified chat responses using deterministic lexical overlap, citation precision, and claim matching (heuristic, not a trained NLI model).
             </p>
             <button onClick={handleRefreshEval} className="comic-btn comic-btn-blue" disabled={loadingEval}>
               {loadingEval ? "Refreshing..." : "Refresh Telemetry"}
@@ -287,11 +287,11 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
 
           <div className={styles.benchmarkGrid}>
             <div className={styles.scoreCard}>
-              <span style={{ fontSize: "0.8rem", color: "var(--color-text-muted)", textTransform: "uppercase" }}>Faithfulness Score</span>
+              <span style={{ fontSize: "0.8rem", color: "var(--color-text-muted)", textTransform: "uppercase" }}>Lexical Support (heuristic)</span>
               <div style={{ fontSize: "1.75rem", fontWeight: 700, margin: "0.5rem 0 0.25rem", color: onlineEval && onlineEval.total_evaluations > 0 ? "var(--badge-active-color, #00E676)" : "var(--color-text-muted)" }}>
                 {onlineEval && onlineEval.total_evaluations > 0 ? `${(onlineEval.avg_faithfulness * 100).toFixed(1)}%` : "--"}
               </div>
-              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Is answer backed by document text?</span>
+              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Share of claims whose terms appear in retrieved context</span>
             </div>
 
             <div className={styles.scoreCard}>
@@ -303,11 +303,11 @@ export function SearchPanel({ client, hidden }: { client: RetrieverClient | null
             </div>
 
             <div className={styles.scoreCard}>
-              <span style={{ fontSize: "0.8rem", color: "var(--color-text-muted)", textTransform: "uppercase" }}>Hallucination Risk</span>
+              <span style={{ fontSize: "0.8rem", color: "var(--color-text-muted)", textTransform: "uppercase" }}>Unsupported Claim Ratio (heuristic)</span>
               <div style={{ fontSize: "1.75rem", fontWeight: 700, margin: "0.5rem 0 0.25rem", color: onlineEval && onlineEval.total_evaluations > 0 ? "var(--pop-blue, #5A8EB6)" : "var(--color-text-muted)" }}>
                 {onlineEval && onlineEval.total_evaluations > 0 && onlineEval.avg_hallucination_index != null ? `${(onlineEval.avg_hallucination_index * 100).toFixed(1)}%` : "--"}
               </div>
-              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Unverified claim ratio across responses</span>
+              <span style={{ fontSize: "0.75rem", opacity: 0.7 }}>Claims without lexical support in retrieved context</span>
             </div>
 
           </div>

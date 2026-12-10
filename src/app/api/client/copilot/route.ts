@@ -3,6 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { copilotQuerySchema } from '@/lib/clientOrder';
 import { RetrieverClient } from '@/lib/rag-client';
+import { loadTenantApiKey } from '@/lib/ragTenantKeys';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
 import { stripEmojis } from '@/lib/text';
 
@@ -145,8 +146,11 @@ export async function POST(req: NextRequest) {
     // 3. Attempt Authentic RAG Chat Completion from Dedicated Retriever Tenant
     let answerText = '';
     const tenantId = (activeScope.retriever_tenant_id as string | undefined) || '';
+    const storedKey = tenantId ? await loadTenantApiKey(tenantId) : null;
     const metadataApiKey = (activeScope.metadata as Record<string, unknown> | undefined)?.retriever_api_key;
-    const apiKey = typeof metadataApiKey === 'string' ? metadataApiKey : '';
+    // Encrypted tenant material wins; metadata plaintext stays readable only for legacy scopes.
+    const apiKey =
+      storedKey?.apiKey || (typeof metadataApiKey === 'string' ? metadataApiKey : '');
     const apiUrl = (
       process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in'
     ).replace(/\/$/, '');

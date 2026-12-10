@@ -900,10 +900,10 @@ export function ChatPanel({ client, hidden, isExpired }: { client: RetrieverClie
                             <span style={{ fontWeight: 600 }}>Claim-by-Claim Visual Grounding</span>
                             <div className={styles.groundingScorePills}>
                               <span className={`${styles.groundingScorePill} ${styles.pillFaithful}`}>
-                                Faithfulness: {(groundingDiffs[m.id].faithfulness_score * 100).toFixed(0)}%
+                                Lexical support (heuristic): {(groundingDiffs[m.id].faithfulness_score * 100).toFixed(0)}%
                               </span>
                               <span className={`${styles.groundingScorePill} ${styles.pillHallucination}`}>
-                                Hallucination: {(groundingDiffs[m.id].hallucination_index * 100).toFixed(0)}%
+                                Unsupported claims (heuristic): {(groundingDiffs[m.id].hallucination_index * 100).toFixed(0)}%
                               </span>
                             </div>
                           </div>

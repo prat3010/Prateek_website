@@ -14,6 +14,12 @@ import {
 } from '@/lib/emailNotification';
 import { ensureRetrieverEngineTenant } from '@/lib/retrieverProvision';
 import {
+  loadTenantApiKey,
+  persistTenantApiKey,
+  stripLegacyRetrieverKey,
+} from '@/lib/ragTenantKeys';
+import { encryptSecret, hashSecret } from '@/lib/secretBox';
+import {
   claimAndSettlePlaygroundOrder,
   generatePlaygroundLicenseKey,
   inviteCustomerToGitHubRepo,
@@ -531,6 +537,22 @@ export async function POST(req: Request) {
             console.warn('Could not auto-provision Retriever tenant on deposit capture:', tenantErr);
           }
 
+          if (provisionedTenantId && provisionedApiKey) {
+            const persisted = await persistTenantApiKey({
+              tenantId: provisionedTenantId,
+              apiKey: provisionedApiKey,
+              workspaceName: `${targetScopeRow?.company_name || 'Client'} Workspace`,
+              nowIso,
+            });
+            if (!persisted) {
+              await releaseEventClaim?.();
+              return NextResponse.json(
+                { error: 'Could not persist the Retriever workspace key.' },
+                { status: 500 }
+              );
+            }
+          }
+
           const scopeUpdatePayload = {
             deposit_paid: true,
             balance_paid: isFullMilestone,
@@ -539,10 +561,7 @@ export async function POST(req: Request) {
             status: isFullMilestone ? 'Project Settled — Production Live' : 'Deposit Paid — In Development',
             sow_hash: sowHash,
             retriever_tenant_id: provisionedTenantId,
-            metadata: {
-              ...(targetScopeRow?.metadata || {}),
-              ...(provisionedApiKey ? { retriever_api_key: provisionedApiKey } : {}),
-            },
+            metadata: stripLegacyRetrieverKey(targetScopeRow?.metadata),
             updated_at: nowIso,
           };
 
@@ -886,12 +905,8 @@ export async function POST(req: Request) {
 
         let existingApiKey: string | null = null;
         if (targetTenantId) {
-          const { data: existingTenant } = await supabase
-            .from('rag_tenants')
-            .select('api_key')
-            .eq('tenant_id', targetTenantId)
-            .maybeSingle();
-          existingApiKey = (existingTenant?.api_key as string | null) || null;
+          const storedKey = await loadTenantApiKey(targetTenantId);
+          existingApiKey = storedKey?.apiKey || null;
         }
 
         const provisioned = await ensureRetrieverEngineTenant({
@@ -901,6 +916,9 @@ export async function POST(req: Request) {
           planTier,
         });
 
+        const apiKeyHash = provisioned.apiKeyHash || hashSecret(provisioned.apiKey);
+        const apiKeyCiphertext = encryptSecret(provisioned.apiKey);
+
         // If still no tenant existed prior to webhook, insert the newly provisioned workspace
         if (!targetTenantId && clientEmail) {
           targetTenantId = provisioned.tenantId;
@@ -909,8 +927,9 @@ export async function POST(req: Request) {
             client_id: clientId,
             name: workspaceName,
             plan_tier: planTier,
-            api_key: provisioned.apiKey,
-            api_key_hash: provisioned.apiKeyHash,
+            api_key: '',
+            api_key_hash: apiKeyHash,
+            api_key_ciphertext: apiKeyCiphertext,
             is_active: isActive,
             created_at: nowIso,
             updated_at: nowIso,
@@ -945,17 +964,30 @@ export async function POST(req: Request) {
             { onConflict: 'tenant_id' }
           );
 
-          await supabase
-            .from('rag_tenants')
-            .update({
+          await supabase.from('rag_tenants').upsert(
+            {
+              tenant_id: targetTenantId,
               client_id: clientId,
               plan_tier: planTier,
-              api_key: provisioned.apiKey,
-              api_key_hash: provisioned.apiKeyHash,
+              api_key: '',
+              api_key_hash: apiKeyHash,
+              api_key_ciphertext: apiKeyCiphertext,
               is_active: isActive,
               updated_at: nowIso,
-            })
-            .eq('tenant_id', targetTenantId);
+            },
+            { onConflict: 'tenant_id' }
+          );
+
+          await supabase.from('rag_tenant_credentials').upsert(
+            {
+              tenant_id: targetTenantId,
+              api_key: '',
+              api_key_hash: apiKeyHash,
+              api_key_ciphertext: apiKeyCiphertext,
+              updated_at: nowIso,
+            },
+            { onConflict: 'tenant_id' }
+          );
 
           if (clientEmail) {
             try {

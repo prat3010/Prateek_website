@@ -3,8 +3,53 @@ import { stripEmojis } from '@/lib/text';
 import { generateTraceparent } from '@/lib/tracing';
 import { formatMoney, type PricingCatalog } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
+import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
+import { verifyTuiToken } from '@/lib/tuiToken';
+import {
+  applyRateLimitHeaders,
+  checkRateLimit,
+  getClientIdentifier,
+  rateLimitResponse,
+} from '@/lib/rateLimit';
 
 export const maxDuration = 60;
+export const runtime = 'nodejs';
+
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_QUERY_CHARS = 4000;
+const MAX_HISTORY_MESSAGES = 16;
+
+async function authenticate(req: NextRequest): Promise<
+  { subject: string } | { response: NextResponse }
+> {
+  const header = req.headers.get('authorization') || '';
+  const bearer = header.replace(/^Bearer\s+/i, '').trim();
+  if (!bearer) {
+    return {
+      response: NextResponse.json(
+        {
+          error: 'unauthorized',
+          message:
+            'Terminal AI requires a signed token. POST /api/terminal/token with a session or device_code.',
+        },
+        { status: 401 }
+      ),
+    };
+  }
+
+  const verified = verifyTuiToken(bearer);
+  if (verified.ok) return { subject: verified.payload.sub };
+
+  const email = await getVerifiedSessionEmail(req);
+  if (email) return { subject: email };
+
+  return {
+    response: NextResponse.json(
+      { error: 'unauthorized', message: 'Token is invalid, expired, or already used.' },
+      { status: 401 }
+    ),
+  };
+}
 
 const RETRIEVER_API_URL = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
 
@@ -58,14 +103,48 @@ function isTimeoutError(error: unknown): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await authenticate(req);
+  if ('response' in auth) return auth.response;
+
+  const tokenLimit = await checkRateLimit(req, {
+    scope: 'terminal-ai-token',
+    limit: 20,
+    windowSeconds: 60,
+    identifier: auth.subject,
+    requireSharedStore: true,
+  });
+  if (!tokenLimit.success) return rateLimitResponse(tokenLimit);
+
+  const ipLimit = await checkRateLimit(req, {
+    scope: 'terminal-ai-ip',
+    limit: 60,
+    windowSeconds: 60,
+    identifier: getClientIdentifier(req),
+    requireSharedStore: true,
+  });
+  if (!ipLimit.success) return rateLimitResponse(ipLimit);
+
   try {
+    const declaredBytes = Number(req.headers.get('content-length') || 0);
+    if (declaredBytes > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request body too large.' }, { status: 413 });
+    }
+
     const body = await req.json();
     const query = (body.query || '').trim();
-    const history = Array.isArray(body.history) ? body.history.slice(-16) : [];
+    const history = Array.isArray(body.history)
+      ? body.history.slice(-MAX_HISTORY_MESSAGES)
+      : [];
     const wantsStream = body.stream === true;
 
     if (!query) {
       return NextResponse.json({ error: 'Query is required.' }, { status: 400 });
+    }
+    if (query.length > MAX_QUERY_CHARS) {
+      return NextResponse.json(
+        { error: `Query exceeds ${MAX_QUERY_CHARS} characters.` },
+        { status: 413 }
+      );
     }
 
     const tenantId = process.env.RETRIEVER_PORTFOLIO_TENANT_ID || '';
@@ -137,11 +216,12 @@ export async function POST(req: NextRequest) {
       );
       const citations = data?.citations || data?.chunks || [];
 
-      return NextResponse.json({
+      const success = NextResponse.json({
         reply: cleanChoice,
         citations,
         cacheLookup: res.headers.get('x-cache-lookup') || 'MISS',
       });
+      return applyRateLimitHeaders(success, tokenLimit);
     }
 
     if (!res.body) {
@@ -251,6 +331,9 @@ export async function POST(req: NextRequest) {
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
         'X-Cache-Lookup': cacheLookup,
+        'X-RateLimit-Backend': tokenLimit.engine,
+        'X-RateLimit-Limit': String(tokenLimit.limit),
+        'X-RateLimit-Remaining': String(tokenLimit.remaining),
       },
     });
   } catch (error) {

@@ -69,6 +69,7 @@ The project uses the following environment variables (stored in `.env.local` loc
 - `RETRIEVER_SCOPING_TENANT_ID`, `RETRIEVER_SCOPING_API_KEY`, `RETRIEVER_SCOPING_USER_ID`: Server-side credentials for the live scoping copilot. If any are missing, `/api/scoping/chat` falls back to the deterministic local blueprint engine. Never add a hardcoded fallback key.
 - `RETRIEVER_GUEST_TENANT_ID`, `RETRIEVER_GUEST_API_KEY`, `RETRIEVER_GUEST_USER_ID`: Optional dedicated server-side credentials for `/api/rag/guest/*`. `RETRIEVER_GUEST_USER_ID` must be the UUID of a real `users` row in the guest tenant because Retriever enforces that foreign key for chat sessions and messages. When omitted, the scoping credentials and user ID are reused. Guest keys are never sent to the browser.
 - `RETRIEVER_PORTFOLIO_TENANT_ID`, `RETRIEVER_PORTFOLIO_API_KEY`: Credentials used by `/api/cron/warmup` and the terminal AI twin to warm/query the portfolio tenant.
+- `RAG_KEY_ENCRYPTION_KEY`: Base64-encoded 32-byte AES-256-GCM key used by `src/lib/secretBox.ts` to encrypt RAG workspace API keys before they are stored in `rag_tenants.api_key_ciphertext` / `rag_tenant_credentials.api_key_ciphertext`. Required for tenant provisioning; there is no fallback key.
 - `GITHUB_TOKEN` (or `GITHUB_PAT` / `GH_TOKEN`): Optional GitHub personal access token, used by the local Synchronizer dashboard to raise the rate limit on deployment status checks.
 
 ## Caching & Cache Revalidation
@@ -120,6 +121,7 @@ The project uses the following environment variables (stored in `.env.local` loc
 - `src/lib/pathfindingAlgorithms.ts` implements pathfinding algorithms for the terminal pathfinder game.
 - `src/lib/rag-types.ts` defines shared TypeScript interfaces for RAG components (`SearchResult`, `DocumentMeta`, etc.).
 - `src/lib/security.ts` provides security primitives and validation utilities.
+- `src/lib/secretBox.ts` provides `encryptSecret`/`decryptSecret` (AES-256-GCM via Node `crypto`) and `hashSecret` (SHA-256 hex) for RAG workspace API keys. It reads `RAG_KEY_ENCRYPTION_KEY` on every call and throws when the key is missing or not 32 bytes; it never falls back to a hardcoded key.
 - `src/lib/terminalAudio.ts` manages terminal sound effects and audio playback.
 - `src/lib/terminalPresentation.ts` implements the terminal presentation/slideshow engine.
 - `src/lib/terminalScoping.ts` provides terminal-based scoping command handlers.
@@ -198,6 +200,7 @@ A Streamlit-based local dashboard (`scripts/synchronizer.py`) for resume, portfo
 - **Admin Promo Codes API:** `/api/admin/promo-codes` is admin-only (`isAdminEmail` on the verified token). It creates, edits, and activates/deactivates `promo_codes` rows with service-role writes. Client-facing validation still happens through `/api/scoping/validate-promo`; never expose service-role promo writes to the browser. Codes are soft-disabled, not hard-deleted, so redemption history survives.
 - **Admin Accounts API:** `/api/admin/accounts` is admin-only. It merges Supabase Auth users, `clients` profiles, and `client_scopes` by lowercased email for a read-only account view. It must never return service keys, passwords, or auth tokens.
 - **Guest RAG Proxy:** Public chat/search on `/rag` must go through `/api/rag/guest/*`. That route injects server-side guest credentials, allows only `search`, `chat`, `chat/sessions`, and `chat/sessions/{id}/messages`, rate-limits per IP, and streams SSE without buffering. Never add `NEXT_PUBLIC_*` API keys or hardcoded `ret_live_*` credentials to client components. The full `/rag/app` workspace is login-only.
+- **RAG Tenant API:** `GET /api/rag/tenant` is read-only (no provisioning, no writes) and returns tenant/membership metadata plus `hasApiKey`, never the raw key. `POST /api/rag/tenant` performs idempotent provisioning and is the only route that returns the workspace key. Provisioning runs on the Retriever engine before any Supabase write, returns `503` on engine failure with no tenant/membership/credential rows written, and never fabricates a local `ret_live_*` key. Store keys as `api_key_hash` (SHA-256) plus `api_key_ciphertext` (AES-256-GCM, `RAG_KEY_ENCRYPTION_KEY`), not plaintext `api_key`.
 - Contact form changes must preserve input validation and HTML escaping.
 - Do not introduce runtime shell execution or filesystem writes in public request paths unless there is a reason and the behavior is bounded.
 - Be careful with comments that claim compliance. Describe what the code does, not what laws it satisfies.

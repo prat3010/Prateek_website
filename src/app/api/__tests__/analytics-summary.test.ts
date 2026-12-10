@@ -34,6 +34,7 @@ describe('GET /api/analytics-summary', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
+    expect(body.degraded).toBe(false);
   });
 
   it('includes cache-control header', async () => {
@@ -54,5 +55,36 @@ describe('GET /api/analytics-summary', () => {
     const res = await GET();
     const body = await res.json();
     expect(body.totalViews).toBe(0);
+    expect(body.degraded).toBe(false);
+  });
+
+  it('returns honest zeros when Supabase is not configured', async () => {
+    mockSupabaseClient = null;
+    const res = await GET();
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.degraded).toBe(true);
+    expect(body.reason).toBe('supabase_unconfigured');
+    expect(body.totalViews).toBe(0);
+    expect(body.uniqueVisitors).toBe(0);
+    expect(body.isDemoMode).toBe(false);
+  });
+
+  it('returns zeros with degraded=true when the database query fails', async () => {
+    (mockSupabaseClient as { from: ReturnType<typeof vi.fn> }).from = vi.fn(() => {
+      throw new Error('db unavailable');
+    });
+    const res = await GET();
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.degraded).toBe(true);
+    expect(body.reason).toBe('analytics_unavailable');
+    expect(body.totalViews).toBe(0);
+    expect(body.uniqueVisitors).toBe(0);
+    expect(body.popularPath).toBe('N/A');
   });
 });

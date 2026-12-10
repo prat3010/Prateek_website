@@ -756,7 +756,13 @@ export function useTerminalCommands({
           .then((data) => {
             const lines: ConsoleLine[] = [
               { text: 'DATABASE TRAFFIC ANALYTICS SUMMARY:', type: 'success' },
-              { text: `  - Operational Mode: ${data.isDemoMode ? 'DEMO (MOCK DATA)' : 'LIVE DATABASE'}`, type: 'output' },
+              {
+                text: `  - Operational Mode: ${data.degraded ? 'DEGRADED (NO LIVE DATA)' : 'LIVE DATABASE'}`,
+                type: 'output',
+              },
+              ...(data.degraded
+                ? [{ text: `  - Reason: ${data.reason || 'analytics_unavailable'}`, type: 'output' as const }]
+                : []),
               { text: `  - Total Page Views: ${data.totalViews} views`, type: 'output' },
               { text: `  - Unique IP Visitors: ${data.uniqueVisitors} users`, type: 'output' },
               { text: `  - Top Visited Path: ${data.popularPath}`, type: 'output' },
