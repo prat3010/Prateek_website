@@ -1,5 +1,5 @@
 # 🏛️ Master Architecture Knowledge Graph Index
-**Total Registered Architecture Nodes:** 156 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
+**Total Registered Architecture Nodes:** 159 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
 
 ## ⚡ Quick Navigation
 - [Master Architecture Visual Canvas](MASTER_ARCHITECTURE_MAP.canvas)
@@ -61,11 +61,12 @@
 | `UI_ClientWorkspaceDashboard` | **UI: `ClientWorkspaceDashboard.tsx`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_ClientWorkspaceDashboard.md](architecture_nodes/UI_ClientWorkspaceDashboard.md) |
 | `UI_RAGLabPlayground` | **UI: `RAGLabPlayground.tsx` (Retriever SaaS Studio Views)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_RAGLabPlayground.md](architecture_nodes/UI_RAGLabPlayground.md) |
 
-### 🔹 4. API GATEWAY: Next.js 16 Edge & REST Layer (49 Nodes)
+### 🔹 4. API GATEWAY: Next.js 16 Edge & REST Layer (51 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
 | `API_admin_accounts` | **API: `/api/admin/accounts`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_admin_accounts.md](architecture_nodes/API_admin_accounts.md) |
+| `API_admin_allot_scope` | **API: `POST /api/admin/allot-scope`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_admin_allot_scope.md](architecture_nodes/API_admin_allot_scope.md) |
 | `API_admin_promo_codes` | **API: `/api/admin/promo-codes`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_admin_promo_codes.md](architecture_nodes/API_admin_promo_codes.md) |
 | `API_analytics_summary` | **API: `GET /api/analytics-summary`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/API_analytics_summary.md](architecture_nodes/API_analytics_summary.md) |
 | `API_blog_publish` | **API: `POST /api/blog/publish`** | 🟢 `MEDIUM` | `SERVICE_ROLE` | [architecture_nodes/API_blog_publish.md](architecture_nodes/API_blog_publish.md) |
@@ -79,6 +80,7 @@
 | `API_client_get_invoices` | **API: `GET /api/client/get-invoices`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_get_invoices.md](architecture_nodes/API_client_get_invoices.md) |
 | `API_client_get_scopes` | **API: `GET /api/client/get-scopes`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_client_get_scopes.md](architecture_nodes/API_client_get_scopes.md) |
 | `API_client_intake_draft` | **API: `POST /api/client/intake-draft`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_client_intake_draft.md](architecture_nodes/API_client_intake_draft.md) |
+| `API_client_qa_revisions` | **API: `GET/POST/PATCH /api/client/qa-revisions`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/API_client_qa_revisions.md](architecture_nodes/API_client_qa_revisions.md) |
 | `API_client_save_scope` | **API: `POST /api/client/save-scope`** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/API_client_save_scope.md](architecture_nodes/API_client_save_scope.md) |
 | `API_client_verify_razorpay_payment` | **API: `POST /api/client/verify-razorpay-payment`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_payment.md](architecture_nodes/API_client_verify_razorpay_payment.md) |
 | `API_client_verify_razorpay_subscription` | **API: `POST /api/client/verify-razorpay-subscription`** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/API_client_verify_razorpay_subscription.md](architecture_nodes/API_client_verify_razorpay_subscription.md) |
@@ -187,7 +189,7 @@
 | `Engine_Dogfooding_Tenant_prateeq_scoping` | **Engine: Dogfooding Tenant (`prateeq_scoping`)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Engine_Dogfooding_Tenant_prateeq_scoping.md](architecture_nodes/Engine_Dogfooding_Tenant_prateeq_scoping.md) |
 | `Engine_Envelope_Encryption` | **Engine: Zero-Trust Envelope Encryption (Milestone 50)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Engine_Envelope_Encryption.md](architecture_nodes/Engine_Envelope_Encryption.md) |
 
-### 🔹 8. DUAL PERSISTENCE: Supabase Relational + pgvector HNSW Store (17 Nodes)
+### 🔹 8. DUAL PERSISTENCE: Supabase Relational + pgvector HNSW Store (18 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
@@ -205,6 +207,7 @@
 | `Schema_project_messages` | **Schema: `project_messages`** | 🟠 `HIGH` | `BEARER_JWT` | [architecture_nodes/Schema_project_messages.md](architecture_nodes/Schema_project_messages.md) |
 | `Schema_projects` | **Schema: `projects` (Portfolio Work)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_projects.md](architecture_nodes/Schema_projects.md) |
 | `Schema_promo_codes` | **Schema: `promo_codes` & `promo_redemptions`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_promo_codes.md](architecture_nodes/Schema_promo_codes.md) |
+| `Schema_qa_revisions` | **Schema: `qa_revisions`** | 🟠 `HIGH` | `SERVICE_ROLE` | [architecture_nodes/Schema_qa_revisions.md](architecture_nodes/Schema_qa_revisions.md) |
 | `Schema_rag_tenants` | **Schema: `rag_tenants` (Multi-Tenant Workspaces)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_rag_tenants.md](architecture_nodes/Schema_rag_tenants.md) |
 | `Schema_retriever_inference_logs` | **Schema: `inference_logs` & `chat_feedback`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_retriever_inference_logs.md](architecture_nodes/Schema_retriever_inference_logs.md) |
 | `Schema_skills` | **Schema: `skills` & `certificates`** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Schema_skills.md](architecture_nodes/Schema_skills.md) |
