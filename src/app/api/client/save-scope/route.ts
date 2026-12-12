@@ -405,6 +405,25 @@ export async function POST(req: Request) {
       if (typeof rawObj.maintenanceCurrentPeriodEnd === 'string') {
         scopeData.maintenance_current_period_end = rawObj.maintenanceCurrentPeriodEnd;
       }
+
+      const hasField = (camel: string, snake: string): boolean =>
+        rawObj[camel] !== undefined || rawObj[snake] !== undefined;
+
+      if (hasField('architectureDecisions', 'architecture_decisions')) {
+        scopeData.architecture_decisions = payload.architectureDecisions;
+      }
+      if (hasField('serviceRegistry', 'service_registry')) {
+        scopeData.service_registry = payload.serviceRegistry;
+      }
+      if (hasField('handoverPack', 'handover_pack')) {
+        scopeData.handover_pack = payload.handoverPack;
+      }
+      if (hasField('validUntil', 'valid_until')) {
+        scopeData.valid_until = payload.validUntil ?? null;
+      }
+      if (hasField('blockerStatus', 'blocker_status')) {
+        scopeData.blocker_status = payload.blockerStatus;
+      }
     }
 
     const savedScopeId: string | undefined = existingScope?.id;

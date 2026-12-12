@@ -3,6 +3,56 @@ import type { PricingSnapshot } from '@/lib/pricing';
 
 export type ClientDeliveryStage = 'architecture' | 'engineering' | 'staging' | 'live';
 
+export interface ArchitectureDecisionItem {
+  layer: string;
+  choice: string;
+  rationale: string;
+  est_monthly_cost: string;
+}
+
+export interface ServiceRegistryEntry {
+  service: string;
+  provider: string;
+  owner_email: string;
+  plan_tier: string;
+  access_status: 'client_owned' | 'shared_collaborator' | 'pending_transfer';
+  account_url?: string;
+}
+
+export interface HandoverPack {
+  env_var_names?: string[];
+  rotation_notes?: string;
+  admin_login_url?: string;
+  warranty_ends_at?: string;
+  go_live_checklist?: Record<string, boolean>;
+  care_log_summary?: {
+    last_backup_check?: string;
+    last_dependency_audit?: string;
+    uptime_note?: string;
+  };
+}
+
+export interface BlockerStatus {
+  state: 'clear' | 'waiting_on_client' | 'waiting_on_third_party';
+  reason?: string;
+  since?: string;
+}
+
+export interface QaRevisionEntity {
+  id: string;
+  scope_id: string;
+  reported_by_email: string;
+  area: string;
+  description: string;
+  reference_url: string;
+  status: 'open' | 'in_progress' | 'fixed' | 'verified';
+  round_number: number;
+  admin_note: string;
+  client_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ClientScope {
   id: string;
   scope_code: string;
@@ -49,6 +99,11 @@ export interface ClientScope {
   maintenance_subscription_id?: string;
   maintenance_status?: 'inactive' | 'active' | 'paused' | 'cancelled';
   maintenance_current_period_end?: string;
+  architecture_decisions?: ArchitectureDecisionItem[];
+  service_registry?: ServiceRegistryEntry[];
+  handover_pack?: HandoverPack;
+  valid_until?: string | null;
+  blocker_status?: BlockerStatus;
   deliverables?: DeliverableEntity;
   metadata?: Record<string, unknown>;
   created_at: string;
@@ -243,6 +298,14 @@ export interface ClientOrderRow {
   catalog_version?: number;
   pricing_snapshot?: PricingSnapshot | null;
   retriever_tenant_id?: string;
+  maintenance_subscription_id?: string;
+  maintenance_status?: string;
+  maintenance_current_period_end?: string | null;
+  architecture_decisions?: unknown;
+  service_registry?: unknown;
+  handover_pack?: unknown;
+  valid_until?: string | null;
+  blocker_status?: unknown;
   deliverables?: DeliverableEntity | unknown;
   metadata?: Record<string, unknown>;
   created_at?: string;
@@ -269,6 +332,26 @@ export function dbToClientScope(row: ClientOrderRow): ClientScope {
   if (row.onboarding_checklist && typeof row.onboarding_checklist === 'object') {
     checklistParsed = row.onboarding_checklist as Record<string, boolean | string>;
   }
+
+  const blockerStatusRaw = row.blocker_status;
+  const blockerState =
+    blockerStatusRaw && typeof blockerStatusRaw === 'object' && !Array.isArray(blockerStatusRaw)
+      ? (blockerStatusRaw as Record<string, unknown>).state
+      : undefined;
+  const blockerStatus: BlockerStatus =
+    blockerState === 'clear' ||
+    blockerState === 'waiting_on_client' ||
+    blockerState === 'waiting_on_third_party'
+      ? (blockerStatusRaw as BlockerStatus)
+      : { state: 'clear' };
+
+  const maintenanceStatus: ClientScope['maintenance_status'] =
+    row.maintenance_status === 'inactive' ||
+    row.maintenance_status === 'active' ||
+    row.maintenance_status === 'paused' ||
+    row.maintenance_status === 'cancelled'
+      ? row.maintenance_status
+      : undefined;
 
   return {
     id: row.id || `scope-${row.scope_code}`,
@@ -316,6 +399,21 @@ export function dbToClientScope(row: ClientOrderRow): ClientScope {
         ? (row.pricing_snapshot as PricingSnapshot)
         : null,
     retriever_tenant_id: row.retriever_tenant_id,
+    maintenance_subscription_id: row.maintenance_subscription_id || undefined,
+    maintenance_status: maintenanceStatus,
+    maintenance_current_period_end: row.maintenance_current_period_end || undefined,
+    architecture_decisions: Array.isArray(row.architecture_decisions)
+      ? (row.architecture_decisions as ArchitectureDecisionItem[])
+      : [],
+    service_registry: Array.isArray(row.service_registry)
+      ? (row.service_registry as ServiceRegistryEntry[])
+      : [],
+    handover_pack:
+      row.handover_pack && typeof row.handover_pack === 'object' && !Array.isArray(row.handover_pack)
+        ? (row.handover_pack as HandoverPack)
+        : {},
+    valid_until: row.valid_until ?? null,
+    blocker_status: blockerStatus,
     deliverables:
       row.deliverables && typeof row.deliverables === 'object'
         ? (row.deliverables as DeliverableEntity)
@@ -367,6 +465,12 @@ export interface SaveScopePayload {
   hostingOwnership?: string;
   taxInvoicingPreference?: string;
   inspirationLinks?: string;
+  architectureDecisions?: ArchitectureDecisionItem[];
+  serviceRegistry?: ServiceRegistryEntry[];
+  handoverPack?: HandoverPack;
+  validUntil?: string | null;
+  blockerStatus?: BlockerStatus;
+  targetClientEmail?: string;
   chatSessionId?: string;
   chatTranscript?: Array<{ role: string; content: string; timestamp?: string }>;
 }
@@ -407,6 +511,113 @@ export const saveScopeSchema = {
         )
       : undefined;
 
+    const rawArchitectureDecisions =
+      obj.architectureDecisions !== undefined ? obj.architectureDecisions : obj.architecture_decisions;
+    let architectureDecisions: ArchitectureDecisionItem[] | undefined;
+    if (rawArchitectureDecisions !== undefined) {
+      if (!Array.isArray(rawArchitectureDecisions)) {
+        issues.push({ field: 'architectureDecisions', message: 'Must be an array.' });
+      } else {
+        architectureDecisions = rawArchitectureDecisions.filter(
+          (item): item is ArchitectureDecisionItem =>
+            item !== null && typeof item === 'object' && !Array.isArray(item)
+        );
+      }
+    }
+
+    const rawServiceRegistry =
+      obj.serviceRegistry !== undefined ? obj.serviceRegistry : obj.service_registry;
+    let serviceRegistry: ServiceRegistryEntry[] | undefined;
+    if (rawServiceRegistry !== undefined) {
+      if (!Array.isArray(rawServiceRegistry)) {
+        issues.push({ field: 'serviceRegistry', message: 'Must be an array.' });
+      } else {
+        serviceRegistry = rawServiceRegistry.filter(
+          (item): item is ServiceRegistryEntry =>
+            item !== null && typeof item === 'object' && !Array.isArray(item)
+        );
+      }
+    }
+
+    const rawHandoverPack =
+      obj.handoverPack !== undefined ? obj.handoverPack : obj.handover_pack;
+    let handoverPack: HandoverPack | undefined;
+    if (rawHandoverPack !== undefined) {
+      if (
+        !rawHandoverPack ||
+        typeof rawHandoverPack !== 'object' ||
+        Array.isArray(rawHandoverPack)
+      ) {
+        issues.push({ field: 'handoverPack', message: 'Must be an object.' });
+      } else {
+        handoverPack = rawHandoverPack as HandoverPack;
+      }
+    }
+
+    const rawValidUntil = obj.validUntil !== undefined ? obj.validUntil : obj.valid_until;
+    let validUntil: string | null | undefined;
+    if (rawValidUntil === null) {
+      validUntil = null;
+    } else if (rawValidUntil !== undefined) {
+      if (
+        typeof rawValidUntil !== 'string' ||
+        !rawValidUntil.trim() ||
+        Number.isNaN(new Date(rawValidUntil).getTime())
+      ) {
+        issues.push({ field: 'validUntil', message: 'Must be a valid date string or null.' });
+      } else {
+        validUntil = rawValidUntil.trim();
+      }
+    }
+
+    const rawBlockerStatus =
+      obj.blockerStatus !== undefined ? obj.blockerStatus : obj.blocker_status;
+    let blockerStatus: BlockerStatus | undefined;
+    if (rawBlockerStatus !== undefined) {
+      if (
+        !rawBlockerStatus ||
+        typeof rawBlockerStatus !== 'object' ||
+        Array.isArray(rawBlockerStatus)
+      ) {
+        issues.push({ field: 'blockerStatus', message: 'Must be an object.' });
+      } else {
+        const blockerObj = rawBlockerStatus as Record<string, unknown>;
+        const state = typeof blockerObj.state === 'string' ? blockerObj.state : '';
+        if (
+          state !== 'clear' &&
+          state !== 'waiting_on_client' &&
+          state !== 'waiting_on_third_party'
+        ) {
+          issues.push({
+            field: 'blockerStatus.state',
+            message: "Must be 'clear', 'waiting_on_client', or 'waiting_on_third_party'.",
+          });
+        } else {
+          const reason = typeof blockerObj.reason === 'string' ? blockerObj.reason : undefined;
+          if (reason && reason.length > 500) {
+            issues.push({ field: 'blockerStatus.reason', message: 'Must be 500 characters or fewer.' });
+          }
+          const since = typeof blockerObj.since === 'string' ? blockerObj.since : undefined;
+          blockerStatus = {
+            state,
+            ...(reason ? { reason } : {}),
+            ...(since ? { since } : {}),
+          };
+        }
+      }
+    }
+
+    const rawTargetClientEmail =
+      typeof obj.targetClientEmail === 'string'
+        ? obj.targetClientEmail
+        : typeof obj.target_client_email === 'string'
+          ? obj.target_client_email
+          : undefined;
+    const targetClientEmail =
+      rawTargetClientEmail && rawTargetClientEmail.trim()
+        ? rawTargetClientEmail.trim().toLowerCase()
+        : undefined;
+
     if (issues.length > 0) {
       return { success: false, error: { message: issues.map((i) => `${i.field}: ${i.message}`).join(', '), issues } };
     }
@@ -438,6 +649,12 @@ export const saveScopeSchema = {
         hostingOwnership: typeof obj.hostingOwnership === 'string' ? obj.hostingOwnership : undefined,
         taxInvoicingPreference: typeof obj.taxInvoicingPreference === 'string' ? obj.taxInvoicingPreference : undefined,
         inspirationLinks: typeof obj.inspirationLinks === 'string' ? obj.inspirationLinks : undefined,
+        architectureDecisions,
+        serviceRegistry,
+        handoverPack,
+        validUntil,
+        blockerStatus,
+        targetClientEmail,
         chatSessionId: typeof obj.chatSessionId === 'string' ? obj.chatSessionId.trim() : undefined,
         chatTranscript,
       },

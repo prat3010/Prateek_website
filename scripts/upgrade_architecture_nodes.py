@@ -88,6 +88,42 @@ def get_node_invariants_and_blast(nid: str):
         test_suites = ["src/app/api/__tests__/messages.test.ts"]
         runbook = "docs/runbooks/RUNBOOK_DATABASE_MIGRATION.md"
 
+    elif nid == "API_client_qa_revisions":
+        blast_radius = "high"
+        invariants = [
+            "GET/POST/PATCH MUST derive the caller from the verified Bearer token and verify scope ownership before any write.",
+            "A client-supplied scope_id is never trusted; PATCH loads the row and checks its scope ownership (admin bypasses).",
+            "round_number is server-computed as max(round_number)+1; reported_by_email is server-set.",
+            "reference_url MUST start with https:// or http://; javascript: and other schemes are rejected.",
+            "Client transitions are limited to fixed -> verified, or fixed -> open with a client_note reason; admin_note is admin-only.",
+            "All writes use the service-role client; authenticated direct access is SELECT-only via RLS."
+        ]
+        test_suites = ["src/app/api/__tests__/qa-revisions.test.ts"]
+        runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
+
+    elif nid == "API_admin_allot_scope":
+        blast_radius = "critical"
+        invariants = [
+            "Only verified admin emails may allot a scope; targetEmail is lowercased/trimmed and must contain @.",
+            "Reject allotment when signed_at, sow_hash, deposit_paid, beta_paid, or balance_paid is set.",
+            "Rebind client_scopes.client_id to the target clients row (or NULL) instead of leaving a cross-account linkage.",
+            "Magic-link invites use token_hash and a click-to-confirm interstitial; never a direct GET verify link.",
+            "Never delete a clients row to revoke access; client_scopes.client_id is ON DELETE SET NULL."
+        ]
+        test_suites = ["src/app/api/__tests__/allot-scope.test.ts"]
+        runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
+
+    elif nid == "Schema_qa_revisions":
+        blast_radius = "high"
+        invariants = [
+            "qa_revisions.scope_id MUST reference client_scopes(id) with ON DELETE CASCADE.",
+            "Clients may SELECT only rows whose scope belongs to their normalized JWT email; direct writes are not granted.",
+            "round_number is server-computed; admin_note/reported_by_email/scope_id are never client-writable.",
+            "anon and authenticated privileges are revoked before granting SELECT to authenticated only; service_role manages writes."
+        ]
+        test_suites = ["src/app/api/__tests__/qa-revisions.test.ts", "scripts/audit_db.py"]
+        runbook = "docs/runbooks/RUNBOOK_DATABASE_MIGRATION.md"
+
     elif any(k in nid.lower() for k in ["razorpay", "invoices", "payment"]):
         blast_radius = "critical"
         invariants = [
@@ -319,6 +355,15 @@ def extract_metadata(filename: str, body: str) -> dict:
 
 
 def enrich_node(filename: str, content: str) -> str:
+    declared_status = None
+    if content.strip().startswith("---"):
+        parts = content.strip().split("---", 2)
+        if len(parts) >= 3:
+            for line in parts[1].splitlines():
+                if line.strip().startswith("status:"):
+                    declared_status = line.split(":", 1)[1].strip()
+                    break
+
     body = content.strip()
     if body.startswith("---"):
         parts = body.split("---", 2)
@@ -330,6 +375,8 @@ def enrich_node(filename: str, content: str) -> str:
     body = re.sub(r"## 🛡️ Non-Negotiable Invariants & Safety Constraints.*", "", body, flags=re.DOTALL).strip()
 
     meta = extract_metadata(filename, body)
+    if declared_status == "planned":
+        meta["status"] = "planned"
 
     yaml_lines = [
         "---",

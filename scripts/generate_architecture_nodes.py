@@ -451,7 +451,7 @@ NODES = {
 
     "API_client_save_scope.md": """# API: `POST /api/client/save-scope`
 
-#api #persistence #client #session
+#api #persistence #client #session #ownership
 
 > **Session-Gated Client Scope Revision & Draft State Persistence.**
 
@@ -460,11 +460,14 @@ NODES = {
 - **Authentication:** `Authorization: Bearer <supabase_access_token>`
 - **Identity Derivation:** Client email derived strictly from verified JWT claims.
 - **Database Target:** Supabase table `client_scopes`.
+- **Ownership Payload:** accepts `architectureDecisions`, `serviceRegistry`, `handoverPack`, `validUntil` (`null` explicitly clears an expiry), `blockerStatus` (state restricted to `clear` / `waiting_on_client` / `waiting_on_third_party`, reason capped at 500 chars), and admin-only `targetClientEmail`. camelCase and snake_case aliases are both accepted.
+- **Admin-Only Persistence:** the five ownership/handover columns are written only when `isAdmin === true` and the raw payload explicitly contains the field. Omitting a field preserves the existing value so client checklist saves cannot wipe admin data. Commercial totals stay pinned for locked scopes.
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
 - [Schema: client_scopes](Schema_client_scopes.md)
+- [Schema: qa_revisions](Schema_qa_revisions.md)
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
 - [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
@@ -503,6 +506,35 @@ NODES = {
 ## 🔗 Related Architecture & Cross-References
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Route: /dashboard](Route_dashboard.md)
+""",
+
+    "API_client_qa_revisions.md": """---
+status: planned
+---
+
+# API: `GET/POST/PATCH /api/client/qa-revisions`
+
+#api #persistence #client #qa #staging #planned
+
+> **Staging QA / Revision Queue with Ownership-Gated Reads and Server-Computed Rounds.**
+
+- **Endpoints:** `GET`, `POST`, `PATCH`
+- **Path:** `src/app/api/client/qa-revisions/route.ts` *(planned — Phase 5)*
+- **Authentication:** `Authorization: Bearer <supabase_access_token>` (client owner or admin)
+- **Identity Derivation:** Caller email is read strictly from the verified JWT; `scope_id` ownership is checked on every request and admin callers bypass the ownership check.
+- **Contract:** `QaRevisionEntity` in `src/lib/clientOrder.ts`.
+- **Writes:** POST/PATCH use the service-role client because `authenticated` has SELECT-only grants on `qa_revisions`.
+- **Server-Owned Fields:** `round_number` is `max(round_number) + 1` for the scope (default 1); `reported_by_email` comes from the session, never the payload; `updated_at` is set explicitly on PATCH.
+- **Client Transitions:** only `fixed → verified`, or `fixed → open` with a reason written to `client_note`. Clients cannot edit `admin_note` or `scope_id`.
+- **Validation:** `reference_url` must start with `https://` or `http://` (`javascript:` and other schemes are rejected); all fields respect the DB check constraints.
+
+---
+
+## 🔗 Related Architecture & Cross-References
+- [Schema: qa_revisions](Schema_qa_revisions.md)
+- [Schema: client_scopes](Schema_client_scopes.md)
+- [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
+- [Lib: sessionVerify.ts](Lib_sessionVerify.md)
 """,
 
     "API_client_intake_draft.md": """# API: `POST /api/client/intake-draft`
@@ -863,6 +895,34 @@ NODES = {
 - [API: cron/weekly-digest](API_cron_weekly_digest.md)
 - [Schema: invoices](Schema_invoices.md)
 - [Schema: rag_tenants](Schema_rag_tenants.md)
+""",
+
+    "API_admin_allot_scope.md": """---
+status: planned
+---
+
+# API: `POST /api/admin/allot-scope`
+
+#api #admin #ownership #allotment #invite #planned
+
+> **Admin-Assisted Scope Allotment with Ownership Rebind and Scanner-Safe Invite.**
+
+- **Endpoint:** `POST /api/admin/allot-scope`
+- **Path:** `src/app/api/admin/allot-scope/route.ts` *(planned — Phase 6)*
+- **Authentication:** verified Bearer session + `isAdminEmail()` (401/403 otherwise).
+- **Payload:** `{ scopeCode, targetEmail, validUntil?, sendInvite? }`; `targetEmail` is lowercased/trimmed and must contain `@`.
+- **Commercial Guard:** reject allotment when `signed_at`, `sow_hash`, `deposit_paid`, `beta_paid`, or `balance_paid` is set; re-allotting a live contract is a manual support action.
+- **Ownership Rebind:** upsert the `clients` row for the target email and set `client_scopes.client_id` to that id (or `NULL` explicitly) — never leave the previous client linked.
+- **Provisioning:** service-role `auth.admin.createUser({ email_confirm: true })`; treat “already registered” as a benign no-op and paginate any user lookup.
+- **Invite Safety:** email `/auth/confirm?token_hash=...&type=magiclink&next=...`; the interstitial requires a click before `verifyOtp`, so mail scanners cannot burn the one-time token. Validate `next` as a same-origin relative path.
+
+---
+
+## 🔗 Related Architecture & Cross-References
+- [Schema: client_scopes](Schema_client_scopes.md)
+- [API: client/save-scope](API_client_save_scope.md)
+- [Route: /admin](Route_admin.md)
+- [Lib: sessionVerify.ts](Lib_sessionVerify.md)
 """,
 
     "API_playground_chat.md": """# API: `POST /api/playground/chat` (Playground Cognitive Proxy)
@@ -1326,36 +1386,106 @@ NODES = {
     # -------------------------------------------------------------
     "Schema_client_scopes.md": """# Schema: `client_scopes`
 
-#db #persistence #scoping #phase_g
+#db #persistence #scoping #ownership #phase_g
 
-> **Primary Storage Entity for Scoping Wizard Drafts, Confirmed Packages & SOW Configurations.**
+> **Primary Storage Entity for Scoping Wizard Drafts, Confirmed Packages, SOW Configurations, Ownership Proof & Handover Packs.**
 
 ## 📊 PostgreSQL Table Definition
 ```sql
 CREATE TABLE IF NOT EXISTS client_scopes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    scope_code TEXT UNIQUE NOT NULL,
+    client_id UUID REFERENCES clients(id) ON DELETE SET NULL,
     client_email TEXT NOT NULL,
-    engine_id TEXT NOT NULL,                -- 'landing' | 'multipage' | 'saas'
-    selected_features JSONB NOT NULL,       -- Array of feature module IDs with parameters
-    brand_tier TEXT,                        -- 'none' | 'starter' | 'complete' | 'system'
-    care_tier TEXT,                         -- 'self' | 'managed' | 'enterprise'
-    status TEXT NOT NULL DEFAULT 'draft',   -- 'draft' | 'deposit_paid' | 'active' | 'completed'
-    total_price_inr NUMERIC(12, 2) NOT NULL,
-    total_price_usd NUMERIC(12, 2) NOT NULL,
-    sow_hash TEXT,                          -- SHA-256 hash of immutable agreed scope
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+    company_name TEXT NOT NULL,
+    base_engine TEXT DEFAULT 'Full-Stack Web Engine',
+    features JSONB NOT NULL DEFAULT '[]',
+    brand_asset TEXT DEFAULT 'Standard',
+    maintenance_plan TEXT DEFAULT 'Self-Managed (30-Day Warranty)',
+    total_cost_inr NUMERIC DEFAULT 0,
+    total_cost_usd NUMERIC DEFAULT 0,
+    currency TEXT DEFAULT 'INR',
+    status TEXT DEFAULT 'Draft Proposal',
+    delivery_stage TEXT DEFAULT 'architecture',
+    deposit_paid BOOLEAN DEFAULT false,
+    signed_at TIMESTAMPTZ,
+    signed_by_email TEXT DEFAULT '',
+    onboarding_checklist JSONB DEFAULT '{}',
+    sow_hash TEXT DEFAULT '',
+    maintenance_subscription_id TEXT DEFAULT '',
+    maintenance_status TEXT DEFAULT 'inactive',
+    maintenance_current_period_end TIMESTAMPTZ,
+    architecture_decisions JSONB NOT NULL DEFAULT '[]',
+    service_registry JSONB NOT NULL DEFAULT '[]',
+    handover_pack JSONB NOT NULL DEFAULT '{}',
+    valid_until TIMESTAMPTZ,
+    blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}',
+    created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 ```
+
+- `architecture_decisions` / `service_registry` / `handover_pack` / `blocker_status` are typed JSONB contracts mirrored in `src/lib/clientOrder.ts`.
+- `handover_pack.env_var_names` is the **only** environment-variable store; names only, never secret values.
+- `blocker_status` is the authoritative SLA-pause banner state; `project_events.event_type = 'blocker'` remains the narrative build log.
+- `valid_until` is enforced only for unsigned, un-deposited quotations via the canonical `isQuoteExpired(scope)` helper.
+- Deleting a `clients` profile must leave the scope intact (`client_id` becomes `NULL`), never cascade-delete a project.
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
 - [25_SOTA_Scoping_Engine_PRD](../25_SOTA_Scoping_Engine_PRD.md)
 - [API: client/save-scope](API_client_save_scope.md)
+- [API: client/get-scopes](API_client_get_scopes.md)
+- [API: client/qa-revisions](API_client_qa_revisions.md)
+- [Schema: qa_revisions](Schema_qa_revisions.md)
 - [API: client/create-razorpay-order](API_client_create_razorpay_order.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
+""",
+
+    "Schema_qa_revisions.md": """---
+status: planned
+---
+
+# Schema: `qa_revisions`
+
+#db #persistence #qa #staging #planned
+
+> **Normalized Staging QA / Revision Queue with Client-Ownership SELECT RLS.**
+
+## 📊 PostgreSQL Table Definition
+```sql
+CREATE TABLE IF NOT EXISTS public.qa_revisions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  scope_id UUID NOT NULL REFERENCES public.client_scopes(id) ON DELETE CASCADE,
+  reported_by_email TEXT NOT NULL,
+  area TEXT NOT NULL CHECK (char_length(area) BETWEEN 1 AND 120),
+  description TEXT NOT NULL CHECK (char_length(description) BETWEEN 1 AND 2000),
+  reference_url TEXT NOT NULL DEFAULT '' CHECK (char_length(reference_url) <= 500),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'fixed', 'verified')),
+  round_number INTEGER NOT NULL DEFAULT 1 CHECK (round_number >= 1),
+  admin_note TEXT NOT NULL DEFAULT '' CHECK (char_length(admin_note) <= 1000),
+  client_note TEXT NOT NULL DEFAULT '' CHECK (char_length(client_note) <= 1000),
+  created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_qa_revisions_scope_created
+  ON public.qa_revisions (scope_id, created_at DESC);
+```
+
+- **RLS:** enabled. Clients may `SELECT` only rows whose `scope_id` belongs to a `client_scopes` row with `lower(trim(client_email)) = lower(trim(auth.jwt()->>'email'))`; `service_role` manages all rows.
+- **Grants:** `REVOKE ALL FROM anon, authenticated`, then `GRANT SELECT TO authenticated` and `GRANT ALL TO service_role`; all writes go through the service-role API route.
+- **No update trigger:** `updated_at` is set explicitly by `PATCH /api/client/qa-revisions`, matching the repo write convention.
+- **Round ownership:** `round_number` is server-computed, never client-supplied.
+
+---
+
+## 🔗 Related Architecture & Cross-References
+- [API: client/qa-revisions](API_client_qa_revisions.md)
+- [Schema: client_scopes](Schema_client_scopes.md)
+- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
 """,
 
     "Schema_client_change_orders.md": """# Schema: `client_change_orders`

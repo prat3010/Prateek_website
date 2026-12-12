@@ -67,6 +67,7 @@ vi.mock('@/lib/sessionVerify', () => ({
     const token = req.headers.get('authorization') || '';
     if (!token.startsWith('Bearer ')) return null;
     if (mocks.state.invalidToken) return null;
+    if (token === 'Bearer admin-token') return 'prateeqsharma@gmail.com';
     return 'client@example.com';
   }),
 }));
@@ -438,5 +439,68 @@ describe('POST /api/client/save-scope', () => {
     expect(body.promoWarning).toBeTruthy();
     expect(body.scope.metadata?.promoCode).toBeUndefined();
     expect(body.scope.total_cost_inr).toBe(30000);
+  });
+
+  it('persists ownership fields only for an admin caller', async () => {
+    mocks.state.existingOrder = true;
+    mocks.state.lockedExistingScope = null;
+
+    const ownershipPayload = {
+      scopeCode: 'SCOPE-10001',
+      companyName: 'Acme Test Corp',
+      architectureDecisions: [
+        {
+          layer: 'Frontend & Hosting',
+          choice: 'Next.js on Vercel',
+          rationale: 'Static-first rendering with managed deploys.',
+          est_monthly_cost: '$0–$20/mo',
+        },
+      ],
+      serviceRegistry: [
+        {
+          service: 'Domain',
+          provider: 'Cloudflare',
+          owner_email: 'ops@acme.com',
+          plan_tier: 'Free',
+          access_status: 'client_owned',
+        },
+      ],
+      handoverPack: { env_var_names: ['NEXT_PUBLIC_SUPABASE_URL'] },
+      validUntil: '2027-01-31T00:00:00.000Z',
+      blockerStatus: { state: 'waiting_on_client', reason: 'Awaiting DNS access' },
+    };
+
+    const adminReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify(ownershipPayload),
+    });
+    const adminRes = await POST(adminReq);
+    expect(adminRes.status).toBe(200);
+
+    const adminUpdateCalls = mocks.updateFn.mock.calls;
+    const adminUpdate = adminUpdateCalls.find((call) => call[0]?.scope_code === 'SCOPE-10001')?.[0];
+    expect(adminUpdate).toBeDefined();
+    expect(adminUpdate.architecture_decisions).toEqual(ownershipPayload.architectureDecisions);
+    expect(adminUpdate.service_registry).toEqual(ownershipPayload.serviceRegistry);
+    expect(adminUpdate.handover_pack).toEqual(ownershipPayload.handoverPack);
+    expect(adminUpdate.valid_until).toBe(ownershipPayload.validUntil);
+    expect(adminUpdate.blocker_status).toEqual(ownershipPayload.blockerStatus);
+
+    const clientReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify(ownershipPayload),
+    });
+    const clientRes = await POST(clientReq);
+    expect(clientRes.status).toBe(200);
+
+    const allUpdateCalls = mocks.updateFn.mock.calls;
+    const clientUpdate = allUpdateCalls[allUpdateCalls.length - 1]?.[0];
+    expect(clientUpdate).not.toHaveProperty('architecture_decisions');
+    expect(clientUpdate).not.toHaveProperty('service_registry');
+    expect(clientUpdate).not.toHaveProperty('handover_pack');
+    expect(clientUpdate).not.toHaveProperty('valid_until');
+    expect(clientUpdate).not.toHaveProperty('blocker_status');
   });
 });

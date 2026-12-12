@@ -231,7 +231,7 @@ CREATE INDEX IF NOT EXISTS idx_clients_email ON clients (email);
 CREATE TABLE IF NOT EXISTS client_scopes (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   scope_code TEXT UNIQUE NOT NULL,
-  client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
+  client_id UUID REFERENCES clients(id) ON DELETE SET NULL,
   client_email TEXT NOT NULL,
   company_name TEXT NOT NULL,
   client_phone TEXT DEFAULT '',
@@ -270,6 +270,11 @@ CREATE TABLE IF NOT EXISTS client_scopes (
   maintenance_subscription_id TEXT DEFAULT '',
   maintenance_status TEXT DEFAULT 'inactive',
   maintenance_current_period_end TIMESTAMPTZ,
+  architecture_decisions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  service_registry JSONB NOT NULL DEFAULT '[]'::jsonb,
+  handover_pack JSONB NOT NULL DEFAULT '{}'::jsonb,
+  valid_until TIMESTAMPTZ,
+  blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}'::jsonb,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -296,6 +301,11 @@ ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}';
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS maintenance_subscription_id TEXT DEFAULT '';
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS maintenance_status TEXT DEFAULT 'inactive';
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS maintenance_current_period_end TIMESTAMPTZ;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS architecture_decisions JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS service_registry JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS handover_pack JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS valid_until TIMESTAMPTZ;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_client_scopes_maint_sub ON client_scopes (maintenance_subscription_id);
 CREATE INDEX IF NOT EXISTS idx_client_scopes_maint_status ON client_scopes (maintenance_status);
@@ -615,6 +625,47 @@ CREATE POLICY "Service role manages milestone_approvals"
 REVOKE ALL ON milestone_approvals FROM anon, authenticated;
 GRANT SELECT ON milestone_approvals TO authenticated;
 GRANT ALL ON milestone_approvals TO service_role;
+
+-- 8e-2. Staging QA / Revision Queue
+CREATE TABLE IF NOT EXISTS qa_revisions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  scope_id UUID NOT NULL REFERENCES client_scopes(id) ON DELETE CASCADE,
+  reported_by_email TEXT NOT NULL,
+  area TEXT NOT NULL CHECK (char_length(area) BETWEEN 1 AND 120),
+  description TEXT NOT NULL CHECK (char_length(description) BETWEEN 1 AND 2000),
+  reference_url TEXT NOT NULL DEFAULT '' CHECK (char_length(reference_url) <= 500),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'fixed', 'verified')),
+  round_number INTEGER NOT NULL DEFAULT 1 CHECK (round_number >= 1),
+  admin_note TEXT NOT NULL DEFAULT '' CHECK (char_length(admin_note) <= 1000),
+  client_note TEXT NOT NULL DEFAULT '' CHECK (char_length(client_note) <= 1000),
+  created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_qa_revisions_scope_created
+  ON qa_revisions (scope_id, created_at DESC);
+
+ALTER TABLE qa_revisions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Clients can select own qa_revisions" ON qa_revisions;
+CREATE POLICY "Clients can select own qa_revisions"
+  ON qa_revisions FOR SELECT
+  TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM client_scopes
+      WHERE client_scopes.id = qa_revisions.scope_id
+        AND lower(trim(client_scopes.client_email)) = lower(trim(((SELECT auth.jwt()) ->> 'email')))
+    )
+  );
+
+DROP POLICY IF EXISTS "Service role manages qa_revisions" ON qa_revisions;
+CREATE POLICY "Service role manages qa_revisions"
+  ON qa_revisions TO service_role USING (true) WITH CHECK (true);
+
+REVOKE ALL ON qa_revisions FROM anon, authenticated;
+GRANT SELECT ON qa_revisions TO authenticated;
+GRANT ALL ON qa_revisions TO service_role;
 
 CREATE TABLE IF NOT EXISTS notification_preferences (
   client_email TEXT PRIMARY KEY,

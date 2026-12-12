@@ -21,6 +21,7 @@ test_suites:
   - src/lib/__tests__/data.test.ts
 downstream:
   - Schema_client_scopes
+  - Schema_qa_revisions
   - UI_ClientWorkspaceDashboard
   - UI_ArchitectureCartDrawer
   - ../CLIENT_DASHBOARD_ROADMAP
@@ -31,7 +32,7 @@ downstream:
 > [!NOTE] Quick IDE Jump
 > ⚡ **[Open in Cursor](cursor://file/Users/prateeksharma/Developer/Prateek_website/src/app/api/client/save-scope/route.ts)** &nbsp;|&nbsp; 💻 **[Open in VS Code](vscode://file/Users/prateeksharma/Developer/Prateek_website/src/app/api/client/save-scope/route.ts)**
 
-#api #persistence #client #session
+#api #persistence #client #session #ownership
 
 > **Session-Gated Client Scope Revision & Draft State Persistence.**
 
@@ -40,11 +41,14 @@ downstream:
 - **Authentication:** `Authorization: Bearer <supabase_access_token>`
 - **Identity Derivation:** Client email derived strictly from verified JWT claims.
 - **Database Target:** Supabase table `client_scopes`.
+- **Ownership Payload:** accepts `architectureDecisions`, `serviceRegistry`, `handoverPack`, `validUntil` (`null` explicitly clears an expiry), `blockerStatus` (state restricted to `clear` / `waiting_on_client` / `waiting_on_third_party`, reason capped at 500 chars), and admin-only `targetClientEmail`. camelCase and snake_case aliases are both accepted.
+- **Admin-Only Persistence:** the five ownership/handover columns are written only when `isAdmin === true` and the raw payload explicitly contains the field. Omitting a field preserves the existing value so client checklist saves cannot wipe admin data. Commercial totals stay pinned for locked scopes.
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
 - [Schema: client_scopes](Schema_client_scopes.md)
+- [Schema: qa_revisions](Schema_qa_revisions.md)
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
 - [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)

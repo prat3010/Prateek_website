@@ -230,6 +230,7 @@ export function useDashboardScopes({
             sowHash: updatedScope.sow_hash,
             retrieverTenantId: updatedScope.retriever_tenant_id,
             metadata: updatedScope.metadata || {},
+            inspirationLinks: updatedScope.inspiration_links,
           }),
         });
         if (res.status === 401) setAuthGateError(true);
