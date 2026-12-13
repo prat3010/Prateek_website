@@ -71,7 +71,13 @@ export function OnboardingChecklistWidget({
 
   const handleSaveItemNote = async (itemId: string) => {
     const noteKey = `${currentScope.scope_code}:${itemId}`;
-    const noteValue = (noteInputs[noteKey] ?? String(checklistState[`${itemId}_note`] || '')).trim();
+    const savedNote =
+      typeof checklistState[`${itemId}_note`] === 'string'
+        ? (checklistState[`${itemId}_note`] as string)
+        : '';
+    const fallbackNote =
+      savedNote || (itemId === 'taste_references' ? currentScope.inspiration_links || '' : '');
+    const noteValue = (noteInputs[noteKey] ?? fallbackNote).trim();
     const updatedChecklist: Record<string, boolean | string> = {
       ...checklistState,
       [`${itemId}_note`]: noteValue,
@@ -81,6 +87,7 @@ export function OnboardingChecklistWidget({
     try {
       await onUpdateScope({
         ...currentScope,
+        ...(itemId === 'taste_references' ? { inspiration_links: noteValue } : {}),
         onboarding_checklist: updatedChecklist,
       });
       toast.success('Onboarding asset link / note saved!');
@@ -92,6 +99,9 @@ export function OnboardingChecklistWidget({
   const getNotePlaceholder = (itemId: string) => {
     if (itemId === 'brand_palette' || itemId === 'figma_access') {
       return 'Paste Figma file, Google Drive, or Notion brand kit URL...';
+    }
+    if (itemId === 'taste_references') {
+      return 'e.g. linear.app, stripe.com — Minimal / Bold Dark...';
     }
     if (itemId === 'content_copy_source') {
       return 'https://docs.google.com/... or https://notion.so/...';
@@ -293,7 +303,9 @@ export function OnboardingChecklistWidget({
             typeof checklistState[`${item.id}_note`] === 'string'
               ? (checklistState[`${item.id}_note`] as string)
               : '';
-          const currentNoteVal = noteInputs[noteKey] ?? savedNote;
+          const currentNoteVal =
+            noteInputs[noteKey] ??
+            (savedNote || (item.id === 'taste_references' ? currentScope.inspiration_links || '' : ''));
 
           return (
             <div

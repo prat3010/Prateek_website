@@ -1178,7 +1178,7 @@ status: production
 > **Interactive Discovery Wizard & Instant Estimation Engine.**
 
 - **Path:** `src/components/Intake/IntakeForm.tsx` & `src/app/scoping/page.tsx`
-- **Features:** Multimodal prompt input, RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
+- **Features:** Multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
 
 ---
 
@@ -1246,7 +1246,7 @@ status: production
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
 - **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
-- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present) and `legal_kyc_details` (for payment scopes), renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
+- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present), `legal_kyc_details` (for payment scopes), and `taste_references` (optional visual-reference input pre-filled from and mirrored to `inspiration_links`), renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 
 ---
 

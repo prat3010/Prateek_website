@@ -340,6 +340,50 @@
   opacity: 1;
 }
 
+.step0TriageRow {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.step0TriageBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--badge-active-bg);
+  border: 1.5px dashed var(--badge-active-border);
+  color: var(--badge-active-text);
+  font-family: var(--font-code, monospace);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.step0TriageBtn:hover {
+  background: var(--pop-yellow);
+  color: var(--pop-black);
+  border-style: solid;
+  border-color: var(--color-border);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-comic-sm);
+}
+
+:global([data-theme='noir']) .step0TriageBtn {
+  color: var(--neon-cyan);
+}
+
+:global([data-theme='noir']) .step0TriageBtn:hover {
+  background: var(--badge-info-bg);
+  color: var(--neon-cyan);
+  border-color: var(--neon-cyan);
+  box-shadow: var(--shadow-glass);
+}
+
 /* ── Quick Service Quote Summary ── */
 
 .quoteSummary {

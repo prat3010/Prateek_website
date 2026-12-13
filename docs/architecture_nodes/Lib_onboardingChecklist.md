@@ -41,6 +41,7 @@ downstream:
 - **Path:** `src/lib/onboardingChecklist.ts`
 - **Exports:** `generateOnboardingChecklist(scope)`, `isChecklistItemCompleted(itemId, checklist)`, `isOnboardingChecklistComplete(scope)`, `calcOnboardingReadiness(scope)`.
 - **Always-on ownership items:** `dns_access` (domain purchase/registrar details) and `hosting_credentials` (service ownership email and collaborator access) are emitted for every project scope, regardless of base engine.
+- **Taste & visual references:** `taste_references` (optional, `design`) is the single visual-reference checklist item; `OnboardingChecklistWidget` falls back to `scope.inspiration_links` when `taste_references_note` is empty and mirrors edits back to `inspiration_links` without duplicating the question across `brand_palette` or `async_kickoff_brief`.
 - **Collaborator-first credentials:** `ai_credentials`, `payment_credentials`, `oauth_credentials`, and `legacy_migration_data` collect invites, secure links, or Project Files uploads. They never request raw keys, passwords, or database connection strings.
 - **Completion:** only mandatory **non-payment** items drive `isOnboardingChecklistComplete`; financial milestones remain webhook-controlled.
 

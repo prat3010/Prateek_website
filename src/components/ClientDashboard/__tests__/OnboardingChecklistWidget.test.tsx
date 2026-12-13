@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OnboardingChecklistWidget } from '@/components/ClientDashboard/OnboardingChecklistWidget';
 import type { ClientScope } from '@/lib/clientOrder';
 
@@ -134,5 +134,62 @@ describe('OnboardingChecklistWidget', () => {
         }),
       })
     );
+  });
+
+  it('pre-fills taste_references from scope.inspiration_links when note is empty and mirrors saved value to inspiration_links without writing checklist.inspiration_links', async () => {
+    const onUpdateScope = vi.fn().mockResolvedValue(true);
+    const scope: ClientScope = {
+      id: 'scope-taste',
+      scope_code: 'SCOPE-TASTE',
+      client_email: 'client@example.com',
+      company_name: 'Taste Co',
+      base_engine: 'High-Converting Landing Page Engine',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 100000,
+      total_cost_usd: 1200,
+      currency: 'INR',
+      timeline: 'Standard Turnaround',
+      status: 'Draft Proposal',
+      deposit_paid: false,
+      inspiration_links: 'https://linear.app, https://stripe.com',
+      created_at: '2026-12-01T00:00:00.000Z',
+      onboarding_checklist: {},
+    };
+
+    render(
+      <OnboardingChecklistWidget
+        scopes={[scope]}
+        activeScope={scope}
+        onUpdateScope={onUpdateScope}
+      />
+    );
+
+    const tasteInput = screen.getByRole('textbox', {
+      name: /Share 2–3 Websites\/Apps You Love & Visual Vibe/i,
+    }) as HTMLInputElement;
+    expect(tasteInput.value).toBe('https://linear.app, https://stripe.com');
+
+    fireEvent.change(tasteInput, {
+      target: { value: 'https://vercel.com — Minimal Bold Dark' },
+    });
+
+    const card = tasteInput.closest('div')?.parentElement?.parentElement;
+    const saveBtn = card?.querySelector('button');
+    expect(saveBtn).toBeDefined();
+    fireEvent.click(saveBtn!);
+
+    await waitFor(() => {
+      expect(onUpdateScope).toHaveBeenCalledTimes(1);
+      expect(saveBtn?.disabled).toBe(false);
+    });
+    const updatedArg = onUpdateScope.mock.calls[0][0] as ClientScope;
+    expect(updatedArg.inspiration_links).toBe('https://vercel.com — Minimal Bold Dark');
+    expect(updatedArg.onboarding_checklist?.taste_references_note).toBe(
+      'https://vercel.com — Minimal Bold Dark'
+    );
+    expect(updatedArg.onboarding_checklist?.taste_references).toBe(true);
+    expect(updatedArg.onboarding_checklist).not.toHaveProperty('inspiration_links');
   });
 });

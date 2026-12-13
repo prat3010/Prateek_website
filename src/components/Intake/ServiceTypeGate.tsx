@@ -5,9 +5,10 @@ import styles from './intakeStyles';
 
 interface ServiceTypeGateProps {
   onSelectType: (type: 'full' | 'quick') => void;
+  onStartProblemBrief?: () => void;
 }
 
-export function ServiceTypeGate({ onSelectType }: ServiceTypeGateProps) {
+export function ServiceTypeGate({ onSelectType, onStartProblemBrief }: ServiceTypeGateProps) {
   const [focusedIndex, setFocusedIndex] = React.useState(0);
   const cardRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -87,6 +88,22 @@ export function ServiceTypeGate({ onSelectType }: ServiceTypeGateProps) {
             </p>
           </button>
         </TiltCard>
+      </div>
+      <div className={styles.step0TriageRow}>
+        <button
+          type="button"
+          className={styles.step0TriageBtn}
+          onClick={() => {
+            if (onStartProblemBrief) {
+              onStartProblemBrief();
+            } else {
+              onSelectType('full');
+            }
+          }}
+        >
+          <Sparkles size={14} aria-hidden="true" />
+          <span>Not sure what you need? Start with a problem brief →</span>
+        </button>
       </div>
     </div>
   );

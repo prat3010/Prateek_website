@@ -127,13 +127,16 @@ export async function POST(req: Request) {
     } catch {}
 
     const existingChecklist = (payload.onboardingChecklist || {}) as Record<string, unknown>;
-    const onboardingChecklistMerged = {
+    const onboardingChecklistMerged: Record<string, unknown> = {
       ...existingChecklist,
       ...(payload.designReadiness ? { design_readiness: payload.designReadiness } : {}),
       ...(payload.hostingOwnership ? { hosting_ownership: payload.hostingOwnership } : {}),
       ...(payload.taxInvoicingPreference ? { tax_invoicing_preference: payload.taxInvoicingPreference } : {}),
       ...(payload.inspirationLinks ? { inspiration_links: payload.inspirationLinks } : {}),
     };
+    if (payload.inspirationLinks === '') {
+      delete onboardingChecklistMerged.inspiration_links;
+    }
 
     const existingMeta = (existingScope?.metadata && typeof existingScope.metadata === 'object'
       ? existingScope.metadata

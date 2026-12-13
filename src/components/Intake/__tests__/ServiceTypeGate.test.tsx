@@ -55,4 +55,29 @@ describe('ServiceTypeGate Component', () => {
     fireEvent.keyDown(quickBtn!, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(fullBtn);
   });
+
+  it('renders "Not sure what you need? Start with a problem brief →" and triggers problem brief handler (or full fallback)', () => {
+    const onSelect = vi.fn();
+    const onStartBrief = vi.fn();
+
+    const { rerender } = render(
+      <ServiceTypeGate onSelectType={onSelect} onStartProblemBrief={onStartBrief} />
+    );
+
+    const triageBtn = screen.getByRole('button', {
+      name: /Not sure what you need\? Start with a problem brief/i,
+    });
+    expect(triageBtn).toBeDefined();
+    fireEvent.click(triageBtn);
+    expect(onStartBrief).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    rerender(<ServiceTypeGate onSelectType={onSelect} />);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Not sure what you need\? Start with a problem brief/i,
+      })
+    );
+    expect(onSelect).toHaveBeenCalledWith('full');
+  });
 });

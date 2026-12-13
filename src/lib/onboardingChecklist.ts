@@ -231,6 +231,17 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
     });
   }
 
+  items.push({
+    id: 'taste_references',
+    title: 'Share 2–3 Websites/Apps You Love & Visual Vibe (Minimal / Corporate / Bold Dark / Playful)',
+    description:
+      'Share 2–3 reference links and your preferred visual vibe so wireframes match your taste on the first pass.',
+    category: 'design',
+    isMandatory: false,
+    inputType: 'text',
+    placeholder: 'e.g. linear.app, stripe.com — Minimal / Bold Dark...',
+  });
+
   // Skip when cms_access is emitted so CMS-hosted copy is not requested twice.
   if (!items.some((item) => item.id === 'cms_access')) {
     items.push({
@@ -259,7 +270,7 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
     {
       id: 'async_kickoff_brief',
       title: 'Share the Async Kickoff Brief (5-minute Loom or Written Note)',
-      description: 'Record a short walkthrough or write down the goals, must-haves, references, and launch constraints. No call needed.',
+      description: 'Record a short walkthrough or write down the goals, must-haves, and launch constraints. No call needed.',
       category: 'governance',
       isMandatory: true,
       inputType: 'link',

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   Zap,
@@ -26,6 +26,8 @@ interface AiScopingPromptBarProps {
   currency: Currency;
   isNoir?: boolean;
   onNavigateStep?: (step: number) => void;
+  focusScopingPrompt?: boolean;
+  onScopingPromptFocused?: () => void;
 }
 
 const ARCHETYPE_NAMES: Record<string, string> = {
@@ -79,12 +81,28 @@ export function AiScopingPromptBar({
   currency,
   isNoir = false,
   onNavigateStep,
+  focusScopingPrompt = false,
+  onScopingPromptFocused,
 }: AiScopingPromptBarProps) {
+  const promptInputRef = useRef<HTMLInputElement | null>(null);
   const [promptText, setPromptText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isRfpModalOpen, setIsRfpModalOpen] = useState(false);
   const [telemetry, setTelemetry] = useState<ScopingTelemetry | null>(null);
   const [matchedBlueprint, setMatchedBlueprint] = useState<ParseIntentResponse | null>(null);
+
+  useEffect(() => {
+    if (!focusScopingPrompt) return;
+    const input = promptInputRef.current;
+    if (input) {
+      input.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      input.focus({ preventScroll: true });
+    }
+    const timer = window.setTimeout(() => {
+      onScopingPromptFocused?.();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusScopingPrompt, onScopingPromptFocused]);
 
   const handleAnalyze = async (overridePrompt?: string) => {
     const textToAnalyze = (overridePrompt || promptText).trim();
@@ -186,6 +204,8 @@ export function AiScopingPromptBar({
       <div className={styles.inputWrapper}>
         <Sparkles size={18} className={styles.inputIcon} />
         <input
+          id="ai-scoping-prompt-input"
+          ref={promptInputRef}
           type="text"
           className={styles.promptInput}
           placeholder="Describe your project in plain English (e.g. 'Build an AI SaaS platform with pgvector search & Stripe billing')..."

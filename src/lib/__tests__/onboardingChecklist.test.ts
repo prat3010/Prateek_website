@@ -40,6 +40,23 @@ describe('generateOnboardingChecklist', () => {
     const kickoff = items.find((item) => item.id === 'async_kickoff_brief');
     expect(kickoff?.isMandatory).toBe(true);
     expect(kickoff?.title.toLowerCase()).toContain('async');
+    expect(kickoff?.description.toLowerCase()).not.toContain('references');
+  });
+
+  it('emits optional taste_references in design category without duplicating across brand or kickoff items', () => {
+    const items = generateOnboardingChecklist(baseScope);
+    const tasteItem = items.find((item) => item.id === 'taste_references');
+
+    expect(tasteItem).toMatchObject({
+      id: 'taste_references',
+      title: 'Share 2–3 Websites/Apps You Love & Visual Vibe (Minimal / Corporate / Bold Dark / Playful)',
+      category: 'design',
+      isMandatory: false,
+      inputType: 'text',
+    });
+
+    const kickoff = items.find((item) => item.id === 'async_kickoff_brief');
+    expect(kickoff?.description.toLowerCase()).not.toContain('references');
   });
 
   it('does not require a phone number from the stakeholder contact', () => {

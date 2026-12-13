@@ -236,4 +236,30 @@ describe('IntakeForm Phase 0 Integration', () => {
     expect(emailInput.getAttribute('aria-invalid')).toBe('false');
     expect(emailInput.className).not.toContain('inputError');
   });
+
+  it('routes "Not sure what you need?" triage into full Step 1 and focuses the existing AiScopingPromptBar input once', () => {
+    render(<IntakeForm resumeData={mockResumeData} defaultAudience="business" />);
+
+    const triageBtn = screen.getByRole('button', {
+      name: /Not sure what you need\? Start with a problem brief/i,
+    });
+    fireEvent.click(triageBtn);
+
+    const promptBars = screen.getAllByTestId('ai-scoping-prompt-bar');
+    expect(promptBars).toHaveLength(1);
+    const promptInput = document.getElementById('ai-scoping-prompt-input') as HTMLInputElement;
+    expect(promptInput).toBeTruthy();
+    expect(document.activeElement).toBe(promptInput);
+
+    // Navigating to Step 2 and back to Step 1 must not re-hijack focus (one-shot)
+    fireEvent.change(screen.getByLabelText(/Target Audience Persona/i), {
+      target: { value: 'Founders' },
+    });
+    const step2Tab = screen.getByRole('tab', { name: /Step 2:/i });
+    fireEvent.click(step2Tab);
+    const step1Tab = screen.getByRole('tab', { name: /Step 1:/i });
+    step1Tab.focus();
+    fireEvent.click(step1Tab);
+    expect(document.activeElement).not.toBe(document.getElementById('ai-scoping-prompt-input'));
+  });
 });

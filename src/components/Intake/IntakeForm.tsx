@@ -150,6 +150,7 @@ export default function IntakeForm({
   } = state;
 
   const [isCopilotDrawerOpen, setIsCopilotDrawerOpen] = React.useState(false);
+  const [focusScopingPrompt, setFocusScopingPrompt] = React.useState(false);
   const prevStepRef = React.useRef(currentStep);
 
   const currentScopeContext: CurrentScopeContext = React.useMemo(() => ({
@@ -173,6 +174,7 @@ export default function IntakeForm({
   ]);
 
   const handleValidateAndNavigate = React.useCallback((targetStep: number, options?: { skipStep1Validation?: boolean }) => {
+    setFocusScopingPrompt(false);
     if (currentStep === 1 && targetStep > 1 && !options?.skipStep1Validation) {
       if (!validateStep1()) {
         setIsCartOpen(false);
@@ -193,6 +195,7 @@ export default function IntakeForm({
   }, [handleValidateAndNavigate]);
 
   const handleNextStep = React.useCallback(() => {
+    setFocusScopingPrompt(false);
     if (currentStep === 1) {
       if (!validateStep1()) {
         const input = document.getElementById('intake-target-audience');
@@ -372,8 +375,19 @@ export default function IntakeForm({
     setErrorMsg('');
     setActivePopoverId(null);
     setPopoverAnchor(null);
+    setFocusScopingPrompt(false);
     setServiceType(null);
   };
+
+  const handleStartProblemBrief = React.useCallback(() => {
+    setFocusScopingPrompt(true);
+    setCurrentStep(1);
+    setServiceType('full');
+  }, [setCurrentStep, setServiceType]);
+
+  const handleScopingPromptFocused = React.useCallback(() => {
+    setFocusScopingPrompt(false);
+  }, []);
 
   return (
     <section
@@ -465,7 +479,13 @@ export default function IntakeForm({
               </div>
             </div>
           ) : serviceType === null ? (
-            <ServiceTypeGate onSelectType={(type) => setServiceType(type)} />
+            <ServiceTypeGate
+              onSelectType={(type) => {
+                setFocusScopingPrompt(false);
+                setServiceType(type);
+              }}
+              onStartProblemBrief={handleStartProblemBrief}
+            />
           ) : serviceType === 'quick' ? (
             <QuickServiceFlow
               quickServices={quickServices}
@@ -575,6 +595,8 @@ export default function IntakeForm({
                     currentScope={currentScopeContext}
                     resumeData={resumeData}
                     onOpenCopilot={() => setIsCopilotDrawerOpen(true)}
+                    focusScopingPrompt={focusScopingPrompt}
+                    onScopingPromptFocused={handleScopingPromptFocused}
                     errorMsg={errorMsg}
                   />
                 )}

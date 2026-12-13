@@ -125,6 +125,8 @@ interface StepGoalArchetypeProps {
   currentScope?: CurrentScopeContext | null;
   resumeData?: ResumeData | null;
   onOpenCopilot?: () => void;
+  focusScopingPrompt?: boolean;
+  onScopingPromptFocused?: () => void;
   errorMsg?: string;
 }
 
@@ -145,6 +147,8 @@ export function StepGoalArchetype({
   isNoir = false,
   stepHeadingRef,
   onOpenCopilot,
+  focusScopingPrompt = false,
+  onScopingPromptFocused,
   errorMsg,
 }: StepGoalArchetypeProps) {
   const archetypeCardRefs = React.useRef<(HTMLDivElement | null)[]>([]);
@@ -207,6 +211,8 @@ export function StepGoalArchetype({
           currency={currency}
           isNoir={isNoir}
           onNavigateStep={onNavigateStep}
+          focusScopingPrompt={focusScopingPrompt}
+          onScopingPromptFocused={onScopingPromptFocused}
         />
         {onOpenCopilot && (
           <div className={styles.copilotTriggerRow}>

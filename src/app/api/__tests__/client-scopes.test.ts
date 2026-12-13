@@ -638,4 +638,30 @@ describe('POST /api/client/save-scope first-save wiring', () => {
     )?.[0];
     expect(existingUpdate?.client_email).toBe('owner@existing.io');
   });
+
+  it('persists inspirationLinks and removes stale onboarding_checklist.inspiration_links when explicitly cleared', async () => {
+    mocks.state.existingOrder = true;
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-10001',
+        companyName: 'Acme Test Corp',
+        inspirationLinks: '',
+        onboardingChecklist: {
+          inspiration_links: 'https://stale.example.com',
+          taste_references_note: '',
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const scopeUpdate = mocks.updateFn.mock.calls.find(
+      (call) => call[0]?.scope_code === 'SCOPE-10001'
+    )?.[0];
+    expect(scopeUpdate?.onboarding_checklist).toEqual({
+      taste_references_note: '',
+    });
+  });
 });
