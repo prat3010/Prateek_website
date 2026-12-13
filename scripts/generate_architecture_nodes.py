@@ -463,7 +463,7 @@ NODES = {
 - **Ownership Payload:** accepts `architectureDecisions`, `serviceRegistry`, `handoverPack`, `validUntil` (`null` explicitly clears an expiry), `blockerStatus` (state restricted to `clear` / `waiting_on_client` / `waiting_on_third_party`, reason capped at 500 chars), and admin-only `targetClientEmail`. camelCase and snake_case aliases are both accepted.
 - **Admin-Only Persistence:** the five ownership/handover columns are written only when `isAdmin === true` and the raw payload explicitly contains the field. Omitting a field preserves the existing value so client checklist saves cannot wipe admin data. Commercial totals stay pinned for locked scopes.
 - **First-Save Identity:** new scopes insert with `.select('id').single()`, so the returned `scope.id` is the real row id. The first-call `project_deliverables` upsert and promo redemption depend on it; without it those writes were silently skipped.
-- **Admin Editor:** `ClientsLedgerTab.tsx` sends the ownership fields from `ownershipEdits` (`src/lib/ownershipEditor.ts`), including `validUntil`; invalid JSON is rejected before the request is sent.
+- **Admin Editor:** `ClientsLedgerTab.tsx` sends the ownership fields from `ownershipEdits` (`src/lib/ownershipEditor.ts`), including `validUntil` and `blockerStatus`; invalid JSON is rejected before the request is sent. `save-scope` sets `blocker_status.since` server-side when transitioning into a non-clear state and clears `reason`/`since` when returning to `clear`.
 
 ---
 
@@ -513,17 +513,17 @@ NODES = {
 """,
 
     "API_client_qa_revisions.md": """---
-status: planned
+status: production
 ---
 
 # API: `GET/POST/PATCH /api/client/qa-revisions`
 
-#api #persistence #client #qa #staging #planned
+#api #persistence #client #qa #staging
 
 > **Staging QA / Revision Queue with Ownership-Gated Reads and Server-Computed Rounds.**
 
 - **Endpoints:** `GET`, `POST`, `PATCH`
-- **Path:** `src/app/api/client/qa-revisions/route.ts` *(planned — Phase 5)*
+- **Path:** `src/app/api/client/qa-revisions/route.ts`
 - **Authentication:** `Authorization: Bearer <supabase_access_token>` (client owner or admin)
 - **Identity Derivation:** Caller email is read strictly from the verified JWT; `scope_id` ownership is checked on every request and admin callers bypass the ownership check.
 - **Contract:** `QaRevisionEntity` in `src/lib/clientOrder.ts`.
@@ -1244,8 +1244,8 @@ status: planned
 
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
-- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, and immediate async Resend alerts across files, build logs, milestone approvals, invoices, and daily lifecycle checks.
-- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
+- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
+- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present) and `legal_kyc_details` (for payment scopes), renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 
 ---
 
@@ -1253,7 +1253,9 @@ status: planned
 - [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Schema: invoices](Schema_invoices.md)
+- [Schema: qa_revisions](Schema_qa_revisions.md)
 - [API: client/save-scope](API_client_save_scope.md)
+- [API: client/qa-revisions](API_client_qa_revisions.md)
 - [API: client/change-orders](API_client_change_orders.md)
 - [API: client/copilot](API_client_copilot.md)
 - [API: cron/lifecycle-checks](API_cron_lifecycle_checks.md)
@@ -1475,12 +1477,12 @@ CREATE TABLE IF NOT EXISTS client_scopes (
 """,
 
     "Schema_qa_revisions.md": """---
-status: planned
+status: production
 ---
 
 # Schema: `qa_revisions`
 
-#db #persistence #qa #staging #planned
+#db #persistence #qa #staging
 
 > **Normalized Staging QA / Revision Queue with Client-Ownership SELECT RLS.**
 

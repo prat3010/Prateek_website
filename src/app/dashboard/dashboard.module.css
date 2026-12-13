@@ -3592,6 +3592,89 @@
   flex-shrink: 0;
 }
 
+.checklistAltActionRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.checklistWeekOneBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.75rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border-radius: var(--border-radius-sm, 6px);
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.checklistWeekOneBtn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.checklistWeekOneBtnActive {
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  border-color: var(--badge-success-border);
+}
+
+.blockerBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--badge-draft-bg);
+  border: 1px solid var(--badge-draft-border);
+  color: var(--badge-draft-text);
+}
+
+.blockerBannerIcon {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+
+.blockerBannerBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.blockerBannerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.blockerBannerTitle {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.blockerBannerSince {
+  font-family: var(--font-code);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.blockerBannerReason {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
 /* ============================================================
    Invoices Summary Strip
    ============================================================ */
@@ -4465,11 +4548,14 @@
   padding: 1.25rem;
   background: var(--surface-secondary);
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
 }
 
 .stagingFrameContainer {
   width: 100%;
+  flex-shrink: 0;
   transition: max-width 0.25s ease;
 }
 
@@ -4555,6 +4641,277 @@
   margin-top: 0.75rem !important;
   max-width: 44ch;
   font-size: 0.8rem !important;
+}
+
+.qaQueueSection {
+  width: 100%;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: var(--border-radius-lg, 12px);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.qaQueueHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.qaQueueHeading {
+  margin: 0;
+  font-family: var(--font-headline);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.qaQueueSubheading {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.qaQueueCount {
+  font-family: var(--font-code);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--badge-info-bg);
+  color: var(--badge-info-text);
+  border: 1px solid var(--badge-info-border);
+}
+
+.qaErrorBanner {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--border-radius-sm, 6px);
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+  border: 1px solid var(--badge-danger-border);
+  font-size: 0.78rem;
+}
+
+.qaForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.qaFormRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.55rem;
+}
+
+.qaFormSubmitRow {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.qaInput,
+.qaTextarea {
+  width: 100%;
+  flex: 1;
+  min-width: 160px;
+  padding: 0.48rem 0.7rem;
+  border-radius: var(--border-radius-sm, 6px);
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+  color: var(--color-text);
+  font-size: 0.8rem;
+}
+
+.qaTextarea {
+  resize: vertical;
+}
+
+.qaSubmitBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: var(--border-radius-sm, 6px);
+  border: none;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-family: var(--font-code);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qaSubmitBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.qaEmptyNote {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.qaList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.qaItemCard {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--border-radius-md, 8px);
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.qaItemTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.qaItemTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.qaRoundBadge {
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.14rem 0.45rem;
+  border-radius: 4px;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  color: var(--color-text-muted);
+}
+
+.qaItemArea {
+  font-size: 0.84rem;
+  color: var(--color-text);
+}
+
+.qaStatusBadge {
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.qaStatusOpen {
+  background: var(--badge-draft-bg);
+  color: var(--badge-draft-text);
+  border: 1px solid var(--badge-draft-border);
+}
+
+.qaStatusInProgress {
+  background: var(--badge-info-bg);
+  color: var(--badge-info-text);
+  border: 1px solid var(--badge-info-border);
+}
+
+.qaStatusFixed {
+  background: var(--badge-active-bg);
+  color: var(--badge-active-text);
+  border: 1px solid var(--badge-active-border);
+}
+
+.qaStatusVerified {
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  border: 1px solid var(--badge-success-border);
+}
+
+.qaItemDesc {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.qaRefLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--badge-active-text);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.qaNoteBox {
+  margin: 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--border-radius-sm, 6px);
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  font-size: 0.77rem;
+  color: var(--color-text-muted);
+}
+
+.qaClientActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.2rem;
+}
+
+.qaVerifyBtn,
+.qaReopenBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.75rem;
+  border-radius: var(--border-radius-sm, 6px);
+  font-family: var(--font-code);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qaVerifyBtn {
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  border: 1px solid var(--badge-success-border);
+}
+
+.qaReopenGroup {
+  display: flex;
+  flex: 1;
+  min-width: 220px;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.qaReopenBtn {
+  background: var(--badge-draft-bg);
+  color: var(--badge-draft-text);
+  border: 1px solid var(--badge-draft-border);
+  white-space: nowrap;
 }
 
 /* ============================================================

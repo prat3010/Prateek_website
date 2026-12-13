@@ -35,7 +35,7 @@ import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
 import { PromoCodesTab } from '@/components/admin/PromoCodesTab';
 import { stripEmojis } from '@/lib/text';
-import type { HandoverPack } from '@/lib/clientOrder';
+import type { HandoverPack, QaRevisionEntity } from '@/lib/clientOrder';
 import {
   buildOwnershipSavePayload,
   type OwnershipEditState,
@@ -295,6 +295,9 @@ export default function AdminControlCenter() {
     Record<string, { staging_url: string; production_url: string; github_repo: string; figma_url: string }>
   >({});
   const [ownershipEdits, setOwnershipEdits] = useState<Record<string, OwnershipEditState>>({});
+  const [qaRevisions, setQaRevisions] = useState<Record<string, QaRevisionEntity[]>>({});
+  const [qaLoadingScopeCode, setQaLoadingScopeCode] = useState<string | null>(null);
+  const [qaSavingId, setQaSavingId] = useState<string | null>(null);
   const [savingScopeCode, setSavingScopeCode] = useState<string | null>(null);
   const [actionLoadingCoId, setActionLoadingCoId] = useState<string | null>(null);
 
@@ -439,6 +442,70 @@ export default function AdminControlCenter() {
       setActionMessage({ text: 'Network error updating client scope.', isError: true });
     } finally {
       setSavingScopeCode(null);
+    }
+  };
+
+  const fetchQaRevisions = async (scopeCode: string) => {
+    setQaLoadingScopeCode(scopeCode);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/client/qa-revisions?scopeCode=${encodeURIComponent(scopeCode)}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setQaRevisions((prev) => ({
+          ...prev,
+          [scopeCode]: Array.isArray(data.revisions) ? data.revisions : [],
+        }));
+      } else {
+        setActionMessage({ text: data.error || 'Failed to load QA revisions.', isError: true });
+      }
+    } catch {
+      setActionMessage({ text: 'Network error loading QA revisions.', isError: true });
+    } finally {
+      setQaLoadingScopeCode(null);
+    }
+  };
+
+  const handleUpdateQaRevision = async (
+    scopeCode: string,
+    id: string,
+    status: 'in_progress' | 'fixed',
+    adminNote: string
+  ) => {
+    setQaSavingId(id);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/client/qa-revisions', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ id, status, adminNote }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.revision) {
+        setQaRevisions((prev) => ({
+          ...prev,
+          [scopeCode]: (prev[scopeCode] || []).map((rev) =>
+            rev.id === id ? data.revision : rev
+          ),
+        }));
+        setActionMessage({
+          text: `QA revision #${data.revision.round_number} marked ${status.replace('_', ' ')}.`,
+        });
+      } else {
+        setActionMessage({ text: data.error || 'Failed to update QA revision.', isError: true });
+      }
+    } catch {
+      setActionMessage({ text: 'Network error updating QA revision.', isError: true });
+    } finally {
+      setQaSavingId(null);
     }
   };
 
@@ -1005,7 +1072,7 @@ export default function AdminControlCenter() {
 
         {activeTab === 'clients' && (
           <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
-            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, qaRevisions, setQaRevisions, qaLoadingScopeCode, qaSavingId, fetchQaRevisions, handleUpdateQaRevision, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
           </div>
         )}
 

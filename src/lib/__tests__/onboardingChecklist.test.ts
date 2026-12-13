@@ -104,6 +104,48 @@ describe('generateOnboardingChecklist', () => {
     expect(legacy?.description).toContain('Drive/1Password');
     expect(legacy?.description).toContain('Never paste raw DB connection strings');
   });
+
+  it('emits content_copy_source unless cms_access is present', () => {
+    const nonCmsItems = generateOnboardingChecklist(baseScope);
+    const copyItem = nonCmsItems.find((item) => item.id === 'content_copy_source');
+    expect(copyItem).toMatchObject({
+      category: 'design',
+      isMandatory: true,
+      inputType: 'link',
+    });
+
+    const cmsItems = generateOnboardingChecklist({
+      ...baseScope,
+      features: ['Sanity Headless CMS'],
+    });
+    expect(cmsItems.some((item) => item.id === 'cms_access')).toBe(true);
+    expect(cmsItems.some((item) => item.id === 'content_copy_source')).toBe(false);
+  });
+
+  it('emits legal_kyc_details for payment scopes and reuses GST details for corporate GST clients', () => {
+    const standardPayment = generateOnboardingChecklist({
+      ...baseScope,
+      features: ['Stripe Checkout'],
+    });
+    const kycStandard = standardPayment.find((item) => item.id === 'legal_kyc_details');
+    expect(kycStandard).toMatchObject({
+      category: 'governance',
+      isMandatory: true,
+      inputType: 'text',
+    });
+    expect(kycStandard?.description).toContain('registered business/legal name');
+
+    const gstPayment = generateOnboardingChecklist({
+      ...baseScope,
+      features: ['Razorpay Billing'],
+      tax_invoicing_preference: 'corporate_gst',
+    });
+    const kycGst = gstPayment.find((item) => item.id === 'legal_kyc_details');
+    expect(kycGst?.description).toContain('reuse the legal name and billing address from your GST details');
+
+    const nonPayment = generateOnboardingChecklist(baseScope);
+    expect(nonPayment.some((item) => item.id === 'legal_kyc_details')).toBe(false);
+  });
 });
 
 describe('isOnboardingChecklistComplete', () => {
@@ -113,6 +155,7 @@ describe('isOnboardingChecklistComplete', () => {
       onboarding_checklist: {
         ...completedOwnershipItems,
         brand_palette: 'Brand kit: https://example.com/brand',
+        content_copy_source: true,
         stakeholder_contact: 'Dana <dana@example.com>',
       },
     };
@@ -134,6 +177,7 @@ describe('isOnboardingChecklistComplete', () => {
       onboarding_checklist: {
         ...completedOwnershipItems,
         brand_palette: 'Brand kit: https://example.com/brand',
+        content_copy_source: 'https://docs.google.com/doc/123',
         stakeholder_contact: 'Dana <dana@example.com>',
         kickoff_call: true,
       },
@@ -146,6 +190,7 @@ describe('isOnboardingChecklistComplete', () => {
       ...baseScope,
       onboarding_checklist: {
         brand_palette: 'Brand kit: https://example.com/brand',
+        content_copy_source: true,
         stakeholder_contact: 'Dana <dana@example.com>',
         async_kickoff_brief: 'https://loom.com/share/abc',
       },

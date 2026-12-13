@@ -93,6 +93,12 @@ export function OnboardingChecklistWidget({
     if (itemId === 'brand_palette' || itemId === 'figma_access') {
       return 'Paste Figma file, Google Drive, or Notion brand kit URL...';
     }
+    if (itemId === 'content_copy_source') {
+      return 'https://docs.google.com/... or https://notion.so/...';
+    }
+    if (itemId === 'legal_kyc_details') {
+      return 'Support email & Privacy / Terms / Refund Policy URLs...';
+    }
     if (itemId === 'dns_access' || itemId === 'hosting_credentials') {
       return 'Enter target domain (e.g. app.acme.com) & DNS / hosting details...';
     }
@@ -382,6 +388,22 @@ export function OnboardingChecklistWidget({
                       <Save size={13} /> Save Link
                     </button>
                   </div>
+                  {item.id === 'content_copy_source' && (
+                    <div className={styles.checklistAltActionRow}>
+                      <button
+                        type="button"
+                        className={`${styles.checklistWeekOneBtn} ${
+                          checklistState['content_copy_source'] === true ? styles.checklistWeekOneBtnActive : ''
+                        }`}
+                        onClick={() => handleToggleItem('content_copy_source', true)}
+                        disabled={isSaving}
+                        aria-pressed={checklistState['content_copy_source'] === true}
+                      >
+                        <CheckCircle2 size={13} aria-hidden="true" />
+                        <span>Will provide copy in Project Files during Week 1</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

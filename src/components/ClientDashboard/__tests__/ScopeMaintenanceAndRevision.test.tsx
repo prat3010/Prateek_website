@@ -27,6 +27,7 @@ vi.mock('sonner', () => ({
 }));
 
 import { ScopeCard, getMaintenanceMeta } from '@/components/ClientDashboard/ScopeCard';
+import { StagingPreviewModal } from '@/components/ClientDashboard/StagingPreviewModal';
 import {
   ScopeEditorModal,
   getInitialEngine,
@@ -546,5 +547,215 @@ describe('ProjectOwnershipPanel & clean-exit handover surface', () => {
     expect(runbookBtn.disabled).toBe(false);
     expect(screen.getByText('SSL certificate active')).toBeDefined();
     expect(screen.getByText('Analytics verified')).toBeDefined();
+  });
+
+  it('renders the external blocker banner when paused and hides it when clear', () => {
+    const { rerender } = render(
+      <ScopeCard
+        scope={makeScope({
+          blocker_status: {
+            state: 'waiting_on_client',
+            reason: 'Awaiting Cloudflare collaborator invite.',
+            since: '2026-12-10T12:00:00.000Z',
+          },
+        })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Sprint Paused — Waiting on Client Action/i)).toBeDefined();
+    expect(screen.getByText(/Awaiting Cloudflare collaborator invite/i)).toBeDefined();
+    expect(screen.getByText(/Since /i)).toBeDefined();
+
+    rerender(
+      <ScopeCard
+        scope={makeScope({ blocker_status: { state: 'clear' } })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(/Sprint Paused/i)).toBeNull();
+  });
+});
+
+describe('StagingPreviewModal QA revision queue', () => {
+  it('loads revisions, submits a new QA item, and verifies or reopens fixed items', async () => {
+    const initialRevisions = [
+      {
+        id: 'rev-fixed-1',
+        scope_id: 'scope-test-1',
+        reported_by_email: 'client@example.com',
+        area: 'Navbar',
+        description: 'Spacing off on mobile.',
+        reference_url: 'https://staging.example.com',
+        status: 'fixed',
+        round_number: 1,
+        admin_note: 'Adjusted flex gap.',
+        client_note: '',
+        created_at: '2026-12-13T10:00:00.000Z',
+        updated_at: '2026-12-13T11:00:00.000Z',
+      },
+    ];
+
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/client/qa-revisions') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({ revisions: initialRevisions }), { status: 200 });
+      }
+      if (url === '/api/client/qa-revisions' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        return new Response(
+          JSON.stringify({
+            revision: {
+              id: 'rev-new-2',
+              scope_id: 'scope-test-1',
+              reported_by_email: 'client@example.com',
+              area: body.area,
+              description: body.description,
+              reference_url: body.referenceUrl || '',
+              status: 'open',
+              round_number: 2,
+              admin_note: '',
+              client_note: '',
+              created_at: '2026-12-13T12:00:00.000Z',
+              updated_at: '2026-12-13T12:00:00.000Z',
+            },
+          }),
+          { status: 201 }
+        );
+      }
+      if (url === '/api/client/qa-revisions' && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body));
+        return new Response(
+          JSON.stringify({
+            revision: {
+              ...initialRevisions[0],
+              status: body.status,
+              client_note: body.clientNote || '',
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const getAccessToken = vi.fn().mockResolvedValue('token-qa-123');
+    render(
+      <StagingPreviewModal
+        scope={makeScope({ deposit_paid: true })}
+        isOpen={true}
+        onClose={vi.fn()}
+        getAccessToken={getAccessToken}
+      />
+    );
+
+    expect(await screen.findByText(/Round #1/i)).toBeDefined();
+    expect(screen.getByText(/Adjusted flex gap/i)).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText(/QA affected area/i), {
+      target: { value: 'Footer CTA' },
+    });
+    fireEvent.change(screen.getByLabelText(/QA revision description/i), {
+      target: { value: 'Contrast too low in dark mode.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Log QA Item/i }));
+
+    expect(await screen.findByText(/Round #2/i)).toBeDefined();
+    expect(screen.getByText(/Footer CTA/i)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Verify Fix/i }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/client/qa-revisions',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ id: 'rev-fixed-1', status: 'verified' }),
+        })
+      );
+    });
+
+    vi.unstubAllGlobals();
+  });
+
+  it('requires a reason before reopening a fixed QA revision and submits clientNote on reopen', async () => {
+    const fixedRev = {
+      id: 'rev-reopen-1',
+      scope_id: 'scope-test-1',
+      reported_by_email: 'client@example.com',
+      area: 'Header Logo',
+      description: 'Blurred on Retina.',
+      reference_url: '',
+      status: 'fixed',
+      round_number: 1,
+      admin_note: 'Swapped to SVG.',
+      client_note: '',
+      created_at: '2026-12-13T10:00:00.000Z',
+      updated_at: '2026-12-13T11:00:00.000Z',
+    };
+
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/client/qa-revisions') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({ revisions: [fixedRev] }), { status: 200 });
+      }
+      if (url === '/api/client/qa-revisions' && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body));
+        return new Response(
+          JSON.stringify({
+            revision: { ...fixedRev, status: body.status, client_note: body.clientNote || '' },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    render(
+      <StagingPreviewModal
+        scope={makeScope({ deposit_paid: true })}
+        isOpen={true}
+        onClose={vi.fn()}
+        getAccessToken={vi.fn().mockResolvedValue('token-qa-123')}
+      />
+    );
+
+    expect(await screen.findByText(/Header Logo/i)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reopen/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/add a brief reason/i);
+
+    fireEvent.change(screen.getByLabelText(/Reopen reason for Header Logo/i), {
+      target: { value: 'Still clipped in Safari.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Reopen/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/client/qa-revisions',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({
+            id: 'rev-reopen-1',
+            status: 'open',
+            clientNote: 'Still clipped in Safari.',
+          }),
+        })
+      );
+    });
+
+    vi.unstubAllGlobals();
   });
 });

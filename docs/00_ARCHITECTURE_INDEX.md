@@ -1,5 +1,5 @@
 # 🏛️ Master Architecture Knowledge Graph Index
-**Total Registered Architecture Nodes:** 159 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
+**Total Registered Architecture Nodes:** 161 | **Visual Canvases:** 4 | **Standard SOP Runbooks:** 4
 
 ## ⚡ Quick Navigation
 - [Master Architecture Visual Canvas](MASTER_ARCHITECTURE_MAP.canvas)
@@ -13,7 +13,7 @@
   - [Runbook: RAG Tenant Onboarding](runbooks/RUNBOOK_RAG_TENANT_ONBOARDING.md)
 ---
 
-### 🔹 1. FRONTEND: Portfolio & Adaptive Identity (20 Nodes)
+### 🔹 1. FRONTEND: Portfolio & Adaptive Identity (21 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
@@ -32,6 +32,7 @@
 | `UI_IntegrationsPanel` | **UI Component: `IntegrationsPanel`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_IntegrationsPanel.md](architecture_nodes/UI_IntegrationsPanel.md) |
 | `UI_NoirSkyline` | **UI: `NoirSkyline.tsx` (6-Layer Parallax Backdrop)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_NoirSkyline.md](architecture_nodes/UI_NoirSkyline.md) |
 | `UI_PlaygroundSuite` | **UI: `PlaygroundSuite` (The Playground Component Suite)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_PlaygroundSuite.md](architecture_nodes/UI_PlaygroundSuite.md) |
+| `UI_ProjectOwnershipPanel` | **UI: `ProjectOwnershipPanel.tsx` (Architecture, Ownership & Clean Exit)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_ProjectOwnershipPanel.md](architecture_nodes/UI_ProjectOwnershipPanel.md) |
 | `UI_QuickLaunchWizardModal` | **UI: `QuickLaunchWizardModal.tsx`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_QuickLaunchWizardModal.md](architecture_nodes/UI_QuickLaunchWizardModal.md) |
 | `UI_SegmentedPersonaSection` | **UI: `SegmentedPersonaSection.tsx`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_SegmentedPersonaSection.md](architecture_nodes/UI_SegmentedPersonaSection.md) |
 | `UI_TeamPanel` | **UI Component: `TeamPanel`** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/UI_TeamPanel.md](architecture_nodes/UI_TeamPanel.md) |
@@ -117,7 +118,7 @@
 | `Proxy_telemetry` | **Proxy: `src/proxy.ts` (Next.js 16 Edge Proxy & Telemetry)** | 🔴 `CRITICAL` | `SERVICE_ROLE` | [architecture_nodes/Proxy_telemetry.md](architecture_nodes/Proxy_telemetry.md) |
 | `Route_auth_callback` | **Route: `/auth/callback` (PKCE OAuth Handler)** | 🔴 `CRITICAL` | `BEARER_JWT` | [architecture_nodes/Route_auth_callback.md](architecture_nodes/Route_auth_callback.md) |
 
-### 🔹 5. CORE DOMAIN & GUARDS: CPQ Pricing, Auth & PDF Suite (11 Nodes)
+### 🔹 5. CORE DOMAIN & GUARDS: CPQ Pricing, Auth & PDF Suite (12 Nodes)
 
 | Node ID | Title / Component | Blast Radius | Security Auth | Specification File |
 | :--- | :--- | :---: | :---: | :--- |
@@ -126,6 +127,7 @@
 | `Lib_commission` | **Lib: `commission.ts` (Sales Partner Commission SSoT)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/Lib_commission.md](architecture_nodes/Lib_commission.md) |
 | `Lib_data` | **Lib: `data.ts` (Cached Supabase Fetch Layer)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/Lib_data.md](architecture_nodes/Lib_data.md) |
 | `Lib_markdown` | **Lib: `markdown.ts` (Blog Parser & Metadata Extractor)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/Lib_markdown.md](architecture_nodes/Lib_markdown.md) |
+| `Lib_onboardingChecklist` | **Lib: `onboardingChecklist.ts` (Async Client Readiness Contract)** | 🟢 `MEDIUM` | `BEARER_JWT` | [architecture_nodes/Lib_onboardingChecklist.md](architecture_nodes/Lib_onboardingChecklist.md) |
 | `Lib_pricing` | **Lib: `pricing.ts` (Commercial Pricing SSoT)** | 🟠 `HIGH` | `PUBLIC` | [architecture_nodes/Lib_pricing.md](architecture_nodes/Lib_pricing.md) |
 | `Lib_rag_client` | **Lib: `rag-client.ts` (Retriever Backend Bridge)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/Lib_rag_client.md](architecture_nodes/Lib_rag_client.md) |
 | `Lib_rateLimit` | **Lib: `rateLimit.ts` (Universal Edge AI Token Shield)** | 🟢 `MEDIUM` | `PUBLIC` | [architecture_nodes/Lib_rateLimit.md](architecture_nodes/Lib_rateLimit.md) |

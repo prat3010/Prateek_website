@@ -16,9 +16,11 @@ import {
 } from '@/lib/ownershipEditor';
 
 import type { AdminInvoiceRecord, ClientRecord } from '@/app/admin/page';
+import type { QaRevisionEntity } from '@/lib/clientOrder';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function ClientsLedgerTab(props: any) {
+  const [qaNoteEdits, setQaNoteEdits] = React.useState<Record<string, string>>({});
   const {
     fetchClientScopes,
     clients,
@@ -33,6 +35,11 @@ export function ClientsLedgerTab(props: any) {
     setDeliverableEdits,
     ownershipEdits,
     setOwnershipEdits,
+    qaRevisions = {},
+    qaLoadingScopeCode = null,
+    qaSavingId = null,
+    fetchQaRevisions,
+    handleUpdateQaRevision,
     savingScopeCode,
     handleSaveScopeAdmin,
     actionLoadingCoId,
@@ -494,6 +501,39 @@ export function ClientsLedgerTab(props: any) {
 
                           <div className={styles.ownershipGridTwo}>
                             <label className={styles.ownershipField}>
+                              Sprint blocker status
+                              <select
+                                className={styles.ownershipInput}
+                                value={currentOwnership.blockerState}
+                                onChange={e => {
+                                  const nextState = e.target.value as 'clear' | 'waiting_on_client' | 'waiting_on_third_party';
+                                  patchOwnership({
+                                    blockerState: nextState,
+                                    ...(nextState === 'clear' ? { blockerReason: '' } : {}),
+                                  });
+                                }}
+                              >
+                                <option value="clear">Clear (On Track)</option>
+                                <option value="waiting_on_client">Waiting on Client Action</option>
+                                <option value="waiting_on_third_party">Waiting on 3rd-Party / KYC</option>
+                              </select>
+                            </label>
+                            <label className={styles.ownershipField}>
+                              Blocker reason
+                              <input
+                                type="text"
+                                className={styles.ownershipInput}
+                                maxLength={500}
+                                disabled={currentOwnership.blockerState === 'clear'}
+                                value={currentOwnership.blockerReason}
+                                placeholder="e.g. Awaiting domain registrar invite or KYC approval"
+                                onChange={e => patchOwnership({ blockerReason: e.target.value })}
+                              />
+                            </label>
+                          </div>
+
+                          <div className={styles.ownershipGridTwo}>
+                            <label className={styles.ownershipField}>
                               Last backup check
                               <input
                                 type="text"
@@ -544,6 +584,150 @@ export function ClientsLedgerTab(props: any) {
                           </fieldset>
                         </div>
                       </details>
+
+                      {/* Staging QA & Revisions Triage */}
+                      {(() => {
+                        const scopeRevisions: QaRevisionEntity[] = Array.isArray(qaRevisions[c.scope_code])
+                          ? qaRevisions[c.scope_code]
+                          : [];
+                        const hasLoadedQa = Array.isArray(qaRevisions[c.scope_code]);
+                        const isLoadingQa = qaLoadingScopeCode === c.scope_code;
+
+                        return (
+                          <details
+                            className={styles.ownershipDetails}
+                            onToggle={e => {
+                              if ((e.currentTarget as HTMLDetailsElement).open && !hasLoadedQa && fetchQaRevisions) {
+                                fetchQaRevisions(c.scope_code);
+                              }
+                            }}
+                          >
+                            <summary className={styles.ownershipSummary}>
+                              Staging QA &amp; Revisions{hasLoadedQa ? ` (${scopeRevisions.length})` : ''}
+                            </summary>
+                            <div className={styles.ownershipBody}>
+                              <div className={styles.qaAdminHeaderRow}>
+                                <span className={styles.ownershipHint}>
+                                  Review client staging feedback, record developer notes, and mark fixes ready for verification.
+                                </span>
+                                {fetchQaRevisions && (
+                                  <button
+                                    type="button"
+                                    className={styles.secondaryBtn}
+                                    onClick={() => fetchQaRevisions(c.scope_code)}
+                                    disabled={isLoadingQa}
+                                  >
+                                    <RefreshCw size={13} aria-hidden="true" />
+                                    <span>{isLoadingQa ? 'Loading...' : hasLoadedQa ? 'Refresh QA' : 'Load QA'}</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {isLoadingQa && !hasLoadedQa ? (
+                                <p className={styles.ownershipHint}>Loading QA revisions...</p>
+                              ) : scopeRevisions.length === 0 ? (
+                                <p className={styles.ownershipHint}>
+                                  {hasLoadedQa ? 'No QA revisions logged for this scope.' : 'Expand or click Load QA to view staging revisions.'}
+                                </p>
+                              ) : (
+                                <div className={styles.qaAdminList}>
+                                  {scopeRevisions.map((rev) => {
+                                    const currentAdminNote = qaNoteEdits[rev.id] ?? rev.admin_note ?? '';
+                                    const isSavingRev = qaSavingId === rev.id;
+                                    return (
+                                      <div key={rev.id} className={styles.qaAdminCard}>
+                                        <div className={styles.qaAdminTopRow}>
+                                          <strong className={styles.qaAdminTitle}>
+                                            Round #{rev.round_number} · {rev.area}
+                                          </strong>
+                                          <span
+                                            className={
+                                              rev.status === 'verified'
+                                                ? styles.pillSuccess
+                                                : rev.status === 'fixed'
+                                                ? styles.pillInfo
+                                                : rev.status === 'in_progress'
+                                                ? styles.pillDraft
+                                                : styles.pillNeutral
+                                            }
+                                            style={{ textTransform: 'uppercase' }}
+                                          >
+                                            {rev.status.replace('_', ' ')}
+                                          </span>
+                                        </div>
+                                        <p className={styles.qaAdminDesc}>{rev.description}</p>
+                                        {rev.reference_url && /^https?:\/\//i.test(rev.reference_url) && (
+                                          <a
+                                            href={rev.reference_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={styles.qaAdminRefLink}
+                                          >
+                                            <ExternalLink size={12} aria-hidden="true" /> {rev.reference_url}
+                                          </a>
+                                        )}
+                                        {rev.client_note && (
+                                          <p className={styles.qaAdminClientNote}>
+                                            <strong>Client note:</strong> {rev.client_note}
+                                          </p>
+                                        )}
+                                        <label className={styles.ownershipField}>
+                                          Developer admin note
+                                          <input
+                                            type="text"
+                                            className={styles.ownershipInput}
+                                            maxLength={1000}
+                                            value={currentAdminNote}
+                                            placeholder="Note on fix or investigation..."
+                                            onChange={e =>
+                                              setQaNoteEdits((prev) => ({
+                                                ...prev,
+                                                [rev.id]: e.target.value,
+                                              }))
+                                            }
+                                          />
+                                        </label>
+                                        <div className={styles.qaAdminActions}>
+                                          <button
+                                            type="button"
+                                            className={styles.secondaryBtn}
+                                            disabled={isSavingRev || !handleUpdateQaRevision}
+                                            onClick={() =>
+                                              handleUpdateQaRevision?.(
+                                                c.scope_code,
+                                                rev.id,
+                                                'in_progress',
+                                                currentAdminNote
+                                              )
+                                            }
+                                          >
+                                            In Progress
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className={styles.approveBtn}
+                                            disabled={isSavingRev || !handleUpdateQaRevision}
+                                            onClick={() =>
+                                              handleUpdateQaRevision?.(
+                                                c.scope_code,
+                                                rev.id,
+                                                'fixed',
+                                                currentAdminNote
+                                              )
+                                            }
+                                          >
+                                            Mark Fixed
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          </details>
+                        );
+                      })()}
 
                       {/* Phase 2 Change Orders Section */}
                       {c.change_orders && c.change_orders.length > 0 && (

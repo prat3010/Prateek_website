@@ -19,6 +19,8 @@ function makeEdit(overrides: Partial<OwnershipEditState> = {}): OwnershipEditSta
     goLiveChecklist: {},
     validUntil: '',
     validUntilDirty: false,
+    blockerState: 'clear',
+    blockerReason: '',
     ...overrides,
   };
 }
@@ -44,6 +46,20 @@ describe('deriveOwnershipEdit', () => {
     expect(edit.goLiveChecklist.ssl_active).toBe(true);
     expect(edit.validUntil).toBe('2027-02-01');
     expect(edit.validUntilDirty).toBe(false);
+    expect(edit.blockerState).toBe('clear');
+    expect(edit.blockerReason).toBe('');
+  });
+
+  it('derives non-clear blocker_status fields', () => {
+    const edit = deriveOwnershipEdit({
+      blocker_status: {
+        state: 'waiting_on_client',
+        reason: 'Need Cloudflare invite',
+        since: '2026-12-10T00:00:00.000Z',
+      },
+    });
+    expect(edit.blockerState).toBe('waiting_on_client');
+    expect(edit.blockerReason).toBe('Need Cloudflare invite');
   });
 
   it('renders empty editor state for a row without ownership data', () => {
@@ -134,5 +150,20 @@ describe('buildOwnershipSavePayload', () => {
     );
     expect(nonArrayRegistry.payload).toBeUndefined();
     expect(nonArrayRegistry.error).toMatch(/must be a JSON array/i);
+  });
+
+  it('builds blockerStatus and strips reason when clear', () => {
+    const paused = buildOwnershipSavePayload(
+      makeEdit({ blockerState: 'waiting_on_third_party', blockerReason: '  Stripe KYC review  ' })
+    );
+    expect(paused.payload?.blockerStatus).toEqual({
+      state: 'waiting_on_third_party',
+      reason: 'Stripe KYC review',
+    });
+
+    const cleared = buildOwnershipSavePayload(
+      makeEdit({ blockerState: 'clear', blockerReason: 'stale reason' })
+    );
+    expect(cleared.payload?.blockerStatus).toEqual({ state: 'clear' });
   });
 });

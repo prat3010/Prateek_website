@@ -1420,3 +1420,70 @@
   color: var(--color-text);
   cursor: pointer;
 }
+
+.qaAdminHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.qaAdminList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.qaAdminCard {
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 6px;
+  padding: 0.55rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.qaAdminTopRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.qaAdminTitle {
+  font-size: 0.78rem;
+  color: var(--color-text);
+}
+
+.qaAdminDesc {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text);
+  line-height: 1.4;
+}
+
+.qaAdminRefLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--badge-active-text);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.qaAdminClientNote {
+  margin: 0;
+  font-size: 0.73rem;
+  color: var(--badge-draft-text);
+}
+
+.qaAdminActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+}

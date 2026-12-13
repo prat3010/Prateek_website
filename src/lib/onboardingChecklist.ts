@@ -142,6 +142,20 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
       inputType: 'text',
       placeholder: 'Collaborator invite email or 1Password/Doppler vault link...',
     });
+
+    items.push({
+      id: 'legal_kyc_details',
+      title: 'Provide Business Legal Name, Support Email & Policy Links (Required for Payment Gateway KYC)',
+      description: isCorporateGst
+        ? 'We will reuse the legal name and billing address from your GST details above — share only your public support email and Privacy Policy / Terms / Refund Policy URLs.'
+        : 'Share your registered business/legal name, public support email, and Privacy Policy / Terms / Refund Policy URLs required for payment gateway KYC.',
+      category: 'governance',
+      isMandatory: true,
+      inputType: 'text',
+      placeholder: isCorporateGst
+        ? 'Support email & Privacy / Terms / Refund Policy URLs...'
+        : 'Legal name, support email & Privacy / Terms / Refund Policy URLs...',
+    });
   }
 
   if (featureString.includes('auth') || featureString.includes('oauth') || featureString.includes('login')) {
@@ -214,6 +228,20 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
       isMandatory: true,
       inputType: 'text',
       placeholder: 'Hex codes (e.g. #0066FF, #0A0F1D) and brand guidelines link...',
+    });
+  }
+
+  // Skip when cms_access is emitted so CMS-hosted copy is not requested twice.
+  if (!items.some((item) => item.id === 'cms_access')) {
+    items.push({
+      id: 'content_copy_source',
+      title: 'Share Website/App Copy & Media Source (Google Doc, Notion, or existing site URL)',
+      description:
+        'Share a Google Doc, Notion page, Drive folder, or existing site URL — or choose "Will provide copy in Project Files during Week 1" below so kickoff is never delayed.',
+      category: 'design',
+      isMandatory: true,
+      inputType: 'link',
+      placeholder: 'https://docs.google.com/... or https://notion.so/...',
     });
   }
 

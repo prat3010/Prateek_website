@@ -1608,6 +1608,7 @@ export default function ClientDashboardPage() {
         scope={stagingPreviewScope}
         isOpen={Boolean(stagingPreviewScope)}
         onClose={() => setStagingPreviewScope(null)}
+        getAccessToken={getAccessToken}
         onPayBeta={handlePayBeta}
         onPayBalance={handlePayBalance}
       />

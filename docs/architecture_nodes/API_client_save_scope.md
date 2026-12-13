@@ -45,7 +45,7 @@ downstream:
 - **Ownership Payload:** accepts `architectureDecisions`, `serviceRegistry`, `handoverPack`, `validUntil` (`null` explicitly clears an expiry), `blockerStatus` (state restricted to `clear` / `waiting_on_client` / `waiting_on_third_party`, reason capped at 500 chars), and admin-only `targetClientEmail`. camelCase and snake_case aliases are both accepted.
 - **Admin-Only Persistence:** the five ownership/handover columns are written only when `isAdmin === true` and the raw payload explicitly contains the field. Omitting a field preserves the existing value so client checklist saves cannot wipe admin data. Commercial totals stay pinned for locked scopes.
 - **First-Save Identity:** new scopes insert with `.select('id').single()`, so the returned `scope.id` is the real row id. The first-call `project_deliverables` upsert and promo redemption depend on it; without it those writes were silently skipped.
-- **Admin Editor:** `ClientsLedgerTab.tsx` sends the ownership fields from `ownershipEdits` (`src/lib/ownershipEditor.ts`), including `validUntil`; invalid JSON is rejected before the request is sent.
+- **Admin Editor:** `ClientsLedgerTab.tsx` sends the ownership fields from `ownershipEdits` (`src/lib/ownershipEditor.ts`), including `validUntil` and `blockerStatus`; invalid JSON is rejected before the request is sent. `save-scope` sets `blocker_status.since` server-side when transitioning into a non-clear state and clears `reason`/`since` when returning to `clear`.
 
 ---
 

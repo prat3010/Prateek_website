@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Zap,
   Calendar,
+  AlertTriangle,
 } from 'lucide-react';
 
 import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage, InvoiceEntity } from '@/lib/clientOrder';
@@ -113,6 +114,12 @@ export function ScopeCard({
   const isBetaPaid = Boolean(scope.beta_paid);
   const isBalancePaid = Boolean(scope.balance_paid || scope.is_fully_paid);
   const deliveryStage = scope.delivery_stage || (isDepositPaid ? 'engineering' : 'architecture');
+  const blocker = scope.blocker_status;
+  const isBlocked = Boolean(blocker && blocker.state !== 'clear');
+  const blockerSinceFormatted =
+    blocker?.since && !Number.isNaN(new Date(blocker.since).getTime())
+      ? new Date(blocker.since).toLocaleDateString()
+      : null;
 
   const maintMeta = getMaintenanceMeta(
     scope.maintenance_plan,
@@ -239,6 +246,26 @@ export function ScopeCard({
           })()}
         </div>
       </div>
+
+      {/* External Blocker / SLA Pause Banner */}
+      {isBlocked && blocker && (
+        <div className={styles.blockerBanner} role="status">
+          <AlertTriangle size={17} className={styles.blockerBannerIcon} aria-hidden="true" />
+          <div className={styles.blockerBannerBody}>
+            <div className={styles.blockerBannerHeader}>
+              <strong className={styles.blockerBannerTitle}>
+                {blocker.state === 'waiting_on_third_party'
+                  ? 'Sprint Paused — Waiting on 3rd-Party KYC / Review'
+                  : 'Sprint Paused — Waiting on Client Action'}
+              </strong>
+              {blockerSinceFormatted && (
+                <span className={styles.blockerBannerSince}>Since {blockerSinceFormatted}</span>
+              )}
+            </div>
+            {blocker.reason && <p className={styles.blockerBannerReason}>{blocker.reason}</p>}
+          </div>
+        </div>
+      )}
 
       {/* Scope Details Grid */}
       <div className={styles.scopeDetailsGrid}>

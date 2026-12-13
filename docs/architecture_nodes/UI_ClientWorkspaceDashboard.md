@@ -23,11 +23,11 @@ downstream:
   - ../CLIENT_DASHBOARD_ROADMAP
   - Schema_client_scopes
   - Schema_invoices
+  - Schema_qa_revisions
   - API_client_save_scope
+  - API_client_qa_revisions
   - API_client_change_orders
   - API_client_copilot
-  - API_cron_lifecycle_checks
-  - UI_ProjectOwnershipPanel
 ---
 
 # UI: `ClientWorkspaceDashboard.tsx`
@@ -39,8 +39,8 @@ downstream:
 
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
-- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, and immediate async Resend alerts across files, build logs, milestone approvals, invoices, and daily lifecycle checks.
-- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
+- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
+- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present) and `legal_kyc_details` (for payment scopes), renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 
 ---
 
@@ -48,7 +48,9 @@ downstream:
 - [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Schema: invoices](Schema_invoices.md)
+- [Schema: qa_revisions](Schema_qa_revisions.md)
 - [API: client/save-scope](API_client_save_scope.md)
+- [API: client/qa-revisions](API_client_qa_revisions.md)
 - [API: client/change-orders](API_client_change_orders.md)
 - [API: client/copilot](API_client_copilot.md)
 - [API: cron/lifecycle-checks](API_cron_lifecycle_checks.md)

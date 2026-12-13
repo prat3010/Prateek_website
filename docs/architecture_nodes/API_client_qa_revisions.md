@@ -2,7 +2,7 @@
 id: API_client_qa_revisions
 tier: 4_api_gateway
 platform: Prateek_Website
-status: planned
+status: production
 auth_level: bearer_jwt
 blast_radius: high
 file_path: src/app/api/client/qa-revisions/route.ts
@@ -35,12 +35,12 @@ downstream:
 > [!NOTE] Quick IDE Jump
 > ⚡ **[Open in Cursor](cursor://file/Users/prateeksharma/Developer/Prateek_website/src/app/api/client/qa-revisions/route.ts)** &nbsp;|&nbsp; 💻 **[Open in VS Code](vscode://file/Users/prateeksharma/Developer/Prateek_website/src/app/api/client/qa-revisions/route.ts)**
 
-#api #persistence #client #qa #staging #planned
+#api #persistence #client #qa #staging
 
 > **Staging QA / Revision Queue with Ownership-Gated Reads and Server-Computed Rounds.**
 
 - **Endpoints:** `GET`, `POST`, `PATCH`
-- **Path:** `src/app/api/client/qa-revisions/route.ts` *(planned — Phase 5)*
+- **Path:** `src/app/api/client/qa-revisions/route.ts`
 - **Authentication:** `Authorization: Bearer <supabase_access_token>` (client owner or admin)
 - **Identity Derivation:** Caller email is read strictly from the verified JWT; `scope_id` ownership is checked on every request and admin callers bypass the ownership check.
 - **Contract:** `QaRevisionEntity` in `src/lib/clientOrder.ts`.

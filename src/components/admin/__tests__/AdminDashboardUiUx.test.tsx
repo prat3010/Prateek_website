@@ -149,6 +149,12 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
         setDeliverableEdits={vi.fn()}
         ownershipEdits={{}}
         setOwnershipEdits={vi.fn()}
+        qaRevisions={{}}
+        setQaRevisions={vi.fn()}
+        qaLoadingScopeCode={null}
+        qaSavingId={null}
+        fetchQaRevisions={vi.fn()}
+        handleUpdateQaRevision={vi.fn()}
         savingScopeCode={null}
         handleSaveScopeAdmin={vi.fn()}
         actionLoadingCoId={null}
@@ -183,6 +189,12 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
           setDeliverableEdits={vi.fn()}
           ownershipEdits={edits}
           setOwnershipEdits={setEdits}
+          qaRevisions={{}}
+          setQaRevisions={vi.fn()}
+          qaLoadingScopeCode={null}
+          qaSavingId={null}
+          fetchQaRevisions={vi.fn()}
+          handleUpdateQaRevision={vi.fn()}
           savingScopeCode={null}
           handleSaveScopeAdmin={vi.fn()}
           actionLoadingCoId={null}
@@ -230,6 +242,86 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
       target: { value: '{not json' },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(/Architecture decisions is not valid JSON/i);
+  });
+
+  it('renders blocker status controls and QA revision triage actions in ClientsLedgerTab', () => {
+    function TriageHarness() {
+      const [edits, setEdits] = React.useState<Record<string, unknown>>({});
+      return (
+        <ClientsLedgerTab
+          fetchClientScopes={vi.fn()}
+          clients={[
+            {
+              id: 'scope-qa-1',
+              scope_code: 'SCOPE-QA-1',
+              company_name: 'QA Corp',
+              currency: 'INR',
+              total_cost_inr: 50000,
+              blocker_status: { state: 'waiting_on_client', reason: 'Awaiting DNS' },
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ]}
+          allInvoices={[]}
+          stageEdits={{}}
+          setStageEdits={vi.fn()}
+          paymentEdits={{}}
+          setPaymentEdits={vi.fn()}
+          maintenanceEdits={{}}
+          setMaintenanceEdits={vi.fn()}
+          deliverableEdits={{}}
+          setDeliverableEdits={vi.fn()}
+          ownershipEdits={edits}
+          setOwnershipEdits={setEdits}
+          qaRevisions={{
+            'SCOPE-QA-1': [
+              {
+                id: 'rev-admin-1',
+                scope_id: 'scope-qa-1',
+                reported_by_email: 'client@qa.com',
+                area: 'Pricing Grid',
+                description: 'Misaligned button',
+                reference_url: 'https://staging.qa.com',
+                status: 'open',
+                round_number: 1,
+                admin_note: '',
+                client_note: '',
+                created_at: '2026-12-13T10:00:00Z',
+                updated_at: '2026-12-13T10:00:00Z',
+              },
+            ],
+          }}
+          setQaRevisions={vi.fn()}
+          qaLoadingScopeCode={null}
+          qaSavingId={null}
+          fetchQaRevisions={fetchQaRevisions}
+          handleUpdateQaRevision={handleUpdateQaRevision}
+          savingScopeCode={null}
+          handleSaveScopeAdmin={vi.fn()}
+          actionLoadingCoId={null}
+          handleChangeOrderAction={vi.fn()}
+        />
+      );
+    }
+
+    const fetchQaRevisions = vi.fn();
+    const handleUpdateQaRevision = vi.fn();
+    render(<TriageHarness />);
+
+    expect(screen.getByLabelText(/Sprint blocker status/i)).toHaveValue('waiting_on_client');
+    expect(screen.getByLabelText(/Blocker reason/i)).toHaveValue('Awaiting DNS');
+
+    fireEvent.click(screen.getByText(/Staging QA & Revisions/i));
+    fireEvent.change(screen.getByLabelText(/Developer admin note/i), {
+      target: { value: 'Fixed padding in grid' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Mark Fixed/i }));
+
+    expect(handleUpdateQaRevision).toHaveBeenCalledWith(
+      'SCOPE-QA-1',
+      'rev-admin-1',
+      'fixed',
+      'Fixed padding in grid'
+    );
   });
 
   it('adds data-lenis-prevent to MessagesInboxTab scrollable regions', async () => {    global.fetch = vi.fn().mockImplementation(async (url: string) => {

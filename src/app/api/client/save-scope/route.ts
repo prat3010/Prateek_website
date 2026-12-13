@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     const { data: existingScope, error: selectErr } = await supabase
       .from('client_scopes')
       .select(
-        'id, scope_code, client_email, company_name, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, signed_at, signed_by_email, sow_hash, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, metadata'
+        'id, scope_code, client_email, company_name, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, signed_at, signed_by_email, sow_hash, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, blocker_status, metadata'
       )
       .eq('scope_code', scopeCode)
       .maybeSingle();
@@ -421,8 +421,28 @@ export async function POST(req: Request) {
       if (hasField('validUntil', 'valid_until')) {
         scopeData.valid_until = payload.validUntil ?? null;
       }
-      if (hasField('blockerStatus', 'blocker_status')) {
-        scopeData.blocker_status = payload.blockerStatus;
+      if (hasField('blockerStatus', 'blocker_status') && payload.blockerStatus) {
+        const incomingBlocker = payload.blockerStatus;
+        if (incomingBlocker.state === 'clear') {
+          scopeData.blocker_status = { state: 'clear' };
+        } else {
+          const prevBlockerRaw = (existingScope as Record<string, unknown> | null)?.blocker_status;
+          const prevBlocker =
+            prevBlockerRaw && typeof prevBlockerRaw === 'object' && !Array.isArray(prevBlockerRaw)
+              ? (prevBlockerRaw as { state?: string; since?: string })
+              : undefined;
+          const wasClear = !prevBlocker || !prevBlocker.state || prevBlocker.state === 'clear';
+          const since =
+            !wasClear && typeof prevBlocker?.since === 'string' && prevBlocker.since
+              ? prevBlocker.since
+              : new Date().toISOString();
+          const reason = incomingBlocker.reason?.trim();
+          scopeData.blocker_status = {
+            state: incomingBlocker.state,
+            ...(reason ? { reason } : {}),
+            since,
+          };
+        }
       }
     }
 

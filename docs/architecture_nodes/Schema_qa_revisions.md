@@ -2,7 +2,7 @@
 id: Schema_qa_revisions
 tier: 8_persistence
 platform: Prateek_Website
-status: planned
+status: production
 auth_level: service_role
 blast_radius: high
 file_path: supabase_schema.sql
@@ -33,7 +33,7 @@ downstream:
 > [!NOTE] Quick IDE Jump
 > ⚡ **[Open in Cursor](cursor://file/Users/prateeksharma/Developer/Prateek_website/supabase_schema.sql)** &nbsp;|&nbsp; 💻 **[Open in VS Code](vscode://file/Users/prateeksharma/Developer/Prateek_website/supabase_schema.sql)**
 
-#db #persistence #qa #staging #planned
+#db #persistence #qa #staging
 
 > **Normalized Staging QA / Revision Queue with Client-Ownership SELECT RLS.**
 

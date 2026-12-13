@@ -491,7 +491,23 @@ describe('POST /api/client/save-scope', () => {
     expect(adminUpdate.service_registry).toEqual(ownershipPayload.serviceRegistry);
     expect(adminUpdate.handover_pack).toEqual(ownershipPayload.handoverPack);
     expect(adminUpdate.valid_until).toBe(ownershipPayload.validUntil);
-    expect(adminUpdate.blocker_status).toEqual(ownershipPayload.blockerStatus);
+    expect(adminUpdate.blocker_status).toMatchObject(ownershipPayload.blockerStatus);
+    expect(typeof adminUpdate.blocker_status.since).toBe('string');
+
+    const clearRes = await POST(
+      new Request('http://localhost/api/client/save-scope', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+        body: JSON.stringify({
+          scopeCode: 'SCOPE-10001',
+          companyName: 'Acme Test Corp',
+          blockerStatus: { state: 'clear', reason: 'should clear', since: '2026-01-01T00:00:00Z' },
+        }),
+      })
+    );
+    expect(clearRes.status).toBe(200);
+    const clearUpdate = mocks.updateFn.mock.calls.at(-1)?.[0];
+    expect(clearUpdate.blocker_status).toEqual({ state: 'clear' });
 
     const clientReq = new Request('http://localhost/api/client/save-scope', {
       method: 'POST',

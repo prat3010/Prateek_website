@@ -2107,3 +2107,141 @@ export async function sendAdminLifecycleSummaryNotification(
     return false;
   }
 }
+
+export interface AdminQaRevisionParams {
+  scopeCode: string;
+  companyName: string;
+  clientEmail: string;
+  area: string;
+  description: string;
+  referenceUrl?: string;
+  roundNumber: number;
+  isReopen?: boolean;
+  clientNote?: string;
+}
+
+/**
+ * Alerts admin when a client logs a new staging QA revision or reopens a fixed item.
+ */
+export async function sendAdminQaRevisionNotification(
+  params: AdminQaRevisionParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client) return false;
+
+  const isReopen = Boolean(params.isReopen);
+  const safeRef = params.referenceUrl ? sanitizeUrl(params.referenceUrl) : '';
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio QA <notifications@prateeq.in>',
+      to: client.recipient,
+      subject: isReopen
+        ? `QA Revision Reopened (Round #${params.roundNumber}): ${params.companyName} (${params.scopeCode})`
+        : `New QA Revision (Round #${params.roundNumber}): ${params.companyName} (${params.scopeCode})`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid ${isReopen ? '#f59e0b' : '#38bdf8'}; border-radius: 12px; padding: 24px;">
+              <h2 style="color: ${isReopen ? '#f59e0b' : '#38bdf8'}; margin-top: 0;">
+                ${isReopen ? 'Staging QA Item Reopened' : 'New Staging QA Revision Logged'}
+              </h2>
+              <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
+                <p style="margin: 4px 0;"><strong>Scope:</strong> ${escapeHtml(params.companyName)} (${escapeHtml(params.scopeCode)})</p>
+                <p style="margin: 4px 0;"><strong>Client:</strong> ${escapeHtml(params.clientEmail)}</p>
+                <p style="margin: 4px 0;"><strong>Round:</strong> #${params.roundNumber}</p>
+                <p style="margin: 4px 0;"><strong>Area:</strong> ${escapeHtml(params.area)}</p>
+                <p style="margin: 8px 0 4px;"><strong>Details:</strong></p>
+                <p style="margin: 0; color: #cbd5e1; white-space: pre-wrap;">${escapeHtml(params.description)}</p>
+                ${params.clientNote ? `<p style="margin: 10px 0 4px;"><strong>Reopen Reason:</strong></p><p style="margin: 0; color: #fde68a; white-space: pre-wrap;">${escapeHtml(params.clientNote)}</p>` : ''}
+                ${safeRef !== '' && safeRef !== '#' ? `<p style="margin: 10px 0 0;"><strong>Reference URL:</strong> <a href="${safeRef}" style="color: #38bdf8;">${safeRef}</a></p>` : ''}
+              </div>
+              <div style="text-align: center; margin-top: 18px;">
+                <a href="https://prateeq.in/admin" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Admin QA Queue</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendAdminQaRevisionNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendAdminQaRevisionNotification exception:', err);
+    return false;
+  }
+}
+
+export interface ClientQaRevisionUpdatedParams {
+  clientEmail: string;
+  companyName: string;
+  scopeCode: string;
+  area: string;
+  status: string;
+  adminNote?: string;
+}
+
+/**
+ * Notifies the client when admin updates a staging QA revision status (in_progress / fixed).
+ */
+export async function sendClientQaRevisionUpdatedNotification(
+  params: ClientQaRevisionUpdatedParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const statusLabel =
+    params.status === 'fixed'
+      ? 'Ready for Verification (Fixed)'
+      : params.status === 'in_progress'
+      ? 'In Progress'
+      : params.status;
+  const accentColor = params.status === 'fixed' ? '#10b981' : '#38bdf8';
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio QA <notifications@prateeq.in>',
+      to: params.clientEmail,
+      replyTo: sellerData.email,
+      subject: `QA Revision Update (${statusLabel}) — ${params.companyName} (${params.scopeCode})`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid ${accentColor}; border-radius: 12px; padding: 24px;">
+              <h2 style="color: ${accentColor}; margin-top: 0;">Staging QA Revision Updated</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
+                Your QA revision item for <strong>${escapeHtml(params.companyName)}</strong> (#${escapeHtml(params.scopeCode)}) has been updated.
+              </p>
+              <div style="background: #0f172a; border-radius: 8px; padding: 16px; margin: 16px 0; border: 1px solid #334155;">
+                <p style="margin: 4px 0;"><strong>Area:</strong> ${escapeHtml(params.area)}</p>
+                <p style="margin: 4px 0;"><strong>New Status:</strong> <span style="color: ${accentColor}; font-weight: 700;">${escapeHtml(statusLabel)}</span></p>
+                ${params.adminNote ? `<p style="margin: 10px 0 4px;"><strong>Developer Note:</strong></p><p style="margin: 0; color: #cbd5e1; white-space: pre-wrap;">${escapeHtml(params.adminNote)}</p>` : ''}
+              </div>
+              <div style="text-align: center; margin-top: 18px;">
+                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: ${accentColor}; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Review in Staging Preview</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendClientQaRevisionUpdatedNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientQaRevisionUpdatedNotification exception:', err);
+    return false;
+  }
+}

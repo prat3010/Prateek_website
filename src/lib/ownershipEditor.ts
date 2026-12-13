@@ -1,4 +1,4 @@
-import type { HandoverPack } from '@/lib/clientOrder';
+import type { BlockerStatus, HandoverPack } from '@/lib/clientOrder';
 
 /**
  * Shared state + validation for the admin "Ownership, Architecture & Go-Live"
@@ -26,6 +26,8 @@ export interface OwnershipEditState {
   goLiveChecklist: Record<string, boolean>;
   validUntil: string;
   validUntilDirty: boolean;
+  blockerState: BlockerStatus['state'];
+  blockerReason: string;
 }
 
 interface OwnershipRow {
@@ -33,6 +35,7 @@ interface OwnershipRow {
   service_registry?: unknown;
   handover_pack?: unknown;
   valid_until?: string | null;
+  blocker_status?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -45,6 +48,11 @@ function toJsonText(value: unknown): string {
 
 export function deriveOwnershipEdit(row: OwnershipRow): OwnershipEditState {
   const pack = isRecord(row.handover_pack) ? (row.handover_pack as HandoverPack) : {};
+  const blocker = isRecord(row.blocker_status) ? row.blocker_status : {};
+  const blockerState: BlockerStatus['state'] =
+    blocker.state === 'waiting_on_client' || blocker.state === 'waiting_on_third_party'
+      ? blocker.state
+      : 'clear';
   return {
     architectureDecisions: toJsonText(row.architecture_decisions),
     serviceRegistry: toJsonText(row.service_registry),
@@ -59,6 +67,8 @@ export function deriveOwnershipEdit(row: OwnershipRow): OwnershipEditState {
       ? row.valid_until.slice(0, 10)
       : '',
     validUntilDirty: false,
+    blockerState,
+    blockerReason: blockerState !== 'clear' && typeof blocker.reason === 'string' ? blocker.reason : '',
   };
 }
 
@@ -84,6 +94,7 @@ export interface OwnershipSavePayload {
   handoverPack: HandoverPack;
   /** Present only when the admin actually edited the date, so untouched timestamps are preserved. */
   validUntil?: string | null;
+  blockerStatus: BlockerStatus;
 }
 
 export function buildOwnershipSavePayload(
@@ -129,12 +140,22 @@ export function buildOwnershipSavePayload(
     ? edit.validUntil.trim() || null
     : undefined;
 
+  const blockerReasonTrimmed = edit.blockerReason.trim().slice(0, 500);
+  const blockerStatus: BlockerStatus =
+    edit.blockerState === 'clear'
+      ? { state: 'clear' }
+      : {
+          state: edit.blockerState,
+          ...(blockerReasonTrimmed ? { reason: blockerReasonTrimmed } : {}),
+        };
+
   return {
     payload: {
       architectureDecisions: decisions.value,
       serviceRegistry: registry.value,
       handoverPack,
       ...(validUntil !== undefined ? { validUntil } : {}),
+      blockerStatus,
     },
   };
 }

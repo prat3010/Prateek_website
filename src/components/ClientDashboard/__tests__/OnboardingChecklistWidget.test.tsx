@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { OnboardingChecklistWidget } from '@/components/ClientDashboard/OnboardingChecklistWidget';
 import type { ClientScope } from '@/lib/clientOrder';
 
@@ -90,5 +90,49 @@ describe('OnboardingChecklistWidget', () => {
     expect(screen.queryByText(/encrypted at rest/i)).toBeNull();
     expect(screen.queryByText(/show secret/i)).toBeNull();
     expect(screen.getAllByText(/Security rule: Never paste raw API keys or passwords/i).length).toBeGreaterThan(0);
+  });
+
+  it('lets clients mark content_copy_source as copy to follow in Week 1 via button click', () => {
+    const onUpdateScope = vi.fn().mockResolvedValue(true);
+    const scope: ClientScope = {
+      id: 'scope-copy',
+      scope_code: 'SCOPE-COPY',
+      client_email: 'client@example.com',
+      company_name: 'Acme',
+      base_engine: 'High-Converting Landing Page Engine',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 100000,
+      total_cost_usd: 1200,
+      currency: 'INR',
+      timeline: 'Standard Turnaround',
+      status: 'Draft Proposal',
+      deposit_paid: false,
+      created_at: '2026-12-01T00:00:00.000Z',
+      onboarding_checklist: {},
+    };
+
+    render(
+      <OnboardingChecklistWidget
+        scopes={[scope]}
+        activeScope={scope}
+        onUpdateScope={onUpdateScope}
+      />
+    );
+
+    const weekOneBtn = screen.getByRole('button', {
+      name: /Will provide copy in Project Files during Week 1/i,
+    });
+    fireEvent.click(weekOneBtn);
+
+    expect(onUpdateScope).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope_code: 'SCOPE-COPY',
+        onboarding_checklist: expect.objectContaining({
+          content_copy_source: true,
+        }),
+      })
+    );
   });
 });
