@@ -512,7 +512,7 @@ export function StepCommercials({
               onClick={() => onChangeField('hostingOwnership', 'client_owned')}
             >
               <Globe size={14} className={styles.inlineIcon} />
-              Deploy to My Existing Vercel / Cloud Account
+              I already have a domain / hosting setup
             </button>
             <button
               type="button"
@@ -522,7 +522,7 @@ export function StepCommercials({
               onClick={() => onChangeField('hostingOwnership', 'needs_setup')}
             >
               <Cloud size={14} className={styles.inlineIcon} />
-              Set Up Fresh Hosting Infrastructure for Me
+              Set up domain &amp; hosting for me (100% owned by me)
             </button>
           </div>
         </div>

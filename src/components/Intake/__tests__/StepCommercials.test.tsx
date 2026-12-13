@@ -655,6 +655,98 @@ describe('StepCommercials Component', () => {
     expect(screen.getAllByText(/^₹60,000 \/ \$750$/).length).toBe(2);
   });
 
+  it('renders client-friendly hosting ownership labels and preserves the hostingOwnership values', () => {
+    const onChangeField = vi.fn();
+    const totalCost = {
+      totalINR: 200000,
+      totalUSD: 2500,
+      featuresINR: 80000,
+      featuresUSD: 1000,
+      brandOpt: { label: 'Included', priceINR: 0, priceUSD: 0 },
+    };
+
+    const { rerender } = render(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={onChangeField}
+      />
+    );
+
+    const existingSetup = screen.getByRole('radio', {
+      name: /I already have a domain \/ hosting setup/i,
+    });
+    const managedSetup = screen.getByRole('radio', {
+      name: /Set up domain & hosting for me \(100% owned by me\)/i,
+    });
+
+    expect(existingSetup.getAttribute('aria-checked')).toBe('true');
+    expect(managedSetup.getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByText(/Vercel/i)).toBeNull();
+
+    fireEvent.click(managedSetup);
+    expect(onChangeField).toHaveBeenCalledWith('hostingOwnership', 'needs_setup');
+
+    rerender(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'needs_setup',
+          taxInvoicingPreference: 'standard',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={onChangeField}
+      />
+    );
+
+    expect(
+      screen
+        .getByRole('radio', { name: /Set up domain & hosting for me \(100% owned by me\)/i })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+
+    fireEvent.click(
+      screen.getByRole('radio', { name: /I already have a domain \/ hosting setup/i })
+    );
+    expect(onChangeField).toHaveBeenCalledWith('hostingOwnership', 'client_owned');
+  });
+
   it('renders inline PromoCodeInlineBox in Step 4 and supports applying and removing promos', async () => {
     const onApplyPromo = vi.fn().mockResolvedValue({ ok: true });
     const onRemovePromo = vi.fn();
