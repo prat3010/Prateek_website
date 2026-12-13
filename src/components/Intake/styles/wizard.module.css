@@ -94,6 +94,27 @@
     box-shadow var(--transition-normal);
 }
 
+.trustBar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: var(--space-md);
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--border-radius-sm, 6px);
+  background: var(--surface-secondary);
+  border: 1px solid var(--surface-glass-border);
+  font-family: var(--font-code);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.trustBar svg {
+  flex-shrink: 0;
+  color: var(--badge-active-text);
+}
+
 /* ── Step Indicator & Progress Track ── */
 
 .progressContainer {

@@ -1,18 +1,25 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Circle,
   Clock3,
+  Cpu,
+  Eye,
   FileText,
   FolderUp,
   Layers,
   Lock,
   MessageSquare,
+  Monitor,
+  Network,
   Receipt,
   ShieldCheck,
+  Smartphone,
+  Wrench,
 } from 'lucide-react';
 import { formatMoney } from '@/lib/pricing';
 import styles from './demo.module.css';
@@ -120,6 +127,136 @@ const INVOICES = [
   },
 ];
 
+const ARCHITECTURE_DECISIONS = [
+  {
+    layer: 'Frontend & Hosting',
+    choice: 'Next.js 16 on Vercel',
+    rationale: 'Server Components and edge caching keep analytics views sub-second with zero server ops.',
+    est_monthly_cost: `${formatMoney(0, 'USD')}–${formatMoney(20, 'USD')}/mo direct to Vercel`,
+  },
+  {
+    layer: 'Database & Auth',
+    choice: 'Supabase PostgreSQL + Row-Level Security',
+    rationale: 'Enforces tenant isolation in Postgres and gives you standard SQL portability.',
+    est_monthly_cost: `${formatMoney(0, 'USD')}–${formatMoney(25, 'USD')}/mo direct to Supabase`,
+  },
+  {
+    layer: 'Transactional Email',
+    choice: 'Resend (DKIM/SPF verified)',
+    rationale: 'Delivers scheduled CSV digests and alerts from your own domain without inbox spam.',
+    est_monthly_cost: `${formatMoney(0, 'USD')}/mo on free tier`,
+  },
+  {
+    layer: 'Payments & Escrow',
+    choice: 'Razorpay / Wise Settlement',
+    rationale: 'Webhook-verified milestone invoices with automated GST/export receipt generation.',
+    est_monthly_cost: 'Standard gateway fee per transaction',
+  },
+];
+
+const SERVICE_REGISTRY = [
+  {
+    service: 'Domain & DNS',
+    provider: 'Cloudflare',
+    owner_email: 'lena@lumenlabs.example',
+    plan_tier: 'Free DNS',
+    access_status: 'Client Owned' as const,
+  },
+  {
+    service: 'GitHub Repository',
+    provider: 'GitHub',
+    owner_email: 'lena@lumenlabs.example',
+    plan_tier: 'Team Free',
+    access_status: 'Client Owned' as const,
+  },
+  {
+    service: 'Hosting',
+    provider: 'Vercel',
+    owner_email: 'lena@lumenlabs.example',
+    plan_tier: 'Pro',
+    access_status: 'Shared Collaborator' as const,
+  },
+  {
+    service: 'Database & Auth',
+    provider: 'Supabase',
+    owner_email: 'lena@lumenlabs.example',
+    plan_tier: 'Pro',
+    access_status: 'Shared Collaborator' as const,
+  },
+];
+
+const HANDOVER_PACK = {
+  env_var_names: [
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'RESEND_API_KEY',
+    'RAZORPAY_KEY_SECRET',
+  ],
+  rotation_notes:
+    'Rotate keys inside Vercel Project Settings -> Environment Variables and revoke previous collaborator tokens in Supabase/Resend.',
+  warranty_ends_at: '2026-07-18 (30-day post-launch warranty)',
+  go_live_checklist: [
+    { key: 'ssl_active', label: 'SSL / TLS certificate active', done: true },
+    { key: 'mx_preserved', label: 'MX & SPF mail records preserved', done: true },
+    { key: 'webhooks_live', label: 'Payment & digest webhooks live', done: true },
+    { key: 'analytics_verified', label: 'Telemetry & error checks verified', done: false },
+    { key: 'ownership_confirmed', label: 'Client Day-1 ownership confirmed', done: true },
+  ],
+  care_log_summary: {
+    last_backup_check: 'Jun 02 · Daily snapshot verified',
+    last_dependency_audit: 'Jun 01 · 0 high/critical CVEs',
+    uptime_note: '99.98% 30-day staging & preview availability',
+  },
+};
+
+const BUILD_LOGS = [
+  {
+    date: 'Jun 03',
+    type: 'Staging Drop',
+    title: 'CSV import, RBAC guard, and scheduled digest deployed to staging',
+    detail: 'All 42 Vitest specs green; staging preview ready for async QA review.',
+  },
+  {
+    date: 'May 27',
+    type: 'Milestone',
+    title: 'PostgreSQL RLS policies & audit log tables migrated',
+    detail: 'Verified cross-tenant isolation and zero-secret environment variable hygiene.',
+  },
+  {
+    date: 'May 20',
+    type: 'Architecture',
+    title: 'Architecture blueprint approved & GitHub repo transferred to Lumen Labs',
+    detail: 'Day-1 ownership confirmed under lena@lumenlabs.example.',
+  },
+];
+
+const QA_REVISIONS = [
+  {
+    id: 'QA-01',
+    round: 1,
+    area: 'Reports Table',
+    description: 'Freeze the date column horizontally when scrolling wide CSV exports on mobile.',
+    status: 'verified' as const,
+    note: 'Client verified on iPhone Safari & Desktop.',
+  },
+  {
+    id: 'QA-02',
+    round: 2,
+    area: 'Role Guard',
+    description: 'Show a clear read-only badge for Analyst accounts on the export settings panel.',
+    status: 'fixed' as const,
+    note: 'Deployed to staging build #48 — awaiting final client verify.',
+  },
+  {
+    id: 'QA-03',
+    round: 3,
+    area: 'Weekly Digest',
+    description: 'Include total row count summary in Friday digest subject line.',
+    status: 'open' as const,
+    note: 'Queued in current staging QA pass.',
+  },
+];
+
 export default function DemoDashboardPage() {
   return (
     <div className={styles.shell}>
@@ -129,12 +266,12 @@ export default function DemoDashboardPage() {
             <ArrowLeft size={15} /> Back to portfolio
           </Link>
           <span className={styles.demoPill}>
-            <Lock size={13} /> Read-only sample
+            <Lock size={13} /> Sample Client Workspace (Read-Only Demo)
           </span>
         </div>
 
         <div className={styles.sampleBanner} role="note">
-          <strong>Sample workspace.</strong> Every name, project, invoice, and message on this page is
+          <strong>Sample Client Workspace (Read-Only Demo).</strong> Every name, project, invoice, and message on this page is
           synthetic. No real client data is shown, and no action here writes to the database.
         </div>
 
@@ -371,6 +508,161 @@ export default function DemoDashboardPage() {
             thread.
           </div>
         </section>
+
+        <section className={styles.panel} aria-labelledby="ownership-heading">
+          <div className={styles.panelHeader}>
+            <h2 id="ownership-heading" className={styles.panelTitle}>
+              <Cpu size={17} /> Architecture Decisions, Ownership &amp; Clean-Exit Pack
+            </h2>
+            <span className={styles.sampleTag}>SAMPLE</span>
+          </div>
+
+          <div className={styles.ownershipSubgrid}>
+            <div>
+              <h3 className={styles.subPanelTitle}>
+                <Network size={14} /> Developer Architecture Decisions
+              </h3>
+              <ul className={styles.decisionGrid}>
+                {ARCHITECTURE_DECISIONS.map((item) => (
+                  <li key={item.layer} className={styles.decisionCard}>
+                    <div className={styles.decisionTop}>
+                      <span className={styles.decisionLayer}>{item.layer}</span>
+                      <span className={styles.decisionCost}>{item.est_monthly_cost}</span>
+                    </div>
+                    <strong className={styles.decisionChoice}>{item.choice}</strong>
+                    <p className={styles.decisionRationale}>{item.rationale}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <h3 className={styles.subPanelTitle}>
+                <ShieldCheck size={14} /> Service &amp; Ownership Registry (Day 1 Client-Owned)
+              </h3>
+              <ul className={styles.registryList}>
+                {SERVICE_REGISTRY.map((entry) => (
+                  <li key={entry.service} className={styles.registryRow}>
+                    <div>
+                      <strong className={styles.registryService}>{entry.service}</strong>{' '}
+                      <span className={styles.registryProvider}>({entry.provider} · {entry.plan_tier})</span>
+                      <div className={styles.registryOwner}>{entry.owner_email}</div>
+                    </div>
+                    <span
+                      className={`${styles.accessBadge} ${
+                        entry.access_status === 'Client Owned'
+                          ? styles.accessClientOwned
+                          : styles.accessShared
+                      }`}
+                    >
+                      {entry.access_status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className={styles.handoverBox}>
+            <h3 className={styles.subPanelTitle}>
+              <Wrench size={14} /> Clean Exit &amp; Handover Pack (Names Only — Zero Raw Secrets)
+            </h3>
+            <div className={styles.envNameRow}>
+              {HANDOVER_PACK.env_var_names.map((envName) => (
+                <code key={envName} className={styles.envChip}>
+                  {envName}
+                </code>
+              ))}
+            </div>
+            <p className={styles.panelNote}>
+              <strong>Key rotation:</strong> {HANDOVER_PACK.rotation_notes} ·{' '}
+              <strong>Warranty:</strong> {HANDOVER_PACK.warranty_ends_at}
+            </p>
+            <div className={styles.careLogBar}>
+              <span>{HANDOVER_PACK.care_log_summary.last_backup_check}</span>
+              <span>{HANDOVER_PACK.care_log_summary.last_dependency_audit}</span>
+              <span>{HANDOVER_PACK.care_log_summary.uptime_note}</span>
+            </div>
+            <ul className={styles.goLiveList}>
+              {HANDOVER_PACK.go_live_checklist.map((item) => (
+                <li
+                  key={item.key}
+                  className={item.done ? styles.goLiveDone : styles.goLivePending}
+                >
+                  {item.done ? '✓' : '—'} {item.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <div className={styles.lowerGrid}>
+          <section className={styles.panel} aria-labelledby="buildlogs-heading">
+            <div className={styles.panelHeader}>
+              <h2 id="buildlogs-heading" className={styles.panelTitle}>
+                <Activity size={17} /> Sample Build Logs
+              </h2>
+              <span className={styles.sampleTag}>SAMPLE</span>
+            </div>
+            <ul className={styles.buildLogList}>
+              {BUILD_LOGS.map((entry) => (
+                <li key={entry.title} className={styles.buildLogItem}>
+                  <div className={styles.buildLogMeta}>
+                    <span className={styles.buildLogType}>{entry.type}</span>
+                    <span>{entry.date}</span>
+                  </div>
+                  <strong className={styles.buildLogTitle}>{entry.title}</strong>
+                  <p className={styles.buildLogDetail}>{entry.detail}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className={styles.panel} aria-labelledby="staging-heading">
+            <div className={styles.panelHeader}>
+              <h2 id="staging-heading" className={styles.panelTitle}>
+                <Eye size={17} /> Staging Preview &amp; QA Queue
+              </h2>
+              <span className={styles.sampleTag}>SAMPLE</span>
+            </div>
+            <div className={styles.stagingMockBox}>
+              <div className={styles.stagingMockBar}>
+                <span className={styles.stagingMockUrl}>https://staging.lumenlabs.example</span>
+                <span className={styles.stagingViewportPills}>
+                  <Monitor size={12} aria-hidden="true" /> Desktop ·{' '}
+                  <Smartphone size={12} aria-hidden="true" /> Mobile
+                </span>
+              </div>
+              <p className={styles.panelNote}>
+                Static preview snapshot. Live workspaces include an interactive desktop/mobile frame and one-click QA revision logging.
+              </p>
+            </div>
+            <ul className={styles.qaList}>
+              {QA_REVISIONS.map((qa) => (
+                <li key={qa.id} className={styles.qaItem}>
+                  <div className={styles.qaTop}>
+                    <span className={styles.qaCode}>
+                      {qa.id} · Round {qa.round} · {qa.area}
+                    </span>
+                    <span
+                      className={`${styles.qaBadge} ${
+                        qa.status === 'verified'
+                          ? styles.qaVerified
+                          : qa.status === 'fixed'
+                            ? styles.qaFixed
+                            : styles.qaOpen
+                      }`}
+                    >
+                      {qa.status}
+                    </span>
+                  </div>
+                  <p className={styles.qaDesc}>{qa.description}</p>
+                  <span className={styles.qaNote}>{qa.note}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
 
         <section className={styles.ctaBanner} aria-label="Create your own workspace">
           <div>

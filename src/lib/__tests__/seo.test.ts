@@ -291,8 +291,14 @@ describe('SEO Architecture & Client-Acquisition Surface', () => {
       expect(
         screen.getByRole('heading', { level: 1, name: /Lena Ortiz/i })
       ).toBeInTheDocument();
+      expect(screen.getAllByText(/Sample Client Workspace \(Read-Only Demo\)/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/Every name, project, invoice, and message on this page is synthetic/i)).toBeInTheDocument();
       expect(screen.getByText(/Messaging is disabled in the sample/i)).toBeInTheDocument();
+      expect(screen.getByText(/Developer Architecture Decisions/i)).toBeInTheDocument();
+      expect(screen.getByText(/Service & Ownership Registry/i)).toBeInTheDocument();
+      expect(screen.getByText(/Clean Exit & Handover Pack/i)).toBeInTheDocument();
+      expect(screen.getByText(/Sample Build Logs/i)).toBeInTheDocument();
+      expect(screen.getByText(/Staging Preview & QA Queue/i)).toBeInTheDocument();
       expect(screen.getAllByText('SAMPLE').length).toBeGreaterThanOrEqual(3);
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Build My Instant Quote/i })).toHaveAttribute(

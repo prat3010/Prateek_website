@@ -2,19 +2,19 @@
   "name": "Prateeq Sharma",
   "about": {
     "business": {
-      "noir": "I'm Prateeq Sharma, a Forward Deployed Engineer and AI strategist who builds custom web applications, multimodal AI integrations, RAG platforms, and operational tools for businesses that want practical, high-ROI solutions.",
+      "noir": "I'm Prateeq Sharma — a one-person engineering & AI studio replacing bloated boutique agencies. You get 1–3 week sprints, zero account-manager overhead, live /dashboard visibility, production-ready AI reliability, and 100% ownership of code, domain, and cloud accounts from day one.",
       "facts": [
-        "SERVICE // Forward Deployed Engineering & AI Strategy",
-        "SPEED // Direct scoping to production deployment",
-        "VALUE // Multimodal AI & High-ROI Systems",
-        "LOCATION // Based in India, working remotely"
+        "STUDIO // One-person engineering & AI studio (zero agency bloat)",
+        "SPEED // 1–3 week sprints with live /dashboard visibility",
+        "AI // Production-ready AI reliability & strict RLS security",
+        "OWNERSHIP // 100% client-owned repo, domain & cloud from Day 1"
       ],
-      "light": "I'm Prateeq Sharma, a Forward Deployed Engineer and AI strategist who builds custom web applications, multimodal AI integrations, RAG platforms, and operational tools for businesses that want practical, high-ROI solutions.",
+      "light": "I'm Prateeq Sharma — a one-person engineering & AI studio replacing bloated boutique agencies. You get 1–3 week sprints, zero account-manager overhead, live /dashboard visibility, production-ready AI reliability, and 100% ownership of code, domain, and cloud accounts from day one.",
       "factsNoir": [
-        "Custom web applications with zero agency overhead.",
-        "Delivering production AI, multimodal pipelines & RAG systems directly to clients.",
-        "Performance, security, and usability kept in focus.",
-        "Working remotely with clients worldwide."
+        "One-person engineering & AI studio — zero account-manager overhead.",
+        "1–3 week fixed-scope sprints with live /dashboard milestone tracking.",
+        "Production-ready AI reliability with verifiable citations & Postgres RLS.",
+        "100% client ownership of code, domain & cloud accounts from Day 1."
       ]
     },
     "developer": {

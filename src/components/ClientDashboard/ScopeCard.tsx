@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Trash2,
@@ -17,9 +18,16 @@ import {
   Zap,
   Calendar,
   AlertTriangle,
+  Share2,
 } from 'lucide-react';
 
-import type { ClientScope, ScopeChangeOrderEntity, ClientDeliveryStage, InvoiceEntity } from '@/lib/clientOrder';
+import {
+  isQuoteExpired,
+  type ClientScope,
+  type ScopeChangeOrderEntity,
+  type ClientDeliveryStage,
+  type InvoiceEntity,
+} from '@/lib/clientOrder';
 import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
@@ -113,6 +121,11 @@ export function ScopeCard({
   const isSignedUnpaid = Boolean((scope.signed_at || scope.signedAt || scope.sow_hash) && !isDepositPaid);
   const isBetaPaid = Boolean(scope.beta_paid);
   const isBalancePaid = Boolean(scope.balance_paid || scope.is_fully_paid);
+  const quoteExpired = isQuoteExpired(scope);
+  const validUntilDate =
+    scope.valid_until && !Number.isNaN(new Date(scope.valid_until).getTime())
+      ? new Date(scope.valid_until).toLocaleDateString()
+      : null;
   const deliveryStage = scope.delivery_stage || (isDepositPaid ? 'engineering' : 'architecture');
   const blocker = scope.blocker_status;
   const isBlocked = Boolean(blocker && blocker.state !== 'clear');
@@ -214,6 +227,15 @@ export function ScopeCard({
                 <CheckCircle2 size={12} /> 30% Beta Confirmed
               </span>
             )}
+            {!isDepositPaid && !isSignedUnpaid && (quoteExpired ? (
+              <span className={`${styles.statusBadge} ${styles.statusBadgeDanger}`}>
+                <AlertTriangle size={12} /> Quote Expired — Request Refresh
+              </span>
+            ) : validUntilDate ? (
+              <span className={`${styles.statusBadge} ${styles.statusBadgeArch}`}>
+                <Calendar size={12} /> Valid until {validUntilDate}
+              </span>
+            ) : null)}
           </div>
           <h3 className={styles.scopeCompanyTitle}>
             {scope.company_name || 'My Custom Project'}
@@ -636,13 +658,19 @@ export function ScopeCard({
             </div>
           ) : !isDepositPaid ? (
             <>
-              <button
-                type="button"
-                className={styles.depositCtaBtn}
-                onClick={() => onOpenSignoff(scope)}
-              >
-                <Lock size={15} /> Sign SOW & Pay Deposit
-              </button>
+              {quoteExpired ? (
+                <Link href="/scoping" className={styles.expiredQuoteCta}>
+                  <AlertTriangle size={15} /> Quote Expired — Request Refresh
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.depositCtaBtn}
+                  onClick={() => onOpenSignoff(scope)}
+                >
+                  <Lock size={15} /> Sign SOW & Pay Deposit
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.deleteScopeBtn}
@@ -692,6 +720,33 @@ export function ScopeCard({
           )}
         </div>
       </div>
+
+      {deliveryStage === 'live' && Boolean(scope.is_fully_paid) && (
+        <div className={styles.referralCard}>
+          <div className={styles.referralCardBody}>
+            <div className={styles.referralCardHeading}>
+              <Share2 size={15} aria-hidden="true" />
+              <strong>Refer a Founder / Partner Commission</strong>
+            </div>
+            <p className={styles.referralCardText}>
+              Know a founder who needs a production build with 100% day-one ownership? Share the Scoping Lab under our existing Sales Partner program.
+            </p>
+          </div>
+          <div className={styles.referralCardActions}>
+            <Link href="/scoping" className={styles.referralPrimaryLink}>
+              Open Scoping Lab
+            </Link>
+            <a
+              href="/Middleman_Partnership_Agreement.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.referralSecondaryLink}
+            >
+              <ExternalLink size={12} aria-hidden="true" /> Partner Agreement (PDF)
+            </a>
+          </div>
+        </div>
+      )}
 
       {scope.currency === 'USD' && (
         <p className={styles.internationalPaymentNote}>

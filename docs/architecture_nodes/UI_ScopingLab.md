@@ -38,7 +38,7 @@ downstream:
 > **Interactive Discovery Wizard & Instant Estimation Engine.**
 
 - **Path:** `src/components/Intake/IntakeForm.tsx` & `src/app/scoping/page.tsx`
-- **Features:** Multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
+- **Features:** One-person studio vs. agency trust bar, multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
 
 ---
 

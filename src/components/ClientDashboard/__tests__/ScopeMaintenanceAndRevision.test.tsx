@@ -758,4 +758,96 @@ describe('StagingPreviewModal QA revision queue', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('shows Valid until badge for unexpired unsigned quotes, replaces CTA on expired unsigned quotes, and ignores expiry once signed', () => {
+    const futureDate = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
+    const pastDate = new Date(Date.now() - 2 * 86400 * 1000).toISOString();
+
+    const { rerender } = render(
+      <ScopeCard
+        scope={makeScope({ valid_until: futureDate, deposit_paid: false })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Valid until /i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /Sign SOW & Pay Deposit/i })).toBeDefined();
+
+    rerender(
+      <ScopeCard
+        scope={makeScope({ valid_until: pastDate, deposit_paid: false })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+    expect(screen.queryByText(/Valid until /i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sign SOW & Pay Deposit/i })).toBeNull();
+    const refreshLink = screen.getByRole('link', { name: /Quote Expired — Request Refresh/i });
+    expect(refreshLink.getAttribute('href')).toBe('/scoping');
+
+    // Signed-but-unpaid scope ignores past valid_until
+    rerender(
+      <ScopeCard
+        scope={makeScope({
+          valid_until: pastDate,
+          signed_at: '2026-12-01T10:00:00.000Z',
+          sow_hash: 'hash-signed',
+          deposit_paid: false,
+        })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('link', { name: /Quote Expired — Request Refresh/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Sign SOW & Pay Deposit/i })).toBeDefined();
+  });
+
+  it('renders Refer a Founder / Partner Commission card only when delivery_stage is live and is_fully_paid is true', () => {
+    const { rerender } = render(
+      <ScopeCard
+        scope={makeScope({ deposit_paid: true, delivery_stage: 'staging', is_fully_paid: false })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+    expect(screen.queryByText(/Refer a Founder \/ Partner Commission/i)).toBeNull();
+
+    rerender(
+      <ScopeCard
+        scope={makeScope({
+          deposit_paid: true,
+          balance_paid: true,
+          is_fully_paid: true,
+          delivery_stage: 'live',
+        })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Refer a Founder \/ Partner Commission/i)).toBeDefined();
+    expect(screen.getByRole('link', { name: /Open Scoping Lab/i }).getAttribute('href')).toBe('/scoping');
+    expect(screen.getByRole('link', { name: /Partner Agreement \(PDF\)/i }).getAttribute('href')).toBe(
+      '/Middleman_Partnership_Agreement.pdf'
+    );
+  });
 });

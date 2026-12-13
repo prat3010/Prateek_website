@@ -33,8 +33,8 @@ function About({ resumeData }: AboutProps) {
     }
     if (activeAudience === 'business') {
       return isNoir
-        ? "I'm Prateeq Sharma, a freelance developer focused on practical websites, clear handoff, and maintainable client work."
-        : "I'm Prateeq Sharma, a freelance developer who builds practical websites, custom tools, and straightforward client workflows.";
+        ? "I'm Prateeq Sharma — a one-person engineering & AI studio replacing bloated boutique agencies with 1–3 week sprints, zero account-manager overhead, live /dashboard visibility, production-ready AI reliability, and 100% ownership from day one."
+        : "I'm Prateeq Sharma — a one-person engineering & AI studio replacing bloated boutique agencies with 1–3 week sprints, zero account-manager overhead, live /dashboard visibility, production-ready AI reliability, and 100% ownership from day one.";
     }
     return isNoir
       ? "I'm Prateeq Sharma, a developer focused on clear structure, practical AI-assisted workflows, and dependable delivery."
@@ -67,16 +67,16 @@ function About({ resumeData }: AboutProps) {
     if (activeAudience === 'business') {
       return isNoir
         ? [
-            "Custom websites built for clear delivery and easy handoff.",
-            "Fast interfaces with practical structure behind them.",
-            "Maintainable systems that stay usable after launch.",
-            "Working directly with clients from brief to deployment."
+            "One-person engineering & AI studio — zero account-manager overhead.",
+            "1–3 week fixed-scope sprints with live /dashboard milestone tracking.",
+            "Production-ready AI reliability with verifiable citations & Postgres RLS.",
+            "100% client ownership of code, domain & cloud accounts from Day 1."
           ]
         : [
-            "SERVICE // Direct freelance partnership",
-            "SPEED // Focused feature delivery",
-            "VALUE // Practical, maintainable web work",
-            "LOCATION // Based in India, working remotely"
+            "STUDIO // One-person engineering & AI studio (zero agency bloat)",
+            "SPEED // 1–3 week sprints with live /dashboard visibility",
+            "AI // Production-ready AI reliability & strict RLS security",
+            "OWNERSHIP // 100% client-owned repo, domain & cloud from Day 1"
           ];
     }
     return isNoir
@@ -98,8 +98,8 @@ function About({ resumeData }: AboutProps) {
   const bioTexts = useMemo<ScramblerProps['texts']>(() => {
     const devLight = resumeData?.about?.developer?.light || "I'm Prateeq Sharma, a developer focused on web applications, interface quality, and practical AI-assisted workflows.";
     const devNoir = resumeData?.about?.developer?.noir || "I'm Prateeq Sharma, a developer focused on clear structure, practical AI-assisted workflows, and dependable delivery.";
-    const bizLight = resumeData?.about?.business?.light || "I'm Prateeq Sharma, a freelance developer who builds practical websites, custom tools, and straightforward client workflows.";
-    const bizNoir = resumeData?.about?.business?.noir || "I'm Prateeq Sharma, a freelance developer focused on practical websites, clear handoff, and maintainable client work.";
+    const bizLight = resumeData?.about?.business?.light || "I'm Prateeq Sharma — a one-person engineering & AI studio replacing bloated boutique agencies with 1–3 week sprints, zero account-manager overhead, live /dashboard visibility, production-ready AI reliability, and 100% ownership from day one.";
+    const bizNoir = resumeData?.about?.business?.noir || "I'm Prateeq Sharma — a one-person engineering & AI studio replacing bloated boutique agencies with 1–3 week sprints, zero account-manager overhead, live /dashboard visibility, production-ready AI reliability, and 100% ownership from day one.";
 
     return {
       developer: {
@@ -128,16 +128,16 @@ function About({ resumeData }: AboutProps) {
       'Based in India and working remotely.',
     ];
     const bizFactsLight = resumeData?.about?.business?.facts || [
-      "SERVICE // Direct freelance partnership",
-      "SPEED // Focused feature delivery",
-      "VALUE // Practical, maintainable web work",
-      "LOCATION // Based in India, working remotely"
+      "STUDIO // One-person engineering & AI studio (zero agency bloat)",
+      "SPEED // 1–3 week sprints with live /dashboard visibility",
+      "AI // Production-ready AI reliability & strict RLS security",
+      "OWNERSHIP // 100% client-owned repo, domain & cloud from Day 1"
     ];
     const bizFactsNoir = resumeData?.about?.business?.factsNoir || [
-      "Custom websites built for clear delivery and easy handoff.",
-      "Fast interfaces with practical structure behind them.",
-      "Maintainable systems that stay usable after launch.",
-      "Working directly with clients from brief to deployment."
+      "One-person engineering & AI studio — zero account-manager overhead.",
+      "1–3 week fixed-scope sprints with live /dashboard milestone tracking.",
+      "Production-ready AI reliability with verifiable citations & Postgres RLS.",
+      "100% client ownership of code, domain & cloud accounts from Day 1."
     ];
 
     const maxLen = Math.max(

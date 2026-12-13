@@ -893,4 +893,57 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
       mocks.mockScopeRow.signed_at = prevSignedAt;
     }
   });
+
+  it('rejects expired unsigned deposit orders with 410 QUOTE_EXPIRED while allowing signed-but-unpaid scopes', async () => {
+    const prevSignedAt = mocks.mockScopeRow.signed_at;
+    const prevValidUntil = (mocks.mockScopeRow as Record<string, unknown>).valid_until;
+    const prevDepositPaid = mocks.mockScopeRow.deposit_paid;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'order_signed_past_expiry',
+          amount: 8750000,
+          currency: 'INR',
+        }),
+      })
+    );
+
+    (mocks.mockScopeRow as Record<string, unknown>).valid_until = '2020-01-01T00:00:00.000Z';
+    mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.deposit_paid = false;
+
+    try {
+      const expiredReq = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const expiredRes = await createOrderPOST(expiredReq);
+      expect(expiredRes.status).toBe(410);
+      const expiredJson = await expiredRes.json();
+      expect(expiredJson.code).toBe('QUOTE_EXPIRED');
+
+      // Signed scope ignores expiry and proceeds to Razorpay order creation
+      mocks.mockScopeRow.signed_at = '2026-12-08T12:00:00.000Z';
+      const signedReq = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const signedRes = await createOrderPOST(signedReq);
+      expect(signedRes.status).toBe(200);
+    } finally {
+      mocks.mockScopeRow.signed_at = prevSignedAt;
+      mocks.mockScopeRow.deposit_paid = prevDepositPaid;
+      if (prevValidUntil === undefined) {
+        delete (mocks.mockScopeRow as Record<string, unknown>).valid_until;
+      } else {
+        (mocks.mockScopeRow as Record<string, unknown>).valid_until = prevValidUntil;
+      }
+      vi.unstubAllGlobals();
+    }
+  });
 });

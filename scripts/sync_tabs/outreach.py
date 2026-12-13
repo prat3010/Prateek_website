@@ -33,7 +33,7 @@ def load_defaults():
         "activeModel": "gemini-2.5-flash",
         "minQualityScore": 75,
         "maxLeadsPerRun": 25,
-        "ctaDeepLink": "https://prateeq.in/scoping?engine=saas"
+        "ctaDeepLink": "https://prateeq.in/demo/dashboard"
     }
 
 def save_defaults(config):
@@ -1217,7 +1217,7 @@ Posting Details: {snippet_text}
 Lead Type: {lead_type}
 
 Rules:
-1. "email": Write a 3-sentence, hyper-personalized pitch connecting their exact hiring/project needs to Prateek's verified production builds. If verified architectural proof from Retriever is present above, explicitly reference relevant systems proof (e.g. ColBERT token MaxSim, pgvector HNSW, DeBERTa NLI judge, zero-downtime blue/green OCI deployment, sub-300ms latency). {positioning} Include CTA link {targeted_cta}. Sign off from Prateek Sharma.
+1. "email": Write a 3-step, zero-fluff pitch (max 4-5 lines total): Line 1 (Who): solo FDE shipping production AI & Next.js/FastAPI systems without agency overhead; Line 2 (Proof + CTA): cite concrete numbers from the verified Retriever systems proof above (e.g. sub-300ms latency, 90% token savings, pgvector HNSW + Postgres RLS, 100% day-one ownership) and include {targeted_cta}; Line 3 (Direct Ask): 1-line async next step. {positioning} Sign off from Prateek Sharma.
 2. "linkedin": Write a punchy, personalized LinkedIn connection note strictly UNDER 280 CHARACTERS (character count is crucial for LinkedIn limit). Highlight Prateek's relevant production architecture (prateeq.in) and express eagerness to connect.
 3. "cover_letter": Write a 2-paragraph technical ATS cover letter snippet explaining specifically why Prateek's production systems and forward deployed engineering velocity make him an ideal fit for {company}. Cite the verified production systems.
 
@@ -1264,7 +1264,7 @@ def render_outreach_tab():
     with st.expander("⚙️ Lead Sources & AI Settings (Gemini 3.6 Flash & Scikit-Learn)", expanded=False):
         c_model = st.text_input("Active AI Model", value=config.get("activeModel", "gemini-3.6-flash"))
         c_min_score = st.slider("Minimum Quality Score Threshold", 50, 95, config.get("minQualityScore", 75))
-        c_cta = st.text_input("CTA Deep Link Base", value=config.get("ctaDeepLink", "https://prateeq.in/scoping?engine=saas"))
+        c_cta = st.text_input("CTA Deep Link Base", value=config.get("ctaDeepLink", "https://prateeq.in/demo/dashboard"))
 
         col_a, col_b = st.columns([1, 1])
         with col_a:

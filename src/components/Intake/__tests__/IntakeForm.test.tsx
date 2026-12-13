@@ -118,6 +118,7 @@ describe('IntakeForm Phase 0 Integration', () => {
     const { rerender } = render(<IntakeForm resumeData={mockResumeData} defaultAudience="business" />);
 
     expect(screen.getByText(/Project Scope & Instant Estimate/i)).toBeDefined();
+    expect(screen.getByText(/One-person engineering & AI studio vs\. bloated boutique agencies/i)).toBeDefined();
     expect(screen.getByText(/fixed price after review/i)).toBeDefined();
     expect(mockSetAudience).not.toHaveBeenCalled();
     expect(document.cookie).not.toContain('audience=');

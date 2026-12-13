@@ -4,6 +4,13 @@ import { supabase } from '@/data/supabase';
 import { getIpHash, HONEYPOT_PATTERNS } from '@/lib/security';
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (
+    request.nextUrl.pathname === '/dashboard' &&
+    request.nextUrl.searchParams.get('demo') === 'true'
+  ) {
+    return NextResponse.redirect(new URL('/demo/dashboard', request.url));
+  }
+
   // Extract theme and audience cookies
   const themeCookie = request.cookies.get('theme')?.value || 'light';
   const audienceCookie = request.cookies.get('audience')?.value || null;

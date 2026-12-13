@@ -401,6 +401,12 @@ export default function IntakeForm({
     >
       <div className={styles.container}>
         <div className={styles.card}>
+          <div className={styles.trustBar} role="note">
+            <ShieldCheck size={14} aria-hidden="true" />
+            <span>
+              One-person engineering &amp; AI studio vs. bloated boutique agencies — 1–3 week sprints, zero account-manager overhead, and 100% ownership from Day 1.
+            </span>
+          </div>
           <div className={styles.header}>
             <h3 id={formTitleId} className={styles.title}>
               {activeAudience === 'business'

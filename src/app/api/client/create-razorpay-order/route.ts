@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { calculateInvoiceTotals, SELLER_CONFIG } from '@/lib/invoicing';
-import { createRazorpayOrderSchema, isScopeCommerciallyLocked } from '@/lib/clientOrder';
+import { createRazorpayOrderSchema, isQuoteExpired, isScopeCommerciallyLocked } from '@/lib/clientOrder';
 import {
   buildPricingSnapshot,
   calculateMilestoneBreakdown,
@@ -186,6 +186,7 @@ export async function POST(req: Request) {
       payment_structure?: string;
       signed_at?: string | null;
       sow_hash?: string | null;
+      valid_until?: string | null;
       onboarding_checklist?: Record<string, unknown>;
       deposit_paid?: boolean;
       beta_paid?: boolean;
@@ -274,6 +275,15 @@ export async function POST(req: Request) {
         return NextResponse.json(
           { error: 'Deposit has already been recorded for this scope.' },
           { status: 409 }
+        );
+      }
+      if (isQuoteExpired(scope)) {
+        return NextResponse.json(
+          {
+            error: 'This quote has expired. Please request a refreshed quote before paying the deposit.',
+            code: 'QUOTE_EXPIRED',
+          },
+          { status: 410 }
         );
       }
     }

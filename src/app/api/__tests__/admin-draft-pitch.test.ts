@@ -141,7 +141,22 @@ describe('POST /api/admin/draft-pitch', () => {
     expect(json.draft.emailBody).not.toContain('9540540445');
     expect(json.draft.emailBody.toLowerCase()).not.toContain('alignment call');
     expect(json.draft.emailBody).toContain('no calls needed');
+    expect(json.draft.emailBody).toContain('https://prateeq.in/demo/dashboard');
+    expect(json.draft.emailBody).not.toContain('https://prateeq.in/dashboard');
     expect(json.draft.keyPainPoints.length).toBeGreaterThan(0);
+  });
+
+  it('uses an allotted inviteUrl in the 3-step draft when provided', async () => {
+    const inviteUrl = 'https://prateeq.in/auth/confirm?token_hash=tok-123&type=magiclink';
+    const req = new NextRequest('http://localhost:3000/api/admin/draft-pitch', {
+      method: 'POST',
+      body: JSON.stringify({ leadId: 'lead-test-123', action: 'draft', inviteUrl }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.draft.emailBody).toContain(inviteUrl);
+    expect(json.draft.emailBody).toContain('no calls needed');
   });
 
   it('dispatches email via Resend and updates lead status to contacted when action=send', async () => {

@@ -328,6 +328,30 @@ export function isScopeCommerciallyLocked(scope: {
   );
 }
 
+/**
+ * Canonical quote-expiry rule: only unsigned, un-deposited quotes expire.
+ * Signed-but-unpaid and deposit-paid scopes ignore `valid_until`.
+ */
+export function isQuoteExpired(scope: {
+  deposit_paid?: boolean | null;
+  signed_at?: string | null;
+  signedAt?: string | null;
+  sow_hash?: string | null;
+  valid_until?: string | null;
+}): boolean {
+  if (scope.deposit_paid || scope.signed_at || scope.signedAt || scope.sow_hash) {
+    return false;
+  }
+  if (!scope.valid_until) {
+    return false;
+  }
+  const expiresAtMs = new Date(scope.valid_until).getTime();
+  if (Number.isNaN(expiresAtMs)) {
+    return false;
+  }
+  return expiresAtMs < Date.now();
+}
+
 export function dbToClientScope(row: ClientOrderRow): ClientScope {
   let checklistParsed: Record<string, boolean | string> = {};
   if (row.onboarding_checklist && typeof row.onboarding_checklist === 'object') {

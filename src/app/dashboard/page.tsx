@@ -98,6 +98,13 @@ export default function ClientDashboardPage() {
   }, [liveResumeData]);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('demo') === 'true') {
+        router.replace('/demo/dashboard');
+        return;
+      }
+    }
     if (!loading && user && isAdminEmail(user.email)) {
       const params =
         typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;

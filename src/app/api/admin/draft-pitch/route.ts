@@ -3,6 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { stripEmojis } from '@/lib/text';
+import outreachDefaults from '@/data/outreach_defaults.json';
 import sellerData from '@/data/seller.json';
 
 export const maxDuration = 45;
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { leadId, scopeCode, action = 'draft', subject, emailBody } = body;
+    const { leadId, scopeCode, action = 'draft', subject, emailBody, inviteUrl } = body;
 
     if (!leadId && !scopeCode) {
       return NextResponse.json({ error: 'Missing leadId or scopeCode' }, { status: 400 });
@@ -167,20 +168,19 @@ export async function POST(req: NextRequest) {
     const selectedFeaturesList = Array.isArray(lead.selected_features)
       ? lead.selected_features.join(', ')
       : 'Standard core modules';
+    const workspaceCtaUrl =
+      typeof inviteUrl === 'string' && inviteUrl.trim().startsWith('https://')
+        ? inviteUrl.trim()
+        : outreachDefaults.ctaDeepLink || 'https://prateeq.in/demo/dashboard';
 
-    const fallbackSubject = `Technical Architecture & Phased Roadmap for ${lead.company_name}`;
+    const fallbackSubject = `Phase 1 Architecture & Live Demo for ${lead.company_name}`;
     const fallbackBody = `Hi ${lead.company_name} Team,
 
-Thank you for exploring your software vision on our Scoping Lab. Based on your project requirements for ${lead.base_engine_title || lead.base_engine_id.toUpperCase()} with ${selectedFeaturesList}, I have assembled an architectural blueprint to help you launch without technical debt.
+I'm Prateek Sharma — a one-person engineering & AI studio shipping Next.js 16 + Supabase & RAG builds directly with founders (zero agency overhead).
+For ${lead.base_engine_title || lead.base_engine_id.toUpperCase()} (${selectedFeaturesList}), I deliver a de-risked Phase 1 Core MVP in 1–3 weeks with sub-second APIs, strict Postgres RLS, and 100% day-one ownership — inspect a live workspace here: ${workspaceCtaUrl}
+Reply directly or review the async workspace to kick off (no calls needed).
 
-To de-risk delivery and respect your budget, I recommend decoupling the implementation into a Phase 1 Core Lean MVP followed by a Phase 2 Scale Layer. Our production stack leverages Next.js 16 App Router, React 19, Supabase PostgreSQL with strict Row-Level Security (RLS), and sub-second API pipelines.
-
-You can review the full interactive architecture breakdown, request tweaks in Project Messages, or approve the sprint directly inside your client workspace (no calls needed): https://prateeq.in/dashboard
-
-Best regards,
-Prateek Sharma
-Forward Deployed Engineer & AI Solutions Architect
-prateeq.in • ${sellerData.phone}`;
+Prateek Sharma • prateeq.in • ${sellerData.phone}`;
 
     const fallbackPainPoints = [
       `Deploying ${lead.base_engine_title || 'MVP'} on a verified production stack`,
@@ -198,30 +198,26 @@ prateeq.in • ${sellerData.phone}`;
       return NextResponse.json({ success: true, draft: fallbackDraft, isFallback: true });
     }
 
-    const geminiPrompt = `You are writing a consultative executive proposal email as Prateek Sharma (Forward Deployed Engineer & AI Solutions Architect at prateeq.in).
+    const geminiPrompt = `You are writing a high-signal B2B outreach email as Prateek Sharma (one-person Forward Deployed Engineer & AI Solutions Architect at prateeq.in).
 
 Prospect Context:
 - Company Name: ${lead.company_name}
-- Contact Email: ${lead.contact_email}
 - Scope Code: ${lead.scope_code}
 - Base Engine: ${lead.base_engine_title || lead.base_engine_id}
 - Active Modules: ${selectedFeaturesList}
 - Total Investment: ₹${Number(lead.total_cost_inr || 0).toLocaleString()} / $${Number(lead.total_cost_usd || 0).toLocaleString()}
-- Target Timeline: ${lead.timeline || '3–4 Weeks'}
+- Target Timeline: ${lead.timeline || '1–3 Weeks'}
 - Prospect Inquiries / Chat Transcript:
 ${prospectInquiries ? `- ${prospectInquiries}` : 'Client explored interactive scoping lab.'}
 
 Rules:
-1. Write a 3-paragraph executive proposal email from Prateek Sharma.
-   - Paragraph 1: Sincere opening acknowledging their project vision at ${lead.company_name} and addressing their specific inquiry or user flow requirements.
-   - Paragraph 2: Outline the recommended technical architecture (Next.js 16 App Router, React 19, Supabase RLS, and Retriever pgvector if AI/search was discussed) with a proposed Phase 1 Core MVP vs Phase 2 roadmap to de-risk delivery.
-   - Paragraph 3: Direct async call-to-action inviting them to open their interactive workspace dashboard (https://prateeq.in/dashboard) to review the breakdown, post questions in Project Messages, or reply by email — explicitly keeping everything asynchronous with no calls required.
+1. Strictly follow this 3-step format (max 4-5 lines total, zero fluff):
+   - Line 1 (Who): Solo engineering & AI studio building production Next.js 16 + Supabase & RAG apps directly (zero agency overhead).
+   - Line 2 (Proof + CTA): Concrete numbers (1–3 week Phase 1 MVP sprint, sub-second APIs, Postgres RLS, 100% day-one repo/cloud ownership) + workspace link: ${workspaceCtaUrl}
+   - Line 3 (Direct Ask): 1-line async ask (no calls needed).
 2. Sign off with:
-Best regards,
-Prateek Sharma
-Forward Deployed Engineer & AI Solutions Architect
-prateeq.in • ${sellerData.phone}
-3. Provide an engaging email Subject line and 2-3 key pain points identified from their inquiry. Do not use any emojis.
+Prateek Sharma • prateeq.in • ${sellerData.phone}
+3. Provide a crisp email Subject line and 2-3 key pain points identified from their inquiry. Do not use any emojis.
 
 Return VALID JSON ONLY with this schema (no markdown fences, no extra text):
 {

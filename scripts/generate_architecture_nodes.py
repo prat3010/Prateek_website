@@ -86,6 +86,7 @@ NODES = {
   - Interactive Phase 2 Change Order re-scoping customizer
   - Financial ledger with one-click Razorpay checkout & invoice PDF downloads
   - Grounded project copilot (`/api/client/copilot`)
+  - Canonical read-only public demo at `/demo/dashboard` (`/dashboard?demo=true` redirects to `/demo/dashboard`)
 
 ---
 
@@ -359,7 +360,7 @@ NODES = {
 
 - **Endpoint:** `POST /api/client/create-razorpay-order`
 - **Security:** Verified Supabase Session Token (`sessionVerify.ts`)
-- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier, live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount.
+- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier, rejects expired unsigned/un-deposited quotes via `isQuoteExpired()` (`410 QUOTE_EXPIRED`, signed-but-unpaid scopes ignore expiry), live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount.
 - **Zero-Cost Settlement:** When a verified promo reduces the payable milestone to zero and SOW is signed, settles idempotently (`zeroCostSettled: true`), writes a zero-amount paid invoice, and calls `redeem_promo_code(..., source: 'zero_cost')`.
 - **Output:** `{ orderId, amount, currency, keyId, clientScopeId }` or `{ zeroCostSettled: true, invoiceNumber, scopeCode, currency, amount: 0 }`
 
@@ -1178,7 +1179,7 @@ status: production
 > **Interactive Discovery Wizard & Instant Estimation Engine.**
 
 - **Path:** `src/components/Intake/IntakeForm.tsx` & `src/app/scoping/page.tsx`
-- **Features:** Multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
+- **Features:** One-person studio vs. agency trust bar, multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
 
 ---
 
@@ -1245,7 +1246,7 @@ status: production
 
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
-- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
+- **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), unsigned quote expiry gating (`isQuoteExpired` badge + `/scoping` refresh link), post-launch `"Refer a Founder / Partner Commission"` card (`delivery_stage === 'live' && is_fully_paid`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
 - **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present), `legal_kyc_details` (for payment scopes), and `taste_references` (optional visual-reference input pre-filled from and mirrored to `inspiration_links`), renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 
 ---

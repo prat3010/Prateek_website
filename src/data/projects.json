@@ -159,13 +159,15 @@
       { "label": "Semantic Cache Hit", "value": "<25ms" },
       { "label": "Vector Search Engine", "value": "pgvector Cosine HNSW" },
       { "label": "Test Coverage", "value": "100% Pytest & Vitest" },
-      { "label": "Embedding Compute", "value": "$0 (Local VPS)" }
+      { "label": "Embedding Compute", "value": "$0 (Local VPS)" },
+      { "label": "Tenant Isolation", "value": "PostgreSQL RLS + Zero-Secret" }
     ],
     "metrics_business": [
       { "label": "Operational AI Cost", "value": "90% Token Savings" },
       { "label": "Source Verification", "value": "100% Citation Grounded" },
       { "label": "Tenant Setup Speed", "value": "<3 Seconds" },
-      { "label": "System Uptime", "value": "99.9% Production VPS" }
+      { "label": "System Uptime", "value": "99.9% Production VPS" },
+      { "label": "Security & Isolation", "value": "Postgres RLS + Sub-Second Cache" }
     ]
   },
   {
@@ -324,13 +326,15 @@
       { "label": "Authentication", "value": "PKCE OAuth SSR" },
       { "label": "Security Test Mocks", "value": "19 Passing Suites" },
       { "label": "Contract Security", "value": "SHA-256 Immutability" },
-      { "label": "API Access", "value": "Session Bearer Gated" }
+      { "label": "API Access", "value": "Session Bearer Gated" },
+      { "label": "Data Isolation", "value": "PostgreSQL RLS + Zero-Secret" }
     ],
     "metrics_business": [
       { "label": "Project Visibility", "value": "100% Real-Time Sprints" },
       { "label": "Trial Activation", "value": "Instant (0 Sec Lag)" },
       { "label": "Invoice Security", "value": "Razorpay Escrow Verified" },
-      { "label": "Dispute Rate", "value": "0% Payment Friction" }
+      { "label": "Dispute Rate", "value": "0% Payment Friction" },
+      { "label": "Ownership & Security", "value": "Day-1 Owned · Zero-Secret" }
     ]
   },
   {

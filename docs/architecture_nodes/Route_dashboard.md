@@ -45,6 +45,7 @@ downstream:
   - Interactive Phase 2 Change Order re-scoping customizer
   - Financial ledger with one-click Razorpay checkout & invoice PDF downloads
   - Grounded project copilot (`/api/client/copilot`)
+  - Canonical read-only public demo at `/demo/dashboard` (`/dashboard?demo=true` redirects to `/demo/dashboard`)
 
 ---
 

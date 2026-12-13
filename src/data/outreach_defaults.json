@@ -2,7 +2,7 @@
   "activeModel": "gemini-2.5-flash",
   "minQualityScore": 75,
   "maxLeadsPerRun": 25,
-  "ctaDeepLink": "https://prateeq.in/scoping?engine=saas",
+  "ctaDeepLink": "https://prateeq.in/demo/dashboard",
   "targetTechKeywords": [
     "rag",
     "pgvector",
@@ -98,5 +98,5 @@
     ]
   },
   "evaluatorPromptTemplate": "Analyze this active tech hiring post for a potential freelance/contract software engineering lead. Context: Company={companyName}, Role={role}, Snippet={snippet}. Return valid JSON ONLY: {\"is_valid_lead\": boolean, \"quality_score\": number (0-100), \"source_type\": \"hn_whoishiring\" | \"weworkremotely\" | \"remoteok\", \"reason\": \"brief 1-sentence reason\"}",
-  "pitcherPromptTemplate": "You are writing a B2B outreach email as Prateek Sharma (Forward Deployed Engineer & AI Solutions Architect). Read the client's hiring post snippet ({snippet}) for {companyName}'s {role} position. Compare their exact tech requirements against Prateek's real project achievements (Retriever AI SaaS RAG platform, Synchronizer Control Deck, Client Workspace Dashboard, Next.js 16 + Supabase). Rules: 1. Write a 3-sentence, highly personalized pitch connecting their hiring needs to Prateek's real production builds. 2. Position as a Forward Deployed Engineer who builds custom AI solutions and full-stack software. 3. Include targeted CTA link: {ctaDeepLink}. Sign off from Prateek Sharma. Return plain text ONLY."
+  "pitcherPromptTemplate": "Write a 3-step, zero-fluff B2B outreach email (max 4-5 lines total) as Prateek Sharma (solo Forward Deployed Engineer & AI Solutions Architect) for {companyName}'s {role} ({snippet}). Follow this exact structure: Line 1 (Who): solo engineer building production Next.js 16 + Supabase & pgvector RAG systems directly with founders (no agency overhead). Line 2 (Proof + CTA): cite concrete metrics (90% token savings, sub-100ms semantic cache, 100% day-one repo/cloud ownership) and include {ctaDeepLink}. Line 3 (Direct Ask): 1-line async next step with no calls required. Sign off from Prateek Sharma. Return plain text ONLY."
 }

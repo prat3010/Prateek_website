@@ -2382,6 +2382,108 @@
   transform: translateY(-1px);
 }
 
+.expiredQuoteCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--border-radius-md, 8px);
+  font-family: var(--font-code);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+  border: 1px solid var(--badge-danger-border);
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.expiredQuoteCta:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-glass);
+}
+
+.referralCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  padding: 0.9rem 1.05rem;
+  border-radius: var(--border-radius-lg, 12px);
+  background: var(--surface-secondary);
+  border: 1px solid var(--badge-success-border);
+}
+
+.referralCardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1 1 280px;
+}
+
+.referralCardHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-headline);
+  font-size: 0.92rem;
+  color: var(--color-text);
+}
+
+.referralCardText {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.referralCardActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.referralPrimaryLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--border-radius-sm, 6px);
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-family: var(--font-code);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.referralPrimaryLink:hover {
+  background: var(--app-btn-primary-hover);
+}
+
+.referralSecondaryLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--border-radius-sm, 6px);
+  background: var(--surface-card);
+  border: 1px solid var(--surface-glass-border);
+  color: var(--color-text);
+  font-family: var(--font-code);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.referralSecondaryLink:hover {
+  border-color: var(--color-primary);
+}
+
 .balanceCtaBtn {
   display: inline-flex;
   align-items: center;

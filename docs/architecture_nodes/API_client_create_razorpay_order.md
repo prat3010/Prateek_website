@@ -41,7 +41,7 @@ downstream:
 
 - **Endpoint:** `POST /api/client/create-razorpay-order`
 - **Security:** Verified Supabase Session Token (`sessionVerify.ts`)
-- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier, live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount.
+- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier, rejects expired unsigned/un-deposited quotes via `isQuoteExpired()` (`410 QUOTE_EXPIRED`, signed-but-unpaid scopes ignore expiry), live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount.
 - **Zero-Cost Settlement:** When a verified promo reduces the payable milestone to zero and SOW is signed, settles idempotently (`zeroCostSettled: true`), writes a zero-amount paid invoice, and calls `redeem_promo_code(..., source: 'zero_cost')`.
 - **Output:** `{ orderId, amount, currency, keyId, clientScopeId }` or `{ zeroCostSettled: true, invoiceNumber, scopeCode, currency, amount: 0 }`
 
