@@ -1,5 +1,5 @@
 -- Phase 3 legacy secret scrub (roadmap §3 ordered migration step 3; Phase 2 & 3 item 5).
--- DEPLOY GATE: apply this migration BEFORE deploying the zero-secret onboarding copy.
+-- DEPLOY GATE (satisfied 2026-12-13): applied before the zero-secret onboarding copy ships.
 -- Depends on client_scopes.handover_pack from 20261212023409_async_delivery_and_ownership.sql.
 --
 -- Pre-apply read-only audit (2026-12-13, production):
@@ -8,10 +8,14 @@
 --   environment-variable names to migrate: 0 across 0 scopes
 --   client_scopes with existing handover_pack.env_var_names: 0 of 2
 --
--- Recorded on apply (approval required before running):
---   step 1 migrated env-var names: pending
---   step 2 redacted notes / scopes: pending
---   step 3 cleared deliverable rows: pending
+-- Applied 2026-12-13 via Supabase MCP as migration version 20261213005759.
+-- Recorded step counts:
+--   step 1 migrated env-var names: 0 scopes
+--   step 2 redacted notes / scopes: 0 notes / 0 scopes
+--   step 3 cleared deliverable rows: 0 rows
+--
+-- Post-apply verification (2026-12-13): matching notes 0; deliverable rows with
+-- non-empty environment_variables 0; scopes with handover_pack.env_var_names 0.
 
 -- 1. Preserve env-var NAMES (never values) in handover_pack.env_var_names,
 --    merging with any names already present and deduplicating.
