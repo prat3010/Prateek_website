@@ -270,3 +270,27 @@
   font-size: 0.72rem;
   color: var(--color-text);
 }
+
+.goLiveList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+
+.goLiveItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+}
+
+.goLiveDone {
+  color: var(--badge-success-text);
+}
+
+.goLivePending {
+  color: var(--color-text-muted);
+}

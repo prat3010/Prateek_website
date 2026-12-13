@@ -27,6 +27,7 @@ downstream:
   - API_client_change_orders
   - API_client_copilot
   - API_cron_lifecycle_checks
+  - UI_ProjectOwnershipPanel
 ---
 
 # UI: `ClientWorkspaceDashboard.tsx`
@@ -51,6 +52,7 @@ downstream:
 - [API: client/change-orders](API_client_change_orders.md)
 - [API: client/copilot](API_client_copilot.md)
 - [API: cron/lifecycle-checks](API_cron_lifecycle_checks.md)
+- [UI: ProjectOwnershipPanel](UI_ProjectOwnershipPanel.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `MEDIUM` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_API_ENDPOINT](../runbooks/RUNBOOK_NEW_API_ENDPOINT.md)

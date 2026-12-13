@@ -487,7 +487,7 @@ export function ClientsLedgerTab(props: any) {
                                 type="date"
                                 className={styles.ownershipInput}
                                 value={currentOwnership.validUntil}
-                                onChange={e => patchOwnership({ validUntil: e.target.value })}
+                                onChange={e => patchOwnership({ validUntil: e.target.value, validUntilDirty: true })}
                               />
                             </label>
                           </div>

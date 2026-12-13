@@ -417,6 +417,7 @@ describe('ProjectOwnershipPanel & clean-exit handover surface', () => {
   it('renders architecture decisions, service registry badges, handover names, care-log summary, and tab navigation', () => {
     const onNavigateTab = vi.fn();
     const scope = makeScope({
+      deposit_paid: true,
       architecture_decisions: [
         {
           layer: 'Frontend & Hosting',
@@ -507,5 +508,43 @@ describe('ProjectOwnershipPanel & clean-exit handover surface', () => {
       screen.getByText(/Service ownership registry will appear here once accounts are provisioned/i)
     ).toBeDefined();
     expect(screen.queryByText(/View build log & weekly updates/i)).toBeNull();
+  });
+
+  it('hides the ownership panel until the scope is signed or deposited', () => {
+    render(
+      <ScopeCard
+        scope={makeScope()}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(/Architecture & Ownership/i)).toBeNull();
+  });
+
+  it('enables the runbook when only the go-live checklist has progress', () => {
+    render(
+      <ScopeCard
+        scope={makeScope({
+          deposit_paid: true,
+          handover_pack: { go_live_checklist: { ssl_active: true } },
+        })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    const runbookBtn = screen.getByRole('button', { name: /Download Handover Runbook/i }) as HTMLButtonElement;
+    expect(runbookBtn.disabled).toBe(false);
+    expect(screen.getByText('SSL certificate active')).toBeDefined();
+    expect(screen.getByText('Analytics verified')).toBeDefined();
   });
 });

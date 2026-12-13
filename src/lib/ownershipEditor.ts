@@ -25,6 +25,7 @@ export interface OwnershipEditState {
   careLogUptimeNote: string;
   goLiveChecklist: Record<string, boolean>;
   validUntil: string;
+  validUntilDirty: boolean;
 }
 
 interface OwnershipRow {
@@ -57,6 +58,7 @@ export function deriveOwnershipEdit(row: OwnershipRow): OwnershipEditState {
     validUntil: typeof row.valid_until === 'string' && row.valid_until
       ? row.valid_until.slice(0, 10)
       : '',
+    validUntilDirty: false,
   };
 }
 
@@ -80,7 +82,8 @@ export interface OwnershipSavePayload {
   architectureDecisions: Record<string, unknown>[];
   serviceRegistry: Record<string, unknown>[];
   handoverPack: HandoverPack;
-  validUntil: string | null;
+  /** Present only when the admin actually edited the date, so untouched timestamps are preserved. */
+  validUntil?: string | null;
 }
 
 export function buildOwnershipSavePayload(
@@ -109,8 +112,12 @@ export function buildOwnershipSavePayload(
     goLiveChecklist[key] = Boolean(edit.goLiveChecklist[key]);
   });
 
+  const preservedPack: HandoverPack = { ...(existingPack ?? {}) };
+  // Drop the old summary so clearing every care-log field actually clears it.
+  delete preservedPack.care_log_summary;
+
   const handoverPack: HandoverPack = {
-    ...(existingPack ?? {}),
+    ...preservedPack,
     env_var_names: envVarNames,
     rotation_notes: edit.rotationNotes.trim(),
     warranty_ends_at: edit.warrantyEndsAt.trim(),
@@ -118,12 +125,16 @@ export function buildOwnershipSavePayload(
     ...(Object.keys(careLogSummary).length > 0 ? { care_log_summary: careLogSummary } : {}),
   };
 
+  const validUntil = edit.validUntilDirty
+    ? edit.validUntil.trim() || null
+    : undefined;
+
   return {
     payload: {
       architectureDecisions: decisions.value,
       serviceRegistry: registry.value,
       handoverPack,
-      validUntil: edit.validUntil.trim() ? edit.validUntil.trim() : null,
+      ...(validUntil !== undefined ? { validUntil } : {}),
     },
   };
 }

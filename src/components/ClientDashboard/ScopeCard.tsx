@@ -337,8 +337,8 @@ export function ScopeCard({
         </div>
       )}
 
-      {/* Project Ownership, Architecture & Clean-Exit Handover */}
-      <ProjectOwnershipPanel scope={scope} />
+      {/* Project Ownership, Architecture & Clean-Exit Handover (post-signing only) */}
+      {(isDepositPaid || isSignedUnpaid) && <ProjectOwnershipPanel scope={scope} />}
 
       {/* Client Project Files */}
       {getAccessToken && scope.id && (

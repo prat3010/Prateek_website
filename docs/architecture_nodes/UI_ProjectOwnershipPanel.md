@@ -36,9 +36,10 @@ downstream:
 > **Read-only client surface for developer architecture decisions, service ownership, and the clean-exit handover pack.**
 
 - **Path:** `src/components/ClientDashboard/ProjectOwnershipPanel.tsx`, rendered inside `ScopeCard`.
+- **Gating:** renders only after the scope is signed or the deposit is paid, so unsigned quotations never expose internal handover copy.
 - **Architecture decisions:** renders `architecture_decisions` (layer, choice, rationale, `est_monthly_cost`) as read-only cards. Clients never edit these fields.
 - **Service registry:** renders `service_registry` rows with `owner_email`, `plan_tier`, and an `access_status` badge (`client_owned`, `shared_collaborator`, `pending_transfer`).
-- **Handover pack:** lists `handover_pack.env_var_names` as names only (never secret values), plus rotation notes and warranty end date. A client-side `.md` runbook export is generated from the same data with no network call.
+- **Handover pack:** lists `handover_pack.env_var_names` as names only (never secret values), plus rotation notes, warranty end date, and a read-only go-live checklist. A client-side `.md` runbook export is generated from the same data with no network call.
 - **Care retainer:** `ScopeCard` renders `handover_pack.care_log_summary` (last backup check, last dependency audit, uptime note) and links to the build log through `onNavigateTab('updates')`.
 - **Authority:** display only. All writes flow through `POST /api/client/save-scope` from the admin ledger editor.
 
