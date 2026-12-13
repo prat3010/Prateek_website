@@ -36,6 +36,7 @@ downstream:
 
 - **Path:** `scripts/synchronizer.py` & `scripts/sync_tabs/`
 - **Tabs:** Resume, Projects, Certificates, Skills, Photos, Blog Editor, Scoping Questionnaire, Partner Agreement, Analytics.
+- **Deliverables vault:** writes staging/production/GitHub/Figma/signoff URLs only. It never writes `project_deliverables.environment_variables`; env-var names belong in `client_scopes.handover_pack.env_var_names`.
 
 ---
 

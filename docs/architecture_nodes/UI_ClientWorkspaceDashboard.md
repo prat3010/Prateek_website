@@ -39,6 +39,7 @@ downstream:
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
 - **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, and immediate async Resend alerts across files, build logs, milestone approvals, invoices, and daily lifecycle checks.
+- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 
 ---
 

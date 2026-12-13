@@ -482,6 +482,7 @@ NODES = {
 - **Endpoint:** `GET /api/client/get-scopes`
 - **Path:** `src/app/api/client/get-scopes/route.ts`
 - **Authentication:** Session JWT bearer token via `sessionVerify.ts`
+- **Deliverables response:** explicit columns only (`id`, `scope_id`, `staging_url`, `production_url`, `github_repo`, `figma_url`, `signoff_pdf_url`, `created_at`). `project_deliverables.environment_variables` is intentionally never selected or returned; environment-variable **names** live in `client_scopes.handover_pack.env_var_names`.
 
 ---
 
@@ -1241,6 +1242,7 @@ status: planned
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
 - **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, and immediate async Resend alerts across files, build logs, milestone approvals, invoices, and daily lifecycle checks.
+- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 
 ---
 
@@ -1372,6 +1374,7 @@ status: planned
 
 - **Path:** `scripts/synchronizer.py` & `scripts/sync_tabs/`
 - **Tabs:** Resume, Projects, Certificates, Skills, Photos, Blog Editor, Scoping Questionnaire, Partner Agreement, Analytics.
+- **Deliverables vault:** writes staging/production/GitHub/Figma/signoff URLs only. It never writes `project_deliverables.environment_variables`; env-var names belong in `client_scopes.handover_pack.env_var_names`.
 
 ---
 

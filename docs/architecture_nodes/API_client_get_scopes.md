@@ -38,6 +38,7 @@ downstream:
 - **Endpoint:** `GET /api/client/get-scopes`
 - **Path:** `src/app/api/client/get-scopes/route.ts`
 - **Authentication:** Session JWT bearer token via `sessionVerify.ts`
+- **Deliverables response:** explicit columns only (`id`, `scope_id`, `staging_url`, `production_url`, `github_repo`, `figma_url`, `signoff_pdf_url`, `created_at`). `project_deliverables.environment_variables` is intentionally never selected or returned; environment-variable **names** live in `client_scopes.handover_pack.env_var_names`.
 
 ---
 
