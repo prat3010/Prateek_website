@@ -9,6 +9,11 @@ import {
 } from 'lucide-react';
 import styles from '@/app/admin/admin.module.css';
 
+import {
+  deriveOwnershipEdit,
+  parseOwnershipJsonArray,
+  GO_LIVE_CHECKLIST_FIELDS,
+} from '@/lib/ownershipEditor';
 
 import type { AdminInvoiceRecord, ClientRecord } from '@/app/admin/page';
 
@@ -26,6 +31,8 @@ export function ClientsLedgerTab(props: any) {
     setMaintenanceEdits,
     deliverableEdits,
     setDeliverableEdits,
+    ownershipEdits,
+    setOwnershipEdits,
     savingScopeCode,
     handleSaveScopeAdmin,
     actionLoadingCoId,
@@ -64,6 +71,20 @@ export function ClientsLedgerTab(props: any) {
                   const notes = Object.entries(checklist).filter(
                     ([k, v]) => k.endsWith('_note') && typeof v === 'string' && v.trim()
                   );
+                  const currentOwnership = ownershipEdits[c.scope_code] || deriveOwnershipEdit(c);
+                  const decisionsError = parseOwnershipJsonArray(
+                    currentOwnership.architectureDecisions,
+                    'Architecture decisions'
+                  ).error;
+                  const registryError = parseOwnershipJsonArray(
+                    currentOwnership.serviceRegistry,
+                    'Service registry'
+                  ).error;
+                  const patchOwnership = (patch: Record<string, unknown>) =>
+                    setOwnershipEdits((prev: Record<string, typeof currentOwnership>) => ({
+                      ...prev,
+                      [c.scope_code]: { ...currentOwnership, ...patch },
+                    }));
 
                   return (
                     <div key={c.id || c.scope_code} className={styles.card}>
@@ -384,6 +405,145 @@ export function ClientsLedgerTab(props: any) {
                           )}
                         </div>
                       </div>
+
+                      {/* Ownership, Architecture & Go-Live Editor */}
+                      <details className={styles.ownershipDetails}>
+                        <summary className={styles.ownershipSummary}>
+                          Ownership, Architecture &amp; Go-Live
+                        </summary>
+                        <div className={styles.ownershipBody}>
+                          <label className={styles.ownershipField}>
+                            Architecture decisions (JSON array)
+                            <span className={styles.ownershipHint}>
+                              layer · choice · rationale · est_monthly_cost
+                            </span>
+                            <textarea
+                              className={styles.ownershipTextarea}
+                              rows={5}
+                              value={currentOwnership.architectureDecisions}
+                              placeholder={'[{"layer":"Frontend & Hosting","choice":"Next.js on Vercel","rationale":"...","est_monthly_cost":"free tier – low monthly"}]'}
+                              onChange={e => patchOwnership({ architectureDecisions: e.target.value })}
+                            />
+                            {decisionsError && (
+                              <span className={styles.ownershipError} role="alert">
+                                {decisionsError}
+                              </span>
+                            )}
+                          </label>
+
+                          <label className={styles.ownershipField}>
+                            Service &amp; ownership registry (JSON array)
+                            <span className={styles.ownershipHint}>
+                              service · provider · owner_email · plan_tier · access_status
+                            </span>
+                            <textarea
+                              className={styles.ownershipTextarea}
+                              rows={5}
+                              value={currentOwnership.serviceRegistry}
+                              placeholder={'[{"service":"Domain","provider":"Cloudflare","owner_email":"ops@acme.com","plan_tier":"Free","access_status":"client_owned"}]'}
+                              onChange={e => patchOwnership({ serviceRegistry: e.target.value })}
+                            />
+                            {registryError && (
+                              <span className={styles.ownershipError} role="alert">
+                                {registryError}
+                              </span>
+                            )}
+                          </label>
+
+                          <label className={styles.ownershipField}>
+                            Environment variable names (one per line, never secret values)
+                            <textarea
+                              className={styles.ownershipTextarea}
+                              rows={3}
+                              value={currentOwnership.envVarNames}
+                              placeholder={'NEXT_PUBLIC_SUPABASE_URL\nRETRIEVER_API_URL'}
+                              onChange={e => patchOwnership({ envVarNames: e.target.value })}
+                            />
+                          </label>
+
+                          <label className={styles.ownershipField}>
+                            Secret rotation notes
+                            <textarea
+                              className={styles.ownershipTextarea}
+                              rows={2}
+                              value={currentOwnership.rotationNotes}
+                              onChange={e => patchOwnership({ rotationNotes: e.target.value })}
+                            />
+                          </label>
+
+                          <div className={styles.ownershipGridTwo}>
+                            <label className={styles.ownershipField}>
+                              Warranty ends
+                              <input
+                                type="date"
+                                className={styles.ownershipInput}
+                                value={currentOwnership.warrantyEndsAt}
+                                onChange={e => patchOwnership({ warrantyEndsAt: e.target.value })}
+                              />
+                            </label>
+                            <label className={styles.ownershipField}>
+                              Quote valid until
+                              <input
+                                type="date"
+                                className={styles.ownershipInput}
+                                value={currentOwnership.validUntil}
+                                onChange={e => patchOwnership({ validUntil: e.target.value })}
+                              />
+                            </label>
+                          </div>
+
+                          <div className={styles.ownershipGridTwo}>
+                            <label className={styles.ownershipField}>
+                              Last backup check
+                              <input
+                                type="text"
+                                className={styles.ownershipInput}
+                                value={currentOwnership.careLogLastBackup}
+                                onChange={e => patchOwnership({ careLogLastBackup: e.target.value })}
+                              />
+                            </label>
+                            <label className={styles.ownershipField}>
+                              Last dependency audit
+                              <input
+                                type="text"
+                                className={styles.ownershipInput}
+                                value={currentOwnership.careLogLastDependencyAudit}
+                                onChange={e => patchOwnership({ careLogLastDependencyAudit: e.target.value })}
+                              />
+                            </label>
+                            <label className={styles.ownershipField}>
+                              Uptime note
+                              <input
+                                type="text"
+                                className={styles.ownershipInput}
+                                value={currentOwnership.careLogUptimeNote}
+                                onChange={e => patchOwnership({ careLogUptimeNote: e.target.value })}
+                              />
+                            </label>
+                          </div>
+
+                          <fieldset className={styles.ownershipChecklist}>
+                            <legend className={styles.ownershipField}>DNS-safe go-live checklist</legend>
+                            {GO_LIVE_CHECKLIST_FIELDS.map(field => (
+                              <label key={field.key} className={styles.ownershipCheckItem}>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(currentOwnership.goLiveChecklist[field.key])}
+                                  onChange={e =>
+                                    patchOwnership({
+                                      goLiveChecklist: {
+                                        ...currentOwnership.goLiveChecklist,
+                                        [field.key]: e.target.checked,
+                                      },
+                                    })
+                                  }
+                                />
+                                <span>{field.label}</span>
+                              </label>
+                            ))}
+                          </fieldset>
+                        </div>
+                      </details>
 
                       {/* Phase 2 Change Orders Section */}
                       {c.change_orders && c.change_orders.length > 0 && (

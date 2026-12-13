@@ -1424,6 +1424,7 @@ export default function ClientDashboardPage() {
                 invoices={invoices}
                 onPayInvoice={handlePayInvoice}
                 payingInvoiceId={payingInvoiceId}
+                onNavigateTab={(tab) => setActiveTab(tab)}
               />
             ))
           )}

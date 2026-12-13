@@ -147,6 +147,8 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
         setMaintenanceEdits={vi.fn()}
         deliverableEdits={{}}
         setDeliverableEdits={vi.fn()}
+        ownershipEdits={{}}
+        setOwnershipEdits={vi.fn()}
         savingScopeCode={null}
         handleSaveScopeAdmin={vi.fn()}
         actionLoadingCoId={null}
@@ -163,8 +165,74 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     headers.forEach((th) => expect(th).toHaveAttribute('scope', 'col'));
   });
 
-  it('adds data-lenis-prevent to MessagesInboxTab scrollable regions', async () => {
-    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+  it('renders the Ownership, Architecture & Go-Live editor with inline JSON validation', () => {
+    function OwnershipEditorHarness() {
+      const [edits, setEdits] = React.useState<Record<string, unknown>>({});
+      return (
+        <ClientsLedgerTab
+          fetchClientScopes={vi.fn()}
+          clients={[client]}
+          allInvoices={[]}
+          stageEdits={{}}
+          setStageEdits={vi.fn()}
+          paymentEdits={{}}
+          setPaymentEdits={vi.fn()}
+          maintenanceEdits={{}}
+          setMaintenanceEdits={vi.fn()}
+          deliverableEdits={{}}
+          setDeliverableEdits={vi.fn()}
+          ownershipEdits={edits}
+          setOwnershipEdits={setEdits}
+          savingScopeCode={null}
+          handleSaveScopeAdmin={vi.fn()}
+          actionLoadingCoId={null}
+          handleChangeOrderAction={vi.fn()}
+        />
+      );
+    }
+
+    const client = {
+      id: 'scope-ownership-1',
+      scope_code: 'SCOPE-OWN-1',
+      company_name: 'Acme Ownership',
+      currency: 'INR',
+      total_cost_inr: 100000,
+      architecture_decisions: [
+        {
+          layer: 'Frontend & Hosting',
+          choice: 'Next.js on Vercel',
+          rationale: 'Managed deploys with static-first rendering.',
+          est_monthly_cost: '$0–$20/mo',
+        },
+      ],
+      service_registry: [],
+      handover_pack: {
+        env_var_names: ['NEXT_PUBLIC_SUPABASE_URL'],
+        go_live_checklist: { ssl_active: true },
+      },
+      valid_until: '2027-01-31T00:00:00.000Z',
+      created_at: '2026-12-01T00:00:00Z',
+    };
+
+    render(<OwnershipEditorHarness />);
+
+    fireEvent.click(screen.getByText(/Ownership, Architecture & Go-Live/i));
+
+    expect(screen.getByLabelText(/Architecture decisions \(JSON array\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Service & ownership registry \(JSON array\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Environment variable names \(one per line/i)).toHaveValue(
+      'NEXT_PUBLIC_SUPABASE_URL'
+    );
+    expect(screen.getByLabelText(/Quote valid until/i)).toHaveValue('2027-01-31');
+    expect(screen.getByLabelText(/SSL certificate active/i)).toBeChecked();
+
+    fireEvent.change(screen.getByLabelText(/Architecture decisions \(JSON array\)/i), {
+      target: { value: '{not json' },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Architecture decisions is not valid JSON/i);
+  });
+
+  it('adds data-lenis-prevent to MessagesInboxTab scrollable regions', async () => {    global.fetch = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('all=true')) {
         return {
           ok: true,

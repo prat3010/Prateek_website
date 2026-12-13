@@ -412,3 +412,100 @@ describe('ScopeCard & ScopeEditorModal self-managed care plan & signed-unpaid re
     vi.unstubAllGlobals();
   });
 });
+
+describe('ProjectOwnershipPanel & clean-exit handover surface', () => {
+  it('renders architecture decisions, service registry badges, handover names, care-log summary, and tab navigation', () => {
+    const onNavigateTab = vi.fn();
+    const scope = makeScope({
+      architecture_decisions: [
+        {
+          layer: 'Frontend & Hosting',
+          choice: 'Next.js on Vercel',
+          rationale: 'Managed deploys with static-first rendering.',
+          est_monthly_cost: '$0–$20/mo',
+        },
+      ],
+      service_registry: [
+        {
+          service: 'Domain',
+          provider: 'Cloudflare',
+          owner_email: 'ops@acme.com',
+          plan_tier: 'Free',
+          access_status: 'client_owned',
+        },
+        {
+          service: 'Database',
+          provider: 'Supabase',
+          owner_email: 'ops@acme.com',
+          plan_tier: 'Pro ($25/mo)',
+          access_status: 'pending_transfer',
+        },
+      ],
+      handover_pack: {
+        env_var_names: ['NEXT_PUBLIC_SUPABASE_URL', 'RETRIEVER_API_URL'],
+        rotation_notes: 'Rotate Supabase service keys quarterly.',
+        warranty_ends_at: '2027-01-31',
+        go_live_checklist: { ssl_active: true, webhooks_live: true },
+        care_log_summary: {
+          last_backup_check: '2026-12-01',
+          last_dependency_audit: '2026-12-05',
+          uptime_note: 'No incidents this cycle.',
+        },
+      },
+    });
+
+    render(
+      <ScopeCard
+        scope={scope}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+        onNavigateTab={onNavigateTab}
+      />
+    );
+
+    expect(screen.getByText('Frontend & Hosting')).toBeDefined();
+    expect(screen.getByText('Next.js on Vercel')).toBeDefined();
+    expect(screen.getByText(/Managed deploys with static-first rendering/i)).toBeDefined();
+    expect(screen.getByText('Cloudflare')).toBeDefined();
+    expect(screen.getByText('Client Owned')).toBeDefined();
+    expect(screen.getByText('Pending Transfer')).toBeDefined();
+    expect(screen.getAllByText('ops@acme.com').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('NEXT_PUBLIC_SUPABASE_URL')).toBeDefined();
+    expect(screen.getByText(/Rotate Supabase service keys quarterly/i)).toBeDefined();
+    expect(screen.getByText('2027-01-31')).toBeDefined();
+    expect(screen.getByText('2026-12-01')).toBeDefined();
+    expect(screen.getByText(/No incidents this cycle/i)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /View build log & weekly updates/i }));
+    expect(onNavigateTab).toHaveBeenCalledWith('updates');
+
+    const runbookBtn = screen.getByRole('button', { name: /Download Handover Runbook/i }) as HTMLButtonElement;
+    expect(runbookBtn.disabled).toBe(false);
+  });
+
+  it('renders empty ownership states when no blueprint has been published yet', () => {
+    render(
+      <ScopeCard
+        scope={makeScope({ deposit_paid: true })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText(/Architecture blueprint will be published here once sprint starts/i)
+    ).toBeDefined();
+    expect(
+      screen.getByText(/Service ownership registry will appear here once accounts are provisioned/i)
+    ).toBeDefined();
+    expect(screen.queryByText(/View build log & weekly updates/i)).toBeNull();
+  });
+});

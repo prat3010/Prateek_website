@@ -11,16 +11,20 @@ const mocks = vi.hoisted(() => {
   const eqFn = vi.fn();
   const orderFn = vi.fn();
   const maybeSingleFn = vi.fn();
+  const singleFn = vi.fn();
   const updateFn = vi.fn();
   const insertFn = vi.fn();
+  const upsertFn = vi.fn();
 
   const chain = {
     select: selectFn,
     eq: eqFn,
     order: orderFn,
     maybeSingle: maybeSingleFn,
+    single: singleFn,
     update: updateFn,
     insert: insertFn,
+    upsert: upsertFn,
   };
 
   selectFn.mockReturnValue(chain);
@@ -50,8 +54,10 @@ const mocks = vi.hoisted(() => {
   });
   updateFn.mockReturnValue(chain);
   insertFn.mockReturnValue(chain);
+  upsertFn.mockResolvedValue({ data: null, error: null });
+  singleFn.mockImplementation(async () => ({ data: { id: 'scope-new-1' }, error: null }));
 
-  return { state, selectFn, eqFn, orderFn, maybeSingleFn, updateFn, insertFn, chain };
+  return { state, selectFn, eqFn, orderFn, maybeSingleFn, singleFn, updateFn, insertFn, upsertFn, chain };
 });
 
 vi.mock('@/data/supabase', () => ({
@@ -502,5 +508,39 @@ describe('POST /api/client/save-scope', () => {
     expect(clientUpdate).not.toHaveProperty('handover_pack');
     expect(clientUpdate).not.toHaveProperty('valid_until');
     expect(clientUpdate).not.toHaveProperty('blocker_status');
+  });
+});
+describe('POST /api/client/save-scope first-save wiring', () => {
+  it('assigns the inserted scope id so first-save deliverables are not skipped', async () => {
+    mocks.state.existingOrder = false;
+    mocks.state.lockedExistingScope = null;
+
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-NEW-1',
+        companyName: 'New Co',
+        deliverables: {
+          staging_url: 'https://staging.example.com',
+          production_url: '',
+          github_repo: '',
+          figma_url: '',
+        },
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.scope.id).toBe('scope-new-1');
+    expect(mocks.selectFn).toHaveBeenCalledWith('id');
+    expect(mocks.upsertFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope_id: 'scope-new-1',
+        staging_url: 'https://staging.example.com',
+      }),
+      { onConflict: 'scope_id' }
+    );
   });
 });

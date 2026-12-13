@@ -1331,3 +1331,92 @@
     font-size: 22px;
   }
 }
+
+/* Ownership, Architecture & Go-Live editor (Clients ledger) */
+.ownershipDetails {
+  margin-top: 0.75rem;
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  padding: 0.5rem 0.65rem;
+}
+
+.ownershipSummary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.ownershipBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.ownershipField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-text);
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.ownershipHint {
+  font-weight: 400;
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+}
+
+.ownershipTextarea,
+.ownershipInput {
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-card);
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-family: var(--font-code);
+}
+
+.ownershipTextarea {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.ownershipError {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--badge-danger-text);
+}
+
+.ownershipGridTwo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.5rem;
+}
+
+.ownershipChecklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.ownershipCheckItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--color-text);
+  cursor: pointer;
+}

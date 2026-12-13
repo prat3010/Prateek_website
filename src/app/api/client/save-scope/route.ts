@@ -426,7 +426,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const savedScopeId: string | undefined = existingScope?.id;
+    let savedScopeId: string | undefined = existingScope?.id;
 
     if (existingScope) {
       const { error: updateErr } = await supabase
@@ -439,19 +439,28 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: updateErr.message }, { status: 500 });
       }
     } else {
-      const { error: insertErr } = await supabase.from('client_scopes').insert({
-        ...scopeData,
-        status: 'Draft Proposal',
-        delivery_stage: 'architecture',
-        deposit_paid: false,
-        beta_paid: false,
-        balance_paid: false,
-        is_fully_paid: false,
-      });
+      const { data: insertedScope, error: insertErr } = await supabase
+        .from('client_scopes')
+        .insert({
+          ...scopeData,
+          status: 'Draft Proposal',
+          delivery_stage: 'architecture',
+          deposit_paid: false,
+          beta_paid: false,
+          balance_paid: false,
+          is_fully_paid: false,
+        })
+        .select('id')
+        .single();
 
       if (insertErr) {
         console.warn('Insert client_scopes DB error:', insertErr);
         return NextResponse.json({ error: insertErr.message }, { status: 500 });
+      }
+
+      // First-call deliverables upsert and promo redemption depend on this id.
+      if (insertedScope?.id) {
+        savedScopeId = String(insertedScope.id);
       }
     }
 

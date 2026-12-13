@@ -24,6 +24,7 @@ import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
 import { formatMoney, formatPromoEffectLabel, matchMaintenancePlan, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
+import { ProjectOwnershipPanel } from '@/components/ClientDashboard/ProjectOwnershipPanel';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
 
@@ -44,6 +45,7 @@ interface ScopeCardProps {
   invoices?: InvoiceEntity[];
   onPayInvoice?: (invoice: InvoiceEntity) => void;
   payingInvoiceId?: string | null;
+  onNavigateTab?: (tab: 'updates') => void;
 }
 
 export const getMaintenanceMeta = (
@@ -104,6 +106,7 @@ export function ScopeCard({
   invoices = [],
   onPayInvoice,
   payingInvoiceId = null,
+  onNavigateTab,
 }: ScopeCardProps) {
   const isDepositPaid = Boolean(scope.deposit_paid);
   const isSignedUnpaid = Boolean((scope.signed_at || scope.signedAt || scope.sow_hash) && !isDepositPaid);
@@ -334,6 +337,9 @@ export function ScopeCard({
         </div>
       )}
 
+      {/* Project Ownership, Architecture & Clean-Exit Handover */}
+      <ProjectOwnershipPanel scope={scope} />
+
       {/* Client Project Files */}
       {getAccessToken && scope.id && (
         <ProjectFilesPanel scopeCode={scope.scope_code} getAccessToken={getAccessToken} />
@@ -521,6 +527,48 @@ export function ScopeCard({
             </>
           )}
         </div>
+
+        {(scope.handover_pack?.care_log_summary || onNavigateTab) && (
+          <div className={styles.careLogSection}>
+            {scope.handover_pack?.care_log_summary && (
+              <div className={styles.careLogGrid}>
+                {scope.handover_pack.care_log_summary.last_backup_check && (
+                  <div className={styles.careLogItem}>
+                    <span className={styles.careLogLabel}>Last backup check</span>
+                    <span className={styles.careLogValue}>
+                      {scope.handover_pack.care_log_summary.last_backup_check}
+                    </span>
+                  </div>
+                )}
+                {scope.handover_pack.care_log_summary.last_dependency_audit && (
+                  <div className={styles.careLogItem}>
+                    <span className={styles.careLogLabel}>Last dependency audit</span>
+                    <span className={styles.careLogValue}>
+                      {scope.handover_pack.care_log_summary.last_dependency_audit}
+                    </span>
+                  </div>
+                )}
+                {scope.handover_pack.care_log_summary.uptime_note && (
+                  <div className={styles.careLogItem}>
+                    <span className={styles.careLogLabel}>Uptime note</span>
+                    <span className={styles.careLogValue}>
+                      {scope.handover_pack.care_log_summary.uptime_note}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+            {onNavigateTab && (
+              <button
+                type="button"
+                className={styles.careLogLinkBtn}
+                onClick={() => onNavigateTab('updates')}
+              >
+                <Activity size={13} aria-hidden="true" /> View build log &amp; weekly updates
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Scope Action Bar */}

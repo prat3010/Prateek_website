@@ -462,6 +462,8 @@ NODES = {
 - **Database Target:** Supabase table `client_scopes`.
 - **Ownership Payload:** accepts `architectureDecisions`, `serviceRegistry`, `handoverPack`, `validUntil` (`null` explicitly clears an expiry), `blockerStatus` (state restricted to `clear` / `waiting_on_client` / `waiting_on_third_party`, reason capped at 500 chars), and admin-only `targetClientEmail`. camelCase and snake_case aliases are both accepted.
 - **Admin-Only Persistence:** the five ownership/handover columns are written only when `isAdmin === true` and the raw payload explicitly contains the field. Omitting a field preserves the existing value so client checklist saves cannot wipe admin data. Commercial totals stay pinned for locked scopes.
+- **First-Save Identity:** new scopes insert with `.select('id').single()`, so the returned `scope.id` is the real row id. The first-call `project_deliverables` upsert and promo redemption depend on it; without it those writes were silently skipped.
+- **Admin Editor:** `ClientsLedgerTab.tsx` sends the ownership fields from `ownershipEdits` (`src/lib/ownershipEditor.ts`), including `validUntil`; invalid JSON is rejected before the request is sent.
 
 ---
 
@@ -469,6 +471,7 @@ NODES = {
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Schema: qa_revisions](Schema_qa_revisions.md)
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
+- [UI: ProjectOwnershipPanel](UI_ProjectOwnershipPanel.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
 - [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
 """,
@@ -1254,6 +1257,28 @@ status: planned
 - [API: client/change-orders](API_client_change_orders.md)
 - [API: client/copilot](API_client_copilot.md)
 - [API: cron/lifecycle-checks](API_cron_lifecycle_checks.md)
+""",
+
+    "UI_ProjectOwnershipPanel.md": """# UI: `ProjectOwnershipPanel.tsx` (Architecture, Ownership & Clean Exit)
+
+#ui #frontend #dashboard #client #ownership #handover
+
+> **Read-only client surface for developer architecture decisions, service ownership, and the clean-exit handover pack.**
+
+- **Path:** `src/components/ClientDashboard/ProjectOwnershipPanel.tsx`, rendered inside `ScopeCard`.
+- **Architecture decisions:** renders `architecture_decisions` (layer, choice, rationale, `est_monthly_cost`) as read-only cards. Clients never edit these fields.
+- **Service registry:** renders `service_registry` rows with `owner_email`, `plan_tier`, and an `access_status` badge (`client_owned`, `shared_collaborator`, `pending_transfer`).
+- **Handover pack:** lists `handover_pack.env_var_names` as names only (never secret values), plus rotation notes and warranty end date. A client-side `.md` runbook export is generated from the same data with no network call.
+- **Care retainer:** `ScopeCard` renders `handover_pack.care_log_summary` (last backup check, last dependency audit, uptime note) and links to the build log through `onNavigateTab('updates')`.
+- **Authority:** display only. All writes flow through `POST /api/client/save-scope` from the admin ledger editor.
+
+---
+
+## 🔗 Related Architecture & Cross-References
+- [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
+- [API: client/save-scope](API_client_save_scope.md)
+- [Schema: client_scopes](Schema_client_scopes.md)
+- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
 """,
 
     "UI_AdminPortal.md": """# UI: `AdminPortal.tsx` (Autonomous Outreach Cockpit)

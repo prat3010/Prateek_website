@@ -35,6 +35,11 @@ import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
 import { PromoCodesTab } from '@/components/admin/PromoCodesTab';
 import { stripEmojis } from '@/lib/text';
+import type { HandoverPack } from '@/lib/clientOrder';
+import {
+  buildOwnershipSavePayload,
+  type OwnershipEditState,
+} from '@/lib/ownershipEditor';
 
 export interface IntakeLeadRecord {
   id: string;
@@ -108,6 +113,11 @@ export interface ClientRecord {
   maintenance_subscription_id?: string;
   maintenance_current_period_end?: string;
   onboarding_checklist?: Record<string, boolean | string>;
+  architecture_decisions?: Array<Record<string, unknown>>;
+  service_registry?: Array<Record<string, unknown>>;
+  handover_pack?: HandoverPack;
+  valid_until?: string | null;
+  blocker_status?: Record<string, unknown>;
   deliverables?: {
     staging_url?: string;
     production_url?: string;
@@ -284,6 +294,7 @@ export default function AdminControlCenter() {
   const [deliverableEdits, setDeliverableEdits] = useState<
     Record<string, { staging_url: string; production_url: string; github_repo: string; figma_url: string }>
   >({});
+  const [ownershipEdits, setOwnershipEdits] = useState<Record<string, OwnershipEditState>>({});
   const [savingScopeCode, setSavingScopeCode] = useState<string | null>(null);
   const [actionLoadingCoId, setActionLoadingCoId] = useState<string | null>(null);
 
@@ -353,6 +364,16 @@ export default function AdminControlCenter() {
         github_repo: scope.deliverables?.github_repo || '',
         figma_url: scope.deliverables?.figma_url || '',
       };
+      const ownershipEdit = ownershipEdits[scope.scope_code];
+      let ownershipPayload: Record<string, unknown> = {};
+      if (ownershipEdit) {
+        const built = buildOwnershipSavePayload(ownershipEdit, scope.handover_pack);
+        if (!built.payload) {
+          setActionMessage({ text: built.error || 'Invalid ownership editor JSON.', isError: true });
+          return;
+        }
+        ownershipPayload = { ...built.payload };
+      }
       const res = await fetch('/api/client/save-scope', {
         method: 'POST',
         headers: {
@@ -379,6 +400,7 @@ export default function AdminControlCenter() {
             : Boolean(payments.deposit_paid && payments.balance_paid),
           maintenanceStatus: maintStatus,
           deliverables: deliv,
+          ...ownershipPayload,
         }),
       });
       if (res.ok) {
@@ -398,6 +420,11 @@ export default function AdminControlCenter() {
           return next;
         });
         setDeliverableEdits((prev) => {
+          const next = { ...prev };
+          delete next[scope.scope_code];
+          return next;
+        });
+        setOwnershipEdits((prev) => {
           const next = { ...prev };
           delete next[scope.scope_code];
           return next;
@@ -978,7 +1005,7 @@ export default function AdminControlCenter() {
 
         {activeTab === 'clients' && (
           <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
-            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
           </div>
         )}
 
