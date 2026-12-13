@@ -30,6 +30,7 @@ import {
   type PromoDiscountInfo,
 } from '@/lib/pricing';
 import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
+import { isAdminEmail } from '@/lib/auth';
 import type { User } from '@supabase/supabase-js';
 import styles from './intakeStyles';
 
@@ -67,6 +68,7 @@ interface StepCommercialsProps {
     agreedToTerms: boolean;
     contactEmail?: string;
     contactPhone?: string;
+    targetClientEmail?: string;
   };
   autoMaintenancePlanId: string;
   activePopoverId: string | null;
@@ -621,6 +623,25 @@ export function StepCommercials({
             />
           </div>
         </div>
+
+        {isAdminEmail(user?.email) && (
+          <div className={styles.field} style={{ marginTop: '0.75rem' }}>
+            <label className={styles.label} htmlFor="intake-target-client-email">
+              <ShieldCheck size={14} className={styles.inlineIcon} />
+              Allot to Client Email (optional)
+            </label>
+            <input
+              id="intake-target-client-email"
+              type="email"
+              inputMode="email"
+              className={styles.input}
+              aria-label="Allot to Client Email (optional)"
+              placeholder="client@company.com — saves directly to client account without overwriting your admin draft"
+              value={formData.targetClientEmail || ''}
+              onChange={(e) => onChangeField('targetClientEmail', e.target.value)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Structured Commercial Guarantees + Expandable Full Terms */}

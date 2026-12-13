@@ -36,11 +36,12 @@ downstream:
 
 > **Server-Side PKCE OAuth Authorization Code Exchange & Session Cookie Gate.**
 
-- **Path:** `src/app/auth/callback/route.ts` & `src/lib/supabase/server.ts`
+- **Path:** `src/app/auth/callback/route.ts`, `src/app/auth/confirm/page.tsx`, `src/app/auth/confirm/verify/route.ts`, `src/lib/authCallback.ts`, & `src/lib/supabase/server.ts`
 - **Key Features:**
   - Exchanges PKCE code for Supabase JWT session via `exchangeCodeForSession`
-  - Sets HTTP-only `prateeq_active_user` session cookies for Safari ITP compliance
-  - Canonicalizes redirects back to `/dashboard` or intended deep-link target
+  - Sets `prateeq_active_user` session cookies for Safari ITP compliance
+  - Canonicalizes redirects back to `/dashboard` or intended deep-link target via `sanitizeAuthNextPath` (rejects `//`, `/\`, and external origins)
+  - Scanner-safe `/auth/confirm` button interstitial posts to `POST /auth/confirm/verify` so email prefetchers cannot burn one-time `token_hash` links
 
 ---
 

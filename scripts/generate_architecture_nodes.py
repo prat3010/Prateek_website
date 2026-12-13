@@ -247,11 +247,12 @@ NODES = {
 
 > **Server-Side PKCE OAuth Authorization Code Exchange & Session Cookie Gate.**
 
-- **Path:** `src/app/auth/callback/route.ts` & `src/lib/supabase/server.ts`
+- **Path:** `src/app/auth/callback/route.ts`, `src/app/auth/confirm/page.tsx`, `src/app/auth/confirm/verify/route.ts`, `src/lib/authCallback.ts`, & `src/lib/supabase/server.ts`
 - **Key Features:**
   - Exchanges PKCE code for Supabase JWT session via `exchangeCodeForSession`
-  - Sets HTTP-only `prateeq_active_user` session cookies for Safari ITP compliance
-  - Canonicalizes redirects back to `/dashboard` or intended deep-link target
+  - Sets `prateeq_active_user` session cookies for Safari ITP compliance
+  - Canonicalizes redirects back to `/dashboard` or intended deep-link target via `sanitizeAuthNextPath` (rejects `//`, `/\\`, and external origins)
+  - Scanner-safe `/auth/confirm` button interstitial posts to `POST /auth/confirm/verify` so email prefetchers cannot burn one-time `token_hash` links
 
 ---
 
@@ -902,23 +903,23 @@ status: production
 """,
 
     "API_admin_allot_scope.md": """---
-status: planned
+status: production
 ---
 
 # API: `POST /api/admin/allot-scope`
 
-#api #admin #ownership #allotment #invite #planned
+#api #admin #ownership #allotment #invite
 
 > **Admin-Assisted Scope Allotment with Ownership Rebind and Scanner-Safe Invite.**
 
 - **Endpoint:** `POST /api/admin/allot-scope`
-- **Path:** `src/app/api/admin/allot-scope/route.ts` *(planned — Phase 6)*
+- **Path:** `src/app/api/admin/allot-scope/route.ts`
 - **Authentication:** verified Bearer session + `isAdminEmail()` (401/403 otherwise).
 - **Payload:** `{ scopeCode, targetEmail, validUntil?, sendInvite? }`; `targetEmail` is lowercased/trimmed and must contain `@`.
 - **Commercial Guard:** reject allotment when `signed_at`, `sow_hash`, `deposit_paid`, `beta_paid`, or `balance_paid` is set; re-allotting a live contract is a manual support action.
 - **Ownership Rebind:** upsert the `clients` row for the target email and set `client_scopes.client_id` to that id (or `NULL` explicitly) — never leave the previous client linked.
 - **Provisioning:** service-role `auth.admin.createUser({ email_confirm: true })`; treat “already registered” as a benign no-op and paginate any user lookup.
-- **Invite Safety:** email `/auth/confirm?token_hash=...&type=magiclink&next=...`; the interstitial requires a click before `verifyOtp`, so mail scanners cannot burn the one-time token. Validate `next` as a same-origin relative path.
+- **Invite Safety:** email `/auth/confirm?token_hash=...&type=magiclink&next=...`; the interstitial requires a click (`POST /auth/confirm/verify`) before `verifyOtp`, so mail scanners cannot burn the one-time token. Validate `next` as a same-origin relative path.
 
 ---
 

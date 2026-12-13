@@ -1487,3 +1487,41 @@
   gap: 0.45rem;
   margin-top: 0.15rem;
 }
+
+.allotBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  border-radius: 6px;
+}
+
+.allotHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.allotTitle {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.allotGrid {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(135px, 1fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+@media (max-width: 640px) {
+  .allotGrid {
+    grid-template-columns: 1fr;
+  }
+}

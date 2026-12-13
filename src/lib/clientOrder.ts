@@ -614,10 +614,15 @@ export const saveScopeSchema = {
         : typeof obj.target_client_email === 'string'
           ? obj.target_client_email
           : undefined;
-    const targetClientEmail =
-      rawTargetClientEmail && rawTargetClientEmail.trim()
-        ? rawTargetClientEmail.trim().toLowerCase()
-        : undefined;
+    const trimmedTargetClientEmail =
+      rawTargetClientEmail !== undefined ? rawTargetClientEmail.trim().toLowerCase() : undefined;
+    if (
+      trimmedTargetClientEmail &&
+      (!trimmedTargetClientEmail.includes('@') || /\s/.test(trimmedTargetClientEmail))
+    ) {
+      issues.push({ field: 'targetClientEmail', message: 'Must be a valid email address.' });
+    }
+    const targetClientEmail = trimmedTargetClientEmail || undefined;
 
     if (issues.length > 0) {
       return { success: false, error: { message: issues.map((i) => `${i.field}: ${i.message}`).join(', '), issues } };

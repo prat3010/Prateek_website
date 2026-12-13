@@ -2,10 +2,27 @@ import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-const { mockPush, mockReplace, mockGetAccessToken } = vi.hoisted(() => ({
+const {
+  mockPush,
+  mockReplace,
+  mockGetAccessToken,
+  mockLoginWithPassword,
+  mockLoginWithMagicLink,
+  mockUpdatePassword,
+  authState,
+} = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockReplace: vi.fn(),
   mockGetAccessToken: vi.fn(async () => 'test-token'),
+  mockLoginWithPassword: vi.fn(async () => {}),
+  mockLoginWithMagicLink: vi.fn(async () => {}),
+  mockUpdatePassword: vi.fn(async () => {}),
+  authState: {
+    user: {
+      email: 'client@example.com',
+      user_metadata: { full_name: 'Client User' },
+    } as { email: string; user_metadata?: { full_name?: string } } | null,
+  },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -34,13 +51,13 @@ vi.mock('framer-motion', () => ({
 
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
-    user: {
-      email: 'client@example.com',
-      user_metadata: { full_name: 'Client User' },
-    },
+    user: authState.user,
     loading: false,
     logout: vi.fn(),
     loginWithGoogle: vi.fn(),
+    loginWithPassword: mockLoginWithPassword,
+    loginWithMagicLink: mockLoginWithMagicLink,
+    updatePassword: mockUpdatePassword,
     getAccessToken: mockGetAccessToken,
   }),
 }));
@@ -669,5 +686,49 @@ describe('Client Dashboard UI/UX improvements', () => {
       />
     );
     expect(screen.getByText(/Promo: TESTFIVE \(Fixed total ₹5\)/i)).toBeDefined();
+  });
+
+  it('renders Google, Email + Password, Magic Link, and fallback copy on dashboard login gate', () => {
+    authState.user = null;
+    try {
+      render(<ClientDashboardPage />);
+
+      expect(screen.getByRole('button', { name: /Sign in with Google/i })).toBeDefined();
+      expect(screen.getByLabelText(/Work or Personal Email/i)).toBeDefined();
+      expect(screen.getByLabelText(/^Password$/i)).toBeDefined();
+      expect(screen.getByRole('button', { name: /Sign In with Password/i })).toBeDefined();
+      expect(screen.getByRole('button', { name: /Send Magic Link/i })).toBeDefined();
+      expect(
+        screen.getByText(/Link expired\? Request a fresh Magic Link or set a password\./i)
+      ).toBeDefined();
+    } finally {
+      authState.user = {
+        email: 'client@example.com',
+        user_metadata: { full_name: 'Client User' },
+      };
+    }
+  });
+
+  it('shows optional password setup banner when ?setup_password=1 is present and saves password', async () => {
+    const prevUrl = window.location.href;
+    window.history.replaceState({}, '', '/dashboard?setup_password=1');
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ scopes: [], invoices: [] }),
+    });
+
+    try {
+      render(<ClientDashboardPage />);
+
+      const pwInput = await screen.findByLabelText(/New workspace password/i);
+      fireEvent.change(pwInput, { target: { value: 'StrongPass123!' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Set Password/i }));
+      });
+
+      expect(mockUpdatePassword).toHaveBeenCalledWith('StrongPass123!');
+    } finally {
+      window.history.replaceState({}, '', prevUrl);
+    }
   });
 });

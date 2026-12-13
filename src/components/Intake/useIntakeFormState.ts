@@ -22,7 +22,7 @@ import {
 import type { ParseIntentResponse } from '@/lib/rag-client';
 import { generateQuestionnairePDF, generateQuestionnairePDFBase64 } from '@/utils/pdfGenerator';
 import { useAuth } from '@/context/AuthContext';
-import { signInWithGoogle } from '@/lib/auth';
+import { isAdminEmail, signInWithGoogle } from '@/lib/auth';
 import type { User } from '@supabase/supabase-js';
 
 export const normalizeGoalLabel = (s: string): string =>
@@ -105,6 +105,7 @@ export interface IntakePreset {
 export interface IntakeFormData {
   companyName: string;
   contactEmail: string;
+  targetClientEmail?: string;
   contactPhone: string;
   projectGoal: string;
   businessKPI: string;
@@ -456,6 +457,7 @@ export function useIntakeFormState(
     return {
       companyName: restoredCompany,
       contactEmail: user?.email || '',
+      targetClientEmail: '',
       contactPhone: '',
       projectGoal: restoredGoal,
       businessKPI: restoredKpi,
@@ -1047,11 +1049,35 @@ export function useIntakeFormState(
     }));
   }, [goals, features, brandAssets, labelToId]);
 
+  const trimmedAdminTargetEmail = useMemo(() => {
+    if (!isAdminEmail(user?.email)) return '';
+    return (formData.targetClientEmail || '').trim().toLowerCase();
+  }, [user?.email, formData.targetClientEmail]);
+
+  const persistPendingScope = useCallback(
+    (payload: Record<string, unknown>) => {
+      if (typeof window === 'undefined') return;
+      if (trimmedAdminTargetEmail) {
+        try {
+          localStorage.removeItem('prateeq_pending_scope');
+        } catch {}
+        document.cookie = 'prateeq_pending_scope=; path=/; max-age=0; SameSite=Lax;';
+        return;
+      }
+      try {
+        localStorage.setItem('prateeq_pending_scope', JSON.stringify(payload));
+      } catch {}
+      document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(payload))}; path=/; max-age=86400; SameSite=Lax;`;
+    },
+    [trimmedAdminTargetEmail]
+  );
+
   const buildScopePayload = useCallback(() => {
     return {
       scopeCode: generatedScopeCode,
       companyName: formData.companyName || 'My Custom Project',
-      contactEmail: formData.contactEmail || user?.email || '',
+      contactEmail: trimmedAdminTargetEmail || formData.contactEmail || user?.email || '',
+      ...(trimmedAdminTargetEmail ? { targetClientEmail: trimmedAdminTargetEmail } : {}),
       contactPhone: formData.contactPhone || '',
       projectGoal: formData.projectGoal,
       businessKPI: formData.businessKPI,
@@ -1085,7 +1111,7 @@ export function useIntakeFormState(
         chatTranscript: chatTranscript.length > 0 ? chatTranscript : undefined,
       },
     };
-  }, [formData, user, generatedScopeCode, selectedEngine, features, totalCost, activeMaintenancePlan, currency, appliedPromo, chatSessionId, chatTranscript]);
+  }, [formData, user, generatedScopeCode, selectedEngine, features, totalCost, activeMaintenancePlan, currency, appliedPromo, chatSessionId, chatTranscript, trimmedAdminTargetEmail]);
 
   // Auto-persist scoping discovery draft to intake_leads when chat transcript has messages
   const lastSavedTranscriptLengthRef = useRef(0);
@@ -1163,13 +1189,14 @@ export function useIntakeFormState(
     );
     const selectedServiceObjs = quickServices.filter((s: QuickServiceItem) => selectedQuickServices.includes(s.id));
     const serviceLabels = selectedServiceObjs.map((s: QuickServiceItem) => s.label);
-    const effectiveEmail = quickFormData.contactEmail.trim() || user?.email || '';
+    const effectiveEmail = trimmedAdminTargetEmail || quickFormData.contactEmail.trim() || user?.email || '';
     const effectivePhone = quickFormData.contactPhone.trim();
 
     return {
       scopeCode: generatedScopeCode,
       companyName: quickFormData.companyName.trim() || 'Quick Service Order',
       contactEmail: effectiveEmail,
+      ...(trimmedAdminTargetEmail ? { targetClientEmail: trimmedAdminTargetEmail } : {}),
       contactPhone: effectivePhone,
       clientPhone: effectivePhone,
       projectGoal: 'Quick Service Integration',
@@ -1192,16 +1219,11 @@ export function useIntakeFormState(
         promoDiscountAmountUSD: quote.promoDiscountAmountUSD,
       },
     };
-  }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user, appliedPromo, formData.paymentStructure]);
+  }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user, appliedPromo, formData.paymentStructure, trimmedAdminTargetEmail]);
 
   const handleProceedToDashboard = useCallback(() => {
     const scopePayload = serviceType === 'quick' ? buildQuickScopePayload() : buildScopePayload();
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('prateeq_pending_scope', JSON.stringify(scopePayload));
-      } catch {}
-      document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(scopePayload))}; path=/; max-age=86400; SameSite=Lax;`;
-    }
+    persistPendingScope(scopePayload);
     const redirectUrl = getDashboardRedirectUrl({
       ...scopePayload,
       promoCode: appliedPromo?.code,
@@ -1211,7 +1233,7 @@ export function useIntakeFormState(
     } else {
       window.location.href = `/login?redirect_to=${encodeURIComponent(redirectUrl)}`;
     }
-  }, [serviceType, buildQuickScopePayload, buildScopePayload, getDashboardRedirectUrl, user, appliedPromo?.code]);
+  }, [serviceType, buildQuickScopePayload, buildScopePayload, persistPendingScope, getDashboardRedirectUrl, user, appliedPromo?.code]);
 
   const handleQuickFastPass = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
@@ -1233,10 +1255,7 @@ export function useIntakeFormState(
     try {
       const quickScopePayload = buildQuickScopePayload();
 
-      if (typeof window !== 'undefined') {
-        try { localStorage.setItem('prateeq_pending_scope', JSON.stringify(quickScopePayload)); } catch {}
-        document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(quickScopePayload))}; path=/; max-age=86400; SameSite=Lax;`;
-      }
+      persistPendingScope(quickScopePayload);
 
       try {
         await fetch('/api/client/intake-draft', {
@@ -1254,7 +1273,7 @@ export function useIntakeFormState(
       console.error('Quick fast-pass error:', err);
       setSubmitting(false);
     }
-  }, [selectedQuickServices.length, quickFormData.agreedToTerms, buildQuickScopePayload, getDashboardRedirectUrl]);
+  }, [selectedQuickServices.length, quickFormData.agreedToTerms, buildQuickScopePayload, persistPendingScope, getDashboardRedirectUrl]);
 
   const handleFastPass = useCallback(async () => {
     setSubmitAttempted(true);
@@ -1288,10 +1307,7 @@ export function useIntakeFormState(
     setSubmitting(true);
     try {
       const scopePayload = buildScopePayload();
-      if (typeof window !== 'undefined') {
-        try { localStorage.setItem('prateeq_pending_scope', JSON.stringify(scopePayload)); } catch {}
-        document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(scopePayload))}; path=/; max-age=86400; SameSite=Lax;`;
-      }
+      persistPendingScope(scopePayload);
 
       try {
         await fetch('/api/client/intake-draft', {
@@ -1309,7 +1325,7 @@ export function useIntakeFormState(
       console.error('Fast-pass error:', err);
       setSubmitting(false);
     }
-  }, [formData.agreedToTerms, formData.targetAudience, buildScopePayload, getDashboardRedirectUrl]);
+  }, [formData.agreedToTerms, formData.targetAudience, buildScopePayload, persistPendingScope, getDashboardRedirectUrl]);
 
   const validateStep1 = useCallback((): boolean => {
     if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
@@ -1370,10 +1386,7 @@ export function useIntakeFormState(
     try {
       const scopePayload = buildScopePayload();
 
-      if (typeof window !== 'undefined') {
-        try { localStorage.setItem('prateeq_pending_scope', JSON.stringify(scopePayload)); } catch {}
-        document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(scopePayload))}; path=/; max-age=86400; SameSite=Lax;`;
-      }
+      persistPendingScope(scopePayload);
 
       try {
         await fetch('/api/client/intake-draft', {
@@ -1404,7 +1417,9 @@ export function useIntakeFormState(
               ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
             },
             body: JSON.stringify({
-              clientEmail: user.email,
+              ...(trimmedAdminTargetEmail
+                ? { targetClientEmail: trimmedAdminTargetEmail }
+                : { clientEmail: user.email }),
               ...scopePayload,
             }),
           });
@@ -1468,7 +1483,7 @@ export function useIntakeFormState(
     } finally {
       setSubmitting(false);
     }
-  }, [formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload]);
+  }, [formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload, persistPendingScope, trimmedAdminTargetEmail]);
 
   const handleQuickSubmit = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
@@ -1505,10 +1520,7 @@ export function useIntakeFormState(
     try {
       const quickScopePayload = buildQuickScopePayload();
 
-      if (typeof window !== 'undefined') {
-        try { localStorage.setItem('prateeq_pending_scope', JSON.stringify(quickScopePayload)); } catch {}
-        document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(quickScopePayload))}; path=/; max-age=86400; SameSite=Lax;`;
-      }
+      persistPendingScope(quickScopePayload);
 
       try {
         await fetch('/api/client/intake-draft', {
@@ -1539,7 +1551,9 @@ export function useIntakeFormState(
               ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
             },
             body: JSON.stringify({
-              clientEmail: user.email,
+              ...(trimmedAdminTargetEmail
+                ? { targetClientEmail: trimmedAdminTargetEmail }
+                : { clientEmail: user.email }),
               ...quickScopePayload,
             }),
           });
@@ -1603,7 +1617,7 @@ export function useIntakeFormState(
     } finally {
       setSubmitting(false);
     }
-  }, [quickFormData, selectedQuickServices.length, currency, generatedScopeCode, user, executeRecaptcha, resumeData, buildQuickServiceData, buildQuickScopePayload, isNoir, getAccessToken]);
+  }, [quickFormData, selectedQuickServices.length, currency, generatedScopeCode, user, executeRecaptcha, resumeData, buildQuickServiceData, buildQuickScopePayload, persistPendingScope, isNoir, getAccessToken, trimmedAdminTargetEmail]);
 
   return {
     goals,

@@ -173,3 +173,35 @@ export async function signInWithMagicLink(email: string, redirectTo?: string) {
   return data;
 }
 
+/**
+ * Signs in an existing user using Email + Password.
+ */
+export async function signInWithPassword(email: string, password: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data, error } = await supabaseAuth.auth.signInWithPassword({
+    email: normalizedEmail,
+    password,
+  });
+
+  if (error) {
+    console.error('Password Sign-In Error:', error);
+    throw error;
+  }
+  return data;
+}
+
+/**
+ * Sets or updates the password for the currently signed-in user.
+ */
+export async function updatePassword(newPassword: string) {
+  const { data, error } = await supabaseAuth.auth.updateUser({
+    password: newPassword,
+  });
+
+  if (error) {
+    console.error('Update Password Error:', error);
+    throw error;
+  }
+  return data;
+}
+

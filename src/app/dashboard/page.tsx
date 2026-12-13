@@ -44,6 +44,7 @@ import { OnboardingChecklistWidget } from '@/components/ClientDashboard/Onboardi
 import { ProjectMessagesPanel } from '@/components/ClientDashboard/ProjectMessagesPanel';
 import { ProjectUpdatesPanel } from '@/components/ClientDashboard/ProjectUpdatesPanel';
 import { NotificationPreferencesPanel } from '@/components/ClientDashboard/NotificationPreferencesPanel';
+import { EmailAuthForm } from '@/components/auth/EmailAuthForm';
 import { useDashboardScopes } from '@/hooks/dashboard/useDashboardScopes';
 import { useDashboardInvoices } from '@/hooks/dashboard/useDashboardInvoices';
 import { pollUntil } from '@/lib/paymentPolling';
@@ -57,7 +58,7 @@ declare global {
 
 export default function ClientDashboardPage() {
   const router = useRouter();
-  const { user, loading, loginWithGoogle, getAccessToken } = useAuth();
+  const { user, loading, loginWithGoogle, updatePassword, getAccessToken } = useAuth();
   const { theme } = useTheme();
   const isNoir = theme === 'noir';
   const [liveResumeData, setLiveResumeData] = useState<ResumeData>(
@@ -174,6 +175,48 @@ export default function ClientDashboardPage() {
   const [authGateError, setAuthGateError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [cancellingScopeCode, setCancellingScopeCode] = useState<string | null>(null);
+  const [showPasswordSetup, setShowPasswordSetup] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('setup_password') === '1';
+  });
+  const [setupPasswordValue, setSetupPasswordValue] = useState('');
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  const clearSetupPasswordParam = () => {
+    setShowPasswordSetup(false);
+    setSetupPasswordValue('');
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('setup_password')) {
+          url.searchParams.delete('setup_password');
+          window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+        }
+      } catch {}
+    }
+  };
+
+  const handleSaveSetupPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (setupPasswordValue.length < 6) {
+      toast.error('Please choose a password with at least 6 characters.');
+      return;
+    }
+    if (!updatePassword) {
+      toast.error('Password updates are unavailable in this session.');
+      return;
+    }
+    setIsSavingPassword(true);
+    try {
+      await updatePassword(setupPasswordValue);
+      toast.success('Password saved! You can now sign in with Email + Password anytime.');
+      clearSetupPasswordParam();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save password.');
+    } finally {
+      setIsSavingPassword(false);
+    }
+  };
 
   const handleCancelSubscription = async (scopeCode: string) => {
     if (!confirm('Are you sure you want to cancel this recurring subscription?')) return;
@@ -1005,7 +1048,7 @@ export default function ClientDashboardPage() {
               </p>
             </div>
           ) : (
-            <p>Sign in with your verified Google account to view active project scopes, invoices, and sprint progress.</p>
+            <p>Sign in with Google, Email &amp; Password, or a Magic Link to view active project scopes, invoices, and sprint progress.</p>
           )}
           <button type="button" className={styles.googleSignInBtn} onClick={() => loginWithGoogle()}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -1028,10 +1071,8 @@ export default function ClientDashboardPage() {
             </svg>
             Sign in with Google
           </button>
+          <EmailAuthForm redirectTo="/dashboard" idPrefix="dashboard-gate" />
           <div className={styles.authLinksRow}>
-            <Link href="/login?redirect_to=/dashboard" className={styles.authSecondaryLink}>
-              Sign in with Email or Magic Link →
-            </Link>
             <Link href="/demo/dashboard" className={styles.authSecondaryLink}>
               Just looking? Explore the read-only sample workspace →
             </Link>
@@ -1152,6 +1193,45 @@ export default function ClientDashboardPage() {
           <ShieldCheck size={18} />
           <span>Authentication session expired or unauthorized. Please sign in again to save scope changes.</span>
         </div>
+      )}
+
+      {showPasswordSetup && (
+        <section className={styles.passwordSetupBanner} aria-label="Optional password setup">
+          <div className={styles.passwordSetupText}>
+            <strong>Set an optional workspace password</strong>
+            <span>
+              Next time you can sign in directly with Email &amp; Password alongside Google or Magic Link.
+            </span>
+          </div>
+          <form onSubmit={handleSaveSetupPassword} className={styles.passwordSetupForm}>
+            <input
+              type="password"
+              minLength={6}
+              required
+              aria-label="New workspace password"
+              placeholder="Choose a password (min 6 chars)"
+              value={setupPasswordValue}
+              onChange={(e) => setSetupPasswordValue(e.target.value)}
+              className={styles.passwordSetupInput}
+              disabled={isSavingPassword}
+            />
+            <button
+              type="submit"
+              className={styles.passwordSetupSubmit}
+              disabled={isSavingPassword || setupPasswordValue.length < 6}
+            >
+              {isSavingPassword ? 'Saving...' : 'Set Password'}
+            </button>
+            <button
+              type="button"
+              className={styles.passwordSetupDismiss}
+              onClick={clearSetupPasswordParam}
+              disabled={isSavingPassword}
+            >
+              Dismiss
+            </button>
+          </form>
+        </section>
       )}
 
       {activeScopesCount > 0 && (

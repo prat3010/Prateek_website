@@ -8,14 +8,15 @@
 
 .card {
   width: 100%;
-  background: var(--surface-card, #121216);
-  border: 1px solid var(--surface-hardware-border, rgba(255, 255, 255, 0.1));
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  max-width: 460px;
+  background: var(--surface-glass-card);
+  border: 1.5px solid var(--surface-glass-border);
+  box-shadow: var(--shadow-glass-lg);
   border-radius: var(--border-radius-xl, 16px);
-  padding: 2.5rem 2rem;
+  padding: 2.25rem 2rem;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 .header {
@@ -59,9 +60,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  background: var(--surface-card, #1e1e24);
+  background: var(--surface-card);
   color: var(--color-text);
-  border: 1px solid var(--border-accent, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--border-accent);
   border-radius: var(--border-radius-md, 8px);
   padding: 0.85rem 1.25rem;
   font-size: 0.95rem;
@@ -72,8 +73,8 @@
 }
 
 .googleBtn:hover:not(:disabled) {
-  background: var(--surface-secondary, #282832);
-  border-color: var(--pop-blue, #2563eb);
+  background: var(--surface-elevated);
+  border-color: var(--color-primary);
   transform: translateY(-1px);
 }
 
@@ -187,28 +188,28 @@
 }
 
 .errorBox {
-  background: rgba(255, 77, 77, 0.12);
-  border: 1px solid rgba(255, 77, 77, 0.4);
+  background: var(--badge-danger-bg);
+  border: 1px solid var(--badge-danger-border);
   border-radius: 8px;
   padding: 0.75rem 1rem;
   font-size: 0.85rem;
-  color: #ff6b6b;
+  color: var(--badge-danger-text);
   text-align: center;
 }
 
 .footer {
   text-align: center;
   font-size: 0.8rem;
-  color: var(--color-text-muted, #777);
+  color: var(--color-text-muted);
   display: flex;
   justify-content: center;
   gap: 1.25rem;
-  border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--surface-glass-border);
   padding-top: 1rem;
 }
 
 .footer a {
-  color: var(--color-link, #38bdf8);
+  color: var(--badge-active-text);
   text-decoration: none;
   transition: opacity 0.2s;
 }

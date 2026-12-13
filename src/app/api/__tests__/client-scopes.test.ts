@@ -559,4 +559,83 @@ describe('POST /api/client/save-scope first-save wiring', () => {
       { onConflict: 'scope_id' }
     );
   });
+
+  it('allows admin to create a new scope under normalized targetClientEmail, while rejecting invalid emails and ignoring targetClientEmail for non-admins or existing scopes', async () => {
+    mocks.state.existingOrder = false;
+    mocks.state.lockedExistingScope = null;
+
+    const badReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-ALLOT-BAD',
+        companyName: 'Bad Co',
+        targetClientEmail: 'invalid-email',
+      }),
+    });
+    const badRes = await POST(badReq);
+    expect(badRes.status).toBe(400);
+
+    const adminNewReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-ALLOT-NEW',
+        companyName: 'Target Client Co',
+        targetClientEmail: '  Founder@Target.io  ',
+      }),
+    });
+    const adminNewRes = await POST(adminNewReq);
+    expect(adminNewRes.status).toBe(200);
+
+    const scopeInsert = mocks.insertFn.mock.calls.find(
+      (call) => call[0]?.scope_code === 'SCOPE-ALLOT-NEW'
+    )?.[0];
+    expect(scopeInsert?.client_email).toBe('founder@target.io');
+
+    // Non-admin passing targetClientEmail must stay pinned to verified sessionEmail
+    vi.clearAllMocks();
+    const clientReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authorizedHeaders },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-NONADMIN-NEW',
+        companyName: 'Spoof Co',
+        targetClientEmail: 'victim@target.io',
+      }),
+    });
+    const clientRes = await POST(clientReq);
+    expect(clientRes.status).toBe(200);
+    const clientInsert = mocks.insertFn.mock.calls.find(
+      (call) => call[0]?.scope_code === 'SCOPE-NONADMIN-NEW'
+    )?.[0];
+    expect(clientInsert?.client_email).toBe('client@example.com');
+
+    // Existing scope ignores targetClientEmail
+    vi.clearAllMocks();
+    mocks.state.lockedExistingScope = {
+      id: 'scope-existing',
+      scope_code: 'SCOPE-EXIST-1',
+      client_email: 'owner@existing.io',
+      company_name: 'Existing Co',
+      base_engine: 'Full-Stack Web Engine',
+      features: [],
+      deposit_paid: false,
+    };
+    const existingReq = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-EXIST-1',
+        companyName: 'Existing Co',
+        targetClientEmail: 'other@new.io',
+      }),
+    });
+    const existingRes = await POST(existingReq);
+    expect(existingRes.status).toBe(200);
+    const existingUpdate = mocks.updateFn.mock.calls.find(
+      (call) => call[0]?.scope_code === 'SCOPE-EXIST-1'
+    )?.[0];
+    expect(existingUpdate?.client_email).toBe('owner@existing.io');
+  });
 });

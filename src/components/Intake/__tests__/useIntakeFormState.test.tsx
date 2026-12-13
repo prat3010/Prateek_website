@@ -22,6 +22,13 @@ vi.mock('@/context/AuthContext', () => ({
 
 vi.mock('@/lib/auth', () => ({
   signInWithGoogle: vi.fn(),
+  isAdminEmail: (email?: string | null) =>
+    Boolean(
+      email &&
+        ['3010prateeksharma@gmail.com', 'prateeqsharma@gmail.com'].includes(
+          email.toLowerCase().trim()
+        )
+    ),
 }));
 
 vi.mock('canvas-confetti', () => ({
@@ -935,6 +942,76 @@ describe('useIntakeFormState - applyBlueprint', () => {
       });
       expect(result.current.currency).toBe('USD');
       expect(result.current.appliedPromo).toBeNull();
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('skips and clears prateeq_pending_scope and sends targetClientEmail instead of admin user.email when admin sets targetClientEmail', async () => {
+    const originalFetch = global.fetch;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => {
+          store[key] = String(val);
+        }),
+        removeItem: vi.fn((key: string) => {
+          delete store[key];
+        }),
+        clear: vi.fn(() => {
+          for (const k of Object.keys(store)) delete store[k];
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ success: true }), { status: 200 })
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const adminUser = {
+      id: 'admin-1',
+      email: 'prateeqsharma@gmail.com',
+      user_metadata: { full_name: 'Prateek' },
+    } as unknown as User;
+
+    try {
+      store['prateeq_pending_scope'] = JSON.stringify({ stale: true });
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, adminUser, false)
+      );
+
+      act(() => {
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetAudience: 'B2B Founders',
+          agreedToTerms: true,
+          targetClientEmail: '  Client@Acme.io ',
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(store['prateeq_pending_scope']).toBeUndefined();
+      const saveScopeCall = fetchMock.mock.calls.find(([url]) => url === '/api/client/save-scope');
+      expect(saveScopeCall).toBeDefined();
+      const body = JSON.parse(String(saveScopeCall?.[1]?.body || '{}')) as Record<string, unknown>;
+      expect(body.targetClientEmail).toBe('client@acme.io');
+      expect(body.clientEmail).toBeUndefined();
     } finally {
       if (prevDescriptor) {
         Object.defineProperty(globalThis, 'localStorage', prevDescriptor);

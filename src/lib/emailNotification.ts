@@ -2245,3 +2245,100 @@ export async function sendClientQaRevisionUpdatedNotification(
     return false;
   }
 }
+
+export interface ClientScopeAllotmentEmailParams {
+  clientEmail: string;
+  companyName: string;
+  scopeCode: string;
+  baseEngineTitle?: string;
+  totalCostINR?: number;
+  totalCostUSD?: number;
+  currency?: string;
+  validUntil?: string | null;
+  stagingUrl?: string;
+  productionUrl?: string;
+  inviteUrl: string;
+}
+
+/**
+ * Sends a branded scope allotment invite with a scanner-safe /auth/confirm CTA
+ * and optional staging/demo preview link.
+ */
+export async function sendClientScopeAllotmentNotification(
+  params: ClientScopeAllotmentEmailParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const companyEscaped = escapeHtml(params.companyName || 'Your Project');
+  const codeEscaped = escapeHtml(params.scopeCode);
+  const engineEscaped = escapeHtml(params.baseEngineTitle || 'Custom Architecture');
+  const curr: Currency = params.currency === 'USD' ? 'USD' : 'INR';
+  const amountVal = curr === 'USD' ? Number(params.totalCostUSD || 0) : Number(params.totalCostINR || 0);
+  const amountStr = amountVal > 0 ? formatMoney(amountVal, curr) : '';
+  const validUntilStr = params.validUntil
+    ? new Date(params.validUntil).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : '';
+  const safeInviteUrl = sanitizeUrl(params.inviteUrl);
+  const safeStagingUrl = params.stagingUrl ? sanitizeUrl(params.stagingUrl) : '';
+  const safeProdUrl = params.productionUrl ? sanitizeUrl(params.productionUrl) : '';
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.clientEmail,
+      replyTo: sellerData.email,
+      subject: `Your Project Scope is Ready — ${params.companyName} (#${params.scopeCode})`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; margin: 0;">
+            <div style="max-width: 580px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);">
+              <div style="display: inline-block; background: rgba(56, 189, 248, 0.12); border: 1px solid #38bdf8; color: #38bdf8; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 12px;">
+                WORKSPACE INVITATION
+              </div>
+              <h2 style="color: #f8fafc; margin-top: 0; font-size: 22px; font-weight: 700;">Your Project Workspace is Ready</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                Your custom architecture scope for <strong>${companyEscaped}</strong> has been prepared and allotted to your email. Review deliverables, milestones, and ownership terms asynchronously with zero calls required.
+              </p>
+
+              <div style="background: #0f172a; border-radius: 8px; padding: 18px; margin: 20px 0; border: 1px solid #334155;">
+                <p style="margin: 4px 0;"><strong>Scope Reference:</strong> <span style="color: #38bdf8; font-weight: 700;">#${codeEscaped}</span></p>
+                <p style="margin: 4px 0;"><strong>Architecture:</strong> ${engineEscaped}</p>
+                ${amountStr ? `<p style="margin: 4px 0;"><strong>Quoted Investment:</strong> ${escapeHtml(amountStr)}</p>` : ''}
+                ${validUntilStr ? `<p style="margin: 4px 0;"><strong>Quote Valid Until:</strong> ${escapeHtml(validUntilStr)}</p>` : ''}
+                ${safeStagingUrl && safeStagingUrl !== '#' ? `<p style="margin: 8px 0 4px;"><strong>Demo / Staging Preview:</strong> <a href="${safeStagingUrl}" style="color: #38bdf8; text-decoration: underline;" target="_blank" rel="noopener">${safeStagingUrl}</a></p>` : ''}
+                ${safeProdUrl && safeProdUrl !== '#' ? `<p style="margin: 4px 0;"><strong>Live Preview:</strong> <a href="${safeProdUrl}" style="color: #10b981; text-decoration: underline;" target="_blank" rel="noopener">${safeProdUrl}</a></p>` : ''}
+              </div>
+
+              <div style="text-align: center; margin: 26px 0 12px;">
+                <a href="${safeInviteUrl}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 12px 24px; font-weight: 700; border-radius: 8px; text-decoration: none; font-size: 14px;">
+                  Access Dashboard &amp; Set Password &rarr;
+                </a>
+              </div>
+
+              <p style="color: #94a3b8; font-size: 12px; line-height: 1.5; text-align: center; margin-top: 16px;">
+                100% client-owned domain, code repository, and cloud accounts from Day 1.
+              </p>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    if (error) {
+      console.warn('sendClientScopeAllotmentNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientScopeAllotmentNotification exception:', err);
+    return false;
+  }
+}

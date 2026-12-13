@@ -35,6 +35,10 @@ export function ClientsLedgerTab(props: any) {
     setDeliverableEdits,
     ownershipEdits,
     setOwnershipEdits,
+    allotEdits = {},
+    setAllotEdits,
+    allottingScopeCode = null,
+    handleAllotScope,
     qaRevisions = {},
     qaLoadingScopeCode = null,
     qaSavingId = null,
@@ -92,6 +96,18 @@ export function ClientsLedgerTab(props: any) {
                       ...prev,
                       [c.scope_code]: { ...currentOwnership, ...patch },
                     }));
+                  const currentAllot = allotEdits[c.scope_code] || {
+                    targetEmail: '',
+                    validUntil: typeof c.valid_until === 'string' ? c.valid_until.slice(0, 10) : '',
+                  };
+                  const isSignedOrPaidForAllot = Boolean(
+                    c.signed_at ||
+                      (c.sow_hash && String(c.sow_hash).trim()) ||
+                      c.deposit_paid ||
+                      c.beta_paid ||
+                      c.balance_paid
+                  );
+                  const isAllotting = allottingScopeCode === c.scope_code;
 
                   return (
                     <div key={c.id || c.scope_code} className={styles.card}>
@@ -135,6 +151,65 @@ export function ClientsLedgerTab(props: any) {
                       <div className={styles.emailBadge}>
                         <Mail size={14} /> {c.client_email || c.email || 'No email'}
                         {(c.client_phone || c.phone) ? ` • ${c.client_phone || c.phone}` : ''}
+                      </div>
+
+                      {/* Allot / Send Invite Inline Form */}
+                      <div className={styles.allotBox}>
+                        <div className={styles.allotHeaderRow}>
+                          <span className={styles.allotTitle}>Allot / Send Invite</span>
+                          {isSignedOrPaidForAllot && (
+                            <span className={styles.ownershipHint}>
+                              Locked (signed/paid scopes cannot be re-allotted)
+                            </span>
+                          )}
+                        </div>
+                        <div className={styles.allotGrid}>
+                          <label className={styles.ownershipField}>
+                            Allot target email
+                            <input
+                              type="email"
+                              className={styles.ownershipInput}
+                              placeholder="client@company.com"
+                              disabled={isSignedOrPaidForAllot || isAllotting}
+                              value={currentAllot.targetEmail}
+                              onChange={e =>
+                                setAllotEdits?.((prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
+                                  ...prev,
+                                  [c.scope_code]: { ...currentAllot, targetEmail: e.target.value },
+                                }))
+                              }
+                            />
+                          </label>
+                          <label className={styles.ownershipField}>
+                            Allotment valid until (optional)
+                            <input
+                              type="date"
+                              className={styles.ownershipInput}
+                              disabled={isSignedOrPaidForAllot || isAllotting}
+                              value={currentAllot.validUntil}
+                              onChange={e =>
+                                setAllotEdits?.((prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
+                                  ...prev,
+                                  [c.scope_code]: { ...currentAllot, validUntil: e.target.value },
+                                }))
+                              }
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className={styles.secondaryBtn}
+                            disabled={
+                              isSignedOrPaidForAllot ||
+                              isAllotting ||
+                              !currentAllot.targetEmail.trim() ||
+                              !handleAllotScope
+                            }
+                            onClick={() => handleAllotScope?.(c)}
+                          >
+                            <Mail size={14} aria-hidden="true" />
+                            <span>{isAllotting ? 'Allotting...' : 'Allot / Send Invite'}</span>
+                          </button>
+                        </div>
                       </div>
 
                       {/* Financial Milestones Override */}

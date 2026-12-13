@@ -149,6 +149,10 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
         setDeliverableEdits={vi.fn()}
         ownershipEdits={{}}
         setOwnershipEdits={vi.fn()}
+        allotEdits={{}}
+        setAllotEdits={vi.fn()}
+        allottingScopeCode={null}
+        handleAllotScope={vi.fn()}
         qaRevisions={{}}
         setQaRevisions={vi.fn()}
         qaLoadingScopeCode={null}
@@ -189,6 +193,10 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
           setDeliverableEdits={vi.fn()}
           ownershipEdits={edits}
           setOwnershipEdits={setEdits}
+          allotEdits={{}}
+          setAllotEdits={vi.fn()}
+          allottingScopeCode={null}
+          handleAllotScope={vi.fn()}
           qaRevisions={{}}
           setQaRevisions={vi.fn()}
           qaLoadingScopeCode={null}
@@ -272,6 +280,10 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
           setDeliverableEdits={vi.fn()}
           ownershipEdits={edits}
           setOwnershipEdits={setEdits}
+          allotEdits={{}}
+          setAllotEdits={vi.fn()}
+          allottingScopeCode={null}
+          handleAllotScope={vi.fn()}
           qaRevisions={{
             'SCOPE-QA-1': [
               {
@@ -321,6 +333,70 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
       'rev-admin-1',
       'fixed',
       'Fixed padding in grid'
+    );
+  });
+
+  it('renders Allot / Send Invite inline form and triggers handleAllotScope for draft scopes', () => {
+    const handleAllotScope = vi.fn();
+    function AllotHarness() {
+      const [allotEdits, setAllotEdits] = React.useState<
+        Record<string, { targetEmail: string; validUntil: string }>
+      >({});
+      return (
+        <ClientsLedgerTab
+          fetchClientScopes={vi.fn()}
+          clients={[
+            {
+              id: 'scope-draft-1',
+              scope_code: 'SCOPE-DRAFT-1',
+              company_name: 'Draft Startup',
+              currency: 'USD',
+              total_cost_usd: 2500,
+              deposit_paid: false,
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ]}
+          allInvoices={[]}
+          stageEdits={{}}
+          setStageEdits={vi.fn()}
+          paymentEdits={{}}
+          setPaymentEdits={vi.fn()}
+          maintenanceEdits={{}}
+          setMaintenanceEdits={vi.fn()}
+          deliverableEdits={{}}
+          setDeliverableEdits={vi.fn()}
+          ownershipEdits={{}}
+          setOwnershipEdits={vi.fn()}
+          allotEdits={allotEdits}
+          setAllotEdits={setAllotEdits}
+          allottingScopeCode={null}
+          handleAllotScope={handleAllotScope}
+          qaRevisions={{}}
+          setQaRevisions={vi.fn()}
+          qaLoadingScopeCode={null}
+          qaSavingId={null}
+          fetchQaRevisions={vi.fn()}
+          handleUpdateQaRevision={vi.fn()}
+          savingScopeCode={null}
+          handleSaveScopeAdmin={vi.fn()}
+          actionLoadingCoId={null}
+          handleChangeOrderAction={vi.fn()}
+        />
+      );
+    }
+
+    render(<AllotHarness />);
+
+    fireEvent.change(screen.getByLabelText(/Allot target email/i), {
+      target: { value: 'founder@draft.io' },
+    });
+    fireEvent.change(screen.getByLabelText(/Allotment valid until/i), {
+      target: { value: '2027-02-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Allot \/ Send Invite/i }));
+
+    expect(handleAllotScope).toHaveBeenCalledWith(
+      expect.objectContaining({ scope_code: 'SCOPE-DRAFT-1' })
     );
   });
 

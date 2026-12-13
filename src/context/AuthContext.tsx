@@ -2,7 +2,15 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
-import { supabaseAuth, signInWithGoogle, signInWithMagicLink, signOut, universalStorage } from '@/lib/auth';
+import {
+  supabaseAuth,
+  signInWithGoogle,
+  signInWithMagicLink,
+  signInWithPassword,
+  updatePassword,
+  signOut,
+  universalStorage,
+} from '@/lib/auth';
 import { toast } from 'sonner';
 
 interface AuthContextType {
@@ -11,6 +19,8 @@ interface AuthContextType {
   loading: boolean;
   loginWithGoogle: (redirectTo?: string) => Promise<void>;
   loginWithMagicLink: (email: string, redirectTo?: string) => Promise<void>;
+  loginWithPassword?: (email: string, password: string) => Promise<void>;
+  updatePassword?: (newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   getAccessToken: () => Promise<string | null>;
 }
@@ -21,6 +31,8 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   loginWithGoogle: async () => {},
   loginWithMagicLink: async () => {},
+  loginWithPassword: async () => {},
+  updatePassword: async () => {},
   logout: async () => {},
   getAccessToken: async () => null,
 });
@@ -240,6 +252,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const handleLoginWithPassword = async (email: string, password: string) => {
+    setLoading(true);
+    try {
+      const data = await signInWithPassword(email, password);
+      if (data.session?.user) {
+        setSession(data.session);
+        setUser(data.session.user);
+        universalStorage.setItem('prateeq_active_user', JSON.stringify(data.session.user));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdatePassword = async (newPassword: string) => {
+    const data = await updatePassword(newPassword);
+    if (data.user) {
+      setUser(data.user);
+      universalStorage.setItem('prateeq_active_user', JSON.stringify(data.user));
+    }
+  };
+
   const handleLogout = async () => {
     await signOut().catch(() => {});
     universalStorage.removeItem('prateeq_active_user');
@@ -285,6 +319,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         loginWithGoogle: handleLoginWithGoogle,
         loginWithMagicLink: handleLoginWithMagicLink,
+        loginWithPassword: handleLoginWithPassword,
+        updatePassword: handleUpdatePassword,
         logout: handleLogout,
         getAccessToken,
       }}

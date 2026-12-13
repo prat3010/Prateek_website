@@ -117,6 +117,8 @@ export interface ClientRecord {
   service_registry?: Array<Record<string, unknown>>;
   handover_pack?: HandoverPack;
   valid_until?: string | null;
+  signed_at?: string | null;
+  sow_hash?: string | null;
   blocker_status?: Record<string, unknown>;
   deliverables?: {
     staging_url?: string;
@@ -295,6 +297,10 @@ export default function AdminControlCenter() {
     Record<string, { staging_url: string; production_url: string; github_repo: string; figma_url: string }>
   >({});
   const [ownershipEdits, setOwnershipEdits] = useState<Record<string, OwnershipEditState>>({});
+  const [allotEdits, setAllotEdits] = useState<
+    Record<string, { targetEmail: string; validUntil: string }>
+  >({});
+  const [allottingScopeCode, setAllottingScopeCode] = useState<string | null>(null);
   const [qaRevisions, setQaRevisions] = useState<Record<string, QaRevisionEntity[]>>({});
   const [qaLoadingScopeCode, setQaLoadingScopeCode] = useState<string | null>(null);
   const [qaSavingId, setQaSavingId] = useState<string | null>(null);
@@ -442,6 +448,60 @@ export default function AdminControlCenter() {
       setActionMessage({ text: 'Network error updating client scope.', isError: true });
     } finally {
       setSavingScopeCode(null);
+    }
+  };
+
+  const handleAllotScope = async (scope: ClientRecord) => {
+    const draft = allotEdits[scope.scope_code] || {
+      targetEmail: '',
+      validUntil: typeof scope.valid_until === 'string' ? scope.valid_until.slice(0, 10) : '',
+    };
+    const targetEmail = draft.targetEmail.trim().toLowerCase();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setActionMessage({ text: 'Enter a valid client email address before allotting.', isError: true });
+      return;
+    }
+
+    setAllottingScopeCode(scope.scope_code);
+    try {
+      const token = await getAccessToken();
+      const validUntil = draft.validUntil.trim();
+      const res = await fetch('/api/admin/allot-scope', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          scopeCode: scope.scope_code,
+          targetEmail,
+          ...(validUntil ? { validUntil } : {}),
+          sendInvite: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setAllotEdits((prev) => {
+          const next = { ...prev };
+          delete next[scope.scope_code];
+          return next;
+        });
+        setActionMessage({
+          text: data.inviteSent
+            ? `Allotted Scope #${scope.scope_code} to ${targetEmail} and sent invite email!`
+            : `Allotted Scope #${scope.scope_code} to ${targetEmail} (email invite skipped/not configured).`,
+        });
+        await fetchClientScopes();
+      } else {
+        setActionMessage({
+          text: data.error || 'Failed to allot scope to client.',
+          isError: true,
+        });
+      }
+    } catch {
+      setActionMessage({ text: 'Network error allotting scope.', isError: true });
+    } finally {
+      setAllottingScopeCode(null);
     }
   };
 
@@ -1072,7 +1132,7 @@ export default function AdminControlCenter() {
 
         {activeTab === 'clients' && (
           <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
-            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, qaRevisions, setQaRevisions, qaLoadingScopeCode, qaSavingId, fetchQaRevisions, handleUpdateQaRevision, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, allotEdits, setAllotEdits, allottingScopeCode, handleAllotScope, qaRevisions, setQaRevisions, qaLoadingScopeCode, qaSavingId, fetchQaRevisions, handleUpdateQaRevision, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
           </div>
         )}
 

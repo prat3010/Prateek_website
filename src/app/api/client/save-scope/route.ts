@@ -69,7 +69,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 });
     }
 
-    const clientEmail = (isAdmin && existingScope?.client_email) ? existingScope.client_email : sessionEmail;
+    const clientEmail =
+      isAdmin && !existingScope && payload.targetClientEmail
+        ? payload.targetClientEmail.trim().toLowerCase()
+        : isAdmin && existingScope?.client_email
+          ? existingScope.client_email
+          : sessionEmail;
 
     // 1. Ensure Client Profile entity exists in `clients`
     let clientId: string | undefined;
