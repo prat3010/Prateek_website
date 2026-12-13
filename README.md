@@ -21,7 +21,7 @@ A highly interactive, storyteller-driven personal portfolio website designed wit
 | `/` | Home page — all portfolio sections (hero, about, skills, projects, resume, blog, contact) |
 | `/terminal` | Interactive diagnostics terminal console (supports commands like `git-info`, `qrcode`, `projects`, `system`, `analytics`) |
 | `/scoping` | Project Scoping Lab & Instant Quote wizard page (deep-linkable via `?engine=landing\|multipage\|saas` or `?goal=<archetype id>`) |
-| `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, milestone progress tracker, invoice ledger, project messages, project file uploads, PDF proposal exporter, and direct scope confirmation CTA) |
+| `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, zero-secret onboarding checklist, milestone progress tracker, invoice ledger, project messages, project file uploads, PDF proposal exporter, and direct scope confirmation CTA) |
 | `/admin` | Master Admin Control Center (Google OAuth auth gate, Autonomous Outreach queue, client scopes & ledgers, signed-up accounts, project messages, promo codes) |
 | `/analytics` | Visitor analytics dashboard |
 | `/rag` | Retriever AI SaaS Product Landing Page — Hero, live mini-RAG sandbox, feature grid, 1-line embed snippet, and dynamic Geo-IP pricing (INR vs. USD) |

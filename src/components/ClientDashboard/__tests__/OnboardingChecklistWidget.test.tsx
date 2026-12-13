@@ -49,4 +49,46 @@ describe('OnboardingChecklistWidget', () => {
     expect(kickoffCheckbox.checked).toBe(true);
     expect(screen.getByText(/1 of \d+ Items Completed/i)).toBeDefined();
   });
+
+  it('collects ownership details through plain text inputs with a collaborator-first security note', () => {
+    const scope: ClientScope = {
+      id: 'scope-ownership',
+      scope_code: 'SCOPE-OWNERSHIP',
+      client_email: 'client@example.com',
+      company_name: 'Acme',
+      base_engine: 'High-Converting Landing Page Engine',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 100000,
+      total_cost_usd: 1200,
+      currency: 'INR',
+      timeline: 'Standard Turnaround',
+      status: 'Draft Proposal',
+      deposit_paid: false,
+      created_at: '2026-12-01T00:00:00.000Z',
+      onboarding_checklist: {},
+    };
+
+    render(
+      <OnboardingChecklistWidget
+        scopes={[scope]}
+        activeScope={scope}
+        onUpdateScope={vi.fn()}
+      />
+    );
+
+    const dnsInput = screen.getByLabelText(
+      /Domain Name & Purchase \/ Registrar Details reference/i
+    ) as HTMLInputElement;
+    const ownershipInput = screen.getByLabelText(
+      /Service Ownership Email & Collaborator Access reference/i
+    ) as HTMLInputElement;
+
+    expect(dnsInput.type).toBe('text');
+    expect(ownershipInput.type).toBe('text');
+    expect(screen.queryByText(/encrypted at rest/i)).toBeNull();
+    expect(screen.queryByText(/show secret/i)).toBeNull();
+    expect(screen.getAllByText(/Security rule: Never paste raw API keys or passwords/i).length).toBeGreaterThan(0);
+  });
 });

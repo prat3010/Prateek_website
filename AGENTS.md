@@ -117,7 +117,7 @@ The project uses the following environment variables (stored in `.env.local` loc
 - `src/lib/clientOrder.ts` handles client change order processing logic.
 - `src/lib/emailNotification.ts` provides email notification templates for Resend.
 - `src/lib/invoicing.ts` contains invoice generation and Razorpay payment utilities.
-- `src/lib/onboardingChecklist.ts` manages the async-first client onboarding workflow: mandatory non-payment items (including the Async Kickoff Brief) drive completion, while financial milestones remain webhook-controlled.
+- `src/lib/onboardingChecklist.ts` manages the async-first client onboarding workflow: mandatory non-payment items (including the Async Kickoff Brief, domain/registrar details, and service-ownership email) drive completion, while financial milestones remain webhook-controlled. Credential items are collaborator-first — they request invites, Project Files uploads, or 1Password/Doppler links, never raw API keys, passwords, or DB connection strings.
 - `src/lib/pathfindingAlgorithms.ts` implements pathfinding algorithms for the terminal pathfinder game.
 - `src/lib/rag-types.ts` defines shared TypeScript interfaces for RAG components (`SearchResult`, `DocumentMeta`, etc.).
 - `src/lib/security.ts` provides security primitives and validation utilities.

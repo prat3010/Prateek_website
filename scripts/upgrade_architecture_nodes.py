@@ -88,6 +88,16 @@ def get_node_invariants_and_blast(nid: str):
         test_suites = ["src/app/api/__tests__/messages.test.ts"]
         runbook = "docs/runbooks/RUNBOOK_DATABASE_MIGRATION.md"
 
+    elif nid == "API_client_get_scopes":
+        blast_radius = "medium"
+        invariants = [
+            "Client identity MUST come from the verified Bearer session, never from request parameters.",
+            "The response MUST NOT include project_deliverables.environment_variables; select explicit deliverable columns.",
+            "The client_email filter MUST keep results scoped to the verified email unless the caller is an admin."
+        ]
+        test_suites = ["src/app/api/__tests__/client-scopes.test.ts"]
+        runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
+
     elif nid == "API_client_qa_revisions":
         blast_radius = "high"
         invariants = [
@@ -145,6 +155,20 @@ def get_node_invariants_and_blast(nid: str):
         test_suites = ["src/lib/__tests__/security.test.ts"]
         runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
         
+    elif nid == "Lib_onboardingChecklist":
+        blast_radius = "medium"
+        invariants = [
+            "dns_access and hosting_credentials MUST be emitted for every project scope; hosting-ownership intent is never re-asked.",
+            "Credential items MUST ask for collaborator invites or 1Password/Doppler links; raw API keys, passwords, and connection strings are never requested.",
+            "project_deliverables.environment_variables is never returned to clients; handover_pack.env_var_names is the only names-only store.",
+            "Mandatory ownership items intentionally lower legacy readiness; do not special-case previously complete rows."
+        ]
+        test_suites = [
+            "src/lib/__tests__/onboardingChecklist.test.ts",
+            "src/components/ClientDashboard/__tests__/OnboardingChecklistWidget.test.tsx"
+        ]
+        runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
+
     elif any(k in nid.lower() for k in ["pricing", "scoping", "cart", "predeposit", "sow"]):
         blast_radius = "high"
         invariants = [

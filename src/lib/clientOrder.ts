@@ -239,7 +239,8 @@ export interface DeliverableEntity {
   github_repo?: string;
   figma_url?: string;
   signoff_pdf_url?: string;
-  environment_variables?: Record<string, string>;
+  // environment_variables is intentionally excluded: names live in
+  // client_scopes.handover_pack.env_var_names and values are never returned.
   created_at: string;
 }
 

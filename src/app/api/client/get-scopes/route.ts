@@ -39,8 +39,13 @@ export async function GET(req: Request) {
         try {
           const scopeIds = scopesList.map((s) => s.id).filter(Boolean);
           if (scopeIds.length > 0) {
-            // 1. Deliverables
-            const delivSelect = supabase.from('project_deliverables').select('*');
+            // 1. Deliverables. Never select environment_variables: legacy values are
+            // scrubbed and must not reach the client response.
+            const delivSelect = supabase
+              .from('project_deliverables')
+              .select(
+                'id, scope_id, staging_url, production_url, github_repo, figma_url, signoff_pdf_url, created_at'
+              );
             if (typeof (delivSelect as unknown as { in?: unknown }).in === 'function') {
               const { data: delivRows } = await (
                 delivSelect as unknown as {

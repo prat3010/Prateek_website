@@ -26,6 +26,11 @@ const baseScope: ClientScope = {
   onboarding_checklist: {},
 };
 
+const completedOwnershipItems = {
+  dns_access: 'Own acme.com on Cloudflare',
+  hosting_credentials: 'ops@acme.com',
+};
+
 describe('generateOnboardingChecklist', () => {
   it('asks for an async kickoff brief instead of a call', () => {
     const items = generateOnboardingChecklist(baseScope);
@@ -44,6 +49,61 @@ describe('generateOnboardingChecklist', () => {
     expect(stakeholder?.description.toLowerCase()).not.toContain('phone');
     expect(stakeholder?.placeholder?.toLowerCase()).not.toContain('phone');
   });
+
+  it('always emits the domain and service ownership items for every project type', () => {
+    const landingPage: ClientScope = {
+      ...baseScope,
+      base_engine: 'High-Converting Landing Page Engine',
+      features: [],
+    };
+
+    for (const scope of [baseScope, landingPage]) {
+      const items = generateOnboardingChecklist(scope);
+      const dns = items.find((item) => item.id === 'dns_access');
+      const hosting = items.find((item) => item.id === 'hosting_credentials');
+
+      expect(dns).toMatchObject({
+        title: 'Domain Name & Purchase / Registrar Details',
+        category: 'technical',
+        isMandatory: true,
+        inputType: 'text',
+      });
+      expect(dns?.description).toContain('registrar');
+      expect(hosting).toMatchObject({
+        title: 'Service Ownership Email & Collaborator Access',
+        category: 'technical',
+        isMandatory: true,
+        inputType: 'text',
+      });
+      expect(hosting?.description).toContain('We set everything up under your email from Day 1');
+    }
+  });
+
+  it('uses collaborator-first copy instead of raw secret textboxes', () => {
+    const credentialScope: ClientScope = {
+      ...baseScope,
+      features: ['RAG Chatbot', 'Payments', 'OAuth Login', 'Legacy Database Migration'],
+    };
+    const items = generateOnboardingChecklist(credentialScope);
+
+    const ai = items.find((item) => item.id === 'ai_credentials');
+    expect(ai?.title).toBe('Knowledge Base Docs & LLM Access Preference');
+    expect(ai?.description).toContain('1Password/Doppler');
+    expect(ai?.placeholder).not.toMatch(/paste .*key/i);
+
+    const payment = items.find((item) => item.id === 'payment_credentials');
+    expect(payment?.title).toBe('Merchant Account Collaborator Invite (Stripe / Razorpay)');
+    expect(payment?.description).toContain('team/developer member');
+
+    const oauth = items.find((item) => item.id === 'oauth_credentials');
+    expect(oauth?.title).toBe('Social Login Setup (Google / GitHub) — Integration Phase');
+    expect(oauth?.isMandatory).toBe(false);
+    expect(oauth?.placeholder).not.toContain('Client ID & Secret');
+
+    const legacy = items.find((item) => item.id === 'legacy_migration_data');
+    expect(legacy?.description).toContain('Drive/1Password');
+    expect(legacy?.description).toContain('Never paste raw DB connection strings');
+  });
 });
 
 describe('isOnboardingChecklistComplete', () => {
@@ -51,6 +111,7 @@ describe('isOnboardingChecklistComplete', () => {
     const partial: ClientScope = {
       ...baseScope,
       onboarding_checklist: {
+        ...completedOwnershipItems,
         brand_palette: 'Brand kit: https://example.com/brand',
         stakeholder_contact: 'Dana <dana@example.com>',
       },
@@ -71,12 +132,34 @@ describe('isOnboardingChecklistComplete', () => {
     const legacy: ClientScope = {
       ...baseScope,
       onboarding_checklist: {
+        ...completedOwnershipItems,
         brand_palette: 'Brand kit: https://example.com/brand',
         stakeholder_contact: 'Dana <dana@example.com>',
         kickoff_call: true,
       },
     };
     expect(isOnboardingChecklistComplete(legacy)).toBe(true);
+  });
+
+  it('intentionally drops previously complete scopes until the new ownership items are filled', () => {
+    const legacyComplete: ClientScope = {
+      ...baseScope,
+      onboarding_checklist: {
+        brand_palette: 'Brand kit: https://example.com/brand',
+        stakeholder_contact: 'Dana <dana@example.com>',
+        async_kickoff_brief: 'https://loom.com/share/abc',
+      },
+    };
+    expect(isOnboardingChecklistComplete(legacyComplete)).toBe(false);
+
+    const withOwnership: ClientScope = {
+      ...legacyComplete,
+      onboarding_checklist: {
+        ...legacyComplete.onboarding_checklist,
+        ...completedOwnershipItems,
+      },
+    };
+    expect(isOnboardingChecklistComplete(withOwnership)).toBe(true);
   });
 });
 
@@ -93,6 +176,16 @@ describe('calcOnboardingReadiness & isChecklistItemCompleted', () => {
 
     expect(withLegacyKickoff.completed).toBe(withoutKickoff.completed + 1);
     expect(isChecklistItemCompleted('async_kickoff_brief', legacy.onboarding_checklist)).toBe(true);
+  });
+
+  it('counts the always-on domain and service ownership items toward readiness', () => {
+    const withoutOwnership = calcOnboardingReadiness(baseScope);
+    const withOwnership = calcOnboardingReadiness({
+      ...baseScope,
+      onboarding_checklist: completedOwnershipItems,
+    });
+
+    expect(withOwnership.completed).toBe(withoutOwnership.completed + 2);
   });
 
   it('respects explicit false on async_kickoff_brief even if legacy kickoff_call is true', () => {

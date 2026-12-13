@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserCheck, Save, CheckCircle2, Lock, Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { UserCheck, Save, CheckCircle2, Lock, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   generateOnboardingChecklist,
@@ -31,7 +31,6 @@ export function OnboardingChecklistWidget({
   const [companyInputs, setCompanyInputs] = useState<Record<string, string>>({});
   const [phoneInputs, setPhoneInputs] = useState<Record<string, string>>({});
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
-  const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>({});
   const [isSaving, setIsSaving] = useState(false);
 
   const currentScope =
@@ -96,6 +95,18 @@ export function OnboardingChecklistWidget({
     }
     if (itemId === 'dns_access' || itemId === 'hosting_credentials') {
       return 'Enter target domain (e.g. app.acme.com) & DNS / hosting details...';
+    }
+    if (itemId === 'ai_credentials') {
+      return 'Project Files upload or 1Password/Doppler invite link...';
+    }
+    if (itemId === 'payment_credentials') {
+      return 'Collaborator invite email or 1Password/Doppler vault link...';
+    }
+    if (itemId === 'oauth_credentials') {
+      return 'Staging URL or OAuth project invite email...';
+    }
+    if (itemId === 'legacy_migration_data') {
+      return 'Drive/1Password link or Project Files note...';
     }
     if (itemId === 'async_kickoff_brief') {
       return 'Paste a Loom link or write your kickoff brief...';
@@ -338,71 +349,41 @@ export function OnboardingChecklistWidget({
                 </div>
               )}
 
-              {!isFinancialPayment && item.id !== 'sow_accepted' && (() => {
-                const isSensitive =
-                  item.id.includes('credentials') ||
-                  item.id.includes('key') ||
-                  item.id.includes('secret') ||
-                  item.id.includes('token') ||
-                  item.id.includes('password') ||
-                  item.title.toLowerCase().includes('key') ||
-                  item.title.toLowerCase().includes('credentials') ||
-                  item.title.toLowerCase().includes('token');
-
-                return (
-                  <div className={styles.checklistNoteSection}>
-                    {isSensitive && (
-                      <div className={styles.sensitiveWarningBanner}>
-                        <ShieldAlert size={14} className={styles.inlineIconWarning} aria-hidden="true" />
-                        <span>
-                          <strong>Security Warning:</strong> Provide scoped read-only keys or Doppler / 1Password guest vaults. Sensitive values are encrypted at rest.
-                        </span>
-                      </div>
-                    )}
-                    <div className={styles.checklistNoteRow}>
-                      <div className={styles.checklistSecretWrapper}>
-                        <input
-                          type={isSensitive && !visibleSecrets[noteKey] ? 'password' : 'text'}
-                          value={currentNoteVal}
-                          onChange={(e) =>
-                            setNoteInputs((prev) => ({
-                              ...prev,
-                              [noteKey]: e.target.value,
-                            }))
-                          }
-                          placeholder={getNotePlaceholder(item.id)}
-                          aria-label={`${item.title} reference`}
-                          className={`${styles.checklistNoteInput} ${isSensitive && !visibleSecrets[noteKey] ? styles.checklistNoteInputSecret : ''}`}
-                        />
-                        {isSensitive && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setVisibleSecrets((prev) => ({
-                                ...prev,
-                                [noteKey]: !prev[noteKey],
-                              }))
-                            }
-                            title={visibleSecrets[noteKey] ? 'Hide secret' : 'Show secret'}
-                            aria-label={visibleSecrets[noteKey] ? 'Hide secret' : 'Show secret'}
-                            className={styles.toggleSecretBtn}
-                          >
-                            {visibleSecrets[noteKey] ? <EyeOff size={14} /> : <Eye size={14} />}
-                          </button>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className={`${styles.saveProfileBtn} ${styles.saveLinkBtn}`}
-                        onClick={() => handleSaveItemNote(item.id)}
-                        disabled={isSaving}
-                      >
-                        <Save size={13} /> Save Link
-                      </button>
+              {!isFinancialPayment && item.id !== 'sow_accepted' && (
+                <div className={styles.checklistNoteSection}>
+                  {item.category === 'technical' && (
+                    <div className={styles.checklistSecurityNote}>
+                      <ShieldAlert size={14} className={styles.inlineIconWarning} aria-hidden="true" />
+                      <span>
+                        Security rule: Never paste raw API keys or passwords here—use team/collaborator invites or a 1Password/Doppler link.
+                      </span>
                     </div>
+                  )}
+                  <div className={styles.checklistNoteRow}>
+                    <input
+                      type="text"
+                      value={currentNoteVal}
+                      onChange={(e) =>
+                        setNoteInputs((prev) => ({
+                          ...prev,
+                          [noteKey]: e.target.value,
+                        }))
+                      }
+                      placeholder={getNotePlaceholder(item.id)}
+                      aria-label={`${item.title} reference`}
+                      className={styles.checklistNoteInput}
+                    />
+                    <button
+                      type="button"
+                      className={`${styles.saveProfileBtn} ${styles.saveLinkBtn}`}
+                      onClick={() => handleSaveItemNote(item.id)}
+                      disabled={isSaving}
+                    >
+                      <Save size={13} /> Save Link
+                    </button>
                   </div>
-                );
-              })()}
+                </div>
+              )}
             </div>
           );
         })

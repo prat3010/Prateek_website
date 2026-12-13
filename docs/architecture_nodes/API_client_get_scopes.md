@@ -15,10 +15,11 @@ tags:
   - domain/commerce
   - platform/website
 invariants:
-  - "Interactive modals inside ScrollSection MUST use <Portal> to escape CSS containing blocks."
-  - "Component / handler MUST handle missing Supabase connections gracefully via local fallback."
+  - "Client identity MUST come from the verified Bearer session, never from request parameters."
+  - "The response MUST NOT include project_deliverables.environment_variables; select explicit deliverable columns."
+  - "The client_email filter MUST keep results scoped to the verified email unless the caller is an admin."
 test_suites:
-  - src/lib/__tests__/data.test.ts
+  - src/app/api/__tests__/client-scopes.test.ts
 downstream:
   - Schema_client_scopes
   - Route_dashboard
@@ -48,6 +49,7 @@ downstream:
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `MEDIUM` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_API_ENDPOINT](../runbooks/RUNBOOK_NEW_API_ENDPOINT.md)
 
-1. **Interactive modals inside ScrollSection MUST use <Portal> to escape CSS containing blocks.**
-2. **Component / handler MUST handle missing Supabase connections gracefully via local fallback.**
+1. **Client identity MUST come from the verified Bearer session, never from request parameters.**
+2. **The response MUST NOT include project_deliverables.environment_variables; select explicit deliverable columns.**
+3. **The client_email filter MUST keep results scoped to the verified email unless the caller is an admin.**
 

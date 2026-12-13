@@ -77,33 +77,29 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
     );
   }
 
-  // 2. Base Engine Infrastructure Tasks
-  const engineLower = scope.base_engine.toLowerCase();
-  const needsCloudSetup = scope.hosting_ownership === 'needs_setup' || scope.onboarding_checklist?.hosting_ownership === 'needs_setup';
-
-  if (engineLower.includes('saas') || engineLower.includes('full-stack') || engineLower.includes('application')) {
-    items.push({
-      id: 'hosting_credentials',
-      title: 'Provide Target Hosting & Cloud Environment Preferences',
-      description: needsCloudSetup
-        ? 'Setup support requested: Specify preferred cloud provider (Vercel, AWS, Cloudflare) and team admin email.'
-        : 'Specify preferred hosting provider (Vercel, AWS, Cloudflare) and team admin email.',
-      category: 'technical',
-      isMandatory: false,
-      inputType: 'text',
-      placeholder: 'e.g. Vercel Team Org or AWS Account ID...',
-    });
-  } else {
-    items.push({
+  // 2. Ownership & Infrastructure Tasks (always collected, collaborator-first).
+  items.push(
+    {
       id: 'dns_access',
-      title: 'Provide Domain & DNS Registrar Access Details',
-      description: 'Domain name and DNS management access (Cloudflare / GoDaddy / Namecheap) for SSL setup.',
+      title: 'Domain Name & Purchase / Registrar Details',
+      description:
+        'State whether you already own a domain (and registrar: Cloudflare/GoDaddy/Namecheap), plan to buy it yourself, or want us to purchase & transfer it to your account.',
       category: 'technical',
       isMandatory: true,
       inputType: 'text',
-      placeholder: 'Domain name (e.g. mycompany.com)...',
-    });
-  }
+      placeholder: 'e.g. Own acme.com on Cloudflare / Need to buy acme.io...',
+    },
+    {
+      id: 'hosting_credentials',
+      title: 'Service Ownership Email & Collaborator Access',
+      description:
+        'Which email should own your cloud accounts (Vercel, Supabase, GitHub, Resend)? We set everything up under your email from Day 1, or you can invite our dev email to existing orgs.',
+      category: 'technical',
+      isMandatory: true,
+      inputType: 'text',
+      placeholder: 'e.g. ops@acme.com (create fresh under my email / will invite dev)...',
+    }
+  );
 
   // Corporate GST Invoicing Preference Task
   const isCorporateGst = scope.tax_invoicing_preference === 'corporate_gst' || scope.onboarding_checklist?.tax_invoicing_preference === 'corporate_gst';
@@ -125,36 +121,39 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
   if (featureString.includes('rag') || featureString.includes('ai') || featureString.includes('chatbot')) {
     items.push({
       id: 'ai_credentials',
-      title: 'Upload Knowledge Base & Provide LLM API Key (OpenAI / Gemini)',
-      description: 'Provide API tokens for Gemini or OpenAI and upload initial PDF/Doc files for vector indexing.',
+      title: 'Knowledge Base Docs & LLM Access Preference',
+      description:
+        'Upload your PDF/Doc source files in Project Files or share a 1Password/Doppler invite link. Never paste raw sk- or AIza keys here.',
       category: 'technical',
       isMandatory: true,
       inputType: 'text',
-      placeholder: 'Paste GEMINI_API_KEY or OpenAI secret token...',
+      placeholder: 'Project Files upload or 1Password/Doppler invite link...',
     });
   }
 
   if (featureString.includes('payment') || featureString.includes('stripe') || featureString.includes('razorpay')) {
     items.push({
       id: 'payment_credentials',
-      title: 'Provide Merchant API Credentials (Stripe / Razorpay)',
-      description: 'Stripe publishable/secret key pair or Razorpay Key ID & Key Secret for checkout integration.',
+      title: 'Merchant Account Collaborator Invite (Stripe / Razorpay)',
+      description:
+        'Invite our developer email as a team/developer member in Stripe or Razorpay (or share a 1Password/Doppler vault link once staging is ready).',
       category: 'technical',
       isMandatory: true,
       inputType: 'text',
-      placeholder: 'Razorpay / Stripe Key ID & Webhook Secret...',
+      placeholder: 'Collaborator invite email or 1Password/Doppler vault link...',
     });
   }
 
   if (featureString.includes('auth') || featureString.includes('oauth') || featureString.includes('login')) {
     items.push({
       id: 'oauth_credentials',
-      title: 'Provide Google / GitHub OAuth Credentials',
-      description: 'OAuth Client ID and Client Secret for single sign-on user authentication.',
+      title: 'Social Login Setup (Google / GitHub) — Integration Phase',
+      description:
+        'We will guide and configure social login once the staging URL exists. Invite the developer to the OAuth project — no raw Client Secret textbox.',
       category: 'technical',
       isMandatory: false,
       inputType: 'text',
-      placeholder: 'Google OAuth Client ID & Secret...',
+      placeholder: 'Staging URL or OAuth project invite email...',
     });
   }
 
@@ -173,12 +172,13 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
   if (featureString.includes('migration') || featureString.includes('legacy') || featureString.includes('database')) {
     items.push({
       id: 'legacy_migration_data',
-      title: 'Provide Legacy Database Connection String or Anonymized Dump',
-      description: 'Connection string or SQL/CSV dump file for automated data migration.',
+      title: 'Share Legacy Migration Data via Secure Link',
+      description:
+        'Share a secure Drive/1Password link or upload an anonymized CSV export in Project Files. Never paste raw DB connection strings with passwords.',
       category: 'technical',
       isMandatory: true,
       inputType: 'text',
-      placeholder: 'PostgreSQL / MySQL connection URI or Drive link...',
+      placeholder: 'Drive/1Password link or Project Files note...',
     });
   }
 

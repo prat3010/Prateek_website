@@ -541,7 +541,7 @@ def render_clients_tab():
     # ─────────────────────────────────────────────────────────────
     with c_tab4:
         st.subheader("🔑 Project Deliverables Vault (`project_deliverables` Table)")
-        st.caption("Manage staging URLs, production domains, GitHub repositories, Figma links, and environment variables per project scope.")
+        st.caption("Manage staging URLs, production domains, GitHub repositories, and Figma links per project scope. Secret values are never stored here.")
 
         if not orders:
             st.info("No active scopes available to link deliverables.")
@@ -566,21 +566,11 @@ def render_clients_tab():
                 d_figma = st.text_input("Figma Design Specs URL", existing_deliv.get("figma_url", ""))
                 d_signoff = st.text_input("Signoff PDF Document URL", existing_deliv.get("signoff_pdf_url", ""))
 
-                env_vars = existing_deliv.get("environment_variables", {})
-                env_str = json.dumps(env_vars, indent=2) if isinstance(env_vars, dict) else str(env_vars)
-                d_env = st.text_area("Environment Variables (JSON format)", env_str)
-
                 sub_deliv = st.form_submit_button("💾 Save Deliverables Vault Data")
                 if sub_deliv:
                     if not scope_id:
                         st.error("Scope ID is required.")
                     elif HAS_SYNC:
-                        try:
-                            parsed_env = json.loads(d_env) if d_env.strip() else {}
-                        except Exception as e:
-                            st.error(f"Invalid JSON format for environment variables: {e}")
-                            parsed_env = {}
-
                         deliv_record = {
                             "scope_id": scope_id,
                             "staging_url": d_staging,
@@ -588,7 +578,6 @@ def render_clients_tab():
                             "github_repo": d_github,
                             "figma_url": d_figma,
                             "signoff_pdf_url": d_signoff,
-                            "environment_variables": parsed_env,
                             "updated_at": datetime.utcnow().isoformat()
                         }
                         if existing_deliv.get("id"):
