@@ -32,6 +32,7 @@ interface ClientLayoutProps {
 function ClientLayoutContent({ 
   children, 
   isStandaloneAppRoute,
+  showFloatingUtilityBar,
   isRagAppRoute,
   isHomeRoute,
   isKonamiActive,
@@ -39,6 +40,7 @@ function ClientLayoutContent({
 }: { 
   children: React.ReactNode; 
   isStandaloneAppRoute: boolean;
+  showFloatingUtilityBar: boolean;
   isRagAppRoute: boolean;
   isHomeRoute: boolean;
   isKonamiActive: boolean; 
@@ -73,7 +75,7 @@ function ClientLayoutContent({
         </main>
 
         {!isStandaloneAppRoute && <Footer profile={profile} />}
-        {!isStandaloneAppRoute && <FloatingUtilityBar />}
+        {showFloatingUtilityBar && <FloatingUtilityBar />}
         {!isStandaloneAppRoute && isKonamiActive && <ThreePizzaRat />}
       </LenisProvider>
     </PerformanceGovernorProvider>
@@ -91,6 +93,11 @@ export default function ClientLayout({
   const isAdminRoute = pathname?.startsWith('/admin');
   const isRagAppRoute = pathname === '/rag/app' || Boolean(pathname?.startsWith('/rag/app'));
   const isStandaloneAppRoute = isAdminRoute || isRagAppRoute;
+  const hideFloatingUtilityBar =
+    isStandaloneAppRoute ||
+    ['/scoping', '/login', '/auth/confirm', '/dashboard'].some(
+      (route) => pathname === route || Boolean(pathname?.startsWith(`${route}/`))
+    );
   const isHomeRoute = !pathname || pathname === '/';
   const [isKonamiActive, setIsKonamiActive] = useState(false);
 
@@ -174,7 +181,7 @@ export default function ClientLayout({
     <AuthProvider>
       <ThemeProvider initialTheme={initialTheme} initialAudience={initialAudience} initialRegion={initialRegion}>
         <LazyMotion features={domAnimation}>
-          <ClientLayoutContent isStandaloneAppRoute={isStandaloneAppRoute} isRagAppRoute={isRagAppRoute} isHomeRoute={isHomeRoute} isKonamiActive={isKonamiActive} profile={profile}>
+          <ClientLayoutContent isStandaloneAppRoute={isStandaloneAppRoute} showFloatingUtilityBar={!hideFloatingUtilityBar} isRagAppRoute={isRagAppRoute} isHomeRoute={isHomeRoute} isKonamiActive={isKonamiActive} profile={profile}>
             {children}
           </ClientLayoutContent>
         </LazyMotion>
