@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import NumberFlow from "@number-flow/react";
 import TiltCard from "@/components/ui/TiltCard";
 import MagneticButton from "@/components/ui/MagneticButton";
@@ -268,6 +269,14 @@ export function BenchmarkSection({ headingLevel = "h2" }: { headingLevel?: "h1" 
           </button>
         </MagneticButton>
       </div>
+
+      {headingLevel === "h2" && (
+        <div className={styles.reportLinkRow}>
+          <Link href="/rag/benchmarks" className={styles.reportLink}>
+            Read Full Methodology &amp; 20-VU Load Report →
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

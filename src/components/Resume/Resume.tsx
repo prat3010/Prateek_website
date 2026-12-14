@@ -167,6 +167,18 @@ function Resume({ resumeData, certificates }: ResumeProps) {
           </div>
           
           <div className={styles.actions}>
+            {activeAudience === 'business' && (
+              <>
+                <Link href="/services" className={styles.secondaryActionLink}>
+                  <span>Full Services Catalog</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+                <Link href="/demo/dashboard" className={styles.secondaryActionLink}>
+                  <span>Tour Demo Portal</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </>
+            )}
             <button 
               onClick={handleDownloadPDF} 
               className={styles.printBtn}

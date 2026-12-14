@@ -935,5 +935,75 @@ describe('Navbar Component Navigation', () => {
       expect(screen.queryByRole('link', { name: /client login/i })).toBeNull();
       expect(screen.queryByRole('button', { name: /client login/i })).toBeNull();
     });
+
+    it('renders subpage nav links on /blog instead of home section anchors', () => {
+      mockPathname = '/blog';
+      render(<Navbar />);
+
+      expect(screen.getAllByRole('link', { name: /^services$/i })[0].getAttribute('href')).toBe('/services');
+      expect(screen.getAllByRole('link', { name: /scoping lab/i })[0].getAttribute('href')).toBe('/scoping');
+      expect(screen.queryByRole('link', { name: /^about$/i })).toBeNull();
+      expect(screen.queryByRole('link', { name: /^capabilities$/i })).toBeNull();
+    });
+
+    it('opens Explore directory popover with all public pages, keeps /admin role-gated, and closes on Escape', () => {
+      mockPathname = '/';
+      render(<Navbar />);
+
+      const exploreBtn = screen.getByRole('button', { name: /explore all pages/i });
+      expect(screen.queryByRole('menu', { name: /website directory/i })).toBeNull();
+
+      fireEvent.click(exploreBtn);
+
+      const menu = screen.getByRole('menu', { name: /website directory/i });
+      expect(menu).toBeDefined();
+
+      const expectedHrefs = [
+        '/',
+        '/blog',
+        '/playground',
+        '/terminal',
+        '/analytics',
+        '/services',
+        '/async',
+        '/scoping',
+        '/demo/dashboard',
+        '/dashboard',
+        '/rag',
+        '/rag/benchmarks',
+        '/rag/app',
+        '/login',
+        '/privacy',
+      ];
+      for (const href of expectedHrefs) {
+        const match = menu.querySelector(`a[href="${href}"]`);
+        expect(match).not.toBeNull();
+      }
+      expect(menu.querySelector('a[href="/admin"]')).toBeNull();
+      expect(menu.querySelector('a[href="/rag/login"]')).toBeNull();
+      expect(menu.querySelector('a[href="/auth/confirm"]')).toBeNull();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('menu', { name: /website directory/i })).toBeNull();
+    });
+
+    it('includes /admin in Explore directory only when signed in as admin', () => {
+      mockPathname = '/';
+      vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+        user: { id: 'admin-1', email: 'prateeqsharma@gmail.com' } as unknown as NonNullable<ReturnType<typeof AuthContext.useAuth>['user']>,
+        session: null,
+        loading: false,
+        loginWithGoogle: vi.fn(),
+        loginWithMagicLink: vi.fn(),
+        logout: vi.fn(),
+        getAccessToken: vi.fn().mockResolvedValue(null),
+      });
+
+      render(<Navbar />);
+
+      fireEvent.click(screen.getByRole('button', { name: /explore all pages/i }));
+      const menu = screen.getByRole('menu', { name: /website directory/i });
+      expect(menu.querySelector('a[href="/admin"]')).not.toBeNull();
+    });
   });
 });

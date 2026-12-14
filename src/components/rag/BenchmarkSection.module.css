@@ -298,6 +298,24 @@
   color: var(--color-link, var(--pop-blue));
 }
 
+.reportLinkRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.reportLink {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-link, var(--pop-blue));
+  text-decoration: none;
+}
+
+.reportLink:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 640px) {
   .benchmarkContainer {
     padding: 2.25rem 1.25rem;

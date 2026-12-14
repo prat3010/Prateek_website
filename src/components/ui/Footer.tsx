@@ -1,20 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Heart } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
-import Scrambler from '@/components/ui/Scrambler';
-import type { ScramblerProps } from '@/components/ui/Scrambler';
+import { useAuth } from '@/context/AuthContext';
+import { isAdminEmail } from '@/lib/auth';
+import { getSiteDirectoryGroups } from '@/data/siteDirectory';
 import styles from './Footer.module.css';
 
 import type { ResumeData } from '@/data/resume';
 import resumeFallback from '@/data/resume.json';
 
-const NAV_LABEL_TEXTS: ScramblerProps['texts'] = {
-  developer: { light: 'Resume',    noir: 'Resume' },
-  business:  { light: 'Quotation', noir: 'Quotation' },
-};
+const emptySubscribe = () => () => {};
+const getSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 export interface SocialLink {
   label: string;
@@ -79,20 +79,11 @@ const defaultSocials: SocialLink[] = [
 ];
 
 export default function Footer({ socials, profile, className }: FooterProps) {
-  const { theme, audience, isNoir } = useTheme();
-
-  const navItems = useMemo(() => [
-    { label: 'Home', href: '/#home' },
-    { label: 'Services', href: '/services' },
-    { label: 'Async Process', href: '/async' },
-    { label: 'Scoping Lab', href: '/scoping' },
-    { label: 'Retriever AI', href: '/rag' },
-    { label: 'Deployments', href: '/#deployments' },
-    { label: audience === 'business' ? 'Quotation' : 'Resume', href: '/#resume' },
-    { label: 'Playground', href: '/playground' },
-    { label: 'Blog', href: '/blog' },
-    { label: 'Contact', href: '/#contact' },
-  ], [audience]);
+  const { theme, isNoir } = useTheme();
+  const { user } = useAuth();
+  const mounted = useSyncExternalStore(emptySubscribe, getSnapshot, getServerSnapshot);
+  const isAdminUser = Boolean(mounted && user && isAdminEmail(user.email));
+  const directoryGroups = useMemo(() => getSiteDirectoryGroups(isAdminUser), [isAdminUser]);
 
   const isVisibleRef = useRef(true);
   const footerRef = useRef<HTMLElement>(null);
@@ -186,17 +177,18 @@ export default function Footer({ socials, profile, className }: FooterProps) {
               <div className={styles.comicPanel}>
                 <h3 className={styles.comicPanelTitle}>NAVIGATE!</h3>
                 <div className={styles.comicPanelBody}>
-                  <div className={styles.comicNavLinks}>
-                    {navItems.map((item) => (
-                      <Link key={item.href} href={item.href} className={styles.comicNavLink}>
-                        {item.href === '/#resume' ? (
-                          <Scrambler texts={NAV_LABEL_TEXTS} variant="nav-label" as="span">
-                            {item.label}
-                          </Scrambler>
-                        ) : (
-                          item.label
-                        )}
-                      </Link>
+                  <div className={styles.comicNavGroups}>
+                    {directoryGroups.map((group) => (
+                      <div key={group.id} className={styles.comicNavGroup}>
+                        <div className={styles.comicNavGroupTitle}>{group.title}</div>
+                        <div className={styles.comicNavLinks}>
+                          {group.links.map((item) => (
+                            <Link key={item.href} href={item.href} className={styles.comicNavLink}>
+                              {item.label}
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -289,20 +281,28 @@ export default function Footer({ socials, profile, className }: FooterProps) {
                   </div>
                   <div className={styles.asciiTree}>
                     <span className={styles.treeRoot}>/navigation</span>
-                    {navItems.map((item, index) => {
-                      const isLast = index === navItems.length - 1;
+                    {directoryGroups.map((group, groupIndex) => {
+                      const isLastGroup = groupIndex === directoryGroups.length - 1;
                       return (
-                        <div key={item.href} className={styles.treeItem}>
-                          <span className={styles.treePipe}>{isLast ? '└── ' : '├── '}</span>
-                          <Link href={item.href} className={styles.treeLink}>
-                            {item.href === '/#resume' ? (
-                              <Scrambler texts={NAV_LABEL_TEXTS} variant="nav-label" as="span">
-                                {item.label.toLowerCase()}
-                              </Scrambler>
-                            ) : (
-                              item.label.toLowerCase()
-                            )}
-                          </Link>
+                        <div key={group.id} className={styles.treeGroup}>
+                          <div className={styles.treeItem}>
+                            <span className={styles.treePipe}>{isLastGroup ? '└── ' : '├── '}</span>
+                            <span className={styles.treeFolder}>{group.noirFolder}</span>
+                          </div>
+                          {group.links.map((item, linkIndex) => {
+                            const isLastLink = linkIndex === group.links.length - 1;
+                            const prefix = isLastGroup ? '    ' : '│   ';
+                            return (
+                              <div key={item.href} className={styles.treeItem}>
+                                <span className={styles.treePipe}>
+                                  {prefix}{isLastLink ? '└── ' : '├── '}
+                                </span>
+                                <Link href={item.href} className={styles.treeLink}>
+                                  {item.label.toLowerCase()}
+                                </Link>
+                              </div>
+                            );
+                          })}
                         </div>
                       );
                     })}

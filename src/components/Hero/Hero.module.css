@@ -489,32 +489,62 @@
   flex-wrap: wrap;
 }
 
-.noCallNote {
-  display: flex;
+.asyncPill {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-top: 18px;
+  margin-top: 20px;
+  padding: 0.45rem 0.55rem 0.45rem 0.85rem;
+  background: var(--pop-white);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   font-family: var(--font-code);
-  font-size: 0.78rem;
-  line-height: 1.5;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  max-width: 100%;
+  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.asyncPill:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  border-color: var(--pop-blue);
+}
+
+.asyncPill:focus-visible {
+  outline: 2px solid var(--pop-blue);
+  outline-offset: 3px;
+}
+
+.asyncPillIcon {
+  color: var(--pop-blue);
+  flex-shrink: 0;
+}
+
+.asyncPillLabel {
   color: var(--color-text-muted);
 }
 
-.noCallNote a {
+.asyncPillAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pop-blue) 10%, transparent);
   color: var(--pop-blue);
   font-weight: 700;
-  text-decoration: underline;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-.noCallDot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--pop-green);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pop-green) 20%, transparent);
-  flex-shrink: 0;
+.asyncPill:hover .asyncPillAction {
+  background: var(--pop-blue);
+  color: var(--pop-white);
 }
 
 .telemetryBadge {
@@ -637,6 +667,14 @@
     justify-content: center;
   }
 
+  .asyncPill {
+    justify-content: center;
+    margin-left: auto;
+    margin-right: auto;
+    border-radius: 14px;
+    padding: 0.55rem 0.85rem;
+  }
+
 
 }
 
@@ -692,6 +730,37 @@
 
 :global([data-theme='noir']) .telemetryBadge:focus-visible {
   outline: 2px solid var(--pop-pink);
+}
+
+:global([data-theme='noir']) .asyncPill {
+  background: var(--surface-card);
+  border-color: var(--border-muted);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+:global([data-theme='noir']) .asyncPill:hover {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+}
+
+:global([data-theme='noir']) .asyncPill:focus-visible {
+  outline: 2px solid var(--neon-cyan);
+}
+
+:global([data-theme='noir']) .asyncPillIcon {
+  color: var(--neon-cyan);
+}
+
+:global([data-theme='noir']) .asyncPillAction {
+  background: color-mix(in srgb, var(--neon-cyan) 12%, transparent);
+  color: var(--neon-cyan);
+  border-radius: 8px;
+}
+
+:global([data-theme='noir']) .asyncPill:hover .asyncPillAction {
+  background: var(--neon-cyan);
+  color: #000000;
 }
 
 /* Tablet / Mid-sized Breakpoint (769px to 1024px) */

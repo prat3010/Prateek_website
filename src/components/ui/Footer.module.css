@@ -146,22 +146,43 @@
 }
 
 /* Comic Navigation Links */
-.comicNavLinks {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+.comicNavGroups {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 
+.comicNavGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comicNavGroupTitle {
+  font-family: var(--font-code, monospace);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.comicNavLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .comicNavLink {
-  display: block;
+  display: inline-block;
   text-align: center;
-  padding: 8px 12px;
+  padding: 5px 10px;
   background-color: var(--pop-cream);
   color: var(--pop-black);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   font-family: var(--font-headline);
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 800;
   text-transform: uppercase;
   text-decoration: none;
@@ -419,6 +440,16 @@
   color: var(--neon-cyan);
   font-weight: bold;
   text-shadow: none;
+}
+
+.treeGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.treeFolder {
+  color: var(--neon-yellow);
+  font-weight: 700;
 }
 
 .treeItem {

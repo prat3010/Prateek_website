@@ -92,4 +92,46 @@ describe('Hero Edition Badge', () => {
     expect(stamp).not.toBeNull();
     expect(stamp?.textContent).toContain('ARCHITECT EDITION');
   });
+
+  it('renders symmetrical Hero pill links: /rag/benchmarks in developer mode and /async in business mode', () => {
+    vi.spyOn(ThemeContext, 'useTheme').mockReturnValue({
+      theme: 'light',
+      toggleTheme: vi.fn(),
+      isNoir: false,
+      isDetailsHidden: false,
+      toggleDetailsHidden: vi.fn(),
+      audience: 'developer',
+      setAudience: vi.fn(),
+      prevAudience: null,
+      modeTransitionSeed: 0,
+      region: 'global',
+      setRegion: vi.fn(),
+    });
+
+    const { container, rerender } = render(<HeroClient taglines={dummyTaglines} />);
+    const devPill = container.querySelector('[data-audience-pill="developer"]');
+    expect(devPill).not.toBeNull();
+    expect(devPill?.getAttribute('href')).toBe('/rag/benchmarks');
+    expect(devPill?.textContent).toContain('View benchmarks');
+
+    vi.spyOn(ThemeContext, 'useTheme').mockReturnValue({
+      theme: 'light',
+      toggleTheme: vi.fn(),
+      isNoir: false,
+      isDetailsHidden: false,
+      toggleDetailsHidden: vi.fn(),
+      audience: 'business',
+      setAudience: vi.fn(),
+      prevAudience: 'developer',
+      modeTransitionSeed: 1,
+      region: 'global',
+      setRegion: vi.fn(),
+    });
+
+    rerender(<HeroClient taglines={dummyTaglines} />);
+    const bizPill = container.querySelector('[data-audience-pill="business"]');
+    expect(bizPill).not.toBeNull();
+    expect(bizPill?.getAttribute('href')).toBe('/async');
+    expect(bizPill?.textContent).toContain('See the process');
+  });
 });

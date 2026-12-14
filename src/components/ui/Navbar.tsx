@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useLenis } from 'lenis/react';
 import { useReducedMotion } from 'framer-motion';
-import { Sun, Moon, Code2, Briefcase, ShieldCheck, LogOut } from 'lucide-react';
+import { Sun, Moon, Code2, Briefcase, ShieldCheck, LogOut, Compass, ChevronDown } from 'lucide-react';
 import { useTheme, type Audience } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/auth';
@@ -14,6 +14,7 @@ import Scrambler from '@/components/ui/Scrambler';
 import type { ScramblerProps } from '@/components/ui/Scrambler';
 import SegmentedToggle, { type SegmentedOption } from '@/components/ui/SegmentedToggle';
 import { NAVBAR_SCROLL_OFFSET } from '@/lib/constants';
+import { getSiteDirectoryGroups } from '@/data/siteDirectory';
 import styles from './Navbar.module.css';
 
 const NAV_LABEL_TEXTS: ScramblerProps['texts'] = {
@@ -179,6 +180,16 @@ export default function Navbar({ items, className }: NavbarProps) {
         { label: 'Contact', href: '/#contact' },
       ];
     }
+    if (pathname?.startsWith('/blog') || pathname?.startsWith('/privacy')) {
+      return [
+        { label: 'Home', href: '/#home' },
+        { label: 'Services', href: '/services' },
+        { label: 'Scoping Lab', href: '/scoping' },
+        { label: 'Retriever AI', href: '/rag' },
+        { label: 'Playground', href: '/playground' },
+        { label: 'Contact', href: '/#contact' },
+      ];
+    }
     return [
       { label: 'Home', href: '/#home' },
       { label: 'About', href: '/#about' },
@@ -193,13 +204,22 @@ export default function Navbar({ items, className }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const scrolledRef = useRef(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [exploreOpen, setExploreOpen] = useState(false);
+  const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
   const [prevPathname, setPrevPathname] = useState(pathname);
+  const exploreRef = useRef<HTMLDivElement>(null);
 
   if (prevPathname !== pathname) {
     setPrevPathname(pathname);
     setActiveSection('');
+    setExploreOpen(false);
+    setMobileDirectoryOpen(false);
   }
+
+  const isAdminUser = Boolean(mounted && user && isAdminEmail(user.email));
+  const directoryGroups = useMemo(() => getSiteDirectoryGroups(isAdminUser), [isAdminUser]);
+  const normalizedPathname = (pathname || '/').replace(/\/$/, '') || '/';
 
   const effectiveActiveSection = useMemo(() => {
     if (pathname?.startsWith('/playground')) {
@@ -375,11 +395,36 @@ export default function Navbar({ items, className }: NavbarProps) {
     };
   }, [navItems, pathname, items]);
 
+  /* ---------- Close Explore popover on Escape or outside click ---------- */
+  useEffect(() => {
+    if (!exploreOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExploreOpen(false);
+      }
+    };
+    const handlePointerDown = (e: globalThis.MouseEvent) => {
+      if (exploreRef.current && !exploreRef.current.contains(e.target as Node)) {
+        setExploreOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [exploreOpen]);
+
   /* ---------- Close mobile menu on desktop resize ---------- */
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth > 1100) {
         setMobileOpen(false);
+      } else {
+        setExploreOpen(false);
       }
     };
     window.addEventListener('resize', handleResize);
@@ -657,6 +702,64 @@ export default function Navbar({ items, className }: NavbarProps) {
           })}
         </ul>
 
+        {/* ---- Explore All Pages Directory ---- */}
+        <div className={styles.exploreWrapper} ref={exploreRef}>
+          <button
+            type="button"
+            className={`${styles.exploreBtn} ${exploreOpen ? styles.exploreBtnOpen : ''}`}
+            onClick={() => setExploreOpen((prev) => !prev)}
+            aria-expanded={exploreOpen}
+            aria-haspopup="menu"
+            aria-label="Explore all pages"
+          >
+            <Compass size={14} aria-hidden="true" />
+            <span>Explore</span>
+            <ChevronDown
+              size={13}
+              className={`${styles.exploreChevron} ${exploreOpen ? styles.exploreChevronOpen : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {exploreOpen && (
+            <div
+              className={styles.explorePopover}
+              role="menu"
+              aria-label="Website directory"
+            >
+              <div className={styles.exploreGrid}>
+                {directoryGroups.map((group) => (
+                  <div key={group.id} className={styles.exploreGroup}>
+                    <div className={styles.exploreGroupTitle}>{group.title}</div>
+                    <ul className={styles.exploreList}>
+                      {group.links.map((item) => {
+                        const isActive =
+                          item.href === '/'
+                            ? normalizedPathname === '/'
+                            : normalizedPathname === item.href ||
+                              normalizedPathname.startsWith(`${item.href}/`);
+                        return (
+                          <li key={item.href}>
+                            <Link
+                              href={item.href}
+                              role="menuitem"
+                              className={`${styles.exploreItem} ${isActive ? styles.exploreItemActive : ''}`}
+                              onClick={() => setExploreOpen(false)}
+                            >
+                              <span className={styles.exploreItemLabel}>{item.label}</span>
+                              <span className={styles.exploreItemDesc}>{item.description}</span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* ---- RAG Context Action Button ---- */}
         {pathname?.startsWith('/rag') && (
           <Link
@@ -822,6 +925,53 @@ export default function Navbar({ items, className }: NavbarProps) {
             />
           </div>
         )}
+
+        {/* ---- Mobile All Pages Directory ---- */}
+        <div className={styles.mobileDirectoryWrapper}>
+          <button
+            type="button"
+            className={styles.mobileDirectoryToggle}
+            onClick={() => setMobileDirectoryOpen((prev) => !prev)}
+            aria-expanded={mobileDirectoryOpen}
+          >
+            <Compass size={15} aria-hidden="true" />
+            <span>All Pages Directory</span>
+            <ChevronDown
+              size={14}
+              className={`${styles.exploreChevron} ${mobileDirectoryOpen ? styles.exploreChevronOpen : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {mobileDirectoryOpen && (
+            <div className={styles.mobileDirectoryGrid}>
+              {directoryGroups.map((group) => (
+                <div key={group.id} className={styles.mobileDirectoryGroup}>
+                  <div className={styles.exploreGroupTitle}>{group.title}</div>
+                  <div className={styles.mobileDirectoryLinks}>
+                    {group.links.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`${styles.mobileDirectoryLink} ${
+                          (item.href === '/' ? normalizedPathname === '/' : normalizedPathname === item.href)
+                            ? styles.mobileDirectoryLinkActive
+                            : ''
+                        }`}
+                        onClick={() => {
+                          setMobileDirectoryOpen(false);
+                          setMobileOpen(false);
+                        }}
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {pathname?.startsWith('/rag') && (
           <Link

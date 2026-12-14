@@ -88,6 +88,7 @@ function LoginForm() {
         <div className={styles.footer}>
           <Link href="/">Portfolio</Link>
           <Link href="/scoping">Scoping Engine</Link>
+          <Link href="/demo/dashboard">Demo Workspace</Link>
           <Link href="/rag/app">Retriever Studio</Link>
         </div>
       </div>

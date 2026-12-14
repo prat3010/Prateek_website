@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowRight, Gauge, MessageSquareText } from 'lucide-react';
 import { useTypewriter } from '@/hooks/useTypewriter';
 import { useTheme } from '@/context/ThemeContext';
 import ComicPanel from '@/components/ui/ComicPanel';
@@ -56,6 +57,19 @@ const SECONDARY_TEXTS: ScramblerProps['texts'] = {
   developer: bothThemes('Live Telemetry'),
   business:  bothThemes('Retriever AI Engine'),
 };
+
+const HERO_PILL_CONFIG = {
+  business: {
+    href: '/async',
+    label: 'Async-first: written scope, no discovery calls',
+    action: 'See the process',
+  },
+  developer: {
+    href: '/rag/benchmarks',
+    label: 'Zero-toy proof: live VPS & pgvector load sweeps',
+    action: 'View benchmarks',
+  },
+} as const;
 
 const EDITION_STAMP_CONFIG = {
   developer: {
@@ -206,11 +220,24 @@ export default function HeroClient({ taglines }: HeroClientProps) {
           </MagneticButton>
         </div>
 
-        <p className={styles.noCallNote}>
-          <span className={styles.noCallDot} aria-hidden="true" />
-          Async-first: written scope, written updates, no discovery calls.{' '}
-          <Link href="/async">See the process →</Link>
-        </p>
+        <Link
+          href={HERO_PILL_CONFIG[activeAudience].href}
+          className={styles.asyncPill}
+          data-audience-pill={activeAudience}
+        >
+          {activeAudience === 'business' ? (
+            <MessageSquareText size={14} className={styles.asyncPillIcon} aria-hidden="true" />
+          ) : (
+            <Gauge size={14} className={styles.asyncPillIcon} aria-hidden="true" />
+          )}
+          <span className={styles.asyncPillLabel}>
+            {HERO_PILL_CONFIG[activeAudience].label}
+          </span>
+          <span className={styles.asyncPillAction}>
+            {HERO_PILL_CONFIG[activeAudience].action}
+            <ArrowRight size={13} aria-hidden="true" />
+          </span>
+        </Link>
       </div>
 
       <div className={styles.imageSide}>
