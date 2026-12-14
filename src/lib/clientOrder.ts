@@ -345,7 +345,11 @@ export function isQuoteExpired(scope: {
   if (!scope.valid_until) {
     return false;
   }
-  const expiresAtMs = new Date(scope.valid_until).getTime();
+  const trimmed = scope.valid_until.trim();
+  const dateOnlyMatch = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/i.exec(trimmed);
+  const expiresAtMs = dateOnlyMatch
+    ? Date.parse(`${dateOnlyMatch[1]}T23:59:59.999Z`)
+    : new Date(trimmed).getTime();
   if (Number.isNaN(expiresAtMs)) {
     return false;
   }

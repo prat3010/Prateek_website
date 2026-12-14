@@ -48,7 +48,12 @@ export function StagingPreviewModal({
   const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const lastActiveElementRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
   const lenis = useLenis();
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Prevent background scrolling while modal is open and isolate from Lenis
   useEffect(() => {
@@ -75,7 +80,7 @@ export function StagingPreviewModal({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -103,7 +108,7 @@ export function StagingPreviewModal({
       window.removeEventListener('keydown', handleKeyDown);
       lastActiveElementRef.current?.focus?.();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !scope?.scope_code || !getAccessToken) return;

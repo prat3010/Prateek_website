@@ -263,4 +263,53 @@ describe('IntakeForm Phase 0 Integration', () => {
     fireEvent.click(step1Tab);
     expect(document.activeElement).not.toBe(document.getElementById('ai-scoping-prompt-input'));
   });
+
+  it('displays the allotted target client email rather than the admin email after admin allotment submission', async () => {
+    vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({
+      user: {
+        id: 'admin-1',
+        email: 'prateeqsharma@gmail.com',
+        user_metadata: { full_name: 'Prateek' },
+      } as unknown as ReturnType<typeof AuthContextModule.useAuth>['user'],
+      session: null,
+      loading: false,
+      loginWithGoogle: vi.fn(),
+      loginWithMagicLink: vi.fn(),
+      logout: vi.fn(),
+      getAccessToken: vi.fn().mockResolvedValue('admin-jwt'),
+    });
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true }),
+    });
+
+    render(
+      <IntakeForm
+        resumeData={mockResumeData}
+        defaultAudience="business"
+        initialPreset={{ serviceType: 'full', goalId: 'business_multipage' }}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Target Audience Persona/i), {
+      target: { value: 'Fintech' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /Step 4:/i }));
+
+    const targetEmailInput = document.getElementById('intake-target-client-email') as HTMLInputElement;
+    expect(targetEmailInput).toBeTruthy();
+    fireEvent.change(targetEmailInput, { target: { value: 'ceo@allotted-client.io' } });
+    fireEvent.click(document.getElementById('intake-agreed-to-terms') as HTMLInputElement);
+    fireEvent.click(screen.getByRole('button', { name: /Send my brief for review/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Your brief is with me\./i })).toBeDefined();
+    });
+
+    expect(screen.getByText(/ceo@allotted-client\.io/i)).toBeDefined();
+    expect(screen.queryByText(/prateeqsharma@gmail\.com/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /Open Admin Control Center/i })).toBeDefined();
+  });
 });

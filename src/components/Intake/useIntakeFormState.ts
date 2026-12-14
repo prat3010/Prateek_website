@@ -1222,6 +1222,10 @@ export function useIntakeFormState(
   }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user, appliedPromo, formData.paymentStructure, trimmedAdminTargetEmail]);
 
   const handleProceedToDashboard = useCallback(() => {
+    if (trimmedAdminTargetEmail) {
+      window.location.href = '/admin';
+      return;
+    }
     const scopePayload = serviceType === 'quick' ? buildQuickScopePayload() : buildScopePayload();
     persistPendingScope(scopePayload);
     const redirectUrl = getDashboardRedirectUrl({
@@ -1233,7 +1237,7 @@ export function useIntakeFormState(
     } else {
       window.location.href = `/login?redirect_to=${encodeURIComponent(redirectUrl)}`;
     }
-  }, [serviceType, buildQuickScopePayload, buildScopePayload, persistPendingScope, getDashboardRedirectUrl, user, appliedPromo?.code]);
+  }, [trimmedAdminTargetEmail, serviceType, buildQuickScopePayload, buildScopePayload, persistPendingScope, getDashboardRedirectUrl, user, appliedPromo?.code]);
 
   const handleQuickFastPass = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
@@ -1368,6 +1372,20 @@ export function useIntakeFormState(
       return;
     }
 
+    if (trimmedAdminTargetEmail && !emailRegex.test(trimmedAdminTargetEmail)) {
+      const msg = 'Please enter a valid target client email address (e.g., founder@company.com) to allot this scope.';
+      setErrorMsg(msg);
+      toast.error(msg);
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const input = document.getElementById('intake-target-client-email');
+          input?.focus();
+          input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
+      return;
+    }
+
     if (!formData.agreedToTerms) {
       setErrorMsg('Please accept the commercial terms below before sending your brief.');
       if (typeof document !== 'undefined') {
@@ -1386,7 +1404,9 @@ export function useIntakeFormState(
     try {
       const scopePayload = buildScopePayload();
 
-      persistPendingScope(scopePayload);
+      if (!trimmedAdminTargetEmail) {
+        persistPendingScope(scopePayload);
+      }
 
       try {
         await fetch('/api/client/intake-draft', {
@@ -1407,10 +1427,12 @@ export function useIntakeFormState(
         currency
       ).then((res) => res.base64).catch(() => undefined);
 
+      let scopeSavedToCloud = false;
       if (user?.email) {
+        let saveFailedMessage = '';
         try {
           const accessToken = await getAccessToken();
-          await fetch('/api/client/save-scope', {
+          const saveRes = await fetch('/api/client/save-scope', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1423,9 +1445,29 @@ export function useIntakeFormState(
               ...scopePayload,
             }),
           });
+          if (!saveRes.ok) {
+            const errBody = await saveRes.json().catch(() => null);
+            saveFailedMessage =
+              errBody && typeof errBody.error === 'string' && errBody.error.trim()
+                ? errBody.error.trim()
+                : `Failed to save scope (status ${saveRes.status}).`;
+          } else {
+            scopeSavedToCloud = true;
+          }
         } catch (saveErr) {
           console.warn('Save scope API warning:', saveErr);
+          saveFailedMessage = saveErr instanceof Error ? saveErr.message : 'Network error saving scope.';
+        }
+
+        if (saveFailedMessage) {
+          if (trimmedAdminTargetEmail) {
+            setErrorMsg(`Could not allot scope to ${trimmedAdminTargetEmail}: ${saveFailedMessage}`);
+            toast.error(`Could not allot scope: ${saveFailedMessage}`);
+            return;
+          }
           toast.warning?.('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
+        } else if (trimmedAdminTargetEmail) {
+          persistPendingScope(scopePayload);
         }
       }
 
@@ -1461,10 +1503,17 @@ export function useIntakeFormState(
       }
 
       if (!contactOk) {
-        setErrorMsg(
-          `Your scope draft was saved locally, but sending your brief failed (${contactErrorDetail}). Please try again or reach me directly via the contact form.`
-        );
-        toast.error('Could not send your brief. Please try again.');
+        if (trimmedAdminTargetEmail && scopeSavedToCloud) {
+          setErrorMsg(
+            `Scope allotted and saved to ${trimmedAdminTargetEmail}, but sending the notification email failed (${contactErrorDetail}). You can send their workspace invite directly from /admin.`
+          );
+          toast.error('Scope saved to client account, but email dispatch failed.');
+        } else {
+          setErrorMsg(
+            `Your scope draft was saved locally, but sending your brief failed (${contactErrorDetail}). Please try again or reach me directly via the contact form.`
+          );
+          toast.error('Could not send your brief. Please try again.');
+        }
         return;
       }
 
@@ -1475,7 +1524,7 @@ export function useIntakeFormState(
         description: "I'll review your scope personally and reply within 24 hours.",
       });
 
-      setSubmittedEmail(effectiveEmail);
+      setSubmittedEmail(trimmedAdminTargetEmail || effectiveEmail);
       setSubmitted(true);
     } catch (err: unknown) {
       console.error('Intake form submission error:', err);
@@ -1503,6 +1552,20 @@ export function useIntakeFormState(
       return;
     }
 
+    if (trimmedAdminTargetEmail && !emailRegex.test(trimmedAdminTargetEmail)) {
+      const msg = 'Please enter a valid target client email address (e.g., founder@company.com) to allot this scope.';
+      setErrorMsg(msg);
+      toast.error(msg);
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const input = document.getElementById('intake-target-client-email');
+          input?.focus();
+          input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
+      return;
+    }
+
     if (!quickFormData.agreedToTerms) {
       setErrorMsg('Please accept the standard commercial terms before submitting.');
       if (typeof document !== 'undefined') {
@@ -1520,7 +1583,9 @@ export function useIntakeFormState(
     try {
       const quickScopePayload = buildQuickScopePayload();
 
-      persistPendingScope(quickScopePayload);
+      if (!trimmedAdminTargetEmail) {
+        persistPendingScope(quickScopePayload);
+      }
 
       try {
         await fetch('/api/client/intake-draft', {
@@ -1541,10 +1606,12 @@ export function useIntakeFormState(
         currency
       ).then((res) => res.base64).catch(() => undefined);
 
+      let quickScopeSavedToCloud = false;
       if (user?.email) {
+        let saveFailedMessage = '';
         try {
           const accessToken = await getAccessToken();
-          await fetch('/api/client/save-scope', {
+          const saveRes = await fetch('/api/client/save-scope', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1557,9 +1624,29 @@ export function useIntakeFormState(
               ...quickScopePayload,
             }),
           });
+          if (!saveRes.ok) {
+            const errBody = await saveRes.json().catch(() => null);
+            saveFailedMessage =
+              errBody && typeof errBody.error === 'string' && errBody.error.trim()
+                ? errBody.error.trim()
+                : `Failed to save scope (status ${saveRes.status}).`;
+          } else {
+            quickScopeSavedToCloud = true;
+          }
         } catch (saveErr) {
           console.warn('Quick service save scope API warning:', saveErr);
+          saveFailedMessage = saveErr instanceof Error ? saveErr.message : 'Network error saving scope.';
+        }
+
+        if (saveFailedMessage) {
+          if (trimmedAdminTargetEmail) {
+            setErrorMsg(`Could not allot scope to ${trimmedAdminTargetEmail}: ${saveFailedMessage}`);
+            toast.error(`Could not allot scope: ${saveFailedMessage}`);
+            return;
+          }
           toast.warning?.('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
+        } else if (trimmedAdminTargetEmail) {
+          persistPendingScope(quickScopePayload);
         }
       }
 
@@ -1595,10 +1682,17 @@ export function useIntakeFormState(
       }
 
       if (!contactOk) {
-        setErrorMsg(
-          `Your scope draft was saved locally, but sending your brief failed (${contactErrorDetail}). Please try again or reach me directly via the contact form.`
-        );
-        toast.error('Could not send your brief. Please try again.');
+        if (trimmedAdminTargetEmail && quickScopeSavedToCloud) {
+          setErrorMsg(
+            `Scope allotted and saved to ${trimmedAdminTargetEmail}, but sending the notification email failed (${contactErrorDetail}). You can send their workspace invite directly from /admin.`
+          );
+          toast.error('Scope saved to client account, but email dispatch failed.');
+        } else {
+          setErrorMsg(
+            `Your scope draft was saved locally, but sending your brief failed (${contactErrorDetail}). Please try again or reach me directly via the contact form.`
+          );
+          toast.error('Could not send your brief. Please try again.');
+        }
         return;
       }
 
@@ -1609,7 +1703,7 @@ export function useIntakeFormState(
         description: "I'll review your scope personally and reply within 24 hours.",
       });
 
-      setSubmittedEmail(effectiveEmail);
+      setSubmittedEmail(trimmedAdminTargetEmail || effectiveEmail);
       setSubmitted(true);
     } catch (err: unknown) {
       console.error('Quick service submit error:', err);
@@ -1704,6 +1798,7 @@ export function useIntakeFormState(
     handleFastPass,
     handleQuickFastPass,
     handleProceedToDashboard,
+    isAdminTargetAllotment: Boolean(trimmedAdminTargetEmail),
     chatSessionId,
     setChatSessionId,
     chatTranscript,

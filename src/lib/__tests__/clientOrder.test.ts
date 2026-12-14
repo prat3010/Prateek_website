@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   dbToClientScope,
+  isQuoteExpired,
   saveScopeSchema,
   type ClientOrderRow,
 } from '@/lib/clientOrder';
@@ -204,5 +205,24 @@ describe('saveScopeSchema ownership contracts', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('isQuoteExpired', () => {
+  it('treats date-only and midnight-UTC dates as valid through the end of that UTC day', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-20T12:00:00.000Z'));
+      expect(isQuoteExpired({ valid_until: '2026-12-20' })).toBe(false);
+      expect(isQuoteExpired({ valid_until: '2026-12-20T00:00:00.000Z' })).toBe(false);
+      expect(isQuoteExpired({ valid_until: '2026-12-20T00:00:00+00:00' })).toBe(false);
+      expect(isQuoteExpired({ valid_until: '2026-12-20T10:00:00.000Z' })).toBe(true);
+
+      vi.setSystemTime(new Date('2026-12-21T00:00:00.000Z'));
+      expect(isQuoteExpired({ valid_until: '2026-12-20' })).toBe(true);
+      expect(isQuoteExpired({ valid_until: '2026-12-20T00:00:00.000Z' })).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

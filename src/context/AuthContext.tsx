@@ -102,24 +102,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const searchParams = new URLSearchParams(window.location.search);
       const hashParams = new URLSearchParams(window.location.hash.substring(1));
 
-      const errorDesc =
+      const searchError =
         searchParams.get('error_description') ||
+        searchParams.get('error');
+      const hashError =
         hashParams.get('error_description') ||
-        searchParams.get('error') ||
         hashParams.get('error');
+      const errorDesc = searchError || hashError;
 
       if (errorDesc) {
-        const decoded = decodeURIComponent(errorDesc).replace(/\+/g, ' ');
-        console.error('Supabase OAuth Return Error:', decoded);
-        if (typeof window !== 'undefined') {
-          toast.error(`Google Sign-In Notice: ${decoded}`);
+        const cleanErrorMessage = errorDesc.trim();
+        console.error('Supabase Auth Return Error:', cleanErrorMessage);
+
+        const normalizedPathname = window.location.pathname.replace(/\/+$/, '') || '/';
+        const childHandlesSearchError =
+          Boolean(searchError) &&
+          (normalizedPathname === '/login' ||
+            normalizedPathname === '/dashboard' ||
+            normalizedPathname === '/auth/confirm');
+
+        if (!childHandlesSearchError) {
+          toast.error(`Authentication Notice: ${cleanErrorMessage}`);
+        } else if (hashError) {
+          toast.error(`Authentication Notice: ${hashError.trim()}`);
         }
-        try {
-          const cleanUrl = new URL(window.location.href);
-          cleanUrl.searchParams.delete('error');
-          cleanUrl.searchParams.delete('error_description');
-          window.history.replaceState(null, '', cleanUrl.pathname + (cleanUrl.search ? cleanUrl.search : ''));
-        } catch {}
+
+        if (!childHandlesSearchError || hashError) {
+          try {
+            const cleanUrl = new URL(window.location.href);
+            if (!childHandlesSearchError) {
+              cleanUrl.searchParams.delete('error');
+              cleanUrl.searchParams.delete('error_description');
+            }
+            const nextHash = hashError ? '' : cleanUrl.hash;
+            window.history.replaceState(
+              null,
+              '',
+              cleanUrl.pathname + (cleanUrl.search ? cleanUrl.search : '') + nextHash
+            );
+          } catch {}
+        }
+
         if (mounted) {
           setSession(null);
           setUser(null);
@@ -236,7 +259,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleLoginWithMagicLink = async (email: string, redirectTo?: string) => {
-    setLoading(true);
     try {
       await signInWithMagicLink(email, redirectTo);
       toast.success('Magic Link Sent!', {
@@ -247,22 +269,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         description: err instanceof Error ? err.message : 'Please check your email and try again.',
       });
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
   const handleLoginWithPassword = async (email: string, password: string) => {
-    setLoading(true);
-    try {
-      const data = await signInWithPassword(email, password);
-      if (data.session?.user) {
-        setSession(data.session);
-        setUser(data.session.user);
-        universalStorage.setItem('prateeq_active_user', JSON.stringify(data.session.user));
-      }
-    } finally {
-      setLoading(false);
+    const data = await signInWithPassword(email, password);
+    if (data.session?.user) {
+      setSession(data.session);
+      setUser(data.session.user);
+      universalStorage.setItem('prateeq_active_user', JSON.stringify(data.session.user));
     }
   };
 

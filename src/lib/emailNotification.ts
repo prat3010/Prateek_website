@@ -2278,13 +2278,19 @@ export async function sendClientScopeAllotmentNotification(
   const curr: Currency = params.currency === 'USD' ? 'USD' : 'INR';
   const amountVal = curr === 'USD' ? Number(params.totalCostUSD || 0) : Number(params.totalCostINR || 0);
   const amountStr = amountVal > 0 ? formatMoney(amountVal, curr) : '';
-  const validUntilStr = params.validUntil
-    ? new Date(params.validUntil).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : '';
+  const validUntilDateOnly =
+    typeof params.validUntil === 'string' &&
+    /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/i.test(params.validUntil.trim());
+  const parsedValidUntil = params.validUntil ? new Date(params.validUntil) : null;
+  const validUntilStr =
+    parsedValidUntil && !Number.isNaN(parsedValidUntil.getTime())
+      ? parsedValidUntil.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          ...(validUntilDateOnly ? { timeZone: 'UTC' } : {}),
+        })
+      : '';
   const safeInviteUrl = sanitizeUrl(params.inviteUrl);
   const safeStagingUrl = params.stagingUrl ? sanitizeUrl(params.stagingUrl) : '';
   const safeProdUrl = params.productionUrl ? sanitizeUrl(params.productionUrl) : '';

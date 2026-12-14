@@ -233,7 +233,10 @@ export function useDashboardScopes({
             inspirationLinks: updatedScope.inspiration_links,
           }),
         });
-        if (res.status === 401) setAuthGateError(true);
+        if (res.status === 401) {
+          setAuthGateError(true);
+          return false;
+        }
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
           if (typeof data.promoWarning === 'string' && data.promoWarning.trim()) {
@@ -266,6 +269,10 @@ export function useDashboardScopes({
             );
           }
           return true;
+        }
+        const errJson = await res.json().catch(() => null);
+        if (errJson && typeof errJson.error === 'string' && errJson.error.trim()) {
+          toast.error(errJson.error.trim());
         }
         return false;
       } catch (err) {

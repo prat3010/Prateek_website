@@ -23,8 +23,8 @@ function LoginForm() {
 
   const [isSubmittingGoogle, setIsSubmittingGoogle] = useState(false);
   const [errorMessage, setErrorMessage] = useState(() => {
-    const err = searchParams.get('error') || searchParams.get('error_description');
-    return err ? decodeURIComponent(err) : '';
+    const err = searchParams.get('error_description') || searchParams.get('error');
+    return err || '';
   });
 
   const nextParam = searchParams.get('redirect_to') || searchParams.get('next') || '/dashboard';

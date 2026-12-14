@@ -664,4 +664,43 @@ describe('POST /api/client/save-scope first-save wiring', () => {
       taste_references_note: '',
     });
   });
+
+  it('preserves existing bespoke totals when admin updates an unlocked non-canonical scope without sending totals', async () => {
+    mocks.state.lockedExistingScope = {
+      id: 'scope-bespoke-1',
+      scope_code: 'SCOPE-BESPOKE',
+      client_email: 'founder@bespoke.io',
+      company_name: 'Bespoke Labs',
+      base_engine: 'Custom Bespoke Retainer Platform',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 245000,
+      total_cost_usd: 3200,
+      currency: 'INR',
+      deposit_paid: false,
+      beta_paid: false,
+      balance_paid: false,
+    };
+
+    const req = new Request('http://localhost/api/client/save-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-BESPOKE',
+        companyName: 'Bespoke Labs',
+        baseEngineTitle: 'Custom Bespoke Retainer Platform',
+        deliveryStage: 'architecture',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+
+    const scopeUpdate = mocks.updateFn.mock.calls.find(
+      (call) => call[0]?.scope_code === 'SCOPE-BESPOKE'
+    )?.[0];
+    expect(scopeUpdate?.total_cost_inr).toBe(245000);
+    expect(scopeUpdate?.total_cost_usd).toBe(3200);
+  });
 });

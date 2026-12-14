@@ -850,4 +850,62 @@ describe('StagingPreviewModal QA revision queue', () => {
       '/Middleman_Partnership_Agreement.pdf'
     );
   });
+
+  it('formats date-only valid_until in UTC calendar day rather than shifting across negative offsets', () => {
+    const expectedUtcLabel = new Date('2027-01-15T00:00:00.000Z').toLocaleDateString(undefined, {
+      timeZone: 'UTC',
+    });
+
+    render(
+      <ScopeCard
+        scope={makeScope({ valid_until: '2027-01-15T00:00:00.000Z', deposit_paid: false })}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(`Valid until ${expectedUtcLabel}`)).toBeDefined();
+  });
+
+  it('keeps focus inside StagingPreviewModal when parent re-renders with a new onClose reference', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ revisions: [] }), { status: 200 })
+    ) as unknown as typeof fetch;
+
+    try {
+      const scope = makeScope({
+        deposit_paid: true,
+        delivery_stage: 'staging',
+        deliverables: {
+          id: 'deliv-1',
+          scope_id: 'scope-test-1',
+          created_at: '2026-10-20T10:00:00.000Z',
+          staging_url: 'https://staging.example.com',
+        },
+      });
+
+      const { rerender } = render(
+        <StagingPreviewModal scope={scope} isOpen={true} onClose={() => {}} />
+      );
+
+      // Let initial 50ms close-button focus settle before focusing a control inside the modal
+      await new Promise((resolve) => setTimeout(resolve, 75));
+
+      const mobileBtn = screen.getByRole('button', { name: /Mobile/i });
+      mobileBtn.focus();
+      expect(document.activeElement).toBe(mobileBtn);
+
+      rerender(<StagingPreviewModal scope={scope} isOpen={true} onClose={() => {}} />);
+
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      expect(document.activeElement).toBe(mobileBtn);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

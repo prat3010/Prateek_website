@@ -192,4 +192,98 @@ describe('OnboardingChecklistWidget', () => {
     expect(updatedArg.onboarding_checklist?.taste_references).toBe(true);
     expect(updatedArg.onboarding_checklist).not.toHaveProperty('inspiration_links');
   });
+
+  it('checks milestone_beta when beta_paid is true and clears item completion when a saved note is emptied', async () => {
+    const onUpdateScope = vi.fn().mockResolvedValue(true);
+    const betaPaidScope: ClientScope = {
+      id: 'scope-beta-clear',
+      scope_code: 'SCOPE-BETA-CLEAR',
+      client_email: 'client@example.com',
+      company_name: 'Beta Clear Co',
+      base_engine: 'Full-Stack SaaS MVP Core Engine',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 100000,
+      total_cost_usd: 1200,
+      currency: 'INR',
+      timeline: 'Standard Turnaround',
+      payment_structure: '40/30/30',
+      status: 'Deposit Confirmed',
+      delivery_stage: 'engineering',
+      deposit_paid: true,
+      beta_paid: true,
+      created_at: '2026-12-01T00:00:00.000Z',
+      onboarding_checklist: {
+        dns_access: true,
+        dns_access_note: 'Cloudflare ops@acme.com',
+      },
+    };
+
+    render(
+      <OnboardingChecklistWidget
+        scopes={[betaPaidScope]}
+        activeScope={betaPaidScope}
+        onUpdateScope={onUpdateScope}
+      />
+    );
+
+    const betaCheckbox = screen.getByRole('checkbox', {
+      name: /Pay 30% Beta Milestone Balance/i,
+    }) as HTMLInputElement;
+    expect(betaCheckbox.checked).toBe(true);
+
+    const dnsInput = screen.getByLabelText(
+      /Domain Name & Purchase \/ Registrar Details reference/i
+    ) as HTMLInputElement;
+    fireEvent.change(dnsInput, { target: { value: '' } });
+
+    const saveButtons = screen.getAllByRole('button', { name: /Save Link/i });
+    fireEvent.click(saveButtons[0]);
+
+    await waitFor(() => {
+      expect(onUpdateScope).toHaveBeenCalledTimes(1);
+    });
+    const updatedArg = onUpdateScope.mock.calls[0][0] as ClientScope;
+    expect(updatedArg.onboarding_checklist?.dns_access_note).toBe('');
+    expect(updatedArg.onboarding_checklist?.dns_access).toBe(false);
+  });
+
+  it('does not show saved toast when onUpdateScope explicitly returns false', async () => {
+    const { toast } = await import('sonner');
+    vi.mocked(toast.success).mockClear();
+    const onUpdateScope = vi.fn().mockResolvedValue(false);
+    const scope: ClientScope = {
+      id: 'scope-fail-save',
+      scope_code: 'SCOPE-FAIL',
+      client_email: 'client@example.com',
+      company_name: 'Fail Co',
+      base_engine: 'High-Converting Landing Page Engine',
+      features: [],
+      brand_asset: 'Standard',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 100000,
+      total_cost_usd: 1200,
+      currency: 'INR',
+      timeline: 'Standard Turnaround',
+      status: 'Draft Proposal',
+      deposit_paid: false,
+      created_at: '2026-12-01T00:00:00.000Z',
+      onboarding_checklist: {},
+    };
+
+    render(
+      <OnboardingChecklistWidget
+        scopes={[scope]}
+        activeScope={scope}
+        onUpdateScope={onUpdateScope}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Details/i }));
+    await waitFor(() => {
+      expect(onUpdateScope).toHaveBeenCalledTimes(1);
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+  });
 });

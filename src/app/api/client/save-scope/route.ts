@@ -9,7 +9,7 @@ import {
   sendClientMilestoneStageAdvancedNotification,
 } from '@/lib/emailNotification';
 import { shouldSendClientEmail } from '@/lib/notificationPreferences';
-import { saveScopeSchema, type ClientScope } from '@/lib/clientOrder';
+import { isQuoteExpired, saveScopeSchema, type ClientScope } from '@/lib/clientOrder';
 import { isOnboardingChecklistComplete } from '@/lib/onboardingChecklist';
 import {
   buildPricingSnapshot,
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     const { data: existingScope, error: selectErr } = await supabase
       .from('client_scopes')
       .select(
-        'id, scope_code, client_email, company_name, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, signed_at, signed_by_email, sow_hash, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, blocker_status, metadata'
+        'id, scope_code, client_email, company_name, client_phone, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, timeline, business_kpi, signed_at, signed_by_email, sow_hash, valid_until, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, blocker_status, metadata'
       )
       .eq('scope_code', scopeCode)
       .maybeSingle();
@@ -75,6 +75,42 @@ export async function POST(req: Request) {
         : isAdmin && existingScope?.client_email
           ? existingScope.client_email
           : sessionEmail;
+
+    if (existingScope && !isAdmin && isQuoteExpired(existingScope)) {
+      const existingStoredChecklistObj =
+        existingScope.onboarding_checklist &&
+        typeof existingScope.onboarding_checklist === 'object' &&
+        !Array.isArray(existingScope.onboarding_checklist)
+          ? (existingScope.onboarding_checklist as Record<string, unknown>)
+          : {};
+      const incomingChecklistRaw =
+        (rawObj.onboardingChecklist && typeof rawObj.onboardingChecklist === 'object'
+          ? (rawObj.onboardingChecklist as Record<string, unknown>)
+          : null) ||
+        (rawObj.onboarding_checklist && typeof rawObj.onboarding_checklist === 'object'
+          ? (rawObj.onboarding_checklist as Record<string, unknown>)
+          : null);
+      const attemptingChecklistSign = Boolean(
+        incomingChecklistRaw?.sow_accepted === true &&
+        existingStoredChecklistObj.sow_accepted !== true
+      );
+      const attemptingFirstTimeSign = Boolean(
+        payload.signedAt ||
+        payload.sowHash ||
+        rawObj.signed_at ||
+        rawObj.sow_hash ||
+        attemptingChecklistSign
+      );
+      if (attemptingFirstTimeSign) {
+        return NextResponse.json(
+          {
+            error: 'This quote has expired. Contact Prateeq to extend or reissue the scope before signing.',
+            code: 'QUOTE_EXPIRED',
+          },
+          { status: 410 }
+        );
+      }
+    }
 
     // 1. Ensure Client Profile entity exists in `clients`
     let clientId: string | undefined;
@@ -126,7 +162,20 @@ export async function POST(req: Request) {
       }
     } catch {}
 
-    const existingChecklist = (payload.onboardingChecklist || {}) as Record<string, unknown>;
+    const hasField = (camel: string, snake: string): boolean =>
+      rawObj[camel] !== undefined || rawObj[snake] !== undefined;
+
+    const existingStoredChecklist =
+      existingScope?.onboarding_checklist &&
+      typeof existingScope.onboarding_checklist === 'object' &&
+      !Array.isArray(existingScope.onboarding_checklist)
+        ? (existingScope.onboarding_checklist as Record<string, unknown>)
+        : {};
+    const existingChecklist = hasField('onboardingChecklist', 'onboarding_checklist')
+      ? ((payload.onboardingChecklist || {}) as Record<string, unknown>)
+      : existingScope
+        ? existingStoredChecklist
+        : {};
     const onboardingChecklistMerged: Record<string, unknown> = {
       ...existingChecklist,
       ...(payload.designReadiness ? { design_readiness: payload.designReadiness } : {}),
@@ -246,6 +295,21 @@ export async function POST(req: Request) {
       const effectiveMaintenancePlan =
         payload.maintenancePlan || (isAdmin ? existingScope?.maintenance_plan : undefined);
 
+      const hasIncomingINR =
+        rawObj.totalCostINR !== undefined || rawObj.total_cost_inr !== undefined;
+      const hasIncomingUSD =
+        rawObj.totalCostUSD !== undefined || rawObj.total_cost_usd !== undefined;
+      const fallbackINR = hasIncomingINR
+        ? Number(payload.totalCostINR) || 0
+        : isAdmin && existingScope
+          ? Number(existingScope.total_cost_inr) || 0
+          : 0;
+      const fallbackUSD = hasIncomingUSD
+        ? Number(payload.totalCostUSD) || 0
+        : isAdmin && existingScope
+          ? Number(existingScope.total_cost_usd) || 0
+          : 0;
+
       // First compute post-bundle subtotal without promo so client cannot forge discount amounts
       const grossCanonical = recalculateCanonicalScopeQuote(
         {
@@ -254,8 +318,8 @@ export async function POST(req: Request) {
           brandAssetOption: effectiveBrandAsset,
           maintenancePlan: effectiveMaintenancePlan,
           promoCode: null,
-          fallbackINR: Number(payload.totalCostINR) || 0,
-          fallbackUSD: Number(payload.totalCostUSD) || 0,
+          fallbackINR,
+          fallbackUSD,
         },
         catalog
       );
@@ -284,14 +348,14 @@ export async function POST(req: Request) {
           brandAssetOption: effectiveBrandAsset,
           maintenancePlan: effectiveMaintenancePlan,
           promoCode: validatedPromo,
-          fallbackINR: Number(payload.totalCostINR) || 0,
-          fallbackUSD: Number(payload.totalCostUSD) || 0,
+          fallbackINR,
+          fallbackUSD,
         },
         catalog
       );
 
-      verifiedCostINR = canonical.matched ? canonical.totalINR : (Number(payload.totalCostINR) || 0);
-      verifiedCostUSD = canonical.matched ? canonical.totalUSD : (Number(payload.totalCostUSD) || 0);
+      verifiedCostINR = canonical.matched ? canonical.totalINR : fallbackINR;
+      verifiedCostUSD = canonical.matched ? canonical.totalUSD : fallbackUSD;
       resolvedCatalogVersion = typeof catalog.version === 'number' && catalog.version > 0 ? catalog.version : undefined;
       if (canonical.quote) {
         pricingSnapshot = buildPricingSnapshot(canonical.quote, {
@@ -344,8 +408,14 @@ export async function POST(req: Request) {
       scope_code: scopeCode,
       client_id: clientId,
       client_email: clientEmail,
-      company_name: payload.companyName || 'My Custom Project',
-      client_phone: payload.contactPhone || '',
+      company_name:
+        !hasField('companyName', 'company_name') && existingScope?.company_name
+          ? existingScope.company_name
+          : payload.companyName || 'My Custom Project',
+      client_phone:
+        !hasField('contactPhone', 'client_phone') && existingScope && typeof existingScope.client_phone === 'string'
+          ? existingScope.client_phone
+          : payload.contactPhone || '',
       base_engine: lockedExisting && existingScope?.base_engine
         ? existingScope.base_engine
         : payload.baseEngineTitle || 'Full-Stack Web Engine',
@@ -365,8 +435,14 @@ export async function POST(req: Request) {
       currency: lockedExisting && existingScope?.currency
         ? existingScope.currency
         : payload.currency || 'INR',
-      timeline: payload.timeline || 'Standard Turnaround',
-      business_kpi: payload.businessKPI || '',
+      timeline:
+        !hasField('timeline', 'timeline') && existingScope?.timeline
+          ? existingScope.timeline
+          : payload.timeline || 'Standard Turnaround',
+      business_kpi:
+        !hasField('businessKPI', 'business_kpi') && existingScope && typeof existingScope.business_kpi === 'string'
+          ? existingScope.business_kpi
+          : payload.businessKPI || '',
       payment_structure:
         lockedExisting && existingScope?.deposit_paid && existingScope?.payment_structure
           ? existingScope.payment_structure
@@ -413,9 +489,6 @@ export async function POST(req: Request) {
       if (typeof rawObj.maintenanceCurrentPeriodEnd === 'string') {
         scopeData.maintenance_current_period_end = rawObj.maintenanceCurrentPeriodEnd;
       }
-
-      const hasField = (camel: string, snake: string): boolean =>
-        rawObj[camel] !== undefined || rawObj[snake] !== undefined;
 
       if (hasField('architectureDecisions', 'architecture_decisions')) {
         scopeData.architecture_decisions = payload.architectureDecisions;
@@ -507,21 +580,59 @@ export async function POST(req: Request) {
     }
 
     // If admin provided deliverables in payload, upsert into project_deliverables
+    // preserving omitted URL columns (e.g., signoff_pdf_url) on partial saves.
     if (isAdmin && rawObj.deliverables && typeof rawObj.deliverables === 'object' && savedScopeId) {
       try {
         const deliv = rawObj.deliverables as Record<string, unknown>;
-        await supabase.from('project_deliverables').upsert(
+        let existingDeliv: Record<string, string | null | undefined> | null = null;
+        const delivTable = supabase.from('project_deliverables') as unknown as {
+          select?: (cols: string) => {
+            eq: (col: string, val: string) => {
+              maybeSingle?: () => Promise<{
+                data: Record<string, string | null | undefined> | null;
+                error?: unknown;
+              }>;
+            };
+          };
+          upsert: (
+            values: Record<string, unknown>,
+            opts?: Record<string, unknown>
+          ) => Promise<{ error?: { message?: string } | null } | undefined>;
+        };
+
+        if (typeof delivTable.select === 'function') {
+          const chain = delivTable
+            .select('staging_url, production_url, github_repo, figma_url, signoff_pdf_url')
+            .eq('scope_id', savedScopeId);
+          if (chain && typeof chain.maybeSingle === 'function') {
+            const { data: existingRow } = await chain.maybeSingle();
+            existingDeliv = existingRow ?? null;
+          }
+        }
+
+        const pickDelivField = (
+          key: 'staging_url' | 'production_url' | 'github_repo' | 'figma_url' | 'signoff_pdf_url'
+        ): string => {
+          if (typeof deliv[key] === 'string') return deliv[key] as string;
+          if (existingDeliv && typeof existingDeliv[key] === 'string') return existingDeliv[key] as string;
+          return '';
+        };
+
+        const upsertRes = await delivTable.upsert(
           {
             scope_id: savedScopeId,
-            staging_url: typeof deliv.staging_url === 'string' ? deliv.staging_url : '',
-            production_url: typeof deliv.production_url === 'string' ? deliv.production_url : '',
-            github_repo: typeof deliv.github_repo === 'string' ? deliv.github_repo : '',
-            figma_url: typeof deliv.figma_url === 'string' ? deliv.figma_url : '',
-            signoff_pdf_url: typeof deliv.signoff_pdf_url === 'string' ? deliv.signoff_pdf_url : '',
+            staging_url: pickDelivField('staging_url'),
+            production_url: pickDelivField('production_url'),
+            github_repo: pickDelivField('github_repo'),
+            figma_url: pickDelivField('figma_url'),
+            signoff_pdf_url: pickDelivField('signoff_pdf_url'),
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'scope_id' }
         );
+        if (upsertRes?.error) {
+          console.warn('Admin deliverables upsert DB error:', upsertRes.error);
+        }
       } catch (delivErr) {
         console.warn('Admin deliverables upsert warning:', delivErr);
       }

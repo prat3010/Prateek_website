@@ -81,16 +81,22 @@ export function OnboardingChecklistWidget({
     const updatedChecklist: Record<string, boolean | string> = {
       ...checklistState,
       [`${itemId}_note`]: noteValue,
-      ...(noteValue ? { [itemId]: true } : {}),
+      ...(noteValue
+        ? { [itemId]: true }
+        : itemId !== 'content_copy_source' || savedNote
+          ? { [itemId]: false }
+          : {}),
     };
     setIsSaving(true);
     try {
-      await onUpdateScope({
+      const ok = await onUpdateScope({
         ...currentScope,
         ...(itemId === 'taste_references' ? { inspiration_links: noteValue } : {}),
         onboarding_checklist: updatedChecklist,
       });
-      toast.success('Onboarding asset link / note saved!');
+      if (ok !== false) {
+        toast.success('Onboarding asset link / note saved!');
+      }
     } finally {
       setIsSaving(false);
     }
@@ -147,8 +153,10 @@ export function OnboardingChecklistWidget({
         company_name: newCompany,
         client_phone: newPhone,
       };
-      await onUpdateScope(updatedScope);
-      toast.success('Client profile details saved successfully!');
+      const ok = await onUpdateScope(updatedScope);
+      if (ok !== false) {
+        toast.success('Client profile details saved successfully!');
+      }
     } finally {
       setIsSaving(false);
     }
@@ -292,6 +300,7 @@ export function OnboardingChecklistWidget({
             isDone = Boolean(currentScope.balance_paid);
           } else if (item.id === 'milestone_beta') {
             isDone = Boolean(
+              currentScope.beta_paid ||
               currentScope.delivery_stage === 'staging' ||
               currentScope.delivery_stage === 'live' ||
               currentScope.balance_paid

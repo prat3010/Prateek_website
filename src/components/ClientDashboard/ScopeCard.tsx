@@ -122,10 +122,14 @@ export function ScopeCard({
   const isBetaPaid = Boolean(scope.beta_paid);
   const isBalancePaid = Boolean(scope.balance_paid || scope.is_fully_paid);
   const quoteExpired = isQuoteExpired(scope);
-  const validUntilDate =
-    scope.valid_until && !Number.isNaN(new Date(scope.valid_until).getTime())
-      ? new Date(scope.valid_until).toLocaleDateString()
-      : null;
+  const validUntilDate = (() => {
+    if (!scope.valid_until) return null;
+    const trimmed = scope.valid_until.trim();
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return null;
+    const isDateOnly = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/i.test(trimmed);
+    return parsed.toLocaleDateString(undefined, isDateOnly ? { timeZone: 'UTC' } : undefined);
+  })();
   const deliveryStage = scope.delivery_stage || (isDepositPaid ? 'engineering' : 'architecture');
   const blocker = scope.blocker_status;
   const isBlocked = Boolean(blocker && blocker.state !== 'clear');

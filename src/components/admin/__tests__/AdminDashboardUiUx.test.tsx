@@ -478,4 +478,193 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     });
     expect(mockLenisStart).toHaveBeenCalled();
   });
+
+  it('sends validUntil: null from AdminControlCenter when admin clears an existing allotment expiry date', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/api/admin/allot-scope')) {
+        return {
+          ok: true,
+          json: async () => ({ success: true, inviteSent: true }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          leads: [],
+          scopes: [
+            {
+              id: 'scope-clear-exp',
+              scope_code: 'SCOPE-CLEAR-1',
+              company_name: 'Clear Expiry Co',
+              client_email: 'founder@clearexp.io',
+              currency: 'USD',
+              total_cost_usd: 2000,
+              deposit_paid: false,
+              valid_until: '2027-02-01T00:00:00.000Z',
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ],
+          allInvoices: [],
+          subscribers: [],
+        }),
+      };
+    });
+    global.fetch = fetchMock;
+
+    render(<AdminControlCenter />);
+
+    const clientsTab = await screen.findByRole('tab', { name: /client scopes & ledgers/i });
+    fireEvent.click(clientsTab);
+
+    const expiryInput = await screen.findByLabelText(/Allotment valid until/i);
+    expect((expiryInput as HTMLInputElement).value).toBe('2027-02-01');
+    fireEvent.change(expiryInput, { target: { value: '' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Allot \/ Send Invite/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/admin/allot-scope',
+        expect.objectContaining({
+          method: 'POST',
+        })
+      );
+    });
+    const allotCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/api/admin/allot-scope'));
+    expect(JSON.parse(String(allotCall?.[1]?.body))).toEqual(
+      expect.objectContaining({
+        scopeCode: 'SCOPE-CLEAR-1',
+        targetEmail: 'founder@clearexp.io',
+        validUntil: null,
+      })
+    );
+  });
+
+  it('uses semantic admin.module.css classes rather than hardcoded hex/rgba colors on Change Order buttons', () => {
+    const ledgerSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/admin/ClientsLedgerTab.tsx'),
+      'utf8'
+    );
+    expect(ledgerSrc).not.toMatch(/#38bdf8|#22c55e|#ef4444|rgba\(239,\s*68,\s*68/i);
+
+    const mockClientWithChangeOrders = {
+      id: 'scope-co-1',
+      scope_code: 'SCOPE-CO-1',
+      company_name: 'Delta Co',
+      client_email: 'delta@acme.io',
+      currency: 'INR',
+      total_cost_inr: 50000,
+      delivery_stage: 'building',
+      change_orders: [
+        {
+          id: 'co-pending-1',
+          description: 'Add SSO login',
+          cost_inr: 10000,
+          cost_usd: 150,
+          status: 'pending',
+        },
+        {
+          id: 'co-approved-1',
+          description: 'Add billing exports',
+          cost_inr: 15000,
+          cost_usd: 200,
+          status: 'approved',
+        },
+      ],
+    };
+
+    const actionSpy = vi.fn();
+    render(
+      <ClientsLedgerTab
+        fetchClientScopes={vi.fn()}
+        clients={[mockClientWithChangeOrders]}
+        allInvoices={[]}
+        stageEdits={{}}
+        setStageEdits={vi.fn()}
+        paymentEdits={{}}
+        setPaymentEdits={vi.fn()}
+        maintenanceEdits={{}}
+        setMaintenanceEdits={vi.fn()}
+        deliverableEdits={{}}
+        setDeliverableEdits={vi.fn()}
+        ownershipEdits={{}}
+        setOwnershipEdits={vi.fn()}
+        allotEdits={{}}
+        setAllotEdits={vi.fn()}
+        allottingScopeCode={null}
+        handleAllotScope={vi.fn()}
+        qaRevisions={{}}
+        qaLoadingScopeCode={null}
+        qaSavingId={null}
+        fetchQaRevisions={vi.fn()}
+        handleUpdateQaRevision={vi.fn()}
+        savingScopeCode={null}
+        handleSaveScopeAdmin={vi.fn()}
+        actionLoadingCoId={null}
+        handleChangeOrderAction={actionSpy}
+      />
+    );
+
+    const approveBtn = screen.getByRole('button', { name: /Approve/i });
+    const rejectBtn = screen.getByRole('button', { name: /Reject/i });
+    const settleBtns = screen.getAllByRole('button', { name: /Mark Settled/i });
+
+    expect(approveBtn.className).toContain('coApproveBtn');
+    expect(rejectBtn.className).toContain('coRejectBtn');
+    expect(settleBtns[0].className).toContain('coSettleBtn');
+
+    fireEvent.click(approveBtn);
+    expect(actionSpy).toHaveBeenCalledWith('co-pending-1', 'approve');
+  });
+
+  it('omits signoff_pdf_url on admin scope save when absent in client state so save-scope preserves DB value', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/client/save-scope') {
+        return { ok: true, json: async () => ({ success: true }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          leads: [],
+          scopes: [
+            {
+              id: 'scope-deliv-1',
+              scope_code: 'SCOPE-DELIV-1',
+              company_name: 'Deliv Co',
+              client_email: 'deliv@acme.io',
+              currency: 'USD',
+              total_cost_usd: 3000,
+              deliverables: {
+                staging_url: 'https://old-staging.acme.io',
+                production_url: '',
+                github_repo: '',
+                figma_url: '',
+              },
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ],
+          allInvoices: [],
+          subscribers: [],
+        }),
+      };
+    });
+    global.fetch = fetchMock;
+
+    render(<AdminControlCenter />);
+
+    const clientsTab = await screen.findByRole('tab', { name: /client scopes & ledgers/i });
+    fireEvent.click(clientsTab);
+
+    const stagingInput = await screen.findByPlaceholderText(/Staging Preview URL/i);
+    fireEvent.change(stagingInput, { target: { value: 'https://new-staging.acme.io' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Stage & Deliverables/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/client/save-scope', expect.anything());
+    });
+    const saveCall = fetchMock.mock.calls.find(([u]) => u === '/api/client/save-scope');
+    const body = JSON.parse(String(saveCall?.[1]?.body)) as { deliverables?: Record<string, unknown> };
+    expect(body.deliverables?.staging_url).toBe('https://new-staging.acme.io');
+    expect(body.deliverables).not.toHaveProperty('signoff_pdf_url');
+  });
 });

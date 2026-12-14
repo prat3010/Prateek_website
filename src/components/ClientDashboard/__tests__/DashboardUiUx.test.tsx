@@ -731,4 +731,69 @@ describe('Client Dashboard UI/UX improvements', () => {
       window.history.replaceState({}, '', prevUrl);
     }
   });
+
+  it('aborts SOW checkout before calling create-razorpay-order when save-scope fails, and reads error_description on /dashboard', async () => {
+    const { toast } = await import('sonner');
+    const prevUrl = window.location.href;
+    window.history.replaceState({}, '', '/dashboard?error=access_denied&error_description=Magic+link+expired');
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/client/get-scopes') {
+        return {
+          ok: true,
+          json: async () => ({
+            scopes: [
+              makeScope({
+                scope_code: 'SCOPE-EXP-UI',
+                deposit_paid: false,
+                signed_at: undefined,
+                sow_hash: undefined,
+                valid_until: '2099-01-01T00:00:00.000Z',
+              }),
+            ],
+          }),
+        };
+      }
+      if (url === '/api/client/save-scope') {
+        return {
+          ok: false,
+          status: 410,
+          json: async () => ({ code: 'QUOTE_EXPIRED', error: 'Quote expired server-side.' }),
+        };
+      }
+      if (url === '/api/client/get-invoices') {
+        return { ok: true, json: async () => ({ invoices: [] }) };
+      }
+      if (url.startsWith('/api/client/change-orders')) {
+        return { ok: true, json: async () => ({ changeOrders: [] }) };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    global.fetch = fetchMock;
+
+    try {
+      render(<ClientDashboardPage />);
+
+      await act(async () => {});
+
+      expect(toast.error).toHaveBeenCalledWith('Authentication Notice: Magic link expired');
+      expect(window.location.search).toBe('');
+
+      const signBtn = await screen.findByRole('button', { name: /Sign SOW & Pay Deposit/i });
+      fireEvent.click(signBtn);
+
+      const checkbox = screen.getByRole('checkbox', { name: /confirm acceptance/i });
+      fireEvent.click(checkbox);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Confirm & Pay Deposit/i }));
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith('/api/client/save-scope', expect.anything());
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/client/create-razorpay-order', expect.anything());
+      expect(toast.error).toHaveBeenCalledWith('Quote expired server-side.');
+    } finally {
+      window.history.replaceState({}, '', prevUrl);
+    }
+  });
 });

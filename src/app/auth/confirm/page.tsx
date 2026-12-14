@@ -18,7 +18,8 @@ export default async function AuthConfirmPage({ searchParams }: AuthConfirmPageP
   const tokenHash = readSingleParam(params.token_hash).trim();
   const otpType = readSingleParam(params.type).trim();
   const nextPath = sanitizeAuthNextPath(readSingleParam(params.next), '/dashboard');
-  const errorMsg = readSingleParam(params.error).trim();
+  const errorMsg =
+    readSingleParam(params.error_description).trim() || readSingleParam(params.error).trim();
 
   const hasValidToken = Boolean(tokenHash) && isValidEmailOtpType(otpType);
 

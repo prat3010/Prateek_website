@@ -148,11 +148,12 @@ export default function ClientDashboardPage() {
     if (typeof window !== 'undefined') {
 
       const params = new URLSearchParams(window.location.search);
-      const err = params.get('error');
+      const err = params.get('error_description') || params.get('error');
       if (err) {
-        toast.error(`Authentication Notice: ${decodeURIComponent(err)}`);
+        toast.error(`Authentication Notice: ${err}`);
         const url = new URL(window.location.href);
         url.searchParams.delete('error');
+        url.searchParams.delete('error_description');
         window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
       }
       const imported = params.get('imported');
@@ -417,14 +418,21 @@ export default function ClientDashboardPage() {
     );
   };
 
-  const handleRazorpayCheckout = async (scope: ClientScope, paymentStructure?: '50/50' | '40/30/30') => {
+  const handleRazorpayCheckout = async (
+    scope: ClientScope,
+    paymentStructure?: '50/50' | '40/30/30',
+    options?: { skipSave?: boolean }
+  ) => {
     if (pendingPayment?.scopeCode === scope.scope_code && pendingPayment.milestone === 'deposit') {
       toast.info('Your deposit payment is already being confirmed.');
       return;
     }
     try {
       // Ensure scope is persisted to database before initiating payment
-      await saveScopeToDatabase(scope);
+      if (!options?.skipSave) {
+        const saved = await saveScopeToDatabase(scope);
+        if (!saved) return;
+      }
 
       const selectedStructure = paymentStructure || scope.payment_structure || '50/50';
       const isThreePart = selectedStructure === '40/30/30';
@@ -1051,7 +1059,7 @@ export default function ClientDashboardPage() {
                 </span>
               </div>
               <p className={styles.pendingScopeHint}>
-                Sign in with Google below to securely link and save this scope to your permanent client workspace.
+                Sign in below to securely link and save this scope to your permanent client workspace.
               </p>
             </div>
           ) : (
@@ -1675,8 +1683,11 @@ export default function ClientDashboardPage() {
                 signed_by_email: signerEmail,
               },
             };
-            await updateScope(signedScope);
-            await handleRazorpayCheckout(signedScope, structure);
+            const saved = await updateScope(signedScope);
+            if (!saved) {
+              return;
+            }
+            await handleRazorpayCheckout(signedScope, structure, { skipSave: true });
           } finally {
             setSigningScope(null);
           }
@@ -1692,6 +1703,7 @@ export default function ClientDashboardPage() {
       />
 
       <StagingPreviewModal
+        key={stagingPreviewScope?.scope_code || 'staging-none'}
         scope={stagingPreviewScope}
         isOpen={Boolean(stagingPreviewScope)}
         onClose={() => setStagingPreviewScope(null)}

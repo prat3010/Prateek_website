@@ -1021,4 +1021,254 @@ describe('useIntakeFormState - applyBlueprint', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('routes handleProceedToDashboard to /admin without writing prateeq_pending_scope during admin client allotment', () => {
+    const store: Record<string, string> = {};
+    const prevStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const prevLocationDescriptor = Object.getOwnPropertyDescriptor(window, 'location');
+    const mockLocation = { href: 'http://localhost/scoping' };
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => {
+          store[key] = String(val);
+        }),
+        removeItem: vi.fn((key: string) => {
+          delete store[key];
+        }),
+        clear: vi.fn(() => {
+          for (const k of Object.keys(store)) delete store[k];
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'location', {
+      value: mockLocation,
+      writable: true,
+      configurable: true,
+    });
+
+    const adminUser = {
+      id: 'admin-1',
+      email: 'prateeqsharma@gmail.com',
+      user_metadata: { full_name: 'Prateek' },
+    } as unknown as User;
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, adminUser, false)
+      );
+
+      act(() => {
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetClientEmail: 'client@acme.io',
+        }));
+      });
+
+      expect(result.current.isAdminTargetAllotment).toBe(true);
+
+      act(() => {
+        result.current.handleProceedToDashboard();
+      });
+
+      expect(mockLocation.href).toBe('/admin');
+      expect(store['prateeq_pending_scope']).toBeUndefined();
+    } finally {
+      if (prevStorageDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevStorageDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+      if (prevLocationDescriptor) {
+        Object.defineProperty(window, 'location', prevLocationDescriptor);
+      }
+    }
+  });
+
+  it('aborts admin client allotment cleanly without marking submitted on invalid targetClientEmail or non-OK save-scope, and sets submittedEmail to targetClientEmail on success', async () => {
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/client/save-scope') {
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({ error: 'Forbidden: Target email check failed.' }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    global.fetch = fetchMock;
+
+    const adminUser = {
+      id: 'admin-1',
+      email: 'prateeqsharma@gmail.com',
+      user_metadata: { full_name: 'Prateek' },
+    } as unknown as User;
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, adminUser, false)
+      );
+
+      // 1. Invalid targetClientEmail missing @ must abort before save-scope
+      act(() => {
+        result.current.setFormData((prev) => ({
+          ...prev,
+          companyName: 'Acme Labs',
+          targetAudience: 'SaaS founders',
+          agreedToTerms: true,
+          targetClientEmail: 'invalid-email-no-at',
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(false);
+      expect(result.current.errorMsg).toMatch(/valid target client email/i);
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/client/save-scope', expect.anything());
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/contact', expect.anything());
+
+      // 2. Non-OK /api/client/save-scope must abort allotment without firing /api/contact or confetti
+      act(() => {
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetClientEmail: 'client@acme.io',
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(false);
+      expect(result.current.errorMsg).toContain('Forbidden: Target email check failed.');
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/contact', expect.anything());
+
+      // 3. When save-scope succeeds, submittedEmail reflects the allotted client email
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true }),
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(true);
+      expect(result.current.submittedEmail).toBe('client@acme.io');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('aborts handleQuickSubmit cleanly without marking submitted on non-OK save-scope during admin allotment', async () => {
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/client/save-scope') {
+        return {
+          ok: false,
+          status: 500,
+          json: async () => ({ error: 'Database unavailable.' }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    global.fetch = fetchMock;
+
+    const adminUser = {
+      id: 'admin-1',
+      email: 'prateeqsharma@gmail.com',
+      user_metadata: { full_name: 'Prateek' },
+    } as unknown as User;
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, adminUser, false)
+      );
+
+      act(() => {
+        result.current.setSelectedQuickServices(['speed-audit']);
+        result.current.setQuickFormData((prev) => ({
+          ...prev,
+          companyName: 'Acme Quick Co',
+          agreedToTerms: true,
+        }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetClientEmail: 'quickclient@acme.io',
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleQuickSubmit();
+      });
+
+      expect(result.current.submitted).toBe(false);
+      expect(result.current.errorMsg).toContain('Database unavailable.');
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/contact', expect.anything());
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('reports honest allotted-to-client message when save-scope succeeds and /api/contact fails during admin allotment', async () => {
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/contact') {
+        return {
+          ok: false,
+          status: 500,
+          json: async () => ({ error: 'Email service unavailable.' }),
+        };
+      }
+      return { ok: true, json: async () => ({ success: true }) };
+    });
+    global.fetch = fetchMock;
+
+    const adminUser = {
+      id: 'admin-1',
+      email: 'prateeqsharma@gmail.com',
+      user_metadata: { full_name: 'Prateek' },
+    } as unknown as User;
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, adminUser, false)
+      );
+
+      act(() => {
+        result.current.setFormData((prev) => ({
+          ...prev,
+          companyName: 'Acme Labs',
+          targetAudience: 'SaaS founders',
+          agreedToTerms: true,
+          targetClientEmail: 'client@acme.io',
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(false);
+      expect(result.current.errorMsg).toContain('Scope allotted and saved to client@acme.io');
+      expect(result.current.errorMsg).not.toContain('saved locally');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

@@ -50,7 +50,7 @@ Legend:
 - [x] `src/lib/pricing.ts` (`calcQuote`, `resolveFeatureDependencies`, dual INR/USD `formatPricePair`)
 - [x] `src/lib/commission.ts` (Middleman commission bands A/B/C & recurring payout rules)
 - [x] `src/components/pdf/ScopingBriefPDF.tsx` (3-page branded client proposal)
-- [x] `src/components/pdf/ServicesAndPricingPDF.tsx` (5-page branded pricing guide)
+- [x] `src/components/pdf/ServicesAndPricingPDF.tsx` (6-page branded pricing guide)
 - [x] `src/components/pdf/MiddlemanAgreementPDF.tsx` (3-page branded sales partner agreement)
 - [x] `src/app/api/client/create-razorpay-order/route.ts` (Razorpay order creation)
 - [x] `src/app/api/client/verify-razorpay-payment/route.ts` (Razorpay payment verification)

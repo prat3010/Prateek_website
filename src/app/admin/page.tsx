@@ -294,7 +294,7 @@ export default function AdminControlCenter() {
   >({});
   const [maintenanceEdits, setMaintenanceEdits] = useState<Record<string, string>>({});
   const [deliverableEdits, setDeliverableEdits] = useState<
-    Record<string, { staging_url: string; production_url: string; github_repo: string; figma_url: string }>
+    Record<string, { staging_url: string; production_url: string; github_repo: string; figma_url: string; signoff_pdf_url?: string }>
   >({});
   const [ownershipEdits, setOwnershipEdits] = useState<Record<string, OwnershipEditState>>({});
   const [allotEdits, setAllotEdits] = useState<
@@ -372,6 +372,9 @@ export default function AdminControlCenter() {
         production_url: scope.deliverables?.production_url || '',
         github_repo: scope.deliverables?.github_repo || '',
         figma_url: scope.deliverables?.figma_url || '',
+        ...(scope.deliverables?.signoff_pdf_url
+          ? { signoff_pdf_url: scope.deliverables.signoff_pdf_url }
+          : {}),
       };
       const ownershipEdit = ownershipEdits[scope.scope_code];
       let ownershipPayload: Record<string, unknown> = {};
@@ -453,7 +456,7 @@ export default function AdminControlCenter() {
 
   const handleAllotScope = async (scope: ClientRecord) => {
     const draft = allotEdits[scope.scope_code] || {
-      targetEmail: '',
+      targetEmail: typeof scope.client_email === 'string' ? scope.client_email : '',
       validUntil: typeof scope.valid_until === 'string' ? scope.valid_until.slice(0, 10) : '',
     };
     const targetEmail = draft.targetEmail.trim().toLowerCase();
@@ -466,6 +469,8 @@ export default function AdminControlCenter() {
     try {
       const token = await getAccessToken();
       const validUntil = draft.validUntil.trim();
+      const clearedExistingExpiry =
+        Boolean(allotEdits[scope.scope_code]) && !validUntil && Boolean(scope.valid_until);
       const res = await fetch('/api/admin/allot-scope', {
         method: 'POST',
         headers: {
@@ -475,7 +480,7 @@ export default function AdminControlCenter() {
         body: JSON.stringify({
           scopeCode: scope.scope_code,
           targetEmail,
-          ...(validUntil ? { validUntil } : {}),
+          ...(validUntil ? { validUntil } : clearedExistingExpiry ? { validUntil: null } : {}),
           sendInvite: true,
         }),
       });

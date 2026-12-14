@@ -77,6 +77,9 @@ export function ClientsLedgerTab(props: any) {
                     production_url: c.deliverables?.production_url || '',
                     github_repo: c.deliverables?.github_repo || '',
                     figma_url: c.deliverables?.figma_url || '',
+                    ...(c.deliverables?.signoff_pdf_url
+                      ? { signoff_pdf_url: c.deliverables.signoff_pdf_url }
+                      : {}),
                   };
                   const checklist = c.onboarding_checklist || {};
                   const notes = Object.entries(checklist).filter(
@@ -97,7 +100,7 @@ export function ClientsLedgerTab(props: any) {
                       [c.scope_code]: { ...currentOwnership, ...patch },
                     }));
                   const currentAllot = allotEdits[c.scope_code] || {
-                    targetEmail: '',
+                    targetEmail: typeof c.client_email === 'string' ? c.client_email : '',
                     validUntil: typeof c.valid_until === 'string' ? c.valid_until.slice(0, 10) : '',
                   };
                   const isSignedOrPaidForAllot = Boolean(
@@ -856,21 +859,12 @@ export function ClientsLedgerTab(props: any) {
                                     {co.timeline_impact && ` (${co.timeline_impact})`}
                                   </div>
                                   {isPending && (
-                                    <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.4rem', flexWrap: 'wrap' }}>
+                                    <div className={styles.coActionsRow}>
                                       <button
                                         type="button"
                                         onClick={() => handleChangeOrderAction(co.id, 'approve')}
                                         disabled={actionLoadingCoId === co.id}
-                                        style={{
-                                          padding: '3px 8px',
-                                          fontSize: '0.72rem',
-                                          borderRadius: '4px',
-                                          border: 'none',
-                                          background: '#38bdf8',
-                                          color: '#000',
-                                          fontWeight: 700,
-                                          cursor: 'pointer',
-                                        }}
+                                        className={`${styles.coActionBtn} ${styles.coApproveBtn}`}
                                       >
                                         ✓ Approve
                                       </button>
@@ -878,16 +872,7 @@ export function ClientsLedgerTab(props: any) {
                                         type="button"
                                         onClick={() => handleChangeOrderAction(co.id, 'mark_paid')}
                                         disabled={actionLoadingCoId === co.id}
-                                        style={{
-                                          padding: '3px 8px',
-                                          fontSize: '0.72rem',
-                                          borderRadius: '4px',
-                                          border: 'none',
-                                          background: '#22c55e',
-                                          color: '#000',
-                                          fontWeight: 700,
-                                          cursor: 'pointer',
-                                        }}
+                                        className={`${styles.coActionBtn} ${styles.coSettleBtn}`}
                                       >
                                         Mark Settled &amp; Merge
                                       </button>
@@ -895,37 +880,19 @@ export function ClientsLedgerTab(props: any) {
                                         type="button"
                                         onClick={() => handleChangeOrderAction(co.id, 'reject')}
                                         disabled={actionLoadingCoId === co.id}
-                                        style={{
-                                          padding: '3px 8px',
-                                          fontSize: '0.72rem',
-                                          borderRadius: '4px',
-                                          border: 'none',
-                                          background: 'rgba(239, 68, 68, 0.2)',
-                                          color: '#ef4444',
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                        }}
+                                        className={`${styles.coActionBtn} ${styles.coRejectBtn}`}
                                       >
                                         ✕ Reject
                                       </button>
                                     </div>
                                   )}
                                   {isApproved && (
-                                    <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.4rem' }}>
+                                    <div className={styles.coActionsRow}>
                                       <button
                                         type="button"
                                         onClick={() => handleChangeOrderAction(co.id, 'mark_paid')}
                                         disabled={actionLoadingCoId === co.id}
-                                        style={{
-                                          padding: '3px 8px',
-                                          fontSize: '0.72rem',
-                                          borderRadius: '4px',
-                                          border: 'none',
-                                          background: '#22c55e',
-                                          color: '#000',
-                                          fontWeight: 700,
-                                          cursor: 'pointer',
-                                        }}
+                                        className={`${styles.coActionBtn} ${styles.coSettleBtn}`}
                                       >
                                         Mark Settled &amp; Merge
                                       </button>

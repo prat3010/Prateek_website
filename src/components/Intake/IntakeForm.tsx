@@ -143,6 +143,7 @@ export default function IntakeForm({
     handleFastPass,
     handleQuickFastPass,
     handleProceedToDashboard,
+    isAdminTargetAllotment,
     chatSessionId,
     setChatSessionId,
     chatTranscript,
@@ -357,6 +358,7 @@ export default function IntakeForm({
 
   const displaySubmittedEmail =
     submittedEmail ||
+    (isAdminTargetAllotment ? formData.targetClientEmail?.trim().toLowerCase() : '') ||
     user?.email ||
     (serviceType === 'quick' ? quickFormData.contactEmail.trim() : formData.contactEmail.trim());
 
@@ -474,7 +476,7 @@ export default function IntakeForm({
                   onClick={handleProceedToDashboard}
                   className={`${styles.btn} ${styles.btnPrimary}`}
                 >
-                  <span>Continue to Dashboard</span>
+                  <span>{isAdminTargetAllotment ? 'Open Admin Control Center' : 'Continue to Dashboard'}</span>
                   <ArrowRight size={16} />
                 </button>
 
