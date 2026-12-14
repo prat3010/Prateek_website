@@ -32,7 +32,7 @@ vi.mock('@/data/supabase', () => {
 
   class FakeQuery {
     table: 'client_scopes' | 'project_files';
-    op: 'select' | 'insert' = 'select';
+    op: 'select' | 'insert' | 'delete' = 'select';
     filters: Filter[] = [];
     orders: Array<{ col: string; ascending: boolean }> = [];
     singleMode: 'single' | 'maybe' | null = null;
@@ -72,6 +72,11 @@ vi.mock('@/data/supabase', () => {
       return this;
     }
 
+    delete() {
+      this.op = 'delete';
+      return this;
+    }
+
     private rows(): Row[] {
       return this.table === 'client_scopes' ? db.scopes : db.files;
     }
@@ -100,6 +105,14 @@ vi.mock('@/data/supabase', () => {
         };
         this.rows().push(row);
         return { data: this.singleMode ? row : [row], error: null };
+      }
+
+      if (this.op === 'delete') {
+        const toDelete = new Set(this.matching());
+        if (this.table === 'project_files') {
+          db.files = db.files.filter((r) => !toDelete.has(r));
+        }
+        return { data: [...toDelete], error: null };
       }
 
       const rows = this.matching();
@@ -191,7 +204,7 @@ vi.mock('@/lib/notificationPreferences', () => ({
   shouldSendClientEmail: emailMocks.shouldSendClientEmail,
 }));
 
-import { GET, POST, PUT } from '@/app/api/files/route';
+import { GET, POST, PUT, DELETE } from '@/app/api/files/route';
 
 const CLIENT = 'client@example.com';
 const OTHER = 'other@example.com';
@@ -475,5 +488,90 @@ describe('PUT /api/files (confirm upload)', () => {
 
     expect(res.status).toBe(201);
     expect(emailMocks.sendProjectFileUploadedNotification).not.toHaveBeenCalled();
+  });
+
+  it('supports expanded screen recording and modern image MIME types', async () => {
+    asEmail(CLIENT);
+    const mp4 = await prepareUpload({ scopeCode: 'SCOPE-1', fileName: 'walkthrough.mp4', mimeType: 'video/mp4' });
+    expect(mp4.res.status).toBe(200);
+
+    const heic = await prepareUpload({ scopeCode: 'SCOPE-1', fileName: 'photo.heic', mimeType: 'image/heic' });
+    expect(heic.res.status).toBe(200);
+  });
+});
+
+describe('DELETE /api/files', () => {
+  it('returns 401 without a valid session', async () => {
+    const res = await DELETE(new Request('http://localhost/api/files?fileId=file-1', { method: 'DELETE' }));
+    expect(res.status).toBe(401);
+  });
+
+  it('forbids deleting another client file or an admin deliverable as client', async () => {
+    asEmail(ADMIN);
+    const { json } = await prepareUpload({ scopeCode: 'SCOPE-1', fileName: 'deliverable.pdf', mimeType: 'application/pdf' });
+    storage.upload(json.upload.path, 2000, 'application/pdf');
+    const putRes = await PUT(
+      authedRequest('http://localhost/api/files', {
+        method: 'PUT',
+        body: JSON.stringify({
+          scopeCode: 'SCOPE-1',
+          path: json.upload.path,
+          fileName: 'deliverable.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 2000,
+        }),
+      })
+    );
+    const created = (await putRes.json()).file as { id: string };
+
+    // Other client cannot delete
+    asEmail(OTHER);
+    const otherRes = await DELETE(
+      authedRequest(`http://localhost/api/files?fileId=${created.id}`, { method: 'DELETE' })
+    );
+    expect(otherRes.status).toBe(403);
+
+    // Owning client cannot delete admin deliverable
+    asEmail(CLIENT);
+    const clientDelivRes = await DELETE(
+      authedRequest(`http://localhost/api/files?fileId=${created.id}`, { method: 'DELETE' })
+    );
+    expect(clientDelivRes.status).toBe(403);
+    expect(db.files.some((f) => f.id === created.id)).toBe(true);
+
+    // Admin can delete any file
+    asEmail(ADMIN);
+    const adminRes = await DELETE(
+      authedRequest(`http://localhost/api/files?fileId=${created.id}`, { method: 'DELETE' })
+    );
+    expect(adminRes.status).toBe(200);
+    expect(db.files.some((f) => f.id === created.id)).toBe(false);
+    expect(storage.removed).toContain(json.upload.path);
+  });
+
+  it('allows owning client to delete their own uploaded file', async () => {
+    asEmail(CLIENT);
+    const { json } = await prepareUpload({ scopeCode: 'SCOPE-1', fileName: 'logo.png', mimeType: 'image/png' });
+    storage.upload(json.upload.path, 1500, 'image/png');
+    const putRes = await PUT(
+      authedRequest('http://localhost/api/files', {
+        method: 'PUT',
+        body: JSON.stringify({
+          scopeCode: 'SCOPE-1',
+          path: json.upload.path,
+          fileName: 'logo.png',
+          mimeType: 'image/png',
+          sizeBytes: 1500,
+        }),
+      })
+    );
+    const created = (await putRes.json()).file as { id: string };
+
+    const delRes = await DELETE(
+      authedRequest(`http://localhost/api/files?fileId=${created.id}`, { method: 'DELETE' })
+    );
+    expect(delRes.status).toBe(200);
+    expect(db.files.some((f) => f.id === created.id)).toBe(false);
+    expect(storage.removed).toContain(json.upload.path);
   });
 });

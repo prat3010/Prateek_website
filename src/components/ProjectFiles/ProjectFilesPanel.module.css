@@ -207,6 +207,13 @@
   color: var(--color-text-muted);
 }
 
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .download {
   display: inline-flex;
   align-items: center;
@@ -227,6 +234,35 @@
   outline: 2px solid var(--color-primary, #38bdf8);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+.deleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.32rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid var(--surface-glass-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.deleteBtn:hover:not(:disabled) {
+  color: var(--badge-danger-text);
+  border-color: var(--badge-danger-border);
+  background: var(--badge-danger-bg);
+}
+
+.deleteBtn:focus-visible {
+  outline: 2px solid var(--color-primary, #38bdf8);
+  outline-offset: 2px;
+}
+
+.deleteBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .unavailable {

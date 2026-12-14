@@ -76,12 +76,51 @@ export async function GET(req: Request) {
         byScope.get(key)!.push(message as Record<string, unknown>);
       });
 
+      const fileStatsByScope = new Map<
+        string,
+        { fileCount: number; clientFileCount: number; lastFileAt: string | null }
+      >();
+      try {
+        const filesQuery = supabase
+          .from('project_files')
+          .select('scope_id, uploaded_by_role, created_at')
+          .order('created_at', { ascending: false })
+          .limit(1000);
+        const { data: fileRows, error: filesErr } = await filesQuery;
+        if (!filesErr && Array.isArray(fileRows)) {
+          for (const row of fileRows as Array<Record<string, unknown>>) {
+            const key = String(row.scope_id || '');
+            if (!key) continue;
+            const prev = fileStatsByScope.get(key) || {
+              fileCount: 0,
+              clientFileCount: 0,
+              lastFileAt: null,
+            };
+            const createdAt = typeof row.created_at === 'string' ? row.created_at : null;
+            prev.fileCount += 1;
+            if (row.uploaded_by_role === 'client') {
+              prev.clientFileCount += 1;
+            }
+            if (
+              createdAt &&
+              (!prev.lastFileAt || Date.parse(createdAt) > Date.parse(prev.lastFileAt))
+            ) {
+              prev.lastFileAt = createdAt;
+            }
+            fileStatsByScope.set(key, prev);
+          }
+        }
+      } catch {
+        // Non-blocking: mock/degraded DB setups without project_files still serve threads cleanly.
+      }
+
       const threads = ((scopes || []) as ScopeRow[]).map((scope) => {
         const rows = byScope.get(scope.id) || [];
         const last = rows[0];
         const unreadCount = rows.filter(
           (row) => row.sender_role === 'client' && !row.read_at
         ).length;
+        const fileStats = fileStatsByScope.get(scope.id);
         return {
           scopeCode: scope.scope_code,
           companyName: scope.company_name,
@@ -89,13 +128,18 @@ export async function GET(req: Request) {
           lastMessage: typeof last?.body === 'string' ? last.body : '',
           lastMessageAt: typeof last?.created_at === 'string' ? last.created_at : null,
           unreadCount,
+          fileCount: fileStats?.fileCount ?? 0,
+          clientFileCount: fileStats?.clientFileCount ?? 0,
+          lastFileAt: fileStats?.lastFileAt ?? null,
         };
       });
 
       threads.sort((a, b) => {
-        const aTime = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
-        const bTime = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
-        return bTime - aTime;
+        const aMsg = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
+        const aFile = a.lastFileAt ? Date.parse(a.lastFileAt) : 0;
+        const bMsg = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
+        const bFile = b.lastFileAt ? Date.parse(b.lastFileAt) : 0;
+        return Math.max(bMsg, bFile) - Math.max(aMsg, aFile);
       });
 
       return NextResponse.json({ threads });

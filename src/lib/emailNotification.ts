@@ -533,6 +533,9 @@ export async function sendAdminOnboardingCompletedNotification(
                 <p style="margin: 8px 0 4px;"><strong>Submitted Checklist & Links:</strong></p>
                 <pre style="white-space: pre-wrap; color: #cbd5e1; font-size: 12px;">${escapeHtml(params.checklistSummary)}</pre>
               </div>
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="https://prateeq.in/admin?tab=clients" style="display: inline-block; background: #34d399; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none; font-size: 14px;">Open Client Scope</a>
+              </div>
             </div>
           </body>
         </html>
@@ -1394,7 +1397,9 @@ export async function sendProjectMessageNotification(
     : `Prateek replied in your workspace (#${params.scopeCode})`;
   const heading = isAdminRecipient ? 'New Client Message' : 'New Message from Prateek';
   const ctaLabel = isAdminRecipient ? 'Open Admin Inbox' : 'Open Client Dashboard';
-  const ctaUrl = isAdminRecipient ? 'https://prateeq.in/admin' : 'https://prateeq.in/dashboard';
+  const ctaUrl = isAdminRecipient
+    ? `https://prateeq.in/admin?tab=messages&scope=${encodeURIComponent(params.scopeCode)}`
+    : 'https://prateeq.in/dashboard';
 
   try {
     const resend = new Resend(apiKey);
@@ -1583,7 +1588,7 @@ export async function sendProjectFileUploadedNotification(
                   <div><strong>Size:</strong> ${escapeHtml(sizeKb)} &bull; <strong>Type:</strong> ${safeType}</div>
                 </div>
                 <div style="text-align: center; margin-top: 20px;">
-                  <a href="https://prateeq.in/admin" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Admin Inbox</a>
+                  <a href="https://prateeq.in/admin?tab=messages&amp;scope=${encodeURIComponent(params.scopeCode)}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Admin Inbox</a>
                 </div>
               </div>
             </body>

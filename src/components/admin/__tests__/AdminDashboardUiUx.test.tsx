@@ -667,4 +667,105 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     expect(body.deliverables?.staging_url).toBe('https://new-staging.acme.io');
     expect(body.deliverables).not.toHaveProperty('signoff_pdf_url');
   });
+
+  it('supports deep-linking to ?tab=messages&scope=... and displays file count badges + lazy Client Files in ClientsLedgerTab', async () => {
+    window.history.replaceState({}, '', '/admin?tab=messages&scope=SCOPE-FILE');
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/messages?all=true') {
+        return {
+          ok: true,
+          json: async () => ({
+            threads: [
+              {
+                scopeCode: 'SCOPE-EMPTY',
+                companyName: 'Empty Co',
+                clientEmail: 'empty@acme.io',
+                lastMessage: '',
+                lastMessageAt: null,
+                unreadCount: 0,
+                fileCount: 0,
+              },
+              {
+                scopeCode: 'SCOPE-FILE',
+                companyName: 'File Co',
+                clientEmail: 'files@acme.io',
+                lastMessage: '',
+                lastMessageAt: null,
+                unreadCount: 0,
+                fileCount: 2,
+              },
+            ],
+          }),
+        };
+      }
+      if (url.startsWith('/api/messages?scopeCode=')) {
+        return { ok: true, json: async () => ({ messages: [] }) };
+      }
+      if (url.startsWith('/api/files?scopeCode=')) {
+        return { ok: true, json: async () => ({ files: [] }) };
+      }
+      return { ok: true, json: async () => ({ leads: [], scopes: [], allInvoices: [], subscribers: [], traces: [] }) };
+    });
+    global.fetch = fetchMock;
+
+    render(<AdminControlCenter />);
+
+    const messagesTab = await screen.findByRole('tab', { name: /project messages/i });
+    await waitFor(() => {
+      expect(messagesTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByText('2 files')).toBeInTheDocument();
+    expect(screen.getByText('Files uploaded · No messages yet')).toBeInTheDocument();
+
+    window.history.replaceState({}, '', '/admin');
+
+    // Verify lazy Client Files details section in ClientsLedgerTab
+    render(
+      <ClientsLedgerTab
+        fetchClientScopes={vi.fn()}
+        clients={[
+          {
+            id: 'scope-file-1',
+            scope_code: 'SCOPE-FILE',
+            company_name: 'File Co',
+            client_email: 'files@acme.io',
+            currency: 'USD',
+            total_cost_usd: 2500,
+            file_count: 2,
+          },
+        ]}
+        allInvoices={[]}
+        stageEdits={{}}
+        setStageEdits={vi.fn()}
+        paymentEdits={{}}
+        setPaymentEdits={vi.fn()}
+        maintenanceEdits={{}}
+        setMaintenanceEdits={vi.fn()}
+        deliverableEdits={{}}
+        setDeliverableEdits={vi.fn()}
+        ownershipEdits={{}}
+        setOwnershipEdits={vi.fn()}
+        allotEdits={{}}
+        setAllotEdits={vi.fn()}
+        allottingScopeCode={null}
+        handleAllotScope={vi.fn()}
+        qaRevisions={{}}
+        qaLoadingScopeCode={null}
+        qaSavingId={null}
+        fetchQaRevisions={vi.fn()}
+        handleUpdateQaRevision={vi.fn()}
+        savingScopeCode={null}
+        handleSaveScopeAdmin={vi.fn()}
+        actionLoadingCoId={null}
+        handleChangeOrderAction={vi.fn()}
+        getAccessToken={vi.fn().mockResolvedValue('mock-admin-token')}
+      />
+    );
+    const summary = screen.getByText('Client Files (2)');
+    expect(summary).toBeInTheDocument();
+    const detailsEl = summary.closest('details') as HTMLDetailsElement;
+    detailsEl.open = true;
+    fireEvent(detailsEl, new Event('toggle'));
+    expect(await screen.findByText('Client Files & Deliverables')).toBeInTheDocument();
+  });
 });

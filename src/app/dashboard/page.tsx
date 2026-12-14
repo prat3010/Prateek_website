@@ -1479,7 +1479,10 @@ export default function ClientDashboardPage() {
             <div className={styles.emptyState}>
               <Layers size={48} className={styles.emptyIcon} />
               <h3>No Project Scopes Found</h3>
-              <p>Configure a custom architecture stack in the Scoping Lab to save a baseline proposal.</p>
+              <p>
+                Configure a custom architecture stack in the Scoping Lab (or await a scope allotment from Prateek) to
+                unlock Project Files, Onboarding, and Project Messages.
+              </p>
               <div className={styles.emptyActionsRow}>
                 <button
                   type="button"
@@ -1532,6 +1535,7 @@ export default function ClientDashboardPage() {
             scopes={scopes}
             activeScope={scopes[0] || null}
             onUpdateScope={updateScope}
+            getAccessToken={getAccessToken}
           />
         </div>
       )}

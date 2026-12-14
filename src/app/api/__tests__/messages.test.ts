@@ -3,10 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 type Row = Record<string, unknown>;
 
 const db = vi.hoisted(() => {
-  const state: { scopes: Row[]; messages: Row[]; preferences: Row[] } = {
+  const state: { scopes: Row[]; messages: Row[]; preferences: Row[]; files: Row[] } = {
     scopes: [],
     messages: [],
     preferences: [],
+    files: [],
   };
   return state;
 });
@@ -21,7 +22,7 @@ vi.mock('@/data/supabase', () => {
   type Filter = (row: Row) => boolean;
 
   class FakeQuery {
-    table: 'client_scopes' | 'project_messages' | 'notification_preferences';
+    table: 'client_scopes' | 'project_messages' | 'notification_preferences' | 'project_files';
     op: 'select' | 'insert' | 'update' = 'select';
     filters: Filter[] = [];
     orders: Array<{ col: string; ascending: boolean }> = [];
@@ -30,7 +31,7 @@ vi.mock('@/data/supabase', () => {
     insertRow: Row | null = null;
     patch: Row | null = null;
 
-    constructor(table: 'client_scopes' | 'project_messages' | 'notification_preferences') {
+    constructor(table: 'client_scopes' | 'project_messages' | 'notification_preferences' | 'project_files') {
       this.table = table;
     }
 
@@ -88,6 +89,7 @@ vi.mock('@/data/supabase', () => {
     private rows(): Row[] {
       if (this.table === 'client_scopes') return db.scopes;
       if (this.table === 'notification_preferences') return db.preferences;
+      if (this.table === 'project_files') return db.files;
       return db.messages;
     }
 
@@ -377,5 +379,26 @@ describe('PATCH /api/messages', () => {
     const admin = db.messages.find((row) => row.id === 'm-3');
     expect(own?.read_at).toBeNull();
     expect(admin?.read_at).not.toBeNull();
+  });
+
+  it('includes fileCount and sorts file-only scopes ahead of empty scopes in admin threads', async () => {
+    asEmail(ADMIN);
+    db.messages = [];
+    db.files = [
+      {
+        id: 'f-1',
+        scope_id: 'scope-2',
+        uploaded_by_role: 'client',
+        created_at: '2026-12-08T10:00:00.000Z',
+      },
+    ];
+
+    const res = await GET(authedRequest('http://localhost/api/messages?all=true'));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.threads[0].scopeCode).toBe('SCOPE-2');
+    expect(json.threads[0].fileCount).toBe(1);
+    expect(json.threads[0].clientFileCount).toBe(1);
+    expect(json.threads[1].fileCount).toBe(0);
   });
 });

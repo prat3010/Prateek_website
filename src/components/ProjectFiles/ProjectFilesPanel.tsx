@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileArchive, FileImage, FileText, Loader2, Paperclip, RefreshCw } from 'lucide-react';
+import { Download, FileArchive, FileImage, FileText, Film, Loader2, Paperclip, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import styles from './ProjectFilesPanel.module.css';
 
@@ -20,6 +20,7 @@ interface ProjectFilesPanelProps {
   scopeCode: string;
   getAccessToken: () => Promise<string | null>;
   heading?: string;
+  viewerRole?: 'client' | 'admin';
 }
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -39,16 +40,23 @@ function formatDate(value: string): string {
 
 function FileTypeIcon({ mimeType }: { mimeType: string }) {
   if (mimeType.startsWith('image/')) return <FileImage size={18} aria-hidden="true" />;
-  if (mimeType.includes('zip') || mimeType.includes('compressed')) {
+  if (mimeType.startsWith('video/')) return <Film size={18} aria-hidden="true" />;
+  if (mimeType.includes('zip') || mimeType.includes('compressed') || mimeType.includes('rar')) {
     return <FileArchive size={18} aria-hidden="true" />;
   }
   return <FileText size={18} aria-hidden="true" />;
 }
 
-export function ProjectFilesPanel({ scopeCode, getAccessToken, heading = 'Project Files' }: ProjectFilesPanelProps) {
+export function ProjectFilesPanel({
+  scopeCode,
+  getAccessToken,
+  heading = 'Project Files',
+  viewerRole = 'client',
+}: ProjectFilesPanelProps) {
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -177,6 +185,33 @@ export function ProjectFilesPanel({ scopeCode, getAccessToken, heading = 'Projec
     }
   };
 
+  const handleDelete = async (file: ProjectFile) => {
+    if (deletingId) return;
+    const token = await getAccessToken();
+    if (!token) {
+      toast.error('Sign in again to delete files.');
+      return;
+    }
+    setDeletingId(file.id);
+    try {
+      const res = await fetch(`/api/files?fileId=${encodeURIComponent(file.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error || `Could not delete ${file.file_name}.`);
+        return;
+      }
+      setFiles((prev) => prev.filter((item) => item.id !== file.id));
+      toast.success(`Removed ${file.file_name}.`);
+    } catch {
+      toast.error('Network error while deleting file.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   if (!scopeCode) return null;
 
   return (
@@ -188,8 +223,8 @@ export function ProjectFilesPanel({ scopeCode, getAccessToken, heading = 'Projec
             {files.length > 0 && <span className={styles.count}>{files.length}</span>}
           </h4>
           <p className={styles.subtitle}>
-            Brand kits, logos, screenshots, PDFs, or ZIPs up to 25 MB. Private bucket — download links expire
-            after 10 minutes.
+            Brand kits, logos, screenshots, short screen recordings, PDFs, or ZIPs up to 25 MB. Private bucket — download
+            links expire after 10 minutes.
           </p>
         </div>
         <div className={styles.actions}>
@@ -215,7 +250,7 @@ export function ProjectFilesPanel({ scopeCode, getAccessToken, heading = 'Projec
               multiple
               disabled={isUploading}
               onChange={(event) => void handleSelection(event)}
-              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf,application/zip,application/x-zip-compressed,text/plain,text/markdown,text/csv,application/json,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/postscript,application/octet-stream"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/heic,image/heif,image/avif,application/pdf,application/zip,application/x-zip-compressed,application/x-7z-compressed,application/vnd.rar,application/x-rar-compressed,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,text/csv,application/json,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/postscript,application/octet-stream,.heic,.avif,.mp4,.mov,.webm,.7z,.rar"
             />
           </label>
         </div>
@@ -253,19 +288,37 @@ export function ProjectFilesPanel({ scopeCode, getAccessToken, heading = 'Projec
                   {formatDate(file.created_at)}
                 </span>
               </span>
-              {file.signed_url ? (
-                <a
-                  className={styles.download}
-                  href={file.signed_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Download ${file.file_name}`}
-                >
-                  <Download size={14} aria-hidden="true" /> Download
-                </a>
-              ) : (
-                <span className={styles.unavailable}>Unavailable</span>
-              )}
+              <div className={styles.rowActions}>
+                {file.signed_url ? (
+                  <a
+                    className={styles.download}
+                    href={file.signed_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Download ${file.file_name}`}
+                  >
+                    <Download size={14} aria-hidden="true" /> Download
+                  </a>
+                ) : (
+                  <span className={styles.unavailable}>Unavailable</span>
+                )}
+                {(viewerRole === 'admin' || file.uploaded_by_role === 'client') && (
+                  <button
+                    type="button"
+                    className={styles.deleteBtn}
+                    onClick={() => void handleDelete(file)}
+                    disabled={deletingId === file.id || isUploading}
+                    aria-label={`Delete ${file.file_name}`}
+                    title={`Delete ${file.file_name}`}
+                  >
+                    {deletingId === file.id ? (
+                      <Loader2 size={13} className={styles.spin} aria-hidden="true" />
+                    ) : (
+                      <Trash2 size={13} aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

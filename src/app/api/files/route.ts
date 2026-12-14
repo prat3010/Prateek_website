@@ -17,9 +17,18 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/webp',
   'image/gif',
   'image/svg+xml',
+  'image/heic',
+  'image/heif',
+  'image/avif',
   'application/pdf',
   'application/zip',
   'application/x-zip-compressed',
+  'application/x-7z-compressed',
+  'application/vnd.rar',
+  'application/x-rar-compressed',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
   'text/plain',
   'text/markdown',
   'text/csv',
@@ -355,6 +364,90 @@ export async function PUT(req: Request) {
     return NextResponse.json({ file: signedFile }, { status: 201 });
   } catch (err) {
     console.error('Project files PUT error:', err);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const actor = await resolveActor(req);
+    if (!actor) {
+      return NextResponse.json({ error: 'Unauthorized: valid session required.' }, { status: 401 });
+    }
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
+    }
+
+    const urlFileId = new URL(req.url).searchParams.get('fileId')?.trim() || '';
+    let bodyFileId = '';
+    if (!urlFileId) {
+      const payload = await req.json().catch(() => null);
+      bodyFileId = typeof payload?.fileId === 'string' ? payload.fileId.trim() : '';
+    }
+    const fileId = urlFileId || bodyFileId;
+    if (!fileId) {
+      return NextResponse.json({ error: 'fileId is required.' }, { status: 400 });
+    }
+
+    const { data: fileRow, error: fileErr } = await supabase
+      .from('project_files')
+      .select('id, scope_id, uploaded_by_role, uploaded_by_email, storage_path, file_name')
+      .eq('id', fileId)
+      .maybeSingle();
+
+    if (fileErr) {
+      return NextResponse.json({ error: fileErr.message }, { status: 500 });
+    }
+    if (!fileRow) {
+      return NextResponse.json({ error: 'File not found.' }, { status: 404 });
+    }
+
+    const row = fileRow as Pick<
+      FileRow,
+      'id' | 'scope_id' | 'uploaded_by_role' | 'uploaded_by_email' | 'storage_path' | 'file_name'
+    >;
+
+    const { data: scopeRow, error: scopeErr } = await supabase
+      .from('client_scopes')
+      .select('id, scope_code, company_name, client_email')
+      .eq('id', row.scope_id)
+      .maybeSingle();
+
+    if (scopeErr) {
+      return NextResponse.json({ error: scopeErr.message }, { status: 500 });
+    }
+    if (!scopeRow) {
+      return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
+    }
+
+    const scope = scopeRow as ScopeRow;
+    if (!actor.admin && scope.client_email.toLowerCase() !== actor.email) {
+      return NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 });
+    }
+    if (!actor.admin && row.uploaded_by_role !== 'client') {
+      return NextResponse.json(
+        { error: 'Forbidden: operator deliverables can only be removed by an admin.' },
+        { status: 403 }
+      );
+    }
+
+    const { error: removeErr } = await supabase.storage.from(BUCKET).remove([row.storage_path]);
+    if (removeErr) {
+      console.warn('Project file storage remove warning:', removeErr);
+    }
+
+    const { error: deleteErr } = await supabase
+      .from('project_files')
+      .delete()
+      .eq('id', row.id);
+
+    if (deleteErr) {
+      return NextResponse.json({ error: deleteErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ deleted: true, id: row.id });
+  } catch (err) {
+    console.error('Project files DELETE error:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

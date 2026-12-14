@@ -9,18 +9,21 @@ import {
   isChecklistItemCompleted,
 } from '@/lib/onboardingChecklist';
 import type { ClientScope } from '@/lib/clientOrder';
+import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface OnboardingChecklistWidgetProps {
   scopes: ClientScope[];
   activeScope: ClientScope | null;
   onUpdateScope: (updated: ClientScope) => Promise<boolean | void>;
+  getAccessToken?: () => Promise<string | null>;
 }
 
 export function OnboardingChecklistWidget({
   scopes,
   activeScope,
   onUpdateScope,
+  getAccessToken,
 }: OnboardingChecklistWidgetProps) {
   const [selectedScopeCode, setSelectedScopeCode] = useState<string>(
     activeScope?.scope_code || scopes[0]?.scope_code || ''
@@ -432,6 +435,14 @@ export function OnboardingChecklistWidget({
         })
         )}
       </div>
+
+      {getAccessToken && currentScope.id && (
+        <ProjectFilesPanel
+          scopeCode={currentScope.scope_code}
+          getAccessToken={getAccessToken}
+          heading="Project Files & Brand Assets"
+        />
+      )}
     </div>
   );
 }

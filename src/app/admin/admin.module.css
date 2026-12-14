@@ -941,6 +941,23 @@
   font-size: 14px;
 }
 
+.inboxListBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.inboxFileBadge {
+  background: var(--badge-info-bg);
+  border: 1px solid var(--badge-info-border);
+  color: var(--badge-info-text);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .inboxUnreadBadge {
   background: var(--badge-active-bg);
   border: 1px solid var(--badge-active-border);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const {
   mockPush,
@@ -795,5 +795,83 @@ describe('Client Dashboard UI/UX improvements', () => {
     } finally {
       window.history.replaceState({}, '', prevUrl);
     }
+  });
+
+  it('enforces client vs admin delete permissions in ProjectFilesPanel and embeds it in OnboardingChecklistWidget', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ deleted: true, id: 'f-client' }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          files: [
+            {
+              id: 'f-client',
+              file_name: 'client-logo.png',
+              mime_type: 'image/png',
+              size_bytes: 1024,
+              uploaded_by_role: 'client',
+              uploaded_by_email: 'client@example.com',
+              created_at: '2026-12-10T00:00:00.000Z',
+              signed_url: 'https://example.com/client-logo.png',
+            },
+            {
+              id: 'f-admin',
+              file_name: 'final-handover.zip',
+              mime_type: 'application/zip',
+              size_bytes: 2048,
+              uploaded_by_role: 'admin',
+              uploaded_by_email: 'prateeqsharma@gmail.com',
+              created_at: '2026-12-11T00:00:00.000Z',
+              signed_url: 'https://example.com/final-handover.zip',
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { ProjectFilesPanel } = await vi.importActual<typeof import('@/components/ProjectFiles/ProjectFilesPanel')>(
+      '@/components/ProjectFiles/ProjectFilesPanel'
+    );
+
+    let unmount!: () => void;
+    await act(async () => {
+      ({ unmount } = render(
+        <ProjectFilesPanel scopeCode="SCOPE-DEL" getAccessToken={mockGetAccessToken} viewerRole="client" />
+      ));
+    });
+
+    expect(await screen.findByLabelText('Delete client-logo.png')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Delete final-handover.zip')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Delete client-logo.png'));
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/files?fileId=f-client',
+      expect.objectContaining({ method: 'DELETE' })
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('client-logo.png')).not.toBeInTheDocument();
+    });
+    unmount();
+
+    await act(async () => {
+      render(<ProjectFilesPanel scopeCode="SCOPE-DEL" getAccessToken={mockGetAccessToken} viewerRole="admin" />);
+    });
+    expect(await screen.findByLabelText('Delete client-logo.png')).toBeInTheDocument();
+    expect(screen.getByLabelText('Delete final-handover.zip')).toBeInTheDocument();
+
+    // Note: OnboardingChecklistWidget renders ProjectFilesPanel (mocked at top of this file) when getAccessToken is passed.
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const onboardingSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClientDashboard/OnboardingChecklistWidget.tsx'),
+      'utf8'
+    );
+    expect(onboardingSource).toContain('<ProjectFilesPanel');
+    expect(onboardingSource).toContain('getAccessToken');
   });
 });

@@ -13,6 +13,9 @@ interface MessageThreadSummary {
   lastMessage: string;
   lastMessageAt: string | null;
   unreadCount: number;
+  fileCount?: number;
+  clientFileCount?: number;
+  lastFileAt?: string | null;
 }
 
 interface ProjectMessage {
@@ -27,6 +30,7 @@ interface ProjectMessage {
 
 interface MessagesInboxTabProps {
   getAccessToken: () => Promise<string | null>;
+  initialScopeCode?: string | null;
 }
 
 function formatTimestamp(value: string | null): string {
@@ -41,9 +45,9 @@ function formatTimestamp(value: string | null): string {
   });
 }
 
-export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
+export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesInboxTabProps) {
   const [threads, setThreads] = useState<MessageThreadSummary[]>([]);
-  const [selectedScopeCode, setSelectedScopeCode] = useState<string | null>(null);
+  const [selectedScopeCode, setSelectedScopeCode] = useState<string | null>(initialScopeCode || null);
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [reply, setReply] = useState('');
   const [isLoadingThreads, setIsLoadingThreads] = useState(false);
@@ -72,6 +76,9 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
       setThreads(loaded);
       setSelectedScopeCode((current) => {
         if (current && loaded.some((thread) => thread.scopeCode === current)) return current;
+        if (initialScopeCode && loaded.some((thread) => thread.scopeCode === initialScopeCode)) {
+          return initialScopeCode;
+        }
         return loaded[0]?.scopeCode ?? null;
       });
     } catch {
@@ -79,7 +86,7 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
     } finally {
       setIsLoadingThreads(false);
     }
-  }, [getAccessToken]);
+  }, [getAccessToken, initialScopeCode]);
 
   const loadThread = useCallback(
     async (scopeCode: string) => {
@@ -212,14 +219,23 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
               >
                 <div className={styles.inboxListTop}>
                   <strong>{thread.companyName || 'Unnamed client'}</strong>
-                  {thread.unreadCount > 0 && (
-                    <span className={styles.inboxUnreadBadge}>{thread.unreadCount}</span>
-                  )}
+                  <span className={styles.inboxListBadges}>
+                    {(thread.fileCount ?? 0) > 0 && (
+                      <span className={styles.inboxFileBadge}>
+                        {thread.fileCount} {thread.fileCount === 1 ? 'file' : 'files'}
+                      </span>
+                    )}
+                    {thread.unreadCount > 0 && (
+                      <span className={styles.inboxUnreadBadge}>{thread.unreadCount}</span>
+                    )}
+                  </span>
                 </div>
                 <div className={styles.inboxListMeta}>
-                  #{thread.scopeCode} · {formatTimestamp(thread.lastMessageAt)}
+                  #{thread.scopeCode} · {formatTimestamp(thread.lastMessageAt || thread.lastFileAt || null)}
                 </div>
-                <p className={styles.inboxListPreview}>{thread.lastMessage || 'No messages yet'}</p>
+                <p className={styles.inboxListPreview}>
+                  {thread.lastMessage || ((thread.fileCount ?? 0) > 0 ? 'Files uploaded · No messages yet' : 'No messages yet')}
+                </p>
               </button>
             ))}
           </aside>
@@ -268,6 +284,7 @@ export function MessagesInboxTab({ getAccessToken }: MessagesInboxTabProps) {
                   scopeCode={selectedThread.scopeCode}
                   getAccessToken={getAccessToken}
                   heading="Client Files"
+                  viewerRole="admin"
                 />
 
                 <AdminBuildLogComposer

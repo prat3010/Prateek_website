@@ -7,6 +7,7 @@ import {
   ExternalLink,
   CheckCircle2,
 } from 'lucide-react';
+import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import styles from '@/app/admin/admin.module.css';
 
 import {
@@ -21,6 +22,7 @@ import type { QaRevisionEntity } from '@/lib/clientOrder';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function ClientsLedgerTab(props: any) {
   const [qaNoteEdits, setQaNoteEdits] = React.useState<Record<string, string>>({});
+  const [openFilesScopes, setOpenFilesScopes] = React.useState<Record<string, boolean>>({});
   const {
     fetchClientScopes,
     clients,
@@ -48,6 +50,7 @@ export function ClientsLedgerTab(props: any) {
     handleSaveScopeAdmin,
     actionLoadingCoId,
     handleChangeOrderAction,
+    getAccessToken,
   } = props;
   return (
           <div>
@@ -806,6 +809,33 @@ export function ClientsLedgerTab(props: any) {
                           </details>
                         );
                       })()}
+
+                      {getAccessToken && c.scope_code && (
+                        <details
+                          className={styles.ownershipPanel}
+                          onToggle={(e) => {
+                            if ((e.currentTarget as HTMLDetailsElement).open) {
+                              setOpenFilesScopes((prev) => ({ ...prev, [c.scope_code]: true }));
+                            }
+                          }}
+                        >
+                          <summary className={styles.ownershipSummary}>
+                            Client Files{typeof c.file_count === 'number' ? ` (${c.file_count})` : ''}
+                          </summary>
+                          <div className={styles.ownershipBody}>
+                            {openFilesScopes[c.scope_code] ? (
+                              <ProjectFilesPanel
+                                scopeCode={c.scope_code}
+                                getAccessToken={getAccessToken}
+                                heading="Client Files & Deliverables"
+                                viewerRole="admin"
+                              />
+                            ) : (
+                              <p className={styles.ownershipHint}>Expand to load uploaded client files.</p>
+                            )}
+                          </div>
+                        </details>
+                      )}
 
                       {/* Phase 2 Change Orders Section */}
                       {c.change_orders && c.change_orders.length > 0 && (

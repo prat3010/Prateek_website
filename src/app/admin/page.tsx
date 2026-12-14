@@ -119,6 +119,7 @@ export interface ClientRecord {
   valid_until?: string | null;
   signed_at?: string | null;
   sow_hash?: string | null;
+  file_count?: number;
   blocker_status?: Record<string, unknown>;
   deliverables?: {
     staging_url?: string;
@@ -237,7 +238,26 @@ export default function AdminControlCenter() {
   const { user, loading: authLoading, loginWithGoogle, logout, getAccessToken } = useAuth();
   const lenis = useLenis();
   const drawerRef = useRef<HTMLDivElement | null>(null);
-  const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'>('prospects');
+  const [activeTab, setActiveTab] = useState<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'>(() => {
+    if (typeof window === 'undefined') return 'prospects';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (
+      tabParam === 'prospects' ||
+      tabParam === 'clients' ||
+      tabParam === 'accounts' ||
+      tabParam === 'messages' ||
+      tabParam === 'promos' ||
+      tabParam === 'subscribers' ||
+      tabParam === 'leads'
+    ) {
+      return tabParam;
+    }
+    return 'prospects';
+  });
+  const [initialMessageScope] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('scope')?.trim() || null;
+  });
   
   // Leads state
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -1137,7 +1157,7 @@ export default function AdminControlCenter() {
 
         {activeTab === 'clients' && (
           <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
-            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, allotEdits, setAllotEdits, allottingScopeCode, handleAllotScope, qaRevisions, setQaRevisions, qaLoadingScopeCode, qaSavingId, fetchQaRevisions, handleUpdateQaRevision, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction }} />
+            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, allotEdits, setAllotEdits, allottingScopeCode, handleAllotScope, qaRevisions, setQaRevisions, qaLoadingScopeCode, qaSavingId, fetchQaRevisions, handleUpdateQaRevision, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction, getAccessToken }} />
           </div>
         )}
 
@@ -1149,7 +1169,7 @@ export default function AdminControlCenter() {
 
         {activeTab === 'messages' && (
           <div id="admin-panel-messages" role="tabpanel" aria-labelledby="admin-tab-messages">
-            <MessagesInboxTab getAccessToken={getAccessToken} />
+            <MessagesInboxTab getAccessToken={getAccessToken} initialScopeCode={initialMessageScope} />
           </div>
         )}
 

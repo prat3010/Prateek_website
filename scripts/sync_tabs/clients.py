@@ -32,6 +32,7 @@ def render_clients_tab():
     invoices = []
     deliverables = []
     change_orders = []
+    project_files = []
 
     if HAS_SYNC:
         try:
@@ -63,6 +64,11 @@ def render_clients_tab():
             change_orders = fetch_records("scope_change_orders") or []
         except Exception:
             change_orders = []
+
+        try:
+            project_files = fetch_records("project_files") or []
+        except Exception:
+            project_files = []
 
         try:
             rag_tenants = fetch_records("rag_tenants") or []
@@ -363,6 +369,16 @@ def render_clients_tab():
                         st.markdown("#### 📋 Client Onboarding Readiness & Submitted Links")
                         for ck_key, ck_val in checklist_raw.items():
                             st.markdown(f"- **{ck_key}:** `{ck_val}`")
+
+                    scope_files = [f for f in project_files if f.get("scope_id") == order.get("id")]
+                    if scope_files:
+                        st.markdown(f"#### 📎 Project Files ({len(scope_files)})")
+                        for pf in scope_files:
+                            pf_name = pf.get("file_name", "file")
+                            pf_role = pf.get("uploaded_by_role", "client")
+                            pf_size_kb = max(1, round(float(pf.get("size_bytes", 0)) / 1024))
+                            pf_created = str(pf.get("created_at", ""))[:10]
+                            st.markdown(f"- `{pf_name}` ({pf_size_kb} KB · {pf_role} · {pf_created})")
 
                     scope_cos = [co for co in change_orders if co.get("scope_id") == order.get("id")]
                     if scope_cos:
