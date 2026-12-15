@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
+import { getCollaboratorSeatMap } from '@/lib/scopeAccess';
 import { copilotQuerySchema } from '@/lib/clientOrder';
 import { RetrieverClient } from '@/lib/rag-client';
 import { loadTenantApiKey } from '@/lib/ragTenantKeys';
@@ -52,14 +53,38 @@ export async function POST(req: NextRequest) {
       }, { status: 503 });
     }
 
-    // 1. Fetch Client Profile & Active Scope
-    const { data: clientScopes } = await supabase
+    // 1. Fetch Client Profile & Active Scope (owned + collaborator seats)
+    const { data: ownedScopes } = await supabase
       .from('client_scopes')
       .select('*')
       .eq('client_email', clientEmail)
       .order('created_at', { ascending: false });
 
-    if (!clientScopes || clientScopes.length === 0) {
+    const clientScopes = Array.isArray(ownedScopes) ? [...ownedScopes] : [];
+    const seatMap = await getCollaboratorSeatMap(clientEmail);
+    if (seatMap.size > 0) {
+      try {
+        const ownedIds = new Set(clientScopes.map((s) => String(s.id)));
+        const missingIds = Array.from(seatMap.keys()).filter((id) => !ownedIds.has(id));
+        if (missingIds.length > 0) {
+          const cq = supabase.from('client_scopes').select('*');
+          if (typeof (cq as unknown as { in?: unknown }).in === 'function') {
+            const { data: shared } = await (
+              cq as unknown as {
+                in: (col: string, vals: string[]) => Promise<{ data: Array<Record<string, unknown>> | null }>;
+              }
+            ).in('id', missingIds);
+            if (Array.isArray(shared)) {
+              clientScopes.push(...shared);
+            }
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    if (clientScopes.length === 0) {
       return NextResponse.json({
         answer: 'You do not have an active project scope yet. You can configure and save a new scope in the Scoping Lab (/scoping)!',
         citations: [],

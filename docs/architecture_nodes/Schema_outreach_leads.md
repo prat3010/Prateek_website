@@ -22,7 +22,7 @@ test_suites:
   - scripts/audit_contracts.py
   - scripts/audit_db.py
 downstream:
-  - ../AI_OUTREACH_AGENT_ROADMAP
+  - ../archive/AI_OUTREACH_AGENT_ROADMAP
   - UI_AdminPortal
   - API_outreach_dispatch
 ---
@@ -41,7 +41,7 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 - [API: outreach/dispatch](API_outreach_dispatch.md)
 

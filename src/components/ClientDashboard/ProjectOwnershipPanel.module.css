@@ -27,7 +27,15 @@
   color: var(--color-text);
 }
 
-.runbookBtn {
+.exportBtnGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.runbookBtn,
+.bundleZipBtn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -43,12 +51,20 @@
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-.runbookBtn:hover:not(:disabled) {
+.bundleZipBtn {
+  background: var(--badge-active-bg);
+  border-color: var(--badge-active-border);
+  color: var(--badge-active-text);
+}
+
+.runbookBtn:hover:not(:disabled),
+.bundleZipBtn:hover:not(:disabled) {
   border-color: var(--badge-active-border);
   background: var(--badge-active-bg);
 }
 
-.runbookBtn:disabled {
+.runbookBtn:disabled,
+.bundleZipBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

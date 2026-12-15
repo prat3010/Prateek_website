@@ -20,7 +20,7 @@ invariants:
 test_suites:
   - src/app/api/__tests__/admin-outreach.test.ts
 downstream:
-  - ../AI_OUTREACH_AGENT_ROADMAP
+  - ../archive/AI_OUTREACH_AGENT_ROADMAP
   - UI_AdminPortal
   - Schema_outreach_leads
 ---
@@ -41,7 +41,7 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)
 

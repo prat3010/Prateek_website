@@ -20,7 +20,7 @@ invariants:
 test_suites:
   - src/lib/__tests__/data.test.ts
 downstream:
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
   - Route_dashboard
   - Schema_client_scopes
   - Lib_sessionVerify
@@ -43,7 +43,7 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [Route: /dashboard](Route_dashboard.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Lib: sessionVerify.ts](Lib_sessionVerify.md)

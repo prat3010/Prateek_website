@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { getCollaboratorSeatMap } from '@/lib/scopeAccess';
 
 export async function GET(req: Request) {
   try {
@@ -33,6 +34,40 @@ export async function GET(req: Request) {
       }
 
       const scopesList = Array.isArray(data) ? data : [];
+      for (const s of scopesList) {
+        (s as Record<string, unknown>).viewer_role = wantsAll ? 'admin' : 'owner';
+      }
+
+      if (!wantsAll) {
+        const seatMap = await getCollaboratorSeatMap(clientEmail);
+        if (seatMap.size > 0) {
+          const ownedIds = new Set(scopesList.map((s) => String(s.id)));
+          const missingIds = Array.from(seatMap.keys()).filter((id) => !ownedIds.has(id));
+          if (missingIds.length > 0) {
+            try {
+              const collabQuery = supabase.from('client_scopes').select('*');
+              if (typeof (collabQuery as unknown as { in?: unknown }).in === 'function') {
+                const { data: collabScopes } = await (
+                  collabQuery as unknown as {
+                    in: (col: string, vals: string[]) => Promise<{ data: Array<Record<string, unknown>> | null }>;
+                  }
+                ).in('id', missingIds);
+                if (Array.isArray(collabScopes)) {
+                  for (const cs of collabScopes) {
+                    const seatRole = seatMap.get(String(cs.id));
+                    if (seatRole) {
+                      (cs as Record<string, unknown>).viewer_role = seatRole;
+                      scopesList.push(cs);
+                    }
+                  }
+                }
+              }
+            } catch {
+              // Non-blocking
+            }
+          }
+        }
+      }
 
       // Enrich scopes with project_deliverables, change_orders, and invoices in a single pass
       if (scopesList.length > 0) {

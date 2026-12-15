@@ -25,7 +25,7 @@ downstream:
   - UI_ClientWorkspaceDashboard
   - UI_ProjectOwnershipPanel
   - UI_ArchitectureCartDrawer
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
 ---
 
 # API: `POST /api/client/save-scope`
@@ -55,7 +55,7 @@ downstream:
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [UI: ProjectOwnershipPanel](UI_ProjectOwnershipPanel.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `MEDIUM` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_API_ENDPOINT](../runbooks/RUNBOOK_NEW_API_ENDPOINT.md)

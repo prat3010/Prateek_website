@@ -5,6 +5,8 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { sendProjectFileUploadedNotification } from '@/lib/emailNotification';
 import { shouldSendClientEmail } from '@/lib/notificationPreferences';
+import { resolveClientScopeRole } from '@/lib/scopeAccess';
+import { canPerformScopeAction, type ScopeAction } from '@/lib/scopePermissions';
 
 const BUCKET = 'project-files';
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -96,7 +98,8 @@ async function resolveActor(req: Request) {
 
 async function loadAuthorizedScope(
   scopeCode: string,
-  actor: { email: string; admin: boolean }
+  actor: { email: string; admin: boolean },
+  requiredAction: ScopeAction = 'view_files'
 ): Promise<{ scope: ScopeRow | null; response: NextResponse | null }> {
   if (!supabase) {
     return {
@@ -119,7 +122,8 @@ async function loadAuthorizedScope(
   }
 
   const scope = data as ScopeRow;
-  if (!actor.admin && scope.client_email.toLowerCase() !== actor.email) {
+  const role = await resolveClientScopeRole(scope, actor.email, actor.admin);
+  if (!role || !canPerformScopeAction(role, requiredAction)) {
     return {
       scope: null,
       response: NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 }),
@@ -209,7 +213,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Files must be between 1 byte and 25 MB.' }, { status: 400 });
     }
 
-    const { scope, response } = await loadAuthorizedScope(scopeCode, actor);
+    const { scope, response } = await loadAuthorizedScope(scopeCode, actor, 'upload_file');
     if (response || !scope) return response ?? NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     if (!supabase) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
@@ -263,7 +267,7 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'Files must be between 1 byte and 25 MB.' }, { status: 400 });
     }
 
-    const { scope, response } = await loadAuthorizedScope(scopeCode, actor);
+    const { scope, response } = await loadAuthorizedScope(scopeCode, actor, 'upload_file');
     if (response || !scope) return response ?? NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     if (!supabase) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
@@ -421,7 +425,8 @@ export async function DELETE(req: Request) {
     }
 
     const scope = scopeRow as ScopeRow;
-    if (!actor.admin && scope.client_email.toLowerCase() !== actor.email) {
+    const role = await resolveClientScopeRole(scope, actor.email, actor.admin);
+    if (!role || !canPerformScopeAction(role, 'upload_file')) {
       return NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 });
     }
     if (!actor.admin && row.uploaded_by_role !== 'client') {

@@ -4,6 +4,8 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { sendClientBuildLogEventNotification } from '@/lib/emailNotification';
 import { shouldSendClientEmail } from '@/lib/notificationPreferences';
+import { resolveClientScopeRole } from '@/lib/scopeAccess';
+import { canPerformScopeAction } from '@/lib/scopePermissions';
 
 const EVENT_TYPES = new Set(['shipped', 'milestone', 'decision', 'blocker', 'note']);
 const MAX_TITLE_LENGTH = 140;
@@ -47,7 +49,8 @@ export async function GET(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!admin && scope.client_email.toLowerCase() !== email) {
+    const role = await resolveClientScopeRole(scope, email, admin);
+    if (!role || !canPerformScopeAction(role, 'view_scope')) {
       return NextResponse.json({ error: 'Forbidden: scope access denied.' }, { status: 403 });
     }
 

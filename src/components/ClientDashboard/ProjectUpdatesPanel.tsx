@@ -40,6 +40,7 @@ interface MilestoneApproval {
 interface ProjectUpdatesPanelProps {
   scopes: ClientScope[];
   getAccessToken: () => Promise<string | null>;
+  initialScopeCode?: string | null;
 }
 
 const EVENT_META: Record<
@@ -92,8 +93,14 @@ function formatTimestamp(value: string): string {
   });
 }
 
-export function ProjectUpdatesPanel({ scopes, getAccessToken }: ProjectUpdatesPanelProps) {
-  const [selectedScopeCode, setSelectedScopeCode] = useState(scopes[0]?.scope_code || '');
+export function ProjectUpdatesPanel({
+  scopes,
+  getAccessToken,
+  initialScopeCode,
+}: ProjectUpdatesPanelProps) {
+  const [selectedScopeCode, setSelectedScopeCode] = useState(
+    initialScopeCode || scopes[0]?.scope_code || ''
+  );
   const currentScope = scopes.find((scope) => scope.scope_code === selectedScopeCode) || scopes[0];
   const activeScopeCode = currentScope?.scope_code || '';
 

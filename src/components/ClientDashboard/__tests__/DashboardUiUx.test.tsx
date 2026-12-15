@@ -874,4 +874,147 @@ describe('Client Dashboard UI/UX improvements', () => {
     expect(onboardingSource).toContain('<ProjectFilesPanel');
     expect(onboardingSource).toContain('getAccessToken');
   });
+
+  it('supports ?tab= deep-linking, unread Messages tab badge clearing on read, and semantic coBadge tokens', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const dashboardCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/dashboard/dashboard.module.css'),
+      'utf8'
+    );
+    expect(dashboardCss).toContain('.tabBadgeUnread');
+    expect(dashboardCss).not.toContain('color: #d97706;');
+    expect(dashboardCss).not.toContain('color: #2563eb;');
+
+    const prevUrl = window.location.href;
+    window.history.replaceState({}, '', '/dashboard?tab=invoices');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(
+            JSON.stringify({
+              scopes: [makeScope({ scope_code: 'SCOPE-UX-1' })],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices: [] }), { status: 200 });
+        }
+        if (url === '/api/messages?unread=true') {
+          return new Response(
+            JSON.stringify({ unreadCount: 2, byScope: { 'SCOPE-UX-1': 2 } }),
+            { status: 200 }
+          );
+        }
+        if (url.startsWith('/api/messages?scopeCode=')) {
+          return new Response(JSON.stringify({ messages: [] }), { status: 200 });
+        }
+        if (url === '/api/messages' && init?.method === 'PATCH') {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+
+    try {
+      await act(async () => {
+        render(<ClientDashboardPage />);
+      });
+
+      const invoicesTab = screen.getByRole('tab', { name: /Invoices/i });
+      expect(invoicesTab.getAttribute('aria-selected')).toBe('true');
+
+      const unreadBadge = await screen.findByLabelText('2 unread');
+      expect(unreadBadge).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: /Messages/i }));
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByLabelText('2 unread')).not.toBeInTheDocument();
+      });
+    } finally {
+      window.history.replaceState({}, '', prevUrl);
+    }
+  });
+
+  it('renders ActionRequiredBanner, Warranty Countdown, Team Access, 1-click Quote Refresh, and Change Order visual diff', async () => {
+    const expiredWarrantyScope = makeScope({
+      scope_code: 'SCOPE-WAR',
+      delivery_stage: 'live',
+      deposit_paid: true,
+      balance_paid: true,
+      is_fully_paid: true,
+      handover_pack: {
+        warranty_ends_at: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      },
+    });
+    const expiredQuoteScope = makeScope({
+      id: 'scope-exp-1',
+      scope_code: 'SCOPE-EXP',
+      deposit_paid: false,
+      delivery_stage: 'architecture',
+      valid_until: '2026-01-01T00:00:00.000Z',
+    });
+    const onRequestRefresh = vi.fn();
+    const onOpenCollab = vi.fn();
+
+    const { unmount } = render(
+      <>
+        <ScopeCard
+          scope={expiredWarrantyScope}
+          changeOrders={[]}
+          onOpenCustomizer={vi.fn()}
+          onOpenSignoff={vi.fn()}
+          onOpenProposalSuite={vi.fn()}
+          onOpenStagingPreview={vi.fn()}
+          onDeleteScope={vi.fn()}
+          onOpenCollaborators={onOpenCollab}
+        />
+        <ScopeCard
+          scope={expiredQuoteScope}
+          changeOrders={[]}
+          onOpenCustomizer={vi.fn()}
+          onOpenSignoff={vi.fn()}
+          onOpenProposalSuite={vi.fn()}
+          onOpenStagingPreview={vi.fn()}
+          onDeleteScope={vi.fn()}
+          onRequestQuoteRefresh={onRequestRefresh}
+        />
+      </>
+    );
+
+    expect(screen.getByText(/Warranty Expiring in/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Handover Bundle \(\.zip\)/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Team Access/i }));
+    expect(onOpenCollab).toHaveBeenCalledWith(expiredWarrantyScope);
+
+    fireEvent.click(screen.getByRole('button', { name: /Request Quote Refresh/i }));
+    expect(onRequestRefresh).toHaveBeenCalledWith(expiredQuoteScope);
+    unmount();
+
+    // Verify Change Order visual diff comparison card in ScopeEditorModal
+    render(
+      <ScopeEditorModal
+        scope={makeScope({ deposit_paid: true, features: [] })}
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveDraft={vi.fn()}
+        onSubmitChangeOrder={vi.fn()}
+        isSubmittingChangeOrder={false}
+      />
+    );
+
+    const firstCheckbox = screen.getAllByRole('checkbox')[0];
+    fireEvent.click(firstCheckbox);
+    expect(screen.getByLabelText(/Change order scope comparison/i)).toBeInTheDocument();
+    expect(screen.getByText(/Contracted Baseline/i)).toBeInTheDocument();
+    expect(screen.getByText(/Proposed Stack/i)).toBeInTheDocument();
+  });
 });

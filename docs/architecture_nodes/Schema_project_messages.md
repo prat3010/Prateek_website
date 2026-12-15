@@ -22,7 +22,7 @@ invariants:
 test_suites:
   - src/app/api/__tests__/messages.test.ts
 downstream:
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
   - API_messages
   - Schema_client_scopes
 ---
@@ -57,7 +57,7 @@ Migration: `supabase/migrations/20261205193907_create_project_messages.sql` (app
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [API: /api/messages](API_messages.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 

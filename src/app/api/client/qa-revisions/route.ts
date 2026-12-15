@@ -7,6 +7,8 @@ import {
   sendClientQaRevisionUpdatedNotification,
 } from '@/lib/emailNotification';
 import { shouldSendClientEmail } from '@/lib/notificationPreferences';
+import { resolveClientScopeRole } from '@/lib/scopeAccess';
+import { canPerformScopeAction, type ScopeAction } from '@/lib/scopePermissions';
 
 const MAX_AREA_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 2000;
@@ -66,9 +68,14 @@ async function loadScopeById(scopeId: string): Promise<ScopeRow | null> {
   return (data as ScopeRow | null) ?? null;
 }
 
-function callerOwnsScope(scope: ScopeRow, callerEmail: string, admin: boolean): boolean {
-  if (admin) return true;
-  return (scope.client_email || '').trim().toLowerCase() === callerEmail;
+async function callerCanAccessScope(
+  scope: ScopeRow,
+  callerEmail: string,
+  admin: boolean,
+  action: ScopeAction
+): Promise<boolean> {
+  const role = await resolveClientScopeRole(scope, callerEmail, admin);
+  return Boolean(role && canPerformScopeAction(role, action));
 }
 
 export async function GET(req: Request) {
@@ -92,7 +99,7 @@ export async function GET(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!callerOwnsScope(scope, email, admin)) {
+    if (!(await callerCanAccessScope(scope, email, admin, 'view_scope'))) {
       return NextResponse.json({ error: 'Forbidden: scope access denied.' }, { status: 403 });
     }
 
@@ -175,7 +182,7 @@ export async function POST(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!callerOwnsScope(scope, email, admin)) {
+    if (!(await callerCanAccessScope(scope, email, admin, 'qa_revision'))) {
       return NextResponse.json({ error: 'Forbidden: scope access denied.' }, { status: 403 });
     }
 
@@ -278,7 +285,7 @@ export async function PATCH(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Parent scope not found.' }, { status: 404 });
     }
-    if (!callerOwnsScope(scope, email, admin)) {
+    if (!(await callerCanAccessScope(scope, email, admin, 'qa_revision'))) {
       return NextResponse.json({ error: 'Forbidden: scope access denied.' }, { status: 403 });
     }
 

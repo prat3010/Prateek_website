@@ -20,8 +20,8 @@ invariants:
 test_suites:
   - src/lib/__tests__/data.test.ts
 downstream:
-  - ../AI_OUTREACH_AGENT_ROADMAP
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/AI_OUTREACH_AGENT_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
   - UI_AdminPortal
   - API_outreach_dispatch
   - Schema_outreach_leads
@@ -47,8 +47,8 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 - [API: outreach/dispatch](API_outreach_dispatch.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)

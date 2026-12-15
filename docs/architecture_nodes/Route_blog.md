@@ -22,7 +22,7 @@ test_suites:
 downstream:
   - ../09_Section_Specifications/11_Blog
   - ../playbooks/BLOG_DEEP_LINKING_MAP
-  - ../AUTOMATED_AI_BLOGGING_ROADMAP
+  - ../archive/AUTOMATED_AI_BLOGGING_ROADMAP
   - UI_BlogEngine
   - Lib_markdown
   - Schema_blog_posts
@@ -49,7 +49,7 @@ downstream:
 ## 🔗 Related Architecture & Cross-References
 - [09_Section_Specifications/11_Blog](../09_Section_Specifications/11_Blog.md)
 - [BLOG_DEEP_LINKING_MAP](../playbooks/BLOG_DEEP_LINKING_MAP.md)
-- [AUTOMATED_AI_BLOGGING_ROADMAP](../AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [AUTOMATED_AI_BLOGGING_ROADMAP](../archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 - [UI: BlogEngine](UI_BlogEngine.md)
 - [Lib: markdown.ts](Lib_markdown.md)
 - [Schema: blog_posts](Schema_blog_posts.md)

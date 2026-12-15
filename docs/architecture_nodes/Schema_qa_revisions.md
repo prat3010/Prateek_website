@@ -25,7 +25,7 @@ test_suites:
 downstream:
   - API_client_qa_revisions
   - Schema_client_scopes
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
 ---
 
 # Schema: `qa_revisions`
@@ -68,7 +68,7 @@ CREATE INDEX IF NOT EXISTS idx_qa_revisions_scope_created
 ## 🔗 Related Architecture & Cross-References
 - [API: client/qa-revisions](API_client_qa_revisions.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `HIGH` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_DATABASE_MIGRATION](../runbooks/RUNBOOK_DATABASE_MIGRATION.md)

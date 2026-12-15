@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -44,9 +44,12 @@ import { OnboardingChecklistWidget } from '@/components/ClientDashboard/Onboardi
 import { ProjectMessagesPanel } from '@/components/ClientDashboard/ProjectMessagesPanel';
 import { ProjectUpdatesPanel } from '@/components/ClientDashboard/ProjectUpdatesPanel';
 import { NotificationPreferencesPanel } from '@/components/ClientDashboard/NotificationPreferencesPanel';
+import { ActionRequiredBanner } from '@/components/ClientDashboard/ActionRequiredBanner';
+import { CollaboratorsModal } from '@/components/ClientDashboard/CollaboratorsModal';
 import { EmailAuthForm } from '@/components/auth/EmailAuthForm';
 import { useDashboardScopes } from '@/hooks/dashboard/useDashboardScopes';
 import { useDashboardInvoices } from '@/hooks/dashboard/useDashboardInvoices';
+import { computeDashboardNextSteps, type DashboardActionItem } from '@/lib/dashboardNextSteps';
 import { pollUntil } from '@/lib/paymentPolling';
 import styles from './dashboard.module.css';
 
@@ -179,7 +182,30 @@ export default function ClientDashboardPage() {
     }
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings'>('scopes');
+  const [activeTab, setActiveTab] = useState<'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings'>(() => {
+    if (typeof window === 'undefined') return 'scopes';
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (
+      tab === 'scopes' ||
+      tab === 'onboarding' ||
+      tab === 'updates' ||
+      tab === 'messages' ||
+      tab === 'invoices' ||
+      tab === 'settings'
+    ) {
+      return tab;
+    }
+    return 'scopes';
+  });
+  const [initialScopeCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return (
+      new URLSearchParams(window.location.search).get('scope')?.trim() ||
+      new URLSearchParams(window.location.search).get('scopeCode')?.trim() ||
+      null
+    );
+  });
+  const [unreadByScope, setUnreadByScope] = useState<Record<string, number>>({});
   const [authGateError, setAuthGateError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [cancellingScopeCode, setCancellingScopeCode] = useState<string | null>(null);
@@ -261,6 +287,9 @@ export default function ClientDashboardPage() {
   const [proposalSuiteScope, setProposalSuiteScope] = useState<ClientScope | null>(null);
   const [downloadingPdfFormat, setDownloadingPdfFormat] = useState<'exec' | 'sow' | null>(null);
   const [stagingPreviewScope, setStagingPreviewScope] = useState<ClientScope | null>(null);
+  const [collaboratorsScope, setCollaboratorsScope] = useState<ClientScope | null>(null);
+  const [refreshingQuoteScopeCode, setRefreshingQuoteScopeCode] = useState<string | null>(null);
+  const [focusedScopeCode, setFocusedScopeCode] = useState<string | null>(initialScopeCode);
   const [isSubmittingChangeOrder, setIsSubmittingChangeOrder] = useState(false);
   const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
   const [pendingPayment, setPendingPayment] = useState<{
@@ -308,6 +337,80 @@ export default function ClientDashboardPage() {
     getAccessToken,
     isNoir,
   });
+
+  useEffect(() => {
+    if (!user?.email || scopes.length === 0) return;
+    let active = true;
+    getAccessToken()
+      .then((token) => {
+        if (!token) return null;
+        return fetch('/api/messages?unread=true', {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => (r.ok ? r.json() : null));
+      })
+      .then((data) => {
+        if (active && data && typeof data.byScope === 'object' && data.byScope !== null) {
+          setUnreadByScope(data.byScope as Record<string, number>);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.email, scopes.length, getAccessToken]);
+
+  const handleThreadRead = useCallback((scopeCode: string) => {
+    setUnreadByScope((prev) => {
+      if (!prev[scopeCode]) return prev;
+      const next = { ...prev };
+      delete next[scopeCode];
+      return next;
+    });
+  }, []);
+
+  const handleRequestQuoteRefresh = async (scope: ClientScope) => {
+    setRefreshingQuoteScopeCode(scope.scope_code);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        toast.error('Please sign in again to request a quote refresh.');
+        return;
+      }
+      const res = await fetch('/api/client/request-quote-refresh', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ scopeCode: scope.scope_code }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error || 'Could not request quote refresh.');
+        return;
+      }
+      setScopes((prev) =>
+        prev.map((s) =>
+          s.scope_code === scope.scope_code
+            ? {
+                ...s,
+                metadata: data?.metadata || {
+                  ...(s.metadata || {}),
+                  quoteRefreshRequestedAt: new Date().toISOString(),
+                },
+              }
+            : s
+        )
+      );
+      toast.success(`Quote refresh requested for #${scope.scope_code}. Prateek has been notified.`);
+    } catch {
+      toast.error('Network error while requesting quote refresh.');
+    } finally {
+      setRefreshingQuoteScopeCode(null);
+    }
+  };
+
+  const unreadMessagesCount = Object.values(unreadByScope).reduce((sum, n) => sum + Number(n || 0), 0);
 
   // Razorpay Checkout Integration
   const loadRazorpayScript = (): Promise<boolean> => {
@@ -1136,6 +1239,32 @@ export default function ClientDashboardPage() {
   };
   const settledLedgerDisplay = formatAggregateLedgerTotal(paidInvoices);
   const pendingLedgerDisplay = formatAggregateLedgerTotal(unpaidInvoices);
+  const nextStepItems = computeDashboardNextSteps({
+    scopes,
+    invoices,
+    unreadByScope,
+  });
+
+  const handleNextStepTrigger = (item: DashboardActionItem) => {
+    if (item.scopeCode) {
+      setFocusedScopeCode(item.scopeCode);
+    }
+    if (item.actionType === 'refresh_quote' && item.scope) {
+      void handleRequestQuoteRefresh(item.scope);
+      return;
+    }
+    if (item.actionType === 'activate_retainer' && item.scope) {
+      void handleActivateMaintenance(item.scope);
+      return;
+    }
+    if (item.actionType === 'pay_invoice' && item.invoice) {
+      void handlePayInvoice(item.invoice);
+      return;
+    }
+    if (item.targetTab) {
+      setActiveTab(item.targetTab);
+    }
+  };
 
   const TAB_ORDER: Array<'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings'> = [
     'scopes',
@@ -1317,6 +1446,14 @@ export default function ClientDashboardPage() {
         </section>
       )}
 
+      {activeScopesCount > 0 && nextStepItems.length > 0 && (
+        <ActionRequiredBanner
+          items={nextStepItems}
+          onTriggerAction={handleNextStepTrigger}
+          refreshingScopeCode={refreshingQuoteScopeCode}
+        />
+      )}
+
       {/* Main Tab Navigation */}
       <nav className={styles.tabNav} role="tablist" aria-label="Dashboard views">
         <button
@@ -1413,6 +1550,14 @@ export default function ClientDashboardPage() {
           <span className={styles.tabLabel}>
             <MessageSquare size={16} aria-hidden="true" />
             <span>Messages</span>
+            {unreadMessagesCount > 0 && (
+              <span
+                className={styles.tabBadgeUnread}
+                aria-label={`${unreadMessagesCount} unread`}
+              >
+                {unreadMessagesCount}
+              </span>
+            )}
           </span>
         </button>
 
@@ -1523,6 +1668,9 @@ export default function ClientDashboardPage() {
                 onPayInvoice={handlePayInvoice}
                 payingInvoiceId={payingInvoiceId}
                 onNavigateTab={(tab) => setActiveTab(tab)}
+                onOpenCollaborators={(s) => setCollaboratorsScope(s)}
+                onRequestQuoteRefresh={(s) => void handleRequestQuoteRefresh(s)}
+                refreshingScopeCode={refreshingQuoteScopeCode}
               />
             ))
           )}
@@ -1534,6 +1682,7 @@ export default function ClientDashboardPage() {
           <OnboardingChecklistWidget
             scopes={scopes}
             activeScope={scopes[0] || null}
+            initialScopeCode={focusedScopeCode}
             onUpdateScope={updateScope}
             getAccessToken={getAccessToken}
           />
@@ -1542,13 +1691,22 @@ export default function ClientDashboardPage() {
 
       {activeTab === 'updates' && (
         <div id="dashboard-panel-updates" role="tabpanel" aria-labelledby="dashboard-tab-updates">
-          <ProjectUpdatesPanel scopes={scopes} getAccessToken={getAccessToken} />
+          <ProjectUpdatesPanel
+            scopes={scopes}
+            getAccessToken={getAccessToken}
+            initialScopeCode={focusedScopeCode}
+          />
         </div>
       )}
 
       {activeTab === 'messages' && (
         <div id="dashboard-panel-messages" role="tabpanel" aria-labelledby="dashboard-tab-messages">
-          <ProjectMessagesPanel scopes={scopes} getAccessToken={getAccessToken} />
+          <ProjectMessagesPanel
+            scopes={scopes}
+            getAccessToken={getAccessToken}
+            initialScopeCode={focusedScopeCode}
+            onThreadRead={handleThreadRead}
+          />
         </div>
       )}
 
@@ -1723,6 +1881,13 @@ export default function ClientDashboardPage() {
         onInvoiceCreated={handleInvoiceCreated}
         defaultCustomerName={user.user_metadata?.full_name || ''}
         defaultCustomerEmail={user.email || ''}
+      />
+
+      <CollaboratorsModal
+        scope={collaboratorsScope}
+        isOpen={Boolean(collaboratorsScope)}
+        onClose={() => setCollaboratorsScope(null)}
+        getAccessToken={getAccessToken}
       />
 
       {/* Persistent Client Project Copilot Assistant */}

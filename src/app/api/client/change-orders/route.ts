@@ -16,6 +16,8 @@ import {
   type PromoDiscountInfo,
 } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
+import { resolveClientScopeRole } from '@/lib/scopeAccess';
+import { canPerformScopeAction } from '@/lib/scopePermissions';
 
 export async function GET(req: Request) {
   try {
@@ -45,7 +47,15 @@ export async function GET(req: Request) {
     if (scopeErr) {
       return NextResponse.json({ error: scopeErr.message }, { status: 500 });
     }
-    if (!scope || !scope.client_email || scope.client_email.toLowerCase() !== clientEmail.toLowerCase()) {
+    if (!scope) {
+      return NextResponse.json({ error: 'Scope not found or unauthorized' }, { status: 404 });
+    }
+    const role = await resolveClientScopeRole(
+      scope as { id: string; client_email?: string | null },
+      clientEmail,
+      isAdminEmail(clientEmail)
+    );
+    if (!role || !canPerformScopeAction(role, 'view_scope')) {
       return NextResponse.json({ error: 'Scope not found or unauthorized' }, { status: 404 });
     }
 

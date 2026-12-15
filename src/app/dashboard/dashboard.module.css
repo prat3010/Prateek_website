@@ -445,6 +445,28 @@
   color: var(--app-btn-primary-text);
 }
 
+.tabBadgeUnread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--badge-danger-bg);
+  border: 1px solid var(--badge-danger-border);
+  color: var(--badge-danger-text);
+}
+
+.tabBtnActive .tabBadgeUnread {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: transparent;
+  color: var(--app-btn-primary-text);
+}
+
 .tabBtn:hover {
   color: var(--color-text);
 }
@@ -2287,8 +2309,9 @@
 .coBadgePending {
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+  background: var(--badge-draft-bg);
+  border: 1px solid var(--badge-draft-border);
+  color: var(--badge-draft-text);
   font-weight: 600;
   font-size: 0.75rem;
 }
@@ -2296,8 +2319,9 @@
 .coBadgeApproved {
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
-  background: rgba(16, 185, 129, 0.15);
-  color: #059669;
+  background: var(--badge-success-bg);
+  border: 1px solid var(--badge-success-border);
+  color: var(--badge-success-text);
   font-weight: 600;
   font-size: 0.75rem;
 }
@@ -2305,8 +2329,9 @@
 .coBadgeInvoiced {
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
-  background: rgba(37, 99, 235, 0.15);
-  color: #2563eb;
+  background: var(--badge-info-bg);
+  border: 1px solid var(--badge-info-border);
+  color: var(--badge-info-text);
   font-weight: 600;
   font-size: 0.75rem;
 }
@@ -5402,4 +5427,394 @@
     max-width: none;
     flex: 1 1 100%;
   }
+}
+
+/* Action-Required Banner ("Your Next Step") */
+.actionBanner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.95rem 1.2rem;
+  margin-bottom: 1.25rem;
+  border-radius: var(--border-radius-lg, 12px);
+  background: var(--surface-card);
+  border: 1.5px solid var(--surface-glass-border);
+  box-shadow: var(--shadow-glass);
+}
+
+.actionBannerUrgent {
+  border-color: var(--badge-danger-border);
+  background: linear-gradient(90deg, var(--badge-danger-bg) 0%, var(--surface-card) 45%);
+}
+
+.actionBannerActive {
+  border-color: var(--badge-active-border);
+  background: linear-gradient(90deg, var(--badge-active-bg) 0%, var(--surface-card) 45%);
+}
+
+.actionBannerInfo {
+  border-color: var(--badge-info-border);
+  background: linear-gradient(90deg, var(--badge-info-bg) 0%, var(--surface-card) 45%);
+}
+
+.actionBannerMain {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  flex: 1;
+  min-width: 240px;
+}
+
+.actionBannerIconWrap {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  color: var(--color-text);
+}
+
+.actionBannerUrgent .actionBannerIconWrap {
+  color: var(--badge-danger-text);
+  border-color: var(--badge-danger-border);
+}
+
+.actionBannerActive .actionBannerIconWrap {
+  color: var(--badge-active-text);
+  border-color: var(--badge-active-border);
+}
+
+.actionBannerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.actionBannerKicker {
+  font-family: var(--font-code);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.actionBannerTitle {
+  font-size: 0.94rem;
+  color: var(--color-text);
+  line-height: 1.3;
+}
+
+.actionBannerDesc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+.actionBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.actionBannerPrimaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  border-radius: var(--border-radius-md, 8px);
+  border: none;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-family: var(--font-headline);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--app-btn-primary-shadow);
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.actionBannerPrimaryBtn:hover:not(:disabled) {
+  background: var(--app-btn-primary-hover);
+  transform: translateY(-1px);
+}
+
+.actionBannerPrimaryBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.actionBannerSecondaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--border-radius-md, 8px);
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+  color: var(--color-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actionBannerSecondaryBtn:hover:not(:disabled) {
+  border-color: var(--badge-active-border);
+}
+
+/* Warranty Countdown Pills */
+.retainerHeaderRight {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.warrantyActivePill,
+.warrantyExpiringPill,
+.warrantyExpiredPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-family: var(--font-code);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.warrantyActivePill {
+  background: var(--badge-success-bg);
+  border: 1px solid var(--badge-success-border);
+  color: var(--badge-success-text);
+}
+
+.warrantyExpiringPill {
+  background: var(--badge-draft-bg);
+  border: 1px solid var(--badge-draft-border);
+  color: var(--badge-draft-text);
+}
+
+.warrantyExpiredPill {
+  background: var(--badge-danger-bg);
+  border: 1px solid var(--badge-danger-border);
+  color: var(--badge-danger-text);
+}
+
+/* Change Order Visual Diff */
+.coDiffComparisonCard {
+  margin-top: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.65rem;
+}
+
+.coDiffCol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--color-text);
+}
+
+.coDiffLabel {
+  font-family: var(--font-code);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.coDiffPillsRow {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--surface-glass-border);
+}
+
+.coDiffAddPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--badge-success-bg);
+  border: 1px solid var(--badge-success-border);
+  color: var(--badge-success-text);
+}
+
+.coDiffRemovePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: line-through;
+  background: var(--badge-danger-bg);
+  border: 1px solid var(--badge-danger-border);
+  color: var(--badge-danger-text);
+}
+
+.coTimelineChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--badge-info-bg);
+  border: 1px solid var(--badge-info-border);
+  color: var(--badge-info-text);
+}
+
+/* Collaborators / Team Access Modal */
+.collaboratorsIntro {
+  margin: 0 0 1rem;
+  font-size: 0.86rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.collaboratorForm {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 1fr) auto;
+  gap: 0.65rem;
+  align-items: end;
+  margin-bottom: 1.15rem;
+}
+
+@media (max-width: 640px) {
+  .collaboratorForm {
+    grid-template-columns: 1fr;
+  }
+}
+
+.collaboratorField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.collaboratorInput,
+.collaboratorSelect {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--border-radius-md, 8px);
+  border: 1px solid var(--surface-glass-border);
+  background: var(--surface-elevated);
+  color: var(--color-text);
+  font-size: 0.84rem;
+  font-family: inherit;
+}
+
+.collaboratorInviteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.58rem 1rem;
+  border-radius: var(--border-radius-md, 8px);
+  border: none;
+  background: var(--app-btn-primary-bg);
+  color: var(--app-btn-primary-text);
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.collaboratorInviteBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.collaboratorListWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.collaboratorOwnerRow,
+.collaboratorRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--border-radius-md, 8px);
+  background: var(--surface-elevated);
+  border: 1px solid var(--surface-glass-border);
+  font-size: 0.84rem;
+}
+
+.collaboratorOwnerRow > div,
+.collaboratorRow > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.collaboratorMeta {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+
+.collaboratorList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.collaboratorEmpty {
+  margin: 0;
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  border: 1px dashed var(--surface-glass-border);
+  border-radius: var(--border-radius-md, 8px);
+}
+
+.collaboratorRemoveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--badge-danger-border);
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.collaboratorRemoveBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

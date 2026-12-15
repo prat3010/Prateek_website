@@ -5,6 +5,7 @@ import { MessageSquare, RefreshCw, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ClientScope } from '@/lib/clientOrder';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
+import { canPerformScopeAction } from '@/lib/scopePermissions';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface ProjectMessage {
@@ -20,6 +21,8 @@ interface ProjectMessage {
 interface ProjectMessagesPanelProps {
   scopes: ClientScope[];
   getAccessToken: () => Promise<string | null>;
+  initialScopeCode?: string | null;
+  onThreadRead?: (scopeCode: string) => void;
 }
 
 function formatTimestamp(value: string): string {
@@ -33,8 +36,15 @@ function formatTimestamp(value: string): string {
   });
 }
 
-export function ProjectMessagesPanel({ scopes, getAccessToken }: ProjectMessagesPanelProps) {
-  const [selectedScopeCode, setSelectedScopeCode] = useState<string>(scopes[0]?.scope_code || '');
+export function ProjectMessagesPanel({
+  scopes,
+  getAccessToken,
+  initialScopeCode,
+  onThreadRead,
+}: ProjectMessagesPanelProps) {
+  const [selectedScopeCode, setSelectedScopeCode] = useState<string>(
+    initialScopeCode || scopes[0]?.scope_code || ''
+  );
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -74,13 +84,19 @@ export function ProjectMessagesPanel({ scopes, getAccessToken }: ProjectMessages
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ scopeCode }),
-      }).catch(() => {});
+      })
+        .then((patchRes) => {
+          if (patchRes.ok) {
+            onThreadRead?.(scopeCode);
+          }
+        })
+        .catch(() => {});
     } catch {
       setError('Network error while loading messages.');
     } finally {
       setIsLoading(false);
     }
-  }, [getAccessToken]);
+  }, [getAccessToken, onThreadRead]);
 
   useEffect(() => {
     if (activeScopeCode) {
@@ -220,29 +236,35 @@ export function ProjectMessagesPanel({ scopes, getAccessToken }: ProjectMessages
         <div ref={threadEndRef} />
       </div>
 
-      <form className={styles.messagesComposer} onSubmit={handleSend}>
-        <label className={styles.messagesSrOnly} htmlFor="project-message-draft">
-          Message
-        </label>
-        <textarea
-          id="project-message-draft"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={
-            currentScope
-              ? `Message about ${currentScope.company_name} (${currentScope.scope_code})…`
-              : 'Write your message…'
-          }
-          maxLength={4000}
-          rows={3}
-        />
-        <div className={styles.messagesComposerFooter}>
-          <span className={styles.messagesCharCount}>{draft.length}/4000</span>
-          <button type="submit" disabled={isSending || draft.trim().length === 0}>
-            <Send size={15} /> {isSending ? 'Sending…' : 'Send message'}
-          </button>
-        </div>
-      </form>
+      {canPerformScopeAction(currentScope?.viewer_role, 'send_message') ? (
+        <form className={styles.messagesComposer} onSubmit={handleSend}>
+          <label className={styles.messagesSrOnly} htmlFor="project-message-draft">
+            Message
+          </label>
+          <textarea
+            id="project-message-draft"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={
+              currentScope
+                ? `Message about ${currentScope.company_name} (${currentScope.scope_code})…`
+                : 'Write your message…'
+            }
+            maxLength={4000}
+            rows={3}
+          />
+          <div className={styles.messagesComposerFooter}>
+            <span className={styles.messagesCharCount}>{draft.length}/4000</span>
+            <button type="submit" disabled={isSending || draft.trim().length === 0}>
+              <Send size={15} /> {isSending ? 'Sending…' : 'Send message'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className={styles.messagesEmpty} role="status">
+          Read-only seat ({currentScope?.viewer_role}): ask the project owner to reply or upgrade your seat to Approver.
+        </p>
+      )}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
+import { getCollaboratorSeatMap } from '@/lib/scopeAccess';
 
 export async function GET(req: Request) {
   try {
@@ -43,7 +44,32 @@ export async function GET(req: Request) {
         return NextResponse.json({ invoices: [] });
       }
 
-      return NextResponse.json({ invoices: data || [] });
+      const invoicesList: Array<Record<string, unknown>> = Array.isArray(data) ? [...data] : [];
+      const seatMap = await getCollaboratorSeatMap(clientEmail);
+      if (seatMap.size > 0) {
+        try {
+          const scopeInvQuery = supabase.from('invoices').select('*');
+          if (typeof (scopeInvQuery as unknown as { in?: unknown }).in === 'function') {
+            const { data: sharedInvoices } = await (
+              scopeInvQuery as unknown as {
+                in: (col: string, vals: string[]) => Promise<{ data: Array<Record<string, unknown>> | null }>;
+              }
+            ).in('scope_id', Array.from(seatMap.keys()));
+            if (Array.isArray(sharedInvoices)) {
+              const seenIds = new Set(invoicesList.map((inv) => String(inv.id)));
+              for (const inv of sharedInvoices) {
+                if (!seenIds.has(String(inv.id))) {
+                  invoicesList.push(inv);
+                }
+              }
+            }
+          }
+        } catch {
+          // Non-blocking
+        }
+      }
+
+      return NextResponse.json({ invoices: invoicesList });
     } catch (dbErr) {
       console.warn('Get invoices DB connection warning:', dbErr);
       return NextResponse.json({ invoices: [] });

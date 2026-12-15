@@ -15,6 +15,7 @@ import styles from '@/app/dashboard/dashboard.module.css';
 interface OnboardingChecklistWidgetProps {
   scopes: ClientScope[];
   activeScope: ClientScope | null;
+  initialScopeCode?: string | null;
   onUpdateScope: (updated: ClientScope) => Promise<boolean | void>;
   getAccessToken?: () => Promise<string | null>;
 }
@@ -22,11 +23,12 @@ interface OnboardingChecklistWidgetProps {
 export function OnboardingChecklistWidget({
   scopes,
   activeScope,
+  initialScopeCode,
   onUpdateScope,
   getAccessToken,
 }: OnboardingChecklistWidgetProps) {
   const [selectedScopeCode, setSelectedScopeCode] = useState<string>(
-    activeScope?.scope_code || scopes[0]?.scope_code || ''
+    initialScopeCode || activeScope?.scope_code || scopes[0]?.scope_code || ''
   );
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<
     'all' | 'financial' | 'technical' | 'design' | 'governance'

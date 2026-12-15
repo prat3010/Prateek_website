@@ -22,7 +22,7 @@ test_suites:
   - apps/api/tests/test_architecture.py
 downstream:
   - ../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP
-  - ../UNIFIED_MASTER_ROADMAP
+  - ../archive/UNIFIED_MASTER_ROADMAP
   - ../../../retriever/docs/api/serverless_gpu
   - ../../../retriever/docs/runbooks/RUNBOOK_SERVERLESS_GPU_VLLM_LORA
   - ../../../retriever/docs/decisions/018-serverless-gpu-vllm-lora-pipeline
@@ -49,7 +49,7 @@ downstream:
 
 ## 🔗 Related Architecture & Cross-References
 - [Retriever: RAG 2026 Roadmap](../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md)
-- [Unified Master Roadmap](../UNIFIED_MASTER_ROADMAP.md)
+- [Unified Master Roadmap](../archive/UNIFIED_MASTER_ROADMAP.md)
 - [REST API Specification](../../../retriever/docs/api/serverless_gpu.md)
 - [Operational Runbook](../../../retriever/docs/runbooks/RUNBOOK_SERVERLESS_GPU_VLLM_LORA.md)
 - [Architecture Decision Record (ADR-018)](../../../retriever/docs/decisions/018-serverless-gpu-vllm-lora-pipeline.md)

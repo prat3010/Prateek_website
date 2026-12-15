@@ -1017,22 +1017,59 @@ function ScopeEditorModalInner({
                 </span>
               </div>
               {changeOrderPreview && (
-                <div className={styles.quoteSummaryRow}>
-                  <span>
-                    {isEmptyQuickSelection
-                      ? 'Keep at least one quick service sprint module selected'
-                      : changeOrderPreview.hasChanges
-                      ? `Change Order Net Delta (${changeOrderPreview.addedLabels.length} added, ${changeOrderPreview.removedLabels.length} removed)`
-                      : 'Select or remove at least one feature module to create a Change Order'}
-                  </span>
+                <>
+                  <div className={styles.quoteSummaryRow}>
+                    <span>
+                      {isEmptyQuickSelection
+                        ? 'Keep at least one quick service sprint module selected'
+                        : changeOrderPreview.hasChanges
+                        ? `Change Order Net Delta (${changeOrderPreview.addedLabels.length} added, ${changeOrderPreview.removedLabels.length} removed)`
+                        : 'Select or remove at least one feature module to create a Change Order'}
+                    </span>
+                    {changeOrderPreview.hasChanges && !isEmptyQuickSelection && (
+                      <strong className={styles.changeOrderPriceDelta}>
+                        {custCurrency === 'INR'
+                          ? `${changeOrderPreview.deltaINR >= 0 ? '+' : '-'}₹${Math.abs(changeOrderPreview.deltaINR).toLocaleString('en-IN')}`
+                          : `${changeOrderPreview.deltaUSD >= 0 ? '+' : '-'}$${Math.abs(changeOrderPreview.deltaUSD).toLocaleString('en-US')}`}
+                      </strong>
+                    )}
+                  </div>
+
                   {changeOrderPreview.hasChanges && !isEmptyQuickSelection && (
-                    <strong className={styles.changeOrderPriceDelta}>
-                      {custCurrency === 'INR'
-                        ? `${changeOrderPreview.deltaINR >= 0 ? '+' : '-'}₹${Math.abs(changeOrderPreview.deltaINR).toLocaleString('en-IN')}`
-                        : `${changeOrderPreview.deltaUSD >= 0 ? '+' : '-'}$${Math.abs(changeOrderPreview.deltaUSD).toLocaleString('en-US')}`}
-                    </strong>
+                    <div className={styles.coDiffComparisonCard} aria-label="Change order scope comparison">
+                      <div className={styles.coDiffCol}>
+                        <span className={styles.coDiffLabel}>Contracted Baseline</span>
+                        <strong>{scope.features.length} module(s)</strong>
+                      </div>
+                      <div className={styles.coDiffCol}>
+                        <span className={styles.coDiffLabel}>Proposed Stack</span>
+                        <strong>{custFeatureIds.length} module(s)</strong>
+                      </div>
+                      <div className={styles.coDiffCol}>
+                        <span className={styles.coDiffLabel}>Timeline Impact</span>
+                        <strong>
+                          {changeOrderPreview.addedLabels.length > 2
+                            ? '+2 Weeks'
+                            : changeOrderPreview.addedLabels.length > 0
+                            ? '+1 Week'
+                            : 'No Delay'}
+                        </strong>
+                      </div>
+                      <div className={styles.coDiffPillsRow}>
+                        {changeOrderPreview.addedLabels.map((label) => (
+                          <span key={`add-${label}`} className={styles.coDiffAddPill}>
+                            + {label}
+                          </span>
+                        ))}
+                        {changeOrderPreview.removedLabels.map((label) => (
+                          <span key={`rem-${label}`} className={styles.coDiffRemovePill}>
+                            - {label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   )}
-                </div>
+                </>
               )}
             </div>
           </div>

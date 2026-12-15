@@ -10,6 +10,16 @@ function getResendClient(): { resend: Resend; recipient: string } | null {
   return { resend: new Resend(apiKey), recipient };
 }
 
+export function buildDashboardUrl(
+  tab?: 'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings',
+  scopeCode?: string
+): string {
+  const url = new URL('https://prateeq.in/dashboard');
+  if (tab) url.searchParams.set('tab', tab);
+  if (scopeCode) url.searchParams.set('scope', scopeCode);
+  return url.toString();
+}
+
 function sanitizeUrl(url: string): string {
   const trimmed = url.trim();
   if (/^https?:\/\//i.test(trimmed)) {
@@ -678,7 +688,8 @@ export async function sendClientMilestoneStageAdvancedNotification(
   let subject = `Project Milestone Update — ${params.companyName} (${params.scopeCode})`;
   let headline = `Your Project Stage Has Been Updated`;
   let stageDescription = `Your project milestone has progressed to ${escapeHtml(params.newStage.toUpperCase())}.`;
-  let primaryCtaUrl = 'https://prateeq.in/dashboard';
+  const workspaceStageUrl = buildDashboardUrl('updates', params.scopeCode);
+  let primaryCtaUrl = workspaceStageUrl;
   let primaryCtaText = 'Open Client Workspace →';
 
   if (stage === 'engineering') {
@@ -778,9 +789,9 @@ export async function sendClientMilestoneStageAdvancedNotification(
                 </a>
               </div>
 
-              ${primaryCtaUrl !== 'https://prateeq.in/dashboard' ? `
+              ${primaryCtaUrl !== workspaceStageUrl ? `
                 <div style="text-align: center; margin-top: 10px;">
-                  <a href="https://prateeq.in/dashboard" style="color: #94a3b8; font-size: 12px; text-decoration: underline;">
+                  <a href="${escapeHtml(workspaceStageUrl)}" style="color: #94a3b8; font-size: 12px; text-decoration: underline;">
                     Manage Scope & Invoices in Client Workspace →
                   </a>
                 </div>
@@ -898,7 +909,7 @@ export async function sendClientChangeOrderUpdateNotification(
               ` : ''}
 
               <div style="text-align: center; margin: 24px 0 10px;">
-                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: ${badgeColor}; color: #0f172a; padding: 12px 24px; font-weight: 700; border-radius: 8px; text-decoration: none; font-size: 14px;">
+                <a href="${escapeHtml(buildDashboardUrl(params.action === 'approve' ? 'invoices' : 'scopes', params.scopeCode))}" style="display: inline-block; background: ${badgeColor}; color: #0f172a; padding: 12px 24px; font-weight: 700; border-radius: 8px; text-decoration: none; font-size: 14px;">
                   Open Client Workspace →
                 </a>
               </div>
@@ -1399,7 +1410,7 @@ export async function sendProjectMessageNotification(
   const ctaLabel = isAdminRecipient ? 'Open Admin Inbox' : 'Open Client Dashboard';
   const ctaUrl = isAdminRecipient
     ? `https://prateeq.in/admin?tab=messages&scope=${encodeURIComponent(params.scopeCode)}`
-    : 'https://prateeq.in/dashboard';
+    : buildDashboardUrl('messages', params.scopeCode);
 
   try {
     const resend = new Resend(apiKey);
@@ -1510,7 +1521,7 @@ export async function sendClientWeeklyDigestNotification(
               </p>
               ${projectBlocks}
               <div style="text-align: center; margin-top: 20px;">
-                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none; font-size: 14px;">Open Client Workspace</a>
+                <a href="${escapeHtml(buildDashboardUrl('updates', params.projects[0]?.scopeCode))}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none; font-size: 14px;">Open Client Workspace</a>
               </div>
               <p style="color: #64748b; font-size: 12px; margin: 18px 0 0; text-align: center;">
                 You can turn this digest off under Profile &amp; Subscriptions in your dashboard.
@@ -1631,7 +1642,7 @@ export async function sendProjectFileUploadedNotification(
                 <div><strong>Size:</strong> ${escapeHtml(sizeKb)}</div>
               </div>
               <div style="text-align: center; margin-top: 20px;">
-                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Download in Client Workspace</a>
+                <a href="${escapeHtml(buildDashboardUrl('messages', params.scopeCode))}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Download in Client Workspace</a>
               </div>
             </div>
           </body>
@@ -1773,7 +1784,7 @@ export async function sendClientBuildLogEventNotification(
               ${safeBody ? `<p style="color: #cbd5e1; font-size: 14px; line-height: 1.6; white-space: pre-wrap;">${safeBody}</p>` : ''}
               ${safeNextAction ? `<div style="background: #0f172a; border-left: 3px solid #f59e0b; padding: 12px 14px; margin: 16px 0; color: #fde68a; font-size: 13px;"><strong>Next step needed:</strong> ${safeNextAction}</div>` : ''}
               <div style="text-align: center; margin-top: 20px;">
-                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Client Workspace</a>
+                <a href="${escapeHtml(buildDashboardUrl('updates', params.scopeCode))}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Client Workspace</a>
               </div>
             </div>
           </body>
@@ -1821,8 +1832,9 @@ export async function sendClientInvoiceIssuedNotification(
   const safeName = escapeHtml(params.clientName || 'there');
   const safeNumber = escapeHtml(params.invoiceNumber);
   const safeMilestone = escapeHtml(params.milestoneName || 'Project Milestone');
+  const invoicesUrl = buildDashboardUrl('invoices');
   const hasPaymentUrl = Boolean(params.paymentUrl && /^https?:\/\//i.test(params.paymentUrl.trim()));
-  const safePaymentUrl = hasPaymentUrl ? sanitizeUrl(params.paymentUrl) : 'https://prateeq.in/dashboard';
+  const safePaymentUrl = hasPaymentUrl ? sanitizeUrl(params.paymentUrl) : invoicesUrl;
   const safeDue = params.dueDate ? escapeHtml(params.dueDate) : 'Upon receipt';
   const safeNotes = params.customerNotes ? escapeHtml(params.customerNotes) : '';
   const itemsHtml = (params.lineItems || [])
@@ -1869,7 +1881,7 @@ export async function sendClientInvoiceIssuedNotification(
               ${safeNotes ? `<p style="color: #94a3b8; font-size: 13px; margin: 12px 0;">${safeNotes}</p>` : ''}
               <div style="text-align: center; margin-top: 22px;">
                 ${hasPaymentUrl ? `<a href="${safePaymentUrl}" style="display: inline-block; background: #10b981; color: #052e16; padding: 12px 24px; font-weight: 700; border-radius: 6px; text-decoration: none; margin-right: 10px;">Pay Invoice Securely</a>` : ''}
-                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: #334155; color: #f8fafc; padding: 12px 18px; font-weight: 600; border-radius: 6px; text-decoration: none;">Open Workspace</a>
+                <a href="${escapeHtml(invoicesUrl)}" style="display: inline-block; background: #334155; color: #f8fafc; padding: 12px 18px; font-weight: 600; border-radius: 6px; text-decoration: none;">Open Workspace</a>
               </div>
             </div>
           </body>
@@ -1915,7 +1927,8 @@ export async function sendOverdueInvoiceReminderNotification(
   const safeName = escapeHtml(params.clientName || 'there');
   const safeNumber = escapeHtml(params.invoiceNumber);
   const safeMilestone = escapeHtml(params.milestoneName || 'Project Milestone');
-  const safePaymentUrl = sanitizeUrl(params.paymentUrl || 'https://prateeq.in/dashboard');
+  const invoicesUrl = buildDashboardUrl('invoices');
+  const safePaymentUrl = sanitizeUrl(params.paymentUrl || invoicesUrl);
 
   try {
     const resend = new Resend(apiKey);
@@ -1944,7 +1957,7 @@ export async function sendOverdueInvoiceReminderNotification(
                 <a href="${safePaymentUrl}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 12px 24px; font-weight: 700; border-radius: 6px; text-decoration: none;">Complete Payment</a>
               </div>
               <p style="color: #64748b; font-size: 12px; margin-top: 18px;">
-                Already settled? Reply to this email or check your Invoice Ledger at <a href="https://prateeq.in/dashboard" style="color: #38bdf8;">prateeq.in/dashboard</a>.
+                Already settled? Reply to this email or check your Invoice Ledger at <a href="${escapeHtml(invoicesUrl)}" style="color: #38bdf8;">prateeq.in/dashboard</a>.
               </p>
             </div>
           </body>
@@ -2232,7 +2245,7 @@ export async function sendClientQaRevisionUpdatedNotification(
                 ${params.adminNote ? `<p style="margin: 10px 0 4px;"><strong>Developer Note:</strong></p><p style="margin: 0; color: #cbd5e1; white-space: pre-wrap;">${escapeHtml(params.adminNote)}</p>` : ''}
               </div>
               <div style="text-align: center; margin-top: 18px;">
-                <a href="https://prateeq.in/dashboard" style="display: inline-block; background: ${accentColor}; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Review in Staging Preview</a>
+                <a href="${escapeHtml(buildDashboardUrl('scopes', params.scopeCode))}" style="display: inline-block; background: ${accentColor}; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Review in Staging Preview</a>
               </div>
             </div>
           </body>
@@ -2350,6 +2363,131 @@ export async function sendClientScopeAllotmentNotification(
     return true;
   } catch (err) {
     console.warn('sendClientScopeAllotmentNotification exception:', err);
+    return false;
+  }
+}
+
+export interface AdminQuoteRefreshAlertParams {
+  scopeCode: string;
+  companyName: string;
+  clientEmail: string;
+  expiredAt?: string | null;
+}
+
+/**
+ * Alerts Prateek when a client requests a 1-click quote validity refresh on an expired draft scope.
+ */
+export async function sendAdminQuoteRefreshNotification(
+  params: AdminQuoteRefreshAlertParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client) return false;
+
+  const safeScope = escapeHtml(params.scopeCode);
+  const safeCompany = escapeHtml(params.companyName || 'Client Project');
+  const safeEmail = escapeHtml(params.clientEmail);
+  const adminUrl = 'https://prateeq.in/admin?tab=clients';
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: client.recipient,
+      replyTo: params.clientEmail,
+      subject: `[Quote Refresh Requested] #${params.scopeCode} — ${params.companyName || params.clientEmail}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0;">Quote Validity Refresh Requested</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
+                <strong>${safeEmail}</strong> requested a quote validity refresh for <strong>${safeCompany}</strong> (<code>#${safeScope}</code>).
+              </p>
+              ${params.expiredAt ? `<p style="color: #94a3b8; font-size: 13px;">Previous expiry: ${escapeHtml(params.expiredAt)}</p>` : ''}
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="${adminUrl}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Update Valid-Until Date in Admin</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    if (error) {
+      console.warn('sendAdminQuoteRefreshNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendAdminQuoteRefreshNotification exception:', err);
+    return false;
+  }
+}
+
+export interface CollaboratorInviteEmailParams {
+  collaboratorEmail: string;
+  invitedByEmail: string;
+  companyName: string;
+  scopeCode: string;
+  role: 'viewer' | 'finance' | 'approver';
+}
+
+/**
+ * Notifies an invited stakeholder/collaborator that they have been granted a seat on a client scope.
+ */
+export async function sendCollaboratorInviteNotification(
+  params: CollaboratorInviteEmailParams
+): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !params.collaboratorEmail || !params.collaboratorEmail.includes('@')) {
+    return false;
+  }
+
+  const roleLabel =
+    params.role === 'approver'
+      ? 'Approver (QA, Files & Milestone Sign-off)'
+      : params.role === 'finance'
+      ? 'Finance (Invoices & Payments)'
+      : 'Viewer (Read-Only Stakeholder)';
+  const safeCompany = escapeHtml(params.companyName || 'Project Workspace');
+  const safeScope = escapeHtml(params.scopeCode);
+  const safeInviter = escapeHtml(params.invitedByEmail);
+  const dashboardUrl = buildDashboardUrl('scopes', params.scopeCode);
+
+  try {
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.collaboratorEmail,
+      replyTo: sellerData.email,
+      subject: `Workspace Invite: ${params.companyName || params.scopeCode} (#${params.scopeCode})`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #38bdf8; margin-top: 0;">You've Been Added to a Project Workspace</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                <strong>${safeInviter}</strong> invited you to collaborate on <strong>${safeCompany}</strong> (<code>#${safeScope}</code>).
+              </p>
+              <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; color: #cbd5e1;">
+                <div><strong>Assigned Seat:</strong> ${escapeHtml(roleLabel)}</div>
+                <div><strong>Sign in with:</strong> ${escapeHtml(params.collaboratorEmail)}</div>
+              </div>
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="${escapeHtml(dashboardUrl)}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Open Client Workspace</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    if (error) {
+      console.warn('sendCollaboratorInviteNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendCollaboratorInviteNotification exception:', err);
     return false;
   }
 }

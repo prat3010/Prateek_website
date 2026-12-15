@@ -20,7 +20,7 @@ invariants:
 test_suites:
   - src/lib/__tests__/data.test.ts
 downstream:
-  - ../AUTOMATED_AI_BLOGGING_ROADMAP
+  - ../archive/AUTOMATED_AI_BLOGGING_ROADMAP
   - Schema_blog_posts
   - Route_blog
 ---
@@ -42,7 +42,7 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AUTOMATED_AI_BLOGGING_ROADMAP](../AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [AUTOMATED_AI_BLOGGING_ROADMAP](../archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 - [Schema: blog_posts](Schema_blog_posts.md)
 - [Route: /blog](Route_blog.md)
 

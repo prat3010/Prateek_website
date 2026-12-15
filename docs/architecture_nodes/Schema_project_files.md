@@ -22,7 +22,7 @@ test_suites:
   - scripts/audit_contracts.py
   - scripts/audit_db.py
 downstream:
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
   - API_files
   - Schema_client_scopes
 ---
@@ -64,7 +64,7 @@ Migration: `supabase/migrations/20261205202053_create_project_files.sql` (applie
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [API: /api/files](API_files.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 

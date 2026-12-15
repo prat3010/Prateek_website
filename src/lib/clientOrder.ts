@@ -1,5 +1,6 @@
 import { stripEmojis } from '@/lib/text';
 import type { PricingSnapshot } from '@/lib/pricing';
+import type { ScopeSeatRole } from '@/lib/scopePermissions';
 
 export type ClientDeliveryStage = 'architecture' | 'engineering' | 'staging' | 'live';
 
@@ -106,6 +107,7 @@ export interface ClientScope {
   blocker_status?: BlockerStatus;
   deliverables?: DeliverableEntity;
   metadata?: Record<string, unknown>;
+  viewer_role?: ScopeSeatRole;
   created_at: string;
 }
 
@@ -354,6 +356,21 @@ export function isQuoteExpired(scope: {
     return false;
   }
   return expiresAtMs < Date.now();
+}
+
+/**
+ * Returns true if a quote refresh request was logged within the last 24 hours.
+ */
+export function isQuoteRefreshRecentlyRequested(
+  metadata: Record<string, unknown> | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  const requestedAt =
+    typeof metadata?.quoteRefreshRequestedAt === 'string' ? metadata.quoteRefreshRequestedAt : null;
+  if (!requestedAt) return false;
+  const parsed = Date.parse(requestedAt);
+  if (Number.isNaN(parsed)) return false;
+  return nowMs - parsed < 24 * 60 * 60 * 1000;
 }
 
 export function dbToClientScope(row: ClientOrderRow): ClientScope {

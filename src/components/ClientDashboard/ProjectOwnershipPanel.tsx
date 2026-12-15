@@ -1,13 +1,15 @@
 'use client';
 
 import React from 'react';
-import { Cpu, Download, Network, ShieldCheck, Wrench } from 'lucide-react';
-import type { ClientScope, ServiceRegistryEntry } from '@/lib/clientOrder';
+import { Cpu, Download, FolderArchive, Network, ShieldCheck, Wrench } from 'lucide-react';
+import type { ClientScope, InvoiceEntity, ServiceRegistryEntry } from '@/lib/clientOrder';
 import {
   ACCESS_STATUS_LABELS,
   GO_LIVE_LABELS,
+  buildHandoverBundleFiles,
   buildHandoverRunbook,
 } from '@/lib/handoverRunbook';
+import { buildZipArchive } from '@/lib/zipBuilder';
 import styles from './ProjectOwnershipPanel.module.css';
 
 const ACCESS_STATUS_CLASS: Record<ServiceRegistryEntry['access_status'], string> = {
@@ -18,9 +20,10 @@ const ACCESS_STATUS_CLASS: Record<ServiceRegistryEntry['access_status'], string>
 
 interface ProjectOwnershipPanelProps {
   scope: ClientScope;
+  invoices?: InvoiceEntity[];
 }
 
-export function ProjectOwnershipPanel({ scope }: ProjectOwnershipPanelProps) {
+export function ProjectOwnershipPanel({ scope, invoices = [] }: ProjectOwnershipPanelProps) {
   const decisions = scope.architecture_decisions ?? [];
   const registry = scope.service_registry ?? [];
   const pack = scope.handover_pack ?? {};
@@ -48,20 +51,53 @@ export function ProjectOwnershipPanel({ scope }: ProjectOwnershipPanelProps) {
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadBundleZip = () => {
+    const entries = buildHandoverBundleFiles(scope, invoices);
+    const zipBytes = buildZipArchive(entries);
+    const copy = new Uint8Array(zipBytes.byteLength);
+    copy.set(zipBytes);
+    const blob = new Blob([copy.buffer], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `handover-bundle-${scope.scope_code}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const canExportRunbook =
+    hasHandoverContent ||
+    decisions.length > 0 ||
+    registry.length > 0 ||
+    scope.delivery_stage === 'live' ||
+    Boolean(scope.is_fully_paid);
+
   return (
     <div className={styles.panel}>
       <div className={styles.panelHeader}>
         <span className={styles.panelHeading}>
           <Cpu size={15} aria-hidden="true" /> Architecture &amp; Ownership
         </span>
-        <button
-          type="button"
-          className={styles.runbookBtn}
-          onClick={handleDownloadRunbook}
-          disabled={!hasHandoverContent && decisions.length === 0 && registry.length === 0}
-        >
-          <Download size={13} aria-hidden="true" /> Download Handover Runbook (.md)
-        </button>
+        <div className={styles.exportBtnGroup}>
+          <button
+            type="button"
+            className={styles.runbookBtn}
+            onClick={handleDownloadRunbook}
+            disabled={!canExportRunbook}
+          >
+            <Download size={13} aria-hidden="true" /> Download Handover Runbook (.md)
+          </button>
+          <button
+            type="button"
+            className={styles.bundleZipBtn}
+            onClick={handleDownloadBundleZip}
+            disabled={!canExportRunbook}
+          >
+            <FolderArchive size={13} aria-hidden="true" /> Handover Bundle (.zip)
+          </button>
+        </div>
       </div>
 
       <section className={styles.section} aria-label="Developer architecture decisions">

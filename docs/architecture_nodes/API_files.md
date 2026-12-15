@@ -20,7 +20,7 @@ invariants:
 test_suites:
   - src/lib/__tests__/data.test.ts
 downstream:
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
   - Route_dashboard
   - Schema_project_files
   - Schema_client_scopes
@@ -46,7 +46,7 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [Route: /dashboard](Route_dashboard.md)
 - [Schema: project_files](Schema_project_files.md)
 - [Schema: client_scopes](Schema_client_scopes.md)

@@ -3,6 +3,8 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { sendAdminMilestoneApprovalNotification } from '@/lib/emailNotification';
+import { resolveClientScopeRole } from '@/lib/scopeAccess';
+import { canPerformScopeAction } from '@/lib/scopePermissions';
 
 const MILESTONE_KEYS = new Set(['architecture', 'staging', 'final']);
 const MAX_NOTES_LENGTH = 2000;
@@ -77,7 +79,8 @@ export async function GET(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!admin && scope.client_email.toLowerCase() !== email) {
+    const role = await resolveClientScopeRole(scope, email, admin);
+    if (!role || !canPerformScopeAction(role, 'view_scope')) {
       return NextResponse.json({ error: 'Forbidden: scope access denied.' }, { status: 403 });
     }
 
@@ -143,8 +146,9 @@ export async function POST(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (scope.client_email.toLowerCase() !== email) {
-      return NextResponse.json({ error: 'Forbidden: only the scope owner can approve.' }, { status: 403 });
+    const role = await resolveClientScopeRole(scope, email, false);
+    if (!role || !canPerformScopeAction(role, 'approve_milestone')) {
+      return NextResponse.json({ error: 'Forbidden: only the scope owner or approver can approve.' }, { status: 403 });
     }
     if (!allowedMilestones(scope).has(milestoneKey)) {
       return NextResponse.json(

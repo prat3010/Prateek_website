@@ -401,4 +401,43 @@ describe('PATCH /api/messages', () => {
     expect(json.threads[0].clientFileCount).toBe(1);
     expect(json.threads[1].fileCount).toBe(0);
   });
+
+  it('returns client-scoped unread admin message count via GET /api/messages?unread=true', async () => {
+    asEmail(CLIENT);
+    db.messages = [
+      {
+        id: 'm-admin-unread',
+        scope_id: 'scope-1',
+        sender_role: 'admin',
+        sender_email: ADMIN,
+        body: 'Staging build is ready',
+        read_at: null,
+        created_at: '2026-12-05T00:00:00.000Z',
+      },
+      {
+        id: 'm-admin-read',
+        scope_id: 'scope-1',
+        sender_role: 'admin',
+        sender_email: ADMIN,
+        body: 'Welcome',
+        read_at: '2026-12-04T00:00:00.000Z',
+        created_at: '2026-12-04T00:00:00.000Z',
+      },
+      {
+        id: 'm-other-client',
+        scope_id: 'scope-2',
+        sender_role: 'admin',
+        sender_email: ADMIN,
+        body: 'Other tenant',
+        read_at: null,
+        created_at: '2026-12-05T00:00:00.000Z',
+      },
+    ];
+
+    const res = await GET(authedRequest('http://localhost/api/messages?unread=true'));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.unreadCount).toBe(1);
+    expect(json.byScope).toEqual({ 'SCOPE-1': 1 });
+  });
 });

@@ -22,10 +22,10 @@ test_suites:
   - apps/api/tests/test_architecture.py
 downstream:
   - ../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP
-  - ../UNIFIED_MASTER_ROADMAP
-  - ../../../retriever/docs/api/durable_workflow
-  - ../../../retriever/docs/runbooks/RUNBOOK_DURABLE_WORKFLOWS
-  - ../../../retriever/docs/decisions/017-durable-asynchronous-execution
+  - ../archive/UNIFIED_MASTER_ROADMAP
+  - ../../../retriever/docs/api/workflow_dag
+  - ../../../retriever/docs/features/visual-dag-workflow-canvas
+  - ../99_DECISIONS
 ---
 
 # Engine: Durable Asynchronous Execution & Background AI Workflow Engine (ARCHIVED — Purged in Remediation R2.7)
@@ -47,10 +47,10 @@ downstream:
 
 ## 🔗 Related Architecture & Cross-References
 - [Retriever: RAG 2026 Roadmap](../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md)
-- [Unified Master Roadmap](../UNIFIED_MASTER_ROADMAP.md)
-- [REST API Specification](../../../retriever/docs/api/durable_workflow.md)
-- [Operational Runbook](../../../retriever/docs/runbooks/RUNBOOK_DURABLE_WORKFLOWS.md)
-- [Architecture Decision Record (ADR-017)](../../../retriever/docs/decisions/017-durable-asynchronous-execution.md)
+- [Unified Master Roadmap](../archive/UNIFIED_MASTER_ROADMAP.md)
+- [REST API Specification](../../../retriever/docs/api/workflow_dag.md)
+- [Operational Runbook](../../../retriever/docs/features/visual-dag-workflow-canvas.md)
+- [Architecture Decision Record (ADR-017)](../99_DECISIONS.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `HIGH` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_RAG_TENANT_ONBOARDING](../runbooks/RUNBOOK_RAG_TENANT_ONBOARDING.md)

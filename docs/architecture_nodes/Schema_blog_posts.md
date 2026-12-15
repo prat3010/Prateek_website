@@ -24,7 +24,7 @@ test_suites:
 downstream:
   - Route_blog
   - API_blog_publish
-  - ../AUTOMATED_AI_BLOGGING_ROADMAP
+  - ../archive/AUTOMATED_AI_BLOGGING_ROADMAP
 ---
 
 # Schema: `blog_posts` (Technical Articles)
@@ -43,7 +43,7 @@ downstream:
 ## 🔗 Related Architecture & Cross-References
 - [Route: /blog](Route_blog.md)
 - [API: blog/publish](API_blog_publish.md)
-- [AUTOMATED_AI_BLOGGING_ROADMAP](../AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [AUTOMATED_AI_BLOGGING_ROADMAP](../archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `HIGH` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_DATABASE_MIGRATION](../runbooks/RUNBOOK_DATABASE_MIGRATION.md)

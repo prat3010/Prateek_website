@@ -22,7 +22,7 @@ test_suites:
   - apps/api/tests/test_architecture.py
 downstream:
   - ../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP
-  - ../UNIFIED_MASTER_ROADMAP
+  - ../archive/UNIFIED_MASTER_ROADMAP
   - ../../../retriever/docs/runbooks/RUNBOOK_LLM_GATEWAY_SMART_ROUTER
 ---
 
@@ -45,7 +45,7 @@ downstream:
 
 ## 🔗 Related Architecture & Cross-References
 - [Retriever: RAG 2026 Roadmap](../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md)
-- [Unified Master Roadmap](../UNIFIED_MASTER_ROADMAP.md)
+- [Unified Master Roadmap](../archive/UNIFIED_MASTER_ROADMAP.md)
 - [Operational Runbook](../../../retriever/docs/runbooks/RUNBOOK_LLM_GATEWAY_SMART_ROUTER.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints

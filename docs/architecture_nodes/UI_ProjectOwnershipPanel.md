@@ -23,7 +23,7 @@ downstream:
   - UI_ClientWorkspaceDashboard
   - API_client_save_scope
   - Schema_client_scopes
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
 ---
 
 # UI: `ProjectOwnershipPanel.tsx` (Architecture, Ownership & Clean Exit)
@@ -49,7 +49,7 @@ downstream:
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [API: client/save-scope](API_client_save_scope.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 
 ## 🛡️ Non-Negotiable Invariants & Safety Constraints
 > **Blast Radius:** `MEDIUM` &nbsp;|&nbsp; 📖 **Runbook:** [RUNBOOK_NEW_API_ENDPOINT](../runbooks/RUNBOOK_NEW_API_ENDPOINT.md)

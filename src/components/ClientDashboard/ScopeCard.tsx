@@ -19,15 +19,20 @@ import {
   Calendar,
   AlertTriangle,
   Share2,
+  Users,
+  RefreshCw,
 } from 'lucide-react';
 
 import {
   isQuoteExpired,
+  isQuoteRefreshRecentlyRequested,
   type ClientScope,
   type ScopeChangeOrderEntity,
   type ClientDeliveryStage,
   type InvoiceEntity,
 } from '@/lib/clientOrder';
+import { canPerformScopeAction } from '@/lib/scopePermissions';
+import { getWarrantyStatus } from '@/lib/warranty';
 import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
@@ -55,6 +60,9 @@ interface ScopeCardProps {
   onPayInvoice?: (invoice: InvoiceEntity) => void;
   payingInvoiceId?: string | null;
   onNavigateTab?: (tab: 'updates') => void;
+  onOpenCollaborators?: (scope: ClientScope) => void;
+  onRequestQuoteRefresh?: (scope: ClientScope) => void;
+  refreshingScopeCode?: string | null;
 }
 
 export const getMaintenanceMeta = (
@@ -116,7 +124,18 @@ export function ScopeCard({
   onPayInvoice,
   payingInvoiceId = null,
   onNavigateTab,
+  onOpenCollaborators,
+  onRequestQuoteRefresh,
+  refreshingScopeCode = null,
 }: ScopeCardProps) {
+  const viewerRole = scope.viewer_role || 'owner';
+  const canManageTeam = canPerformScopeAction(viewerRole, 'manage_collaborators');
+  const canSignOrDelete = canPerformScopeAction(viewerRole, 'sign_or_delete');
+  const canSubmitChangeOrder = canPerformScopeAction(viewerRole, 'submit_change_order');
+  const canPay = canPerformScopeAction(viewerRole, 'pay_invoice');
+  const warranty = getWarrantyStatus(scope);
+  const refreshRecentlyRequested = isQuoteRefreshRecentlyRequested(scope.metadata);
+  const isRefreshingQuote = refreshingScopeCode === scope.scope_code;
   const isDepositPaid = Boolean(scope.deposit_paid);
   const isSignedUnpaid = Boolean((scope.signed_at || scope.signedAt || scope.sow_hash) && !isDepositPaid);
   const isBetaPaid = Boolean(scope.beta_paid);
@@ -209,6 +228,11 @@ export function ScopeCard({
         <div className={styles.scopeCodeGroup}>
           <div className={styles.scopeCodeRow}>
             <span className={styles.scopeCodeBadge}>#{scope.scope_code}</span>
+            {viewerRole !== 'owner' && viewerRole !== 'admin' && (
+              <span className={`${styles.statusBadge} ${styles.statusBadgeEng}`}>
+                <Users size={12} aria-hidden="true" /> Shared Seat ({viewerRole})
+              </span>
+            )}
             <span className={`${styles.statusBadge} ${getStageBadgeClass(deliveryStage)}`}>
               {getStageLabel(deliveryStage)}
             </span>
@@ -391,7 +415,9 @@ export function ScopeCard({
       )}
 
       {/* Project Ownership, Architecture & Clean-Exit Handover (post-signing only) */}
-      {(isDepositPaid || isSignedUnpaid) && <ProjectOwnershipPanel scope={scope} />}
+      {(isDepositPaid || isSignedUnpaid) && (
+        <ProjectOwnershipPanel scope={scope} invoices={invoices} />
+      )}
 
       {/* Client Project Files */}
       {getAccessToken && scope.id && (
@@ -464,15 +490,18 @@ export function ScopeCard({
                   </div>
                   <div className={styles.changeOrderBody}>
                     <div className={styles.changeOrderFeaturesSummary}>
-                      {co.added_features?.length > 0 && (
-                        <span className={styles.addedFeaturesText}>
-                          +{co.added_features.join(', ')}
+                      {(co.added_features || []).map((feat, fIdx) => (
+                        <span key={`add-${fIdx}`} className={styles.coDiffAddPill}>
+                          +{feat}
                         </span>
-                      )}
-                      {co.removed_features?.length > 0 && (
-                        <span className={styles.removedFeaturesText}>
-                          -{co.removed_features.join(', ')}
+                      ))}
+                      {(co.removed_features || []).map((feat, fIdx) => (
+                        <span key={`rem-${fIdx}`} className={styles.coDiffRemovePill}>
+                          -{feat}
                         </span>
+                      ))}
+                      {co.timeline_impact && (
+                        <span className={styles.coTimelineChip}>{co.timeline_impact}</span>
                       )}
                     </div>
                     <div className={styles.changeOrderMetaRight}>
@@ -481,7 +510,7 @@ export function ScopeCard({
                           ? `${co.price_delta_usd >= 0 ? '+' : '-'}$${Math.abs(co.price_delta_usd).toLocaleString('en-US')}`
                           : `${co.price_delta_inr >= 0 ? '+' : '-'}₹${Math.abs(co.price_delta_inr).toLocaleString('en-IN')}`}
                       </span>
-                      {isPayable && linkedInvoice && onPayInvoice && (
+                      {isPayable && linkedInvoice && onPayInvoice && canPay && (
                         <button
                           type="button"
                           className={styles.changeOrderPayBtn}
@@ -514,20 +543,37 @@ export function ScopeCard({
             <ShieldCheck size={18} className={styles.retainerIcon} />
             <h4 className={styles.retainerHeading}>Monthly Maintenance &amp; SLA Retainer</h4>
           </div>
-          {isMaintActive ? (
-            <span className={styles.retainerBadgeActive}>
-              <Zap size={12} className={styles.pulsingIcon} /> Retainer Active
-            </span>
-          ) : (
-            <span className={styles.retainerBadgeInactive}>
-              <Clock size={12} />{' '}
-              {scope.maintenance_status === 'cancelled'
-                ? 'Retainer Cancelled'
-                : !maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty')
-                ? 'Warranty Only'
-                : 'Inactive Retainer'}
-            </span>
-          )}
+          <div className={styles.retainerHeaderRight}>
+            {warranty.state === 'active' && warranty.daysRemaining !== null && (
+              <span className={styles.warrantyActivePill}>
+                Warranty · {warranty.daysRemaining}d left
+              </span>
+            )}
+            {warranty.state === 'expiring_soon' && warranty.daysRemaining !== null && (
+              <span className={styles.warrantyExpiringPill}>
+                <AlertTriangle size={12} aria-hidden="true" /> Warranty Expiring in {warranty.daysRemaining}d
+              </span>
+            )}
+            {warranty.state === 'expired' && (
+              <span className={styles.warrantyExpiredPill}>
+                <AlertTriangle size={12} aria-hidden="true" /> Warranty Expired
+              </span>
+            )}
+            {isMaintActive ? (
+              <span className={styles.retainerBadgeActive}>
+                <Zap size={12} className={styles.pulsingIcon} /> Retainer Active
+              </span>
+            ) : (
+              <span className={styles.retainerBadgeInactive}>
+                <Clock size={12} />{' '}
+                {scope.maintenance_status === 'cancelled'
+                  ? 'Retainer Cancelled'
+                  : !maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty')
+                  ? 'Warranty Only'
+                  : 'Inactive Retainer'}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className={styles.retainerMetaGrid}>
@@ -563,20 +609,26 @@ export function ScopeCard({
           ) : (
             <>
               <span className={styles.retainerRenewalInfo}>
-                {maintMeta.hasPrice
+                {warranty.state === 'expiring_soon'
+                  ? `Your complimentary warranty ends ${warranty.endsAtFormatted || 'soon'} — lock in automated SLA coverage (${maintMeta.price || 'monthly retainer'}) before expiry.`
+                  : warranty.state === 'expired'
+                  ? 'Complimentary warranty window has closed. Activate a monthly Care Retainer to restore SLA updates and monitoring.'
+                  : maintMeta.hasPrice
                   ? `Automated recurring monthly retainer (${maintMeta.price})`
                   : 'Upgrade to a dedicated monthly retainer for guaranteed SLA support.'}
               </span>
-              <button
-                type="button"
-                className={styles.retainerCtaBtn}
-                onClick={() => onActivateMaintenance?.(scope)}
-              >
-                <Zap size={14} />
-                {maintMeta.hasPrice
-                  ? `Activate ${maintMeta.name}`
-                  : 'Subscribe to Care Retainer'}
-              </button>
+              {canPay && (
+                <button
+                  type="button"
+                  className={styles.retainerCtaBtn}
+                  onClick={() => onActivateMaintenance?.(scope)}
+                >
+                  <Zap size={14} />
+                  {maintMeta.hasPrice
+                    ? `Activate ${maintMeta.name}`
+                    : 'Subscribe to Care Retainer'}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -627,14 +679,16 @@ export function ScopeCard({
       {/* Scope Action Bar */}
       <div className={styles.scopeActionsBar}>
         <div className={styles.scopeActionGroupLeft}>
-          <button
-            type="button"
-            className={styles.customizeBtn}
-            onClick={() => onOpenCustomizer(scope)}
-          >
-            <Sliders size={15} />
-            {isDepositPaid ? 'Submit Change Order' : isSignedUnpaid ? 'Revise Signed Draft' : 'Customize Stack'}
-          </button>
+          {canSubmitChangeOrder && (
+            <button
+              type="button"
+              className={styles.customizeBtn}
+              onClick={() => onOpenCustomizer(scope)}
+            >
+              <Sliders size={15} />
+              {isDepositPaid ? 'Submit Change Order' : isSignedUnpaid ? 'Revise Signed Draft' : 'Customize Stack'}
+            </button>
+          )}
 
           <button
             type="button"
@@ -653,6 +707,16 @@ export function ScopeCard({
               <Eye size={15} /> Staging Preview
             </button>
           )}
+
+          {canManageTeam && onOpenCollaborators && (
+            <button
+              type="button"
+              className={styles.proposalSuiteBtn}
+              onClick={() => onOpenCollaborators(scope)}
+            >
+              <Users size={15} aria-hidden="true" /> Team Access
+            </button>
+          )}
         </div>
 
         <div className={styles.scopeActionGroupRight}>
@@ -663,10 +727,33 @@ export function ScopeCard({
           ) : !isDepositPaid ? (
             <>
               {quoteExpired ? (
-                <Link href="/scoping" className={styles.expiredQuoteCta}>
-                  <AlertTriangle size={15} /> Quote Expired — Request Refresh
-                </Link>
-              ) : (
+                onRequestQuoteRefresh && canSignOrDelete ? (
+                  <button
+                    type="button"
+                    className={styles.expiredQuoteCta}
+                    disabled={refreshRecentlyRequested || isRefreshingQuote}
+                    onClick={() => onRequestQuoteRefresh(scope)}
+                  >
+                    {isRefreshingQuote ? (
+                      <>
+                        <RefreshCw size={15} className={styles.spinning} aria-hidden="true" /> Requesting Refresh...
+                      </>
+                    ) : refreshRecentlyRequested ? (
+                      <>
+                        <CheckCircle2 size={15} aria-hidden="true" /> Refresh Requested
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle size={15} aria-hidden="true" /> Request Quote Refresh
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <Link href="/scoping" className={styles.expiredQuoteCta}>
+                    <AlertTriangle size={15} /> Quote Expired — Request Refresh
+                  </Link>
+                )
+              ) : canSignOrDelete ? (
                 <button
                   type="button"
                   className={styles.depositCtaBtn}
@@ -674,16 +761,18 @@ export function ScopeCard({
                 >
                   <Lock size={15} /> Sign SOW & Pay Deposit
                 </button>
+              ) : null}
+              {canSignOrDelete && (
+                <button
+                  type="button"
+                  className={styles.deleteScopeBtn}
+                  onClick={() => onDeleteScope(scope.scope_code)}
+                  title="Delete Draft"
+                  aria-label="Delete Draft"
+                >
+                  <Trash2 size={15} />
+                </button>
               )}
-              <button
-                type="button"
-                className={styles.deleteScopeBtn}
-                onClick={() => onDeleteScope(scope.scope_code)}
-                title="Delete Draft"
-                aria-label="Delete Draft"
-              >
-                <Trash2 size={15} />
-              </button>
             </>
           ) : isBalancePaid ? (
             <div className={styles.settledNotice}>
@@ -694,7 +783,7 @@ export function ScopeCard({
               <div className={styles.settledNotice} role="status">
                 <Clock size={14} /> Confirming beta payment…
               </div>
-            ) : (
+            ) : canPay ? (
               <button
                 type="button"
                 className={styles.balanceCtaBtn}
@@ -702,13 +791,13 @@ export function ScopeCard({
               >
                 <CreditCard size={15} /> Pay Staging Beta ({betaDisplay})
               </button>
-            )
+            ) : null
           ) : deliveryStage === 'staging' || deliveryStage === 'live' ? (
             paymentPending === 'balance' ? (
               <div className={styles.settledNotice} role="status">
                 <Clock size={14} /> Confirming final balance…
               </div>
-            ) : (
+            ) : canPay ? (
               <button
                 type="button"
                 className={styles.balanceCtaBtn}
@@ -716,7 +805,7 @@ export function ScopeCard({
               >
                 <CreditCard size={15} /> Pay Final Balance ({balanceDisplay})
               </button>
-            )
+            ) : null
           ) : (
             <div className={styles.sprintActiveNotice}>
               <Activity size={14} className={styles.pulsingIcon} /> Sprint In Progress

@@ -20,7 +20,7 @@ invariants:
 test_suites:
   - src/lib/__tests__/data.test.ts
 downstream:
-  - ../CLIENT_DASHBOARD_ROADMAP
+  - ../archive/CLIENT_DASHBOARD_ROADMAP
   - ../09_Section_Specifications/13_Client_Workspace_Dashboard
   - UI_ClientWorkspaceDashboard
   - Schema_client_scopes
@@ -50,7 +50,7 @@ downstream:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [09_Section_Specifications/13_Client_Workspace_Dashboard](../09_Section_Specifications/13_Client_Workspace_Dashboard.md)
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [Schema: client_scopes](Schema_client_scopes.md)

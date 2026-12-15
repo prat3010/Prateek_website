@@ -4,6 +4,8 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { sendProjectMessageNotification } from '@/lib/emailNotification';
 import { shouldSendClientEmail } from '@/lib/notificationPreferences';
+import { getCollaboratorSeatMap, resolveClientScopeRole } from '@/lib/scopeAccess';
+import { canPerformScopeAction } from '@/lib/scopePermissions';
 
 const MAX_MESSAGE_LENGTH = 4000;
 
@@ -42,7 +44,74 @@ export async function GET(req: Request) {
     const admin = isAdminEmail(email);
     const url = new URL(req.url);
     const wantsAll = url.searchParams.get('all') === 'true';
+    const wantsUnread = url.searchParams.get('unread') === 'true';
     const scopeCode = url.searchParams.get('scopeCode')?.trim();
+
+    // Client unread summary across all scopes owned by the verified session email.
+    if (wantsUnread) {
+      const { data: scopes, error: scopeErr } = await supabase
+        .from('client_scopes')
+        .select('id, scope_code')
+        .eq('client_email', email);
+
+      if (scopeErr) {
+        return NextResponse.json({ error: scopeErr.message }, { status: 500 });
+      }
+
+      const scopeList = Array.isArray(scopes)
+        ? (scopes as Array<{ id: string; scope_code: string }>)
+        : [];
+      const seatMap = await getCollaboratorSeatMap(email);
+      const scopeIdToCode = new Map(scopeList.map((s) => [String(s.id), String(s.scope_code)]));
+      if (seatMap.size > 0) {
+        const missingIds = Array.from(seatMap.keys()).filter((id) => !scopeIdToCode.has(id));
+        if (missingIds.length > 0) {
+          try {
+            const q = supabase.from('client_scopes').select('id, scope_code');
+            if (typeof (q as unknown as { in?: unknown }).in === 'function') {
+              const { data: sharedScopes } = await (
+                q as unknown as {
+                  in: (col: string, vals: string[]) => Promise<{ data: Array<{ id: string; scope_code: string }> | null }>;
+                }
+              ).in('id', missingIds);
+              for (const ss of sharedScopes || []) {
+                const role = seatMap.get(String(ss.id));
+                if (role && canPerformScopeAction(role, 'view_messages')) {
+                  scopeIdToCode.set(String(ss.id), String(ss.scope_code));
+                }
+              }
+            }
+          } catch {
+            // Non-blocking
+          }
+        }
+      }
+      if (scopeIdToCode.size === 0) {
+        return NextResponse.json({ unreadCount: 0, byScope: {} });
+      }
+      const { data: unreadRows, error: msgErr } = await supabase
+        .from('project_messages')
+        .select('id, scope_id')
+        .eq('sender_role', 'admin')
+        .is('read_at', null)
+        .limit(500);
+
+      if (msgErr) {
+        return NextResponse.json({ error: msgErr.message }, { status: 500 });
+      }
+
+      const byScope: Record<string, number> = {};
+      let unreadCount = 0;
+      for (const row of (unreadRows || []) as Array<{ scope_id?: string }>) {
+        const code = scopeIdToCode.get(String(row.scope_id || ''));
+        if (code) {
+          unreadCount += 1;
+          byScope[code] = (byScope[code] || 0) + 1;
+        }
+      }
+
+      return NextResponse.json({ unreadCount, byScope });
+    }
 
     // Admin inbox: thread summaries with last message + unread client messages.
     if (wantsAll) {
@@ -156,7 +225,8 @@ export async function GET(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!admin && scope.client_email.toLowerCase() !== email) {
+    const role = await resolveClientScopeRole(scope, email, admin);
+    if (!role || !canPerformScopeAction(role, 'view_messages')) {
       return NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 });
     }
 
@@ -218,7 +288,8 @@ export async function POST(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!admin && scope.client_email.toLowerCase() !== email) {
+    const role = await resolveClientScopeRole(scope, email, admin);
+    if (!role || !canPerformScopeAction(role, 'send_message')) {
       return NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 });
     }
 
@@ -286,7 +357,8 @@ export async function PATCH(req: Request) {
     if (!scope) {
       return NextResponse.json({ error: 'Scope not found.' }, { status: 404 });
     }
-    if (!admin && scope.client_email.toLowerCase() !== email) {
+    const role = await resolveClientScopeRole(scope, email, admin);
+    if (!role || !canPerformScopeAction(role, 'view_messages')) {
       return NextResponse.json({ error: 'Forbidden: scope belongs to another account.' }, { status: 403 });
     }
 
