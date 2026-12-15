@@ -276,7 +276,7 @@ describe("RAG Landing Page Improvements", () => {
       expect(script).not.toHaveAttribute("data-key");
       expect(script).toHaveAttribute("data-tenant", "guest");
       expect(script).toHaveAttribute("data-api-url", "/api/rag/guest");
-      expect(script).toHaveAttribute("src", "https://rag.prateeq.in/widget.js");
+      expect(script?.getAttribute("src")).toContain("https://rag.prateeq.in/widget.js");
     });
   });
 

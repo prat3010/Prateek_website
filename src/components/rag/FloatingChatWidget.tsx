@@ -25,7 +25,7 @@ export function FloatingChatWidget({
 
     const script = document.createElement("script");
     script.id = scriptId;
-    script.src = `${widgetOrigin.replace(/\/$/, "")}/widget.js`;
+    script.src = `${widgetOrigin.replace(/\/$/, "")}/widget.js?v=2`;
     script.async = true;
     script.setAttribute("data-tenant", "guest");
     script.setAttribute("data-api-url", proxyPath);
