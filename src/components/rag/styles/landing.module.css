@@ -890,7 +890,17 @@
 .landingWrapper {
   max-width: var(--max-width, 1280px);
   margin: 0 auto;
-  padding: 1.5rem var(--gutter, 1.5rem) 4rem;
+  padding: 1.5rem var(--gutter, 1.5rem) 5.5rem;
+}
+
+:global([data-theme='noir']) .landingWrapper :global(.comic-btn-blue) {
+  background: var(--app-btn-primary-bg, #0284c7);
+  color: var(--app-btn-primary-text, #ffffff);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+:global([data-theme='noir']) .landingWrapper :global(.comic-btn-blue:hover) {
+  background: var(--app-btn-primary-hover, #0369a1);
 }
 
 .ragNav {

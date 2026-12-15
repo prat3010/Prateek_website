@@ -112,19 +112,25 @@
 }
 
 .kpiNumber {
-  font-size: 2.25rem;
+  font-size: clamp(1.45rem, 2.3vw, 2rem);
   font-family: var(--font-mono, monospace);
   font-weight: 700;
   color: var(--color-text);
   line-height: 1.1;
   margin-bottom: 0.35rem;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 0.25rem;
 }
 
 .kpiUnit {
-  font-size: 1rem;
+  font-size: 0.9rem;
   color: var(--color-text-muted);
-  margin-left: 0.25rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .kpiTitle {

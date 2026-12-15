@@ -279,4 +279,67 @@ describe("RAG Landing Page Improvements", () => {
       expect(script).toHaveAttribute("src", "https://rag.prateeq.in/widget.js");
     });
   });
+
+  describe("Audit UI/UX regression checks", () => {
+    it("renders BatteriesBentoMatrix with defined CSS module classes (never undefined) and filters categories", async () => {
+      const { BatteriesBentoMatrix: ActualBatteries } =
+        await vi.importActual<typeof import("../BatteriesBentoMatrix")>("../BatteriesBentoMatrix");
+      const { container } = render(<ActualBatteries />);
+
+      const section = container.querySelector("section#batteries");
+      expect(section).toBeInTheDocument();
+      expect(section?.className).toBeTruthy();
+      expect(section?.className).not.toContain("undefined");
+
+      const filterBtns = screen.getAllByRole("button");
+      expect(filterBtns.length).toBe(6);
+      filterBtns.forEach((btn) => {
+        expect(btn.className).toBeTruthy();
+        expect(btn.className).not.toContain("undefined");
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /Core Retrieval \(4\)/i }));
+      expect(screen.getByText("Sublinear BM25 Keyword Search")).toBeInTheDocument();
+      expect(screen.queryByText("RLM Python REPL Execution Sandbox")).toBeNull();
+    });
+
+    it("formats raw Markdown chunks cleanly inside InteractiveWidgetCustomizer Live Preview", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              content:
+                "[Document: 05_retriever_product_architecture.md]\n## 1. Product Overview\n**Retriever AI** is a standalone cognitive search engine.",
+            },
+          ],
+        }),
+      });
+
+      const { InteractiveWidgetCustomizer: ActualCustomizer } =
+        await vi.importActual<typeof import("../InteractiveWidgetCustomizer")>("../InteractiveWidgetCustomizer");
+      render(<ActualCustomizer />);
+
+      fireEvent.click(screen.getByRole("button", { name: /Open Live Widget Preview/i }));
+      const input = screen.getByPlaceholderText("Type a test question…");
+      fireEvent.change(input, { target: { value: "What is Retriever AI?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/Retriever AI is a standalone cognitive search engine\./)).toBeInTheDocument();
+        expect(screen.getByText(/Source: 05_retriever_product_architecture\.md/)).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/## 1\. Product Overview/)).toBeNull();
+    });
+
+    it("keeps ComparisonSection consistent with Lexical MaxSim and valid model labels", async () => {
+      const { ComparisonSection: ActualComparison } =
+        await vi.importActual<typeof import("../ComparisonSection")>("../ComparisonSection");
+      render(<ActualComparison />);
+
+      expect(screen.getByText(/Lexical MaxSim Rerank/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Cohere Rerank/i)).toBeNull();
+      expect(screen.queryByText(/Gemini 2\.5\/3\.8/i)).toBeNull();
+    });
+  });
 });

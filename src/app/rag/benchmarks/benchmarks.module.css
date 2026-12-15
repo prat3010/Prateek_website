@@ -15,6 +15,12 @@
   border-bottom: 1px solid var(--surface-glass-border);
 }
 
+.navActions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .backLink {
   font-size: 0.875rem;
   font-family: var(--font-mono, monospace);

@@ -584,14 +584,21 @@
 
 .copyright {
   font-family: var(--font-body);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   margin: 0;
-  opacity: 0.85;
+  color: var(--color-text);
+  background: var(--surface-card, var(--pop-white));
+  border: var(--border-thin, 1px solid var(--color-border));
+  border-radius: 9999px;
+  padding: 0.45rem 1rem;
+  box-shadow: var(--shadow-comic-sm);
 }
 
 .noirView .copyright {
   font-family: var(--font-code), monospace;
-  color: #8a8a93;
+  color: var(--color-text);
+  background: var(--surface-card, #121216);
+  border-color: var(--surface-hardware-border, rgba(255, 255, 255, 0.14));
 }
 
 .privacyLink {

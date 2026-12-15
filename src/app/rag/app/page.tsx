@@ -139,6 +139,28 @@ export default function RagAppStudioPage() {
         if (urlParams.get("onboarding") === "true") {
           setShowQuickWizard(true);
         }
+        const rawTab = urlParams.get("tab");
+        const requestedTab = rawTab === "apikeys" ? "keys" : rawTab;
+        const validTabs: SubViewTab[] = [
+          "overview",
+          "chat",
+          "upload",
+          "search",
+          "cache",
+          "config",
+          "keys",
+          "team",
+          "visualizer",
+          "integrations",
+          "gateway",
+          "guardrails",
+        ];
+        if (requestedTab && validTabs.includes(requestedTab as SubViewTab)) {
+          setActiveTab(requestedTab as SubViewTab);
+          if (["visualizer", "integrations", "gateway", "guardrails"].includes(requestedTab)) {
+            setAdvancedOpen(true);
+          }
+        }
       }
     } catch (err) {
       console.warn("RAG Studio workspace resolution warning:", err);

@@ -370,6 +370,7 @@ export function HeroCognitiveSandbox() {
               key={idx}
               className={styles.queryPill}
               onClick={() => handleSelectPill(q)}
+              title={q}
             >
               {q.length > 40 ? `${q.slice(0, 38)}...` : q}
             </button>
@@ -405,8 +406,8 @@ export function HeroCognitiveSandbox() {
                 ? "Executing Pipeline..."
                 : telemetry
                   ? telemetry.strategy === "exact_cache_hit"
-                    ? `${telemetry.serverDurationMs}ms (Cache Hit)`
-                    : `${telemetry.serverDurationMs}ms Server (${telemetry.totalDurationMs}ms Total)`
+                    ? `${telemetry.serverDurationMs}ms Cache Hit (${telemetry.totalDurationMs}ms E2E)`
+                    : `${telemetry.serverDurationMs}ms Engine (${telemetry.totalDurationMs}ms E2E)`
                   : "Offline"}
             </span>
           </div>

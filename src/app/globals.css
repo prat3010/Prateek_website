@@ -1333,3 +1333,55 @@ footer {
   display: none !important;
   visibility: hidden !important;
 }
+
+/* ── Embedded Retriever Floating Chat Widget Coordination & Theme Parity ── */
+html.ui-details-hidden body .retriever-widget-launcher,
+html.ui-details-hidden body .retriever-widget-panel,
+html.footer-in-view body .retriever-widget-launcher {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(12px) scale(0.96) !important;
+}
+
+html[data-theme='light'] body .retriever-widget-panel {
+  background: var(--surface-card, #FAF9F6) !important;
+  color: var(--color-text, #2B2B36) !important;
+  border: var(--border-medium, 1.5px solid #2B2B36) !important;
+  box-shadow: var(--shadow-comic-lg, 0 12px 32px rgba(43, 43, 54, 0.18)) !important;
+}
+
+html[data-theme='light'] body .retriever-widget-panel .retriever-header,
+html[data-theme='light'] body .retriever-widget-panel .retriever-footer,
+html[data-theme='light'] body .retriever-widget-panel .retriever-branding {
+  background: var(--surface-secondary, #F7F2E8) !important;
+  color: var(--color-text, #2B2B36) !important;
+  border-color: rgba(43, 43, 54, 0.14) !important;
+}
+
+html[data-theme='light'] body .retriever-widget-panel .retriever-msg-bot {
+  background: var(--surface-secondary, #F7F2E8) !important;
+  color: var(--color-text, #2B2B36) !important;
+  border: 1px solid rgba(43, 43, 54, 0.14) !important;
+}
+
+html[data-theme='light'] body .retriever-widget-panel .retriever-input {
+  background: #ffffff !important;
+  color: var(--color-text, #2B2B36) !important;
+  border: 1px solid rgba(43, 43, 54, 0.25) !important;
+}
+
+html[data-theme='light'] body .retriever-widget-panel .retriever-close-btn,
+html[data-theme='light'] body .retriever-widget-panel .retriever-branding a {
+  color: var(--color-text-muted, #525060) !important;
+}
+
+html[data-theme='noir'] body .retriever-widget-panel {
+  background: var(--surface-card, #1e1e24) !important;
+  border: 1.5px solid var(--surface-hardware-border, rgba(255, 255, 255, 0.14)) !important;
+}
+
+html[data-theme='noir'] body .retriever-widget-panel .retriever-header,
+html[data-theme='noir'] body .retriever-widget-panel .retriever-footer,
+html[data-theme='noir'] body .retriever-widget-panel .retriever-branding {
+  background: var(--surface-hardware-chassis, #0E0E12) !important;
+}

@@ -343,7 +343,7 @@ export function PricingSection() {
         <MagneticButton strength={0.2}>
           <button
             type="button"
-            onClick={() => router.push("/scoping?engine=saas")}
+            onClick={() => router.push("/scoping?engine=saas&goal=ai_rag_app")}
             className="comic-btn comic-btn-outline"
           >
             License Source Code →

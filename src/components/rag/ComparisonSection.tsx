@@ -6,7 +6,7 @@ export function ComparisonSection() {
   const comparisonData = [
     {
       feature: "Retrieval Architecture",
-      retriever: "Hybrid pgvector HNSW + BM25 Keyword + Cohere Rerank",
+      retriever: "Hybrid pgvector HNSW + BM25 Keyword + Lexical MaxSim Rerank",
       others: "Standard Single Vector Search",
       highlight: true,
     },
@@ -36,7 +36,7 @@ export function ComparisonSection() {
     },
     {
       feature: "LLM Provider Flexibility",
-      retriever: "Multi-Model BYOK (Gemini 2.5/3.8, OpenAI, Claude, Local Ollama)",
+      retriever: "Multi-Model BYOK (Gemini, OpenAI, Claude, Local Ollama)",
       others: "Locked to single vendor / hardcoded model",
       highlight: true,
     },

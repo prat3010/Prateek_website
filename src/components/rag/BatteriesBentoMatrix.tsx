@@ -30,7 +30,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import styles from "./ragStyles";
+import styles from "./BatteriesBentoMatrix.module.css";
 
 type CategoryKey = "all" | "retrieval" | "reasoning" | "memory" | "multimodal" | "security";
 
@@ -335,18 +335,18 @@ export function BatteriesBentoMatrix() {
         {filteredBatteries.map((battery) => {
           const IconComponent = battery.icon;
           return (
-          <div key={battery.id} className={styles.bentoCard}>
-            <div className={styles.bentoCardTop}>
-              <span className={styles.bentoIcon}>
+          <div key={battery.id} className={styles.batteryCard}>
+            <div className={styles.cardTop}>
+              <span className={styles.batteryIcon}>
                 <IconComponent size={18} aria-hidden="true" />
               </span>
-              <span className={styles.bentoBadge}>{battery.badge}</span>
+              <span className={styles.badgeHighlight}>{battery.badge}</span>
             </div>
-            <h3 className={styles.bentoTitle}>{battery.title}</h3>
-            <p className={styles.bentoDesc}>{battery.description}</p>
-            <div className={styles.bentoFooter}>
-              <span className={styles.bentoCategory}>{battery.categoryLabel}</span>
-              <span className={styles.bentoId}>#{String(battery.id).padStart(2, "0")}</span>
+            <h3 className={styles.batteryTitle}>{battery.title}</h3>
+            <p className={styles.batteryDesc}>{battery.description}</p>
+            <div className={styles.cardBottom}>
+              <span className={styles.categoryTag}>{battery.categoryLabel}</span>
+              <span className={styles.batteryNum}>#{String(battery.id).padStart(2, "0")}</span>
             </div>
           </div>
           );

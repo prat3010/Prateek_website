@@ -102,10 +102,12 @@
   background: var(--surface-secondary);
   border: var(--border-medium);
   border-radius: 8px;
-  padding: 1.25rem;
+  padding: 1.15rem;
   font-family: var(--font-code, monospace);
-  font-size: 0.875rem;
+  font-size: clamp(0.75rem, 1.05vw, 0.85rem);
+  line-height: 1.55;
   color: var(--color-text);
+  max-width: 100%;
   overflow-x: auto;
   margin: 0;
 }
@@ -158,7 +160,7 @@
 
 .mockBadgeCache {
   background: rgba(34, 197, 94, 0.12);
-  color: var(--pop-green);
+  color: var(--badge-success-text, var(--pop-green));
   border: 1px solid rgba(34, 197, 94, 0.3);
   font-size: 0.725rem;
   font-weight: 600;
@@ -197,12 +199,12 @@
 }
 
 .metricValueGreen {
-  color: var(--pop-green);
+  color: var(--badge-success-text, var(--pop-green));
   font-weight: 700;
 }
 
 .metricValueBlue {
-  color: var(--pop-blue);
+  color: var(--app-btn-primary-bg, var(--pop-blue));
   font-weight: 700;
 }
 
@@ -385,13 +387,20 @@
 }
 
 .copyBtn {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.725rem;
-  border-radius: 4px;
-  z-index: 10;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--app-btn-primary-bg, var(--pop-blue));
+  color: var(--app-btn-primary-text, #ffffff);
+  border: var(--border-thin);
+  z-index: 1;
 }
 
 /* Pricing Section */
@@ -493,7 +502,7 @@
 }
 
 .pricingCardPopular {
-  border-color: var(--pop-blue);
+  border-color: var(--app-btn-primary-bg, var(--pop-blue));
   border-width: 2px;
   box-shadow: var(--shadow-comic-lg);
   transform: scale(1.02);
@@ -503,8 +512,8 @@
   position: absolute;
   top: -12px;
   right: 1.5rem;
-  background: var(--pop-blue);
-  color: var(--pop-white, #fff);
+  background: var(--app-btn-primary-bg, var(--pop-blue));
+  color: var(--app-btn-primary-text, #fff);
   font-size: 0.65rem;
   font-weight: 800;
   padding: 0.2rem 0.6rem;
@@ -621,11 +630,13 @@
 
 .customizerGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 2rem;
 }
 
 .customizerControls {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -713,6 +724,8 @@
 }
 
 .customizerCodeBox {
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface-secondary);
   border-radius: var(--border-radius-lg);
   border: var(--border-thin);
@@ -758,7 +771,7 @@
   padding: 0.35rem 0.85rem;
   border-radius: 9999px;
   background: rgba(34, 197, 94, 0.12);
-  color: var(--pop-green);
+  color: var(--badge-success-text, var(--pop-green));
   border: 1px solid rgba(34, 197, 94, 0.3);
   margin-bottom: 0.75rem;
 }
@@ -834,8 +847,8 @@
   width: 32.5%;
 }
 
-.checkIcon { color: var(--pop-green); font-weight: 800; margin-right: 0.4rem; }
-.crossIcon { color: var(--pop-red); font-weight: 800; margin-right: 0.4rem; }
+.checkIcon { color: var(--badge-success-text, var(--pop-green)); font-weight: 800; margin-right: 0.4rem; }
+.crossIcon { color: var(--badge-danger-text, var(--pop-red)); font-weight: 800; margin-right: 0.4rem; }
 
 /* Developer API Section */
 .devApiSection {
@@ -896,11 +909,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   border-bottom: var(--border-thin);
 }
 
 .tabGroup {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
   position: relative;
 }
@@ -935,6 +951,8 @@
 
 .devApiBody {
   padding: 1rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Scoping CTA Banner */
@@ -966,7 +984,58 @@
 
 @media (max-width: 768px) {
   .customizerGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .customizerSection,
+  .comparisonSection,
+  .devApiSection,
+  .pricingSection,
+  .scopingBanner {
+    padding: 2rem 1rem;
+  }
+
+  .customizerControls,
+  .customizerCodeBox {
+    padding: 1rem;
+  }
+
+  .toggleRow {
+    flex-wrap: wrap;
+  }
+
+  .comparisonTable thead {
+    display: none;
+  }
+
+  .comparisonTable,
+  .comparisonTable tbody,
+  .comparisonTable tr,
+  .comparisonTable td {
+    display: block;
+    width: 100%;
+  }
+
+  .comparisonTable tr {
+    padding: 0.85rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .comparisonTable tr:last-child {
+    border-bottom: none;
+  }
+
+  .comparisonTable td {
+    padding: 0.3rem 0;
+    border-bottom: none;
+    width: 100%;
+  }
+
+  .featureCell {
+    font-size: 0.95rem;
+    margin-bottom: 0.25rem;
   }
 }
 

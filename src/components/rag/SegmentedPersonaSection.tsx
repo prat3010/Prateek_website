@@ -52,7 +52,7 @@ const PERSONAS: PersonaConfig[] = [
       { strong: "Universal SDKs:", text: "Native TypeScript and Python client packages" },
     ],
     ctaText: "View API Keys & SDKs →",
-    ctaHref: "/rag/app?tab=apikeys",
+    ctaHref: "/rag/app?tab=keys",
     isExternalOrHash: false,
   },
   {

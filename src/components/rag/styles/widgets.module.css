@@ -879,9 +879,14 @@
 
 /* RAG Page Section Anchor Scroll Offsets */
 :global(#sandbox-demo),
+:global(#personas),
 :global(#architecture),
+:global(#batteries),
+:global(#tco-calculator),
 :global(#benchmarks),
 :global(#widget-customizer),
+:global(#comparison),
+:global(#developer-api),
 :global(#pricing) {
   scroll-margin-top: 130px;
 }
@@ -1024,5 +1029,123 @@
 :global([data-theme='noir']) .selectInput:focus {
   border-color: var(--neon-cyan, #00f0ff);
   box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.15);
+}
+
+/* Studio Panel Shared Layout & Utility Classes */
+.panelContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.panelSubtitle {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  margin: 0.25rem 0 0;
+  line-height: 1.5;
+}
+
+.metricsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.metricCard {
+  background: var(--surface-card);
+  border: var(--border-thin);
+  border-radius: 8px;
+  padding: 1.25rem;
+}
+
+.badgeActive {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--badge-active-bg);
+  color: var(--badge-active-text);
+  border: 1px solid var(--badge-active-border);
+}
+
+.badgeSuccess {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  border: 1px solid var(--badge-success-border);
+}
+
+.badgeNeutral {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--surface-elevated);
+  color: var(--color-text-muted);
+  border: var(--border-thin);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--badge-active-border);
+}
+
+.codeSnippet {
+  font-family: var(--font-code, monospace);
+  font-size: 0.82em;
+  background: var(--surface-elevated);
+  border: var(--border-thin);
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+  color: var(--color-link);
+}
+
+.primaryButton {
+  composes: primaryBtn;
+  text-decoration: none;
+}
+
+.secondaryButton {
+  composes: secondaryBtn;
+  text-decoration: none;
+}
+
+.linkButton {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--color-link);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.linkButton:hover {
+  color: var(--color-link-hover, var(--color-link));
 }
 

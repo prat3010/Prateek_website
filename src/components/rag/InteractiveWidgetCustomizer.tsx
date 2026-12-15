@@ -10,6 +10,35 @@ interface ChatMsg {
   text: string;
 }
 
+function getContrastTextColor(hex: string): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return "#ffffff";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? "#111827" : "#ffffff";
+}
+
+function formatPreviewChunk(raw: string): { source: string | null; text: string } {
+  let text = raw.trim();
+  let source: string | null = null;
+  const docMatch = text.match(/^\[Document:\s*([^\]]+)\]\s*/);
+  if (docMatch) {
+    source = docMatch[1].trim();
+    text = text.slice(docMatch[0].length);
+  }
+  const cleanText = text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  const excerpt = cleanText.length > 320 ? `${cleanText.slice(0, 317).trimEnd()}...` : cleanText;
+  return { source, text: excerpt };
+}
+
 export function InteractiveWidgetCustomizer() {
   const { user, getAccessToken } = useAuth();
   const [color, setColor] = useState("#2563eb");
@@ -52,6 +81,7 @@ export function InteractiveWidgetCustomizer() {
 
   const activeTenant = userTenantId || "YOUR_TENANT_ID";
   const activeKey = userApiKey || "YOUR_API_KEY";
+  const contrastText = getContrastTextColor(color);
 
   const snippet = `<script
   src="https://rag.prateeq.in/widget.js"
@@ -147,7 +177,7 @@ export function InteractiveWidgetCustomizer() {
               <label className={styles.controlLabel}>Interactive Sandbox Preview</label>
               <button
                 className={`comic-btn ${styles.toggleBtnActive}`}
-                style={{ width: "100%", padding: "0.6rem", background: color, color: "#fff", borderColor: color }}
+                style={{ width: "100%", padding: "0.6rem", background: color, color: contrastText, borderColor: color }}
                 onClick={() => setPreviewOpen(!previewOpen)}
               >
                 {previewOpen ? "✕ Close Widget Preview" : "Open Live Widget Preview"}
@@ -155,8 +185,12 @@ export function InteractiveWidgetCustomizer() {
             </div>
 
             <div className={styles.actionRow}>
-              <MagneticButton strength={0.25}>
-                <a href="/rag/app" className="comic-btn comic-btn-blue" style={{ textDecoration: "none", display: "inline-block" }}>
+              <MagneticButton strength={0.25} style={{ width: "100%" }}>
+                <a
+                  href="/rag/app"
+                  className="comic-btn comic-btn-blue"
+                  style={{ textDecoration: "none", display: "flex", width: "100%", justifyContent: "center", textAlign: "center" }}
+                >
                   Launch SaaS Studio to Test Live
                 </a>
               </MagneticButton>
@@ -193,17 +227,20 @@ export function InteractiveWidgetCustomizer() {
                 <div
                   style={{
                     background: color,
-                    color: "#ffffff",
+                    color: contrastText,
                     padding: "0.75rem 1rem",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
+                    gap: "0.5rem",
                     fontWeight: 700,
                     fontSize: "0.9rem",
                   }}
                 >
-                  <span>{botName}</span>
-                  <span style={{ fontSize: "0.75rem", opacity: 0.9 }}>● Online</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{botName || "Retriever Concierge"}</span>
+                  <span style={{ fontSize: "0.72rem", opacity: 0.9, whiteSpace: "nowrap" }}>
+                    ● {position === "bottom-left" ? "Left Dock" : "Right Dock"}
+                  </span>
                 </div>
                 <div style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "0.75rem", fontSize: "0.825rem", maxHeight: "240px", overflowY: "auto" }}>
                   {chatMessages.map((msg, i) => (
@@ -211,12 +248,14 @@ export function InteractiveWidgetCustomizer() {
                       key={i}
                       style={{
                         background: msg.role === "user" ? color : "var(--surface-secondary)",
-                        color: msg.role === "user" ? "#ffffff" : "var(--color-text)",
+                        color: msg.role === "user" ? contrastText : "var(--color-text)",
                         padding: "0.6rem 0.8rem",
                         borderRadius: "8px",
                         maxWidth: "85%",
                         alignSelf: msg.role === "user" ? "flex-end" : "flex-start",
                         lineHeight: 1.5,
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {msg.text}
@@ -257,8 +296,16 @@ export function InteractiveWidgetCustomizer() {
                       });
                       if (res.ok) {
                         const data = await res.json();
-                        const answer = data.results?.[0]?.content || "No matching knowledge chunks found for this query.";
-                        setChatMessages((prev) => [...prev, { role: "bot", text: answer }]);
+                        const rawChunk = data.results?.[0]?.content;
+                        if (rawChunk) {
+                          const formatted = formatPreviewChunk(rawChunk);
+                          const answer = formatted.source
+                            ? `${formatted.text}\n\nSource: ${formatted.source}`
+                            : formatted.text;
+                          setChatMessages((prev) => [...prev, { role: "bot", text: answer }]);
+                        } else {
+                          setChatMessages((prev) => [...prev, { role: "bot", text: "No matching knowledge chunks found for this query." }]);
+                        }
                       } else {
                         const errData = await res.json().catch(() => ({}));
                         setChatMessages((prev) => [
@@ -282,8 +329,10 @@ export function InteractiveWidgetCustomizer() {
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     placeholder="Type a test question…"
+                    aria-label="Test widget message"
                     style={{
                       flex: 1,
+                      minWidth: 0,
                       border: "none",
                       outline: "none",
                       background: "transparent",
@@ -297,13 +346,14 @@ export function InteractiveWidgetCustomizer() {
                     disabled={chatLoading}
                     style={{
                       background: color,
-                      color: "#fff",
+                      color: contrastText,
                       border: "none",
                       borderRadius: "6px",
                       padding: "0.35rem 0.75rem",
                       fontSize: "0.75rem",
                       fontWeight: 600,
                       cursor: "pointer",
+                      flexShrink: 0,
                     }}
                   >
                     Send
