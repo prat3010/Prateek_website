@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { MessageSquare, RefreshCw, Send, Inbox } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { MessageSquare, RefreshCw, Send, Inbox, Search } from 'lucide-react';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import { AdminBuildLogComposer } from '@/components/admin/AdminBuildLogComposer';
 import styles from '@/app/admin/admin.module.css';
@@ -50,6 +50,8 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
   const [selectedScopeCode, setSelectedScopeCode] = useState<string | null>(initialScopeCode || null);
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [reply, setReply] = useState('');
+  const [threadSearch, setThreadSearch] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [isLoadingThreads, setIsLoadingThreads] = useState(false);
   const [isLoadingThread, setIsLoadingThread] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -185,15 +187,42 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
     }
   };
 
+  const filteredThreads = useMemo(() => {
+    const q = threadSearch.trim().toLowerCase();
+    return threads.filter((t) => {
+      if (unreadOnly && t.unreadCount === 0) return false;
+      if (!q) return true;
+      return [t.companyName, t.scopeCode, t.clientEmail, t.lastMessage]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [threads, threadSearch, unreadOnly]);
+
   const selectedThread = threads.find((thread) => thread.scopeCode === selectedScopeCode) || null;
 
   return (
     <div>
       <div className={styles.actionsBar}>
-        <button type="button" onClick={() => void loadThreads()} className={styles.secondaryBtn} disabled={isLoadingThreads}>
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>{isLoadingThreads ? 'Refreshing…' : 'Refresh Inbox'}</span>
-        </button>
+        <div className={styles.actionsLeft}>
+          <button type="button" onClick={() => void loadThreads()} className={styles.secondaryBtn} disabled={isLoadingThreads}>
+            <RefreshCw size={16} aria-hidden="true" />
+            <span>{isLoadingThreads ? 'Refreshing…' : 'Refresh Inbox'}</span>
+          </button>
+        </div>
+        {threads.length > 0 && (
+          <div className={styles.filterBar}>
+            <button
+              type="button"
+              onClick={() => setUnreadOnly((prev) => !prev)}
+              className={`${styles.inboxUnreadToggle} ${unreadOnly ? styles.inboxUnreadToggleActive : ''}`}
+              aria-pressed={unreadOnly}
+            >
+              Unread Only
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -209,36 +238,53 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
         </div>
       ) : (
         <div className={styles.inboxLayout}>
-          <aside className={styles.inboxList} aria-label="Conversations" data-lenis-prevent>
-            {threads.map((thread) => (
-              <button
-                key={thread.scopeCode}
-                type="button"
-                onClick={() => setSelectedScopeCode(thread.scopeCode)}
-                className={`${styles.inboxListItem} ${thread.scopeCode === selectedScopeCode ? styles.inboxListItemActive : ''}`}
-              >
-                <div className={styles.inboxListTop}>
-                  <strong>{thread.companyName || 'Unnamed client'}</strong>
-                  <span className={styles.inboxListBadges}>
-                    {(thread.fileCount ?? 0) > 0 && (
-                      <span className={styles.inboxFileBadge}>
-                        {thread.fileCount} {thread.fileCount === 1 ? 'file' : 'files'}
+          <div className={styles.inboxListColumn}>
+            <label className={styles.inboxSearchWrap}>
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                className={styles.inboxSearchInput}
+                value={threadSearch}
+                onChange={(e) => setThreadSearch(e.target.value)}
+                placeholder="Search company, code, email..."
+                aria-label="Search conversations"
+              />
+            </label>
+            <aside className={styles.inboxList} aria-label="Conversations" data-lenis-prevent>
+              {filteredThreads.length === 0 ? (
+                <p className={styles.inboxEmpty}>No matching conversations.</p>
+              ) : (
+                filteredThreads.map((thread) => (
+                  <button
+                    key={thread.scopeCode}
+                    type="button"
+                    onClick={() => setSelectedScopeCode(thread.scopeCode)}
+                    className={`${styles.inboxListItem} ${thread.scopeCode === selectedScopeCode ? styles.inboxListItemActive : ''}`}
+                  >
+                    <div className={styles.inboxListTop}>
+                      <strong>{thread.companyName || 'Unnamed client'}</strong>
+                      <span className={styles.inboxListBadges}>
+                        {(thread.fileCount ?? 0) > 0 && (
+                          <span className={styles.inboxFileBadge}>
+                            {thread.fileCount} {thread.fileCount === 1 ? 'file' : 'files'}
+                          </span>
+                        )}
+                        {thread.unreadCount > 0 && (
+                          <span className={styles.inboxUnreadBadge}>{thread.unreadCount}</span>
+                        )}
                       </span>
-                    )}
-                    {thread.unreadCount > 0 && (
-                      <span className={styles.inboxUnreadBadge}>{thread.unreadCount}</span>
-                    )}
-                  </span>
-                </div>
-                <div className={styles.inboxListMeta}>
-                  #{thread.scopeCode} · {formatTimestamp(thread.lastMessageAt || thread.lastFileAt || null)}
-                </div>
-                <p className={styles.inboxListPreview}>
-                  {thread.lastMessage || ((thread.fileCount ?? 0) > 0 ? 'Files uploaded · No messages yet' : 'No messages yet')}
-                </p>
-              </button>
-            ))}
-          </aside>
+                    </div>
+                    <div className={styles.inboxListMeta}>
+                      #{thread.scopeCode} · {formatTimestamp(thread.lastMessageAt || thread.lastFileAt || null)}
+                    </div>
+                    <p className={styles.inboxListPreview}>
+                      {thread.lastMessage || ((thread.fileCount ?? 0) > 0 ? 'Files uploaded · No messages yet' : 'No messages yet')}
+                    </p>
+                  </button>
+                ))
+              )}
+            </aside>
+          </div>
 
           <section className={styles.inboxThreadPane} aria-label="Selected conversation">
             {selectedThread ? (

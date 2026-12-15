@@ -58,6 +58,7 @@ function formatMoney(scope: AccountScope): string {
 export function AccountsTab({ getAccessToken }: AccountsTabProps) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [search, setSearch] = useState('');
+  const [accountFilter, setAccountFilter] = useState<'all' | 'with_projects' | 'no_projects'>('all');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,8 +99,10 @@ export function AccountsTab({ getAccessToken }: AccountsTabProps) {
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return accounts;
     return accounts.filter((account) => {
+      if (accountFilter === 'with_projects' && account.scopes.length === 0) return false;
+      if (accountFilter === 'no_projects' && account.scopes.length > 0) return false;
+      if (!query) return true;
       const haystack = [
         account.email,
         account.profile?.fullName,
@@ -110,7 +113,7 @@ export function AccountsTab({ getAccessToken }: AccountsTabProps) {
         .toLowerCase();
       return haystack.includes(query);
     });
-  }, [accounts, search]);
+  }, [accounts, search, accountFilter]);
 
   return (
     <section className={styles.panel} aria-label="Signed-up accounts">
@@ -151,16 +154,36 @@ export function AccountsTab({ getAccessToken }: AccountsTabProps) {
         </div>
       )}
 
-      <label className={styles.searchField}>
-        <Search size={15} aria-hidden="true" />
-        <input
-          className={styles.searchInput}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search email, company, or scope code"
-          aria-label="Search accounts"
-        />
-      </label>
+      <div className={styles.searchRow}>
+        <label className={styles.searchField}>
+          <Search size={15} aria-hidden="true" />
+          <input
+            className={styles.searchInput}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search email, company, or scope code"
+            aria-label="Search accounts"
+          />
+        </label>
+        <div className={styles.filterChips} role="group" aria-label="Filter accounts">
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'with_projects', label: 'With Projects' },
+              { id: 'no_projects', label: 'No Scope Yet' },
+            ] as const
+          ).map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setAccountFilter(chip.id)}
+              className={`${styles.filterChip} ${accountFilter === chip.id ? styles.filterChipActive : ''}`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className={styles.list} aria-live="polite">
         {isLoading && accounts.length === 0 ? (

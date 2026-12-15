@@ -25,6 +25,10 @@ import {
   Check,
   TicketPercent,
   UserRound,
+  LogOut,
+  Search,
+  ExternalLink,
+  CreditCard,
 } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import styles from './admin.module.css';
@@ -254,10 +258,13 @@ export default function AdminControlCenter() {
     }
     return 'prospects';
   });
-  const [initialMessageScope] = useState<string | null>(() => {
+  const [messageScopeFocus, setMessageScopeFocus] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('scope')?.trim() || null;
   });
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [subscriberSearch, setSubscriberSearch] = useState('');
+  const [subscriberFilter, setSubscriberFilter] = useState<'all' | 'paid' | 'trial' | 'expired'>('all');
   
   // Leads state
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -679,11 +686,13 @@ export default function AdminControlCenter() {
           if (Array.isArray(intakeData.traces)) {
             setScopingTraces(intakeData.traces);
           }
+          setHasLoadedOnce(true);
         }
       }).catch(err => {
         console.error('Failed to load admin data:', err);
         if (isMounted) {
           setActionMessage({ text: 'Failed to load initial admin workspace data.', isError: true });
+          setHasLoadedOnce(true);
         }
       });
     }
@@ -921,6 +930,32 @@ export default function AdminControlCenter() {
   // 3. Authorized Admin Control Center Dashboard
   const pendingLeads = leads.filter(l => l.status === 'pending');
   const approvedLeads = leads.filter(l => l.status === 'approved');
+  const settledScopesCount = clients.filter(c => c.is_fully_paid || c.balance_paid).length;
+  const pendingChangeOrdersCount = clients.reduce(
+    (sum, c) =>
+      sum +
+      (c.change_orders || []).filter(co => co.status === 'pending' || co.status === 'invoiced').length,
+    0
+  );
+  const chatLeadsCount = intakeLeads.filter(
+    l => Array.isArray(l.chat_transcript) && l.chat_transcript.length > 0
+  ).length;
+  const paidSubscribersCount = subscribers.filter(s => s.isPaidSubscription && !s.isExpired).length;
+  const openInvoicesCount = allInvoices.filter(inv => inv.payment_status !== 'paid').length;
+  const paidInvoicesCount = allInvoices.filter(inv => inv.payment_status === 'paid').length;
+
+  const filteredSubscribers = subscribers.filter((sub) => {
+    if (subscriberFilter === 'paid' && (!sub.isPaidSubscription || sub.isExpired)) return false;
+    if (subscriberFilter === 'trial' && (sub.isPaidSubscription || sub.isExpired)) return false;
+    if (subscriberFilter === 'expired' && !sub.isExpired) return false;
+    const q = subscriberSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [sub.workspaceName, sub.ownerEmail, sub.tenantId, sub.planTier]
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+
   const ADMIN_TABS: Array<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'> = [
     'prospects',
     'clients',
@@ -952,22 +987,23 @@ export default function AdminControlCenter() {
         {/* Header Navigation */}
         <div className={styles.header}>
           <div className={styles.headerLinks}>
-            <Link href="/analytics" className={styles.backLink}>
-              <ArrowLeft size={18} aria-hidden="true" />
+            <Link href="/analytics" className={styles.navPill}>
+              <ArrowLeft size={15} aria-hidden="true" />
               <span>Public Visitor Analytics</span>
             </Link>
-            <Link href="/dashboard?preview=client" className={styles.backLink}>
-              <Users size={16} aria-hidden="true" />
+            <Link href="/dashboard?preview=client" className={styles.navPill}>
+              <Users size={15} aria-hidden="true" />
               <span>Preview Client Portal</span>
             </Link>
             <a
               href="https://admin.rag.prateeq.in"
               target="_blank"
               rel="noopener noreferrer"
-              className={`${styles.backLink} ${styles.retrieverPortalLink}`}
+              className={`${styles.navPill} ${styles.retrieverPortalLink}`}
             >
-              <Zap size={16} aria-hidden="true" />
+              <Zap size={15} aria-hidden="true" />
               <span>Retriever SaaS Portal (admin.rag.prateeq.in)</span>
+              <ExternalLink size={12} aria-hidden="true" />
             </a>
           </div>
           <div className={styles.headerMeta}>
@@ -975,15 +1011,97 @@ export default function AdminControlCenter() {
               <ShieldCheck size={14} aria-hidden="true" />
               <span>Admin Verified: {user.email}</span>
             </div>
+            <button
+              type="button"
+              onClick={logout}
+              className={styles.logoutBtn}
+              aria-label="Sign out of admin console"
+              title="Sign out"
+            >
+              <LogOut size={14} aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
 
         {/* Title */}
         <div className={styles.titleSection}>
-          <h1 className={styles.title}>Prateek Sharma Master Admin Control Center</h1>
-          <p className={styles.subtitle}>
-            Manage client proposals, active workspaces, Razorpay ledgers, and 24/7 autonomous outreach prospecting.
-          </p>
+          <div>
+            <h1 className={styles.title}>Prateek Sharma Master Admin Control Center</h1>
+            <p className={styles.subtitle}>
+              Manage client proposals, active workspaces, Razorpay ledgers, and 24/7 autonomous outreach prospecting.
+            </p>
+          </div>
+        </div>
+
+        {/* Executive KPI Command Strip */}
+        <div className={styles.kpiStrip} aria-label="Workspace overview metrics">
+          <button
+            type="button"
+            onClick={() => setActiveTab('prospects')}
+            className={`${styles.kpiCard} ${activeTab === 'prospects' ? styles.kpiCardActive : ''}`}
+          >
+            <div className={styles.kpiHeader}>
+              <span>Outreach Queue</span>
+              <Sparkles size={14} aria-hidden="true" />
+            </div>
+            <span className={styles.kpiValue}>{hasLoadedOnce ? pendingLeads.length : '—'}</span>
+            <span className={styles.kpiSub}>{approvedLeads.length} ready for manual apply</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('clients')}
+            className={`${styles.kpiCard} ${activeTab === 'clients' ? styles.kpiCardActive : ''}`}
+          >
+            <div className={styles.kpiHeader}>
+              <span>Client Scopes</span>
+              <Users size={14} aria-hidden="true" />
+            </div>
+            <span className={styles.kpiValue}>{hasLoadedOnce ? clients.length : '—'}</span>
+            <span className={styles.kpiSub}>
+              {settledScopesCount} settled · {pendingChangeOrdersCount} pending COs
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('leads')}
+            className={`${styles.kpiCard} ${activeTab === 'leads' ? styles.kpiCardActive : ''}`}
+          >
+            <div className={styles.kpiHeader}>
+              <span>Scoping Leads</span>
+              <Bot size={14} aria-hidden="true" />
+            </div>
+            <span className={styles.kpiValue}>{hasLoadedOnce ? intakeLeads.length : '—'}</span>
+            <span className={styles.kpiSub}>{chatLeadsCount} with AI chat transcripts</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('subscribers')}
+            className={`${styles.kpiCard} ${activeTab === 'subscribers' ? styles.kpiCardActive : ''}`}
+          >
+            <div className={styles.kpiHeader}>
+              <span>Retriever SaaS</span>
+              <Zap size={14} aria-hidden="true" />
+            </div>
+            <span className={styles.kpiValue}>{hasLoadedOnce ? subscribers.length : '—'}</span>
+            <span className={styles.kpiSub}>{paidSubscribersCount} active paid plans</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('clients')}
+            className={styles.kpiCard}
+          >
+            <div className={styles.kpiHeader}>
+              <span>Invoice Ledger</span>
+              <CreditCard size={14} aria-hidden="true" />
+            </div>
+            <span className={styles.kpiValue}>{hasLoadedOnce ? openInvoicesCount : '—'}</span>
+            <span className={styles.kpiSub}>{paidInvoicesCount} paid · {allInvoices.length} total</span>
+          </button>
         </div>
 
         {/* Workspace Tabs */}
@@ -1142,8 +1260,18 @@ export default function AdminControlCenter() {
             className={actionMessage.isError ? styles.errorMessageBanner : styles.messageBanner}
             role={actionMessage.isError ? 'alert' : 'status'}
           >
-            {actionMessage.isError ? <ShieldAlert size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
-            <span>{actionMessage.text}</span>
+            <span className={styles.bannerContent}>
+              {actionMessage.isError ? <ShieldAlert size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
+              <span>{actionMessage.text}</span>
+            </span>
+            <button
+              type="button"
+              className={styles.bannerDismissBtn}
+              onClick={() => setActionMessage(null)}
+              aria-label="Dismiss notification"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -1157,7 +1285,42 @@ export default function AdminControlCenter() {
 
         {activeTab === 'clients' && (
           <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
-            <ClientsLedgerTab {...{ fetchClientScopes, clients, allInvoices, stageEdits, setStageEdits, paymentEdits, setPaymentEdits, maintenanceEdits, setMaintenanceEdits, deliverableEdits, setDeliverableEdits, ownershipEdits, setOwnershipEdits, allotEdits, setAllotEdits, allottingScopeCode, handleAllotScope, qaRevisions, setQaRevisions, qaLoadingScopeCode, qaSavingId, fetchQaRevisions, handleUpdateQaRevision, savingScopeCode, handleSaveScopeAdmin, actionLoadingCoId, handleChangeOrderAction, getAccessToken }} />
+            <ClientsLedgerTab
+              {...{
+                fetchClientScopes,
+                clients,
+                allInvoices,
+                stageEdits,
+                setStageEdits,
+                paymentEdits,
+                setPaymentEdits,
+                maintenanceEdits,
+                setMaintenanceEdits,
+                deliverableEdits,
+                setDeliverableEdits,
+                ownershipEdits,
+                setOwnershipEdits,
+                allotEdits,
+                setAllotEdits,
+                allottingScopeCode,
+                handleAllotScope,
+                qaRevisions,
+                setQaRevisions,
+                qaLoadingScopeCode,
+                qaSavingId,
+                fetchQaRevisions,
+                handleUpdateQaRevision,
+                savingScopeCode,
+                handleSaveScopeAdmin,
+                actionLoadingCoId,
+                handleChangeOrderAction,
+                getAccessToken,
+                onOpenMessages: (scopeCode: string) => {
+                  setMessageScopeFocus(scopeCode);
+                  setActiveTab('messages');
+                },
+              }}
+            />
           </div>
         )}
 
@@ -1169,7 +1332,7 @@ export default function AdminControlCenter() {
 
         {activeTab === 'messages' && (
           <div id="admin-panel-messages" role="tabpanel" aria-labelledby="admin-tab-messages">
-            <MessagesInboxTab getAccessToken={getAccessToken} initialScopeCode={initialMessageScope} />
+            <MessagesInboxTab getAccessToken={getAccessToken} initialScopeCode={messageScopeFocus} />
           </div>
         )}
 
@@ -1182,28 +1345,60 @@ export default function AdminControlCenter() {
         {activeTab === 'subscribers' && (
           <div id="admin-panel-subscribers" role="tabpanel" aria-labelledby="admin-tab-subscribers">
             <div className={styles.actionsBar}>
-              <button
-                type="button"
-                onClick={fetchSubscribers}
-                disabled={loadingSubscribers}
-                className={styles.secondaryBtn}
-              >
-                <RefreshCw size={16} aria-hidden="true" />
-                <span>{loadingSubscribers ? 'Refreshing...' : 'Refresh Subscribers'}</span>
-              </button>
+              <div className={styles.actionsLeft}>
+                <button
+                  type="button"
+                  onClick={fetchSubscribers}
+                  disabled={loadingSubscribers}
+                  className={styles.secondaryBtn}
+                >
+                  <RefreshCw size={16} aria-hidden="true" />
+                  <span>{loadingSubscribers ? 'Refreshing...' : 'Refresh Subscribers'}</span>
+                </button>
+              </div>
+
+              <div className={styles.filterBar}>
+                <label className={styles.searchWrap}>
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    type="search"
+                    className={styles.searchInput}
+                    value={subscriberSearch}
+                    onChange={(e) => setSubscriberSearch(e.target.value)}
+                    placeholder="Search workspace, email, or tenant ID..."
+                    aria-label="Search Retriever subscribers"
+                  />
+                </label>
+                <div className={styles.filterChips} role="group" aria-label="Filter subscribers by status">
+                  {(['all', 'paid', 'trial', 'expired'] as const).map((statusKey) => (
+                    <button
+                      key={statusKey}
+                      type="button"
+                      onClick={() => setSubscriberFilter(statusKey)}
+                      className={`${styles.filterChip} ${subscriberFilter === statusKey ? styles.filterChipActive : ''}`}
+                    >
+                      {statusKey === 'all' ? 'All' : statusKey === 'paid' ? 'Paid' : statusKey === 'trial' ? 'Trial' : 'Expired'}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            {subscribers.length === 0 ? (
+            {filteredSubscribers.length === 0 ? (
               <div className={styles.emptyState}>
                 <Zap size={48} className={styles.emptyIcon} aria-hidden="true" />
-                <h3 className={styles.emptyTitle}>No Retriever Subscribers Yet</h3>
+                <h3 className={styles.emptyTitle}>
+                  {subscribers.length === 0 ? 'No Retriever Subscribers Yet' : 'No Matching Subscribers'}
+                </h3>
                 <p className={styles.emptySubtitle}>
-                  Workspaces and paying subscribers from /rag and /rag/app will automatically appear here.
+                  {subscribers.length === 0
+                    ? 'Workspaces and paying subscribers from /rag and /rag/app will automatically appear here.'
+                    : 'Try clearing your search or switching the status filter.'}
                 </p>
               </div>
             ) : (
               <div className={styles.cardListStack}>
-                {subscribers.map((sub) => {
+                {filteredSubscribers.map((sub) => {
                   const isPaid = sub.isPaidSubscription;
                   const isExp = sub.isExpired;
                   const tierBorderClass =
@@ -1218,6 +1413,9 @@ export default function AdminControlCenter() {
                       : sub.planTier === 'pro'
                       ? styles.pillSuccess
                       : styles.pillDraft;
+                  const limit = Math.max(Number(sub.monthlyTokenLimit) || 1, 1);
+                  const used = Math.max(Number(sub.tokensUsedThisMonth) || 0, 0);
+                  const pct = Math.min(100, Math.round((used / limit) * 100));
 
                   return (
                     <div
@@ -1248,8 +1446,7 @@ export default function AdminControlCenter() {
                           href="https://admin.rag.prateeq.in"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={styles.secondaryBtn}
-                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.78rem' }}
+                          className={`${styles.secondaryBtn} ${styles.compactActionBtn}`}
                         >
                           <Zap size={13} aria-hidden="true" />
                           <span>Open Retriever Admin</span>
@@ -1258,12 +1455,18 @@ export default function AdminControlCenter() {
 
                       <div className={styles.metricsGrid}>
                         <div className={styles.metricBox}>
-                          <span className={styles.metricLabel}>MONTHLY TOKENS</span>
-                          <strong>{Number(sub.tokensUsedThisMonth).toLocaleString()}</strong> / {Number(sub.monthlyTokenLimit).toLocaleString()}
+                          <span className={styles.metricLabel}>MONTHLY TOKENS ({pct}%)</span>
+                          <strong>{used.toLocaleString()}</strong> / {Number(sub.monthlyTokenLimit).toLocaleString()}
+                          <div className={styles.tokenProgressWrap} aria-hidden="true">
+                            <div
+                              className={`${styles.tokenProgressFill} ${pct >= 85 ? styles.tokenProgressFillWarn : ''}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
                         <div className={styles.metricBox}>
                           <span className={styles.metricLabel}>RAZORPAY SUB ID</span>
-                          <span style={{ fontFamily: 'var(--font-code, monospace)', fontSize: '0.78rem' }}>{sub.razorpaySubscriptionId || 'None (Free Trial)'}</span>
+                          <span className={styles.monoValue}>{sub.razorpaySubscriptionId || 'None (Free Trial)'}</span>
                         </div>
                         <div className={styles.metricBox}>
                           <span className={styles.metricLabel}>API KEY PROVISIONED</span>
@@ -1356,12 +1559,12 @@ export default function AdminControlCenter() {
 
                   {/* Cognitive Observability & Agent Reasoning */}
                   <div className={styles.reasoningBox}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
+                    <div className={styles.reasoningHeader}>
                       <strong className={styles.reasoningTitle}>
                         <Bot size={15} aria-hidden="true" />
                         <span>Cognitive Intelligence &amp; Agent Reasoning</span>
                       </strong>
-                      <div style={{ display: 'flex', gap: '6px', fontSize: '0.72rem' }}>
+                      <div className={styles.reasoningPills}>
                         {selectedLeadForDrawer.visitor_country && selectedLeadForDrawer.visitor_country !== 'Unknown' && (
                           <span className={styles.pillNeutral}>{selectedLeadForDrawer.visitor_country}</span>
                         )}
@@ -1375,15 +1578,15 @@ export default function AdminControlCenter() {
                     </div>
 
                     {selectedLeadForDrawer.agent_intent && (
-                      <div style={{ marginBottom: '4px', color: 'var(--color-text)' }}>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Classified Intent: </span>
+                      <div className={styles.reasoningIntent}>
+                        <span className={styles.reasoningMutedLabel}>Classified Intent: </span>
                         <strong>{selectedLeadForDrawer.agent_intent}</strong>
                       </div>
                     )}
 
                     {selectedLeadForDrawer.agent_reasoning && (
-                      <div style={{ color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
-                        <span style={{ color: 'var(--color-text)' }}>Rationale: </span>
+                      <div className={styles.reasoningRationale}>
+                        <span className={styles.reasoningRationaleLabel}>Rationale: </span>
                         {stripEmojis(selectedLeadForDrawer.agent_reasoning)}
                       </div>
                     )}

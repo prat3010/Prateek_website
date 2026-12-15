@@ -42,6 +42,8 @@ vi.mock('framer-motion', () => ({
 import AdminControlCenter from '@/app/admin/page';
 import { ClientsLedgerTab } from '@/components/admin/ClientsLedgerTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
+import { OutreachQueueTab } from '@/components/admin/OutreachQueueTab';
+import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
 
 describe('Admin Dashboard UI/UX audit regressions', () => {
   beforeEach(() => {
@@ -767,5 +769,182 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     detailsEl.open = true;
     fireEvent(detailsEl, new Event('toggle'));
     expect(await screen.findByText('Client Files & Deliverables')).toBeInTheDocument();
+  });
+
+  it('switches tabs from the KPI command strip and filters client scopes with unsaved-edit indicators', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        leads: [{ id: 'l-1', lead_name: 'Ada', company: 'Ada AI', role: 'CTO', email: null, source_url: '', ai_generated_pitch: 'Hi', status: 'pending', created_at: '2026-12-01T00:00:00Z' }],
+        scopes: [
+          {
+            id: 's-1',
+            scope_code: 'SCOPE-LIVE',
+            company_name: 'Live Corp',
+            client_email: 'live@corp.com',
+            currency: 'USD',
+            total_cost_usd: 5000,
+            deposit_paid: true,
+            delivery_stage: 'live',
+            created_at: '2026-12-01T00:00:00Z',
+          },
+          {
+            id: 's-2',
+            scope_code: 'SCOPE-DEP',
+            company_name: 'Deposit Pending LLC',
+            client_email: 'dep@llc.com',
+            currency: 'INR',
+            total_cost_inr: 45000,
+            deposit_paid: false,
+            delivery_stage: 'architecture',
+            created_at: '2026-12-02T00:00:00Z',
+          },
+        ],
+        allInvoices: [],
+        subscribers: [],
+        traces: [],
+      }),
+    });
+
+    render(<AdminControlCenter />);
+
+    const kpiRegion = await screen.findByLabelText(/Workspace overview metrics/i);
+    expect(kpiRegion).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sign out of admin console/i })).toBeInTheDocument();
+
+    const clientsKpiBtn = screen.getByRole('button', { name: /Client Scopes/i });
+    fireEvent.click(clientsKpiBtn);
+
+    expect(await screen.findByText(/#SCOPE-LIVE — Live Corp/)).toBeInTheDocument();
+    expect(screen.getByText(/#SCOPE-DEP — Deposit Pending LLC/)).toBeInTheDocument();
+
+    // Filter to Live scopes only
+    fireEvent.click(screen.getByRole('button', { name: /^Live$/i }));
+    expect(screen.getByText(/#SCOPE-LIVE — Live Corp/)).toBeInTheDocument();
+    expect(screen.queryByText(/#SCOPE-DEP — Deposit Pending LLC/)).not.toBeInTheDocument();
+
+    // Reset filter and test search + unsaved edits badge
+    fireEvent.click(screen.getByRole('button', { name: /^All \(2\)$/i }));
+    fireEvent.change(screen.getByLabelText(/Search client scopes/i), {
+      target: { value: 'Deposit Pending' },
+    });
+    expect(screen.queryByText(/#SCOPE-LIVE — Live Corp/)).not.toBeInTheDocument();
+    expect(screen.getByText(/#SCOPE-DEP — Deposit Pending LLC/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Staging Preview URL/i), {
+      target: { value: 'https://staging.dep.llc' },
+    });
+    expect(screen.getByText('Unsaved Edits')).toBeInTheDocument();
+
+    // Jump straight to Messages tab with that scope selected
+    fireEvent.click(screen.getByRole('button', { name: /^Messages$/i }));
+    const messagesTab = screen.getByRole('tab', { name: /project messages/i });
+    expect(messagesTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('filters OutreachQueueTab, IntakeLeadsTab, and MessagesInboxTab cleanly', async () => {
+    render(
+      <OutreachQueueTab
+        handleGenerateProspects={vi.fn()}
+        loadingLeads={false}
+        fetchLeads={vi.fn()}
+        pendingLeads={[
+          {
+            id: 'p-1',
+            lead_name: 'Founder One',
+            company: 'Alpha Corp',
+            role: 'Founder',
+            email: 'founder@alpha.io',
+            source_url: 'https://alpha.io',
+            ai_generated_pitch: 'Hello Alpha',
+            status: 'pending',
+            created_at: '2026-12-01T00:00:00Z',
+          },
+          {
+            id: 'p-2',
+            lead_name: 'Hiring Lead',
+            company: 'Beta Labs',
+            role: 'VP Eng',
+            email: null,
+            source_url: 'https://beta.io',
+            ai_generated_pitch: 'Hello Beta',
+            status: 'pending',
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ]}
+        approvedLeads={[]}
+        parsePitchFormats={(raw: string) => ({ email: raw })}
+        editingPitchId={null}
+        setEditingPitchId={vi.fn()}
+        editedPitchText=""
+        setEditedPitchText={vi.fn()}
+        handleDispatch={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Direct Email/i }));
+    expect(screen.getByText('Founder One')).toBeInTheDocument();
+    expect(screen.queryByText('Hiring Lead')).not.toBeInTheDocument();
+
+    const longResponse = 'A'.repeat(240);
+    render(
+      <IntakeLeadsTab
+        fetchIntakeLeads={vi.fn()}
+        loadingIntakeLeads={false}
+        intakeLeads={[]}
+        scopingTraces={[
+          {
+            id: 'tr-1',
+            session_id: 'sess-123456789012',
+            turn_index: 1,
+            user_query: 'Build SaaS',
+            assistant_response: longResponse,
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ]}
+        setSelectedLeadForDrawer={vi.fn()}
+        setLeadPitchDraft={vi.fn()}
+      />
+    );
+
+    const showFullBtn = screen.getByRole('button', { name: /Show full/i });
+    fireEvent.click(showFullBtn);
+    expect(screen.getByRole('button', { name: /Show less/i })).toBeInTheDocument();
+
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/messages?all=true') {
+        return {
+          ok: true,
+          json: async () => ({
+            threads: [
+              {
+                scopeCode: 'SCOPE-UNREAD',
+                companyName: 'Unread Co',
+                clientEmail: 'u@co.com',
+                lastMessage: 'Ping',
+                lastMessageAt: '2026-12-01T00:00:00Z',
+                unreadCount: 2,
+              },
+              {
+                scopeCode: 'SCOPE-READ',
+                companyName: 'Read Co',
+                clientEmail: 'r@co.com',
+                lastMessage: 'Done',
+                lastMessageAt: '2026-12-01T00:00:00Z',
+                unreadCount: 0,
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ messages: [], files: [], events: [] }) };
+    });
+
+    render(<MessagesInboxTab getAccessToken={vi.fn().mockResolvedValue('mock-token')} />);
+    expect(await screen.findByText('Read Co')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Unread Only/i }));
+    expect(screen.getByText('Unread Co')).toBeInTheDocument();
+    expect(screen.queryByText('Read Co')).not.toBeInTheDocument();
   });
 });

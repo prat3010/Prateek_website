@@ -1,11 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   RefreshCw,
   Mail,
   ExternalLink,
   CheckCircle2,
+  Search,
+  MessageSquare,
+  FolderKanban,
 } from 'lucide-react';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import styles from '@/app/admin/admin.module.css';
@@ -19,10 +22,22 @@ import {
 import type { AdminInvoiceRecord, ClientRecord } from '@/app/admin/page';
 import type { QaRevisionEntity } from '@/lib/clientOrder';
 
+type ClientFilter = 'all' | 'pending_deposit' | 'active_delivery' | 'live' | 'has_co';
+
+const STAGE_LABEL_MAP: Record<string, string> = {
+  architecture: 'Phase 1 · Architecture',
+  engineering: 'Phase 2 · Engineering',
+  staging: 'Phase 3 · Staging & QA',
+  live: 'Phase 4 · Live',
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function ClientsLedgerTab(props: any) {
-  const [qaNoteEdits, setQaNoteEdits] = React.useState<Record<string, string>>({});
-  const [openFilesScopes, setOpenFilesScopes] = React.useState<Record<string, boolean>>({});
+  const [qaNoteEdits, setQaNoteEdits] = useState<Record<string, string>>({});
+  const [openFilesScopes, setOpenFilesScopes] = useState<Record<string, boolean>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<ClientFilter>('all');
+
   const {
     fetchClientScopes,
     clients,
@@ -51,180 +66,249 @@ export function ClientsLedgerTab(props: any) {
     actionLoadingCoId,
     handleChangeOrderAction,
     getAccessToken,
+    onOpenMessages,
   } = props;
+
+  const filteredClients = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (clients as ClientRecord[]).filter((c) => {
+      if (activeFilter === 'pending_deposit' && c.deposit_paid) return false;
+      if (
+        activeFilter === 'active_delivery' &&
+        (c.delivery_stage === 'live' || !c.deposit_paid)
+      ) {
+        return false;
+      }
+      if (activeFilter === 'live' && c.delivery_stage !== 'live') return false;
+      if (
+        activeFilter === 'has_co' &&
+        (!c.change_orders ||
+          !c.change_orders.some(
+            (co) => co.status === 'pending' || co.status === 'invoiced' || co.status === 'approved'
+          ))
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        c.scope_code,
+        c.company_name,
+        c.client_email,
+        c.email,
+        c.base_engine,
+        c.delivery_stage,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [clients, searchQuery, activeFilter]);
+
+  const paidInvoiceCount = useMemo(
+    () => (allInvoices as AdminInvoiceRecord[]).filter((inv) => inv.payment_status === 'paid').length,
+    [allInvoices]
+  );
+
   return (
-          <div>
-            <div className={styles.actionsBar}>
-              <button type="button" onClick={fetchClientScopes} className={styles.secondaryBtn}>
-                <RefreshCw size={16} aria-hidden="true" />
-                <span>Refresh Client Scopes</span>
+    <div>
+      <div className={styles.actionsBar}>
+        <div className={styles.actionsLeft}>
+          <button type="button" onClick={fetchClientScopes} className={styles.secondaryBtn}>
+            <RefreshCw size={16} aria-hidden="true" />
+            <span>Refresh Client Scopes</span>
+          </button>
+        </div>
+
+        <div className={styles.filterBar}>
+          <label className={styles.searchWrap}>
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              className={styles.searchInput}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search scope code, company, email..."
+              aria-label="Search client scopes"
+            />
+          </label>
+
+          <div className={styles.filterChips} role="group" aria-label="Filter client scopes">
+            {(
+              [
+                { id: 'all', label: `All (${clients.length})` },
+                { id: 'pending_deposit', label: 'Pending Deposit' },
+                { id: 'active_delivery', label: 'In Delivery' },
+                { id: 'live', label: 'Live' },
+                { id: 'has_co', label: 'Open COs' },
+              ] as const
+            ).map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setActiveFilter(chip.id)}
+                className={`${styles.filterChip} ${activeFilter === chip.id ? styles.filterChipActive : ''}`}
+              >
+                {chip.label}
               </button>
-            </div>
-            <div className={styles.queueGrid}>
-              {clients.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <p>No active client scopes found in Supabase database.</p>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.clientLedgerStack}>
+        {filteredClients.length === 0 ? (
+          <div className={styles.emptyState}>
+            <FolderKanban size={40} className={styles.emptyIcon} aria-hidden="true" />
+            <h3 className={styles.emptyTitle}>
+              {clients.length === 0 ? 'No Active Client Scopes' : 'No Scopes Match This Filter'}
+            </h3>
+            <p className={styles.emptySubtitle}>
+              {clients.length === 0
+                ? 'No active client scopes found in Supabase database.'
+                : 'Try clearing the search query or switching back to All scopes.'}
+            </p>
+          </div>
+        ) : (
+          filteredClients.map((c: ClientRecord) => {
+            const currentStage = stageEdits[c.scope_code] || c.delivery_stage || 'architecture';
+            const isThreePart = c.payment_structure === '40/30/30';
+            const currentPayments = paymentEdits[c.scope_code] || {
+              deposit_paid: Boolean(c.deposit_paid),
+              beta_paid: Boolean(c.beta_paid),
+              balance_paid: Boolean(c.balance_paid),
+            };
+            const currentMaintStatus =
+              maintenanceEdits[c.scope_code] ?? c.maintenance_status ?? 'inactive';
+            const currentDeliv = deliverableEdits[c.scope_code] || {
+              staging_url: c.deliverables?.staging_url || '',
+              production_url: c.deliverables?.production_url || '',
+              github_repo: c.deliverables?.github_repo || '',
+              figma_url: c.deliverables?.figma_url || '',
+              ...(c.deliverables?.signoff_pdf_url
+                ? { signoff_pdf_url: c.deliverables.signoff_pdf_url }
+                : {}),
+            };
+            const checklist = c.onboarding_checklist || {};
+            const notes = Object.entries(checklist).filter(
+              ([k, v]) => k.endsWith('_note') && typeof v === 'string' && v.trim()
+            );
+            const currentOwnership = ownershipEdits[c.scope_code] || deriveOwnershipEdit(c);
+            const decisionsError = parseOwnershipJsonArray(
+              currentOwnership.architectureDecisions,
+              'Architecture decisions'
+            ).error;
+            const registryError = parseOwnershipJsonArray(
+              currentOwnership.serviceRegistry,
+              'Service registry'
+            ).error;
+            const patchOwnership = (patch: Record<string, unknown>) =>
+              setOwnershipEdits((prev: Record<string, typeof currentOwnership>) => ({
+                ...prev,
+                [c.scope_code]: { ...currentOwnership, ...patch },
+              }));
+            const currentAllot = allotEdits[c.scope_code] || {
+              targetEmail: typeof c.client_email === 'string' ? c.client_email : '',
+              validUntil: typeof c.valid_until === 'string' ? c.valid_until.slice(0, 10) : '',
+            };
+            const isSignedOrPaidForAllot = Boolean(
+              c.signed_at ||
+                (c.sow_hash && String(c.sow_hash).trim()) ||
+                c.deposit_paid ||
+                c.beta_paid ||
+                c.balance_paid
+            );
+            const isAllotting = allottingScopeCode === c.scope_code;
+            const hasUnsavedEdits = Boolean(
+              stageEdits[c.scope_code] ||
+                paymentEdits[c.scope_code] ||
+                maintenanceEdits[c.scope_code] ||
+                deliverableEdits[c.scope_code] ||
+                ownershipEdits[c.scope_code]
+            );
+            const tierBorderClass =
+              c.is_fully_paid || c.balance_paid
+                ? styles.tierBorderPro
+                : c.deposit_paid
+                ? styles.tierBorderBusiness
+                : styles.tierBorderStarter;
+
+            return (
+              <div key={c.id || c.scope_code} className={`${styles.clientCardWide} ${tierBorderClass}`}>
+                <div className={styles.clientCardTop}>
+                  <div className={styles.clientTitleGroup}>
+                    <div className={styles.clientBadgeCluster}>
+                      <h3 className={styles.leadName}>
+                        #{c.scope_code} — {c.company_name || 'Client Project'}
+                      </h3>
+                      {hasUnsavedEdits && <span className={styles.unsavedPill}>Unsaved Edits</span>}
+                    </div>
+                    <p className={styles.leadMeta}>
+                      {c.base_engine || 'Custom Architecture'} •{' '}
+                      {c.currency === 'USD'
+                        ? `$${Number(c.total_cost_usd || 0).toLocaleString('en-US')}`
+                        : `₹${Number(c.total_cost_inr || 0).toLocaleString('en-IN')}`}
+                      {(() => {
+                        const p = (c.metadata?.promoCode || c.metadata?.appliedPromoCode) as
+                          | { code?: string }
+                          | undefined;
+                        return p?.code ? ` • Promo: ${p.code}` : '';
+                      })()}
+                    </p>
+                    <div className={styles.emailBadge} style={{ marginBottom: 0 }}>
+                      <Mail size={13} aria-hidden="true" /> {c.client_email || c.email || 'No email'}
+                      {c.client_phone || c.phone ? ` • ${c.client_phone || c.phone}` : ''}
+                    </div>
+                  </div>
+
+                  <div className={styles.clientBadgeCluster}>
+                    <span className={styles.pillNeutral}>
+                      {STAGE_LABEL_MAP[currentStage] || currentStage}
+                    </span>
+                    <span
+                      className={
+                        c.is_fully_paid || c.balance_paid
+                          ? styles.pillSuccess
+                          : c.deposit_paid
+                          ? styles.pillInfo
+                          : styles.pillDraft
+                      }
+                    >
+                      {c.is_fully_paid || c.balance_paid
+                        ? '✓ Fully Settled (100%)'
+                        : isThreePart && c.beta_paid
+                        ? 'Deposit + Beta Paid (70%)'
+                        : c.deposit_paid
+                        ? `Deposit Paid (${isThreePart ? '40%' : '50%'})`
+                        : 'Pending Deposit'}
+                    </span>
+                    {onOpenMessages && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenMessages(c.scope_code)}
+                        className={`${styles.secondaryBtn} ${styles.compactActionBtn}`}
+                      >
+                        <MessageSquare size={13} aria-hidden="true" />
+                        <span>Messages</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ) : (
-                clients.map((c: ClientRecord) => {
-                  const currentStage = stageEdits[c.scope_code] || c.delivery_stage || 'architecture';
-                  const isThreePart = c.payment_structure === '40/30/30';
-                  const currentPayments = paymentEdits[c.scope_code] || {
-                    deposit_paid: Boolean(c.deposit_paid),
-                    beta_paid: Boolean(c.beta_paid),
-                    balance_paid: Boolean(c.balance_paid),
-                  };
-                  const currentMaintStatus = maintenanceEdits[c.scope_code] ?? c.maintenance_status ?? 'inactive';
-                  const currentDeliv = deliverableEdits[c.scope_code] || {
-                    staging_url: c.deliverables?.staging_url || '',
-                    production_url: c.deliverables?.production_url || '',
-                    github_repo: c.deliverables?.github_repo || '',
-                    figma_url: c.deliverables?.figma_url || '',
-                    ...(c.deliverables?.signoff_pdf_url
-                      ? { signoff_pdf_url: c.deliverables.signoff_pdf_url }
-                      : {}),
-                  };
-                  const checklist = c.onboarding_checklist || {};
-                  const notes = Object.entries(checklist).filter(
-                    ([k, v]) => k.endsWith('_note') && typeof v === 'string' && v.trim()
-                  );
-                  const currentOwnership = ownershipEdits[c.scope_code] || deriveOwnershipEdit(c);
-                  const decisionsError = parseOwnershipJsonArray(
-                    currentOwnership.architectureDecisions,
-                    'Architecture decisions'
-                  ).error;
-                  const registryError = parseOwnershipJsonArray(
-                    currentOwnership.serviceRegistry,
-                    'Service registry'
-                  ).error;
-                  const patchOwnership = (patch: Record<string, unknown>) =>
-                    setOwnershipEdits((prev: Record<string, typeof currentOwnership>) => ({
-                      ...prev,
-                      [c.scope_code]: { ...currentOwnership, ...patch },
-                    }));
-                  const currentAllot = allotEdits[c.scope_code] || {
-                    targetEmail: typeof c.client_email === 'string' ? c.client_email : '',
-                    validUntil: typeof c.valid_until === 'string' ? c.valid_until.slice(0, 10) : '',
-                  };
-                  const isSignedOrPaidForAllot = Boolean(
-                    c.signed_at ||
-                      (c.sow_hash && String(c.sow_hash).trim()) ||
-                      c.deposit_paid ||
-                      c.beta_paid ||
-                      c.balance_paid
-                  );
-                  const isAllotting = allottingScopeCode === c.scope_code;
 
-                  return (
-                    <div key={c.id || c.scope_code} className={styles.card}>
-                      <div className={styles.cardHeader}>
-                        <div>
-                          <h3 className={styles.leadName}>
-                            #{c.scope_code} — {c.company_name || 'Client Project'}
-                          </h3>
-                          <p className={styles.leadMeta}>
-                            {c.base_engine || 'Custom Architecture'} •{' '}
-                            {c.currency === 'USD'
-                              ? `$${Number(c.total_cost_usd || 0).toLocaleString('en-US')}`
-                              : `₹${Number(c.total_cost_inr || 0).toLocaleString('en-IN')}`}
-                            {(() => {
-                              const p = (c.metadata?.promoCode || c.metadata?.appliedPromoCode) as
-                                | { code?: string }
-                                | undefined;
-                              return p?.code ? ` • Promo: ${p.code}` : '';
-                            })()}
-                          </p>
-                        </div>
-                        <span
-                          className={
-                            c.is_fully_paid || c.balance_paid
-                              ? styles.pillSuccess
-                              : c.deposit_paid
-                              ? styles.pillInfo
-                              : styles.pillDraft
-                          }
-                        >
-                          {c.is_fully_paid || c.balance_paid
-                            ? '✓ Fully Settled (100%)'
-                            : isThreePart && c.beta_paid
-                            ? 'Deposit + Beta Paid (70%)'
-                            : c.deposit_paid
-                            ? `Deposit Paid (${isThreePart ? '40%' : '50%'})`
-                            : 'Pending Deposit'}
-                        </span>
+                <div className={styles.clientTwoCol}>
+                  {/* Left Column: Delivery Stage, Payment Milestones, Deliverables & Retainer */}
+                  <div className={styles.clientColStack}>
+                    <div className={styles.clientSectionPanel}>
+                      <div className={styles.clientSectionTitle}>
+                        <span>Financial Milestones</span>
+                        <span>{c.payment_structure || '50/50'}</span>
                       </div>
-
-                      <div className={styles.emailBadge}>
-                        <Mail size={14} /> {c.client_email || c.email || 'No email'}
-                        {(c.client_phone || c.phone) ? ` • ${c.client_phone || c.phone}` : ''}
-                      </div>
-
-                      {/* Allot / Send Invite Inline Form */}
-                      <div className={styles.allotBox}>
-                        <div className={styles.allotHeaderRow}>
-                          <span className={styles.allotTitle}>Allot / Send Invite</span>
-                          {isSignedOrPaidForAllot && (
-                            <span className={styles.ownershipHint}>
-                              Locked (signed/paid scopes cannot be re-allotted)
-                            </span>
-                          )}
-                        </div>
-                        <div className={styles.allotGrid}>
-                          <label className={styles.ownershipField}>
-                            Allot target email
-                            <input
-                              type="email"
-                              className={styles.ownershipInput}
-                              placeholder="client@company.com"
-                              disabled={isSignedOrPaidForAllot || isAllotting}
-                              value={currentAllot.targetEmail}
-                              onChange={e =>
-                                setAllotEdits?.((prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
-                                  ...prev,
-                                  [c.scope_code]: { ...currentAllot, targetEmail: e.target.value },
-                                }))
-                              }
-                            />
-                          </label>
-                          <label className={styles.ownershipField}>
-                            Allotment valid until (optional)
-                            <input
-                              type="date"
-                              className={styles.ownershipInput}
-                              disabled={isSignedOrPaidForAllot || isAllotting}
-                              value={currentAllot.validUntil}
-                              onChange={e =>
-                                setAllotEdits?.((prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
-                                  ...prev,
-                                  [c.scope_code]: { ...currentAllot, validUntil: e.target.value },
-                                }))
-                              }
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            className={styles.secondaryBtn}
-                            disabled={
-                              isSignedOrPaidForAllot ||
-                              isAllotting ||
-                              !currentAllot.targetEmail.trim() ||
-                              !handleAllotScope
-                            }
-                            onClick={() => handleAllotScope?.(c)}
-                          >
-                            <Mail size={14} aria-hidden="true" />
-                            <span>{isAllotting ? 'Allotting...' : 'Allot / Send Invite'}</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Financial Milestones Override */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', marginBottom: '0.6rem', padding: '0.5rem 0.75rem', background: 'var(--surface-elevated)', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid var(--surface-glass-border)' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'var(--color-text)' }}>
+                      <div className={styles.milestoneToggleRow}>
+                        <label className={styles.milestoneToggleLabel}>
                           <input
                             type="checkbox"
                             checked={currentPayments.deposit_paid}
-                            onChange={e =>
+                            onChange={(e) =>
                               setPaymentEdits((prev: Record<string, unknown>) => ({
                                 ...prev,
                                 [c.scope_code]: { ...currentPayments, deposit_paid: e.target.checked },
@@ -234,11 +318,11 @@ export function ClientsLedgerTab(props: any) {
                           <span>Deposit Paid ({isThreePart ? '40%' : '50%'})</span>
                         </label>
                         {isThreePart && (
-                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'var(--color-text)' }}>
+                          <label className={styles.milestoneToggleLabel}>
                             <input
                               type="checkbox"
                               checked={Boolean(currentPayments.beta_paid)}
-                              onChange={e =>
+                              onChange={(e) =>
                                 setPaymentEdits((prev: Record<string, unknown>) => ({
                                   ...prev,
                                   [c.scope_code]: { ...currentPayments, beta_paid: e.target.checked },
@@ -248,11 +332,11 @@ export function ClientsLedgerTab(props: any) {
                             <span>Staging Beta Paid (30%)</span>
                           </label>
                         )}
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'var(--color-text)' }}>
+                        <label className={styles.milestoneToggleLabel}>
                           <input
                             type="checkbox"
                             checked={currentPayments.balance_paid}
-                            onChange={e =>
+                            onChange={(e) =>
                               setPaymentEdits((prev: Record<string, unknown>) => ({
                                 ...prev,
                                 [c.scope_code]: { ...currentPayments, balance_paid: e.target.checked },
@@ -262,238 +346,279 @@ export function ClientsLedgerTab(props: any) {
                           <span>Balance Paid ({isThreePart ? '30%' : '50%'})</span>
                         </label>
                       </div>
+                    </div>
 
-                      {/* Maintenance Retainer State */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.6rem', padding: '0.55rem 0.75rem', background: 'var(--surface-elevated)', borderRadius: '6px', border: '1px solid var(--surface-glass-border)', fontSize: '0.8rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-                          <span style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            Care Retainer: {c.maintenance_plan || 'Self-Managed'}
-                          </span>
-                          <span
-                            className={
-                              currentMaintStatus === 'active'
-                                ? styles.pillSuccess
-                                : currentMaintStatus === 'paused'
-                                ? styles.pillDraft
-                                : currentMaintStatus === 'cancelled'
-                                ? styles.pillDanger
-                                : styles.pillNeutral
-                            }
+                    <div className={styles.clientSectionPanel}>
+                      <div className={styles.clientSectionTitle}>
+                        <span>Delivery &amp; Environment Links</span>
+                      </div>
+                      <label className={styles.fieldLabel}>
+                        Delivery Stage:
+                        <select
+                          className={styles.fieldSelect}
+                          value={currentStage}
+                          onChange={(e) =>
+                            setStageEdits((prev: Record<string, unknown>) => ({
+                              ...prev,
+                              [c.scope_code]: e.target.value,
+                            }))
+                          }
+                        >
+                          <option value="architecture">Phase 1: Architecture Blueprint</option>
+                          <option value="engineering">Phase 2: Core Engineering</option>
+                          <option value="staging">Phase 3: Staging &amp; QA</option>
+                          <option value="live">Phase 4: Live in Production</option>
+                        </select>
+                      </label>
+
+                      <div className={styles.urlRow}>
+                        <span className={styles.urlTag}>STAGING</span>
+                        <input
+                          type="url"
+                          className={styles.urlInput}
+                          placeholder="Staging Preview URL (https://...)"
+                          aria-label="Staging Preview URL"
+                          value={currentDeliv.staging_url}
+                          onChange={(e) =>
+                            setDeliverableEdits((prev: Record<string, unknown>) => ({
+                              ...prev,
+                              [c.scope_code]: { ...currentDeliv, staging_url: e.target.value },
+                            }))
+                          }
+                        />
+                        {currentDeliv.staging_url && (
+                          <a
+                            href={currentDeliv.staging_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={styles.urlOpenBtn}
+                            title="Open Staging URL"
+                            aria-label="Open Staging URL"
                           >
-                            {currentMaintStatus === 'active' ? 'Active' : currentMaintStatus === 'paused' ? 'Paused' : currentMaintStatus === 'cancelled' ? '✕ Cancelled' : 'Inactive'}
-                          </span>
-                        </div>
-                        {c.maintenance_subscription_id && (
-                          <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', fontFamily: 'monospace' }}>
-                            Sub ID: {c.maintenance_subscription_id}
-                            {c.maintenance_current_period_end ? ` • Renews: ${new Date(c.maintenance_current_period_end).toLocaleDateString()}` : ''}
-                          </div>
+                            <ExternalLink size={14} />
+                          </a>
                         )}
-                        <label style={{ fontSize: '0.75rem', fontWeight: 600, marginTop: '0.2rem' }}>
-                          Retainer Status Override:
-                          <select
-                            value={currentMaintStatus}
-                            onChange={e =>
-                              setMaintenanceEdits((prev: Record<string, unknown>) => ({ ...prev, [c.scope_code]: e.target.value }))
-                            }
-                            style={{
-                              width: '100%',
-                              marginTop: '0.2rem',
-                              padding: '0.35rem',
-                              borderRadius: '5px',
-                              border: '1px solid var(--surface-glass-border)',
-                              background: 'var(--surface-card)',
-                              color: 'var(--color-text)',
-                              fontSize: '0.75rem',
-                            }}
-                          >
-                            <option value="inactive">Inactive / Unsubscribed</option>
-                            <option value="active">Active (Paid Retainer)</option>
-                            <option value="paused">Paused</option>
-                            <option value="cancelled">Cancelled</option>
-                          </select>
-                        </label>
                       </div>
 
-                      {notes.length > 0 && (
-                        <div className={styles.pitchBox} style={{ marginTop: '0.5rem' }}>
-                          <p style={{ fontSize: '0.78rem', fontWeight: 600, marginBottom: '0.25rem' }}>
-                            Client Onboarding Links &amp; Notes:
-                          </p>
-                          {notes.map(([k, v]) => (
-                            <p key={k} style={{ fontSize: '0.75rem', margin: '0.15rem 0', color: 'var(--color-text-muted)' }}>
-                              <strong>{k.replace('_note', '')}:</strong> {String(v)}
-                            </p>
-                          ))}
+                      <div className={styles.urlRow}>
+                        <span className={styles.urlTag}>PROD</span>
+                        <input
+                          type="url"
+                          className={styles.urlInput}
+                          placeholder="Production Live URL (https://...)"
+                          aria-label="Production Live URL"
+                          value={currentDeliv.production_url}
+                          onChange={(e) =>
+                            setDeliverableEdits((prev: Record<string, unknown>) => ({
+                              ...prev,
+                              [c.scope_code]: { ...currentDeliv, production_url: e.target.value },
+                            }))
+                          }
+                        />
+                        {currentDeliv.production_url && (
+                          <a
+                            href={currentDeliv.production_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={styles.urlOpenBtn}
+                            title="Open Production URL"
+                            aria-label="Open Production URL"
+                          >
+                            <ExternalLink size={14} />
+                          </a>
+                        )}
+                      </div>
+
+                      <div className={styles.urlRow}>
+                        <span className={styles.urlTag}>GITHUB</span>
+                        <input
+                          type="url"
+                          className={styles.urlInput}
+                          placeholder="GitHub Repo URL (https://github.com/...)"
+                          aria-label="GitHub Repo URL"
+                          value={currentDeliv.github_repo}
+                          onChange={(e) =>
+                            setDeliverableEdits((prev: Record<string, unknown>) => ({
+                              ...prev,
+                              [c.scope_code]: { ...currentDeliv, github_repo: e.target.value },
+                            }))
+                          }
+                        />
+                        {currentDeliv.github_repo && (
+                          <a
+                            href={currentDeliv.github_repo}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={styles.urlOpenBtn}
+                            title="Open GitHub Repo"
+                            aria-label="Open GitHub Repo"
+                          >
+                            <ExternalLink size={14} />
+                          </a>
+                        )}
+                      </div>
+
+                      <div className={styles.urlRow}>
+                        <span className={styles.urlTag}>FIGMA</span>
+                        <input
+                          type="url"
+                          className={styles.urlInput}
+                          placeholder="Figma Specs URL (https://figma.com/...)"
+                          aria-label="Figma Specs URL"
+                          value={currentDeliv.figma_url}
+                          onChange={(e) =>
+                            setDeliverableEdits((prev: Record<string, unknown>) => ({
+                              ...prev,
+                              [c.scope_code]: { ...currentDeliv, figma_url: e.target.value },
+                            }))
+                          }
+                        />
+                        {currentDeliv.figma_url && (
+                          <a
+                            href={currentDeliv.figma_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={styles.urlOpenBtn}
+                            title="Open Figma Specs"
+                            aria-label="Open Figma Specs"
+                          >
+                            <ExternalLink size={14} />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className={styles.clientSectionPanel}>
+                      <div className={styles.retainerHeader}>
+                        <span className={styles.retainerName}>
+                          Care Retainer: {c.maintenance_plan || 'Self-Managed'}
+                        </span>
+                        <span
+                          className={
+                            currentMaintStatus === 'active'
+                              ? styles.pillSuccess
+                              : currentMaintStatus === 'paused'
+                              ? styles.pillDraft
+                              : currentMaintStatus === 'cancelled'
+                              ? styles.pillDanger
+                              : styles.pillNeutral
+                          }
+                        >
+                          {currentMaintStatus === 'active'
+                            ? 'Active'
+                            : currentMaintStatus === 'paused'
+                            ? 'Paused'
+                            : currentMaintStatus === 'cancelled'
+                            ? '✕ Cancelled'
+                            : 'Inactive'}
+                        </span>
+                      </div>
+                      {c.maintenance_subscription_id && (
+                        <div className={styles.retainerSubMeta}>
+                          Sub ID: {c.maintenance_subscription_id}
+                          {c.maintenance_current_period_end
+                            ? ` • Renews: ${new Date(c.maintenance_current_period_end).toLocaleDateString()}`
+                            : ''}
                         </div>
                       )}
+                      <label className={styles.fieldLabel}>
+                        Retainer Status Override:
+                        <select
+                          className={styles.fieldSelect}
+                          value={currentMaintStatus}
+                          onChange={(e) =>
+                            setMaintenanceEdits((prev: Record<string, unknown>) => ({
+                              ...prev,
+                              [c.scope_code]: e.target.value,
+                            }))
+                          }
+                        >
+                          <option value="inactive">Inactive / Unsubscribed</option>
+                          <option value="active">Active (Paid Retainer)</option>
+                          <option value="paused">Paused</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
 
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.75rem' }}>
-                        <label style={{ fontSize: '0.78rem', fontWeight: 600 }}>
-                          Delivery Stage:
-                          <select
-                            value={currentStage}
-                            onChange={e =>
-                              setStageEdits((prev: Record<string, unknown>) => ({ ...prev, [c.scope_code]: e.target.value }))
-                            }
-                            style={{
-                              width: '100%',
-                              marginTop: '0.25rem',
-                              padding: '0.4rem',
-                              borderRadius: '6px',
-                              border: '1px solid var(--surface-glass-border)',
-                              background: 'var(--surface-card)',
-                              color: 'var(--color-text)',
-                            }}
-                          >
-                            <option value="architecture">Phase 1: Architecture Blueprint</option>
-                            <option value="engineering">Phase 2: Core Engineering</option>
-                            <option value="staging">Phase 3: Staging &amp; QA</option>
-                            <option value="live">Phase 4: Live in Production</option>
-                          </select>
-                        </label>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <input
-                            type="url"
-                            placeholder="Staging Preview URL (https://...)"
-                            value={currentDeliv.staging_url}
-                            onChange={e =>
-                              setDeliverableEdits((prev: Record<string, unknown>) => ({
-                                ...prev,
-                                [c.scope_code]: { ...currentDeliv, staging_url: e.target.value },
-                              }))
-                            }
-                            style={{
-                              flex: 1,
-                              padding: '0.4rem 0.6rem',
-                              fontSize: '0.8rem',
-                              borderRadius: '6px',
-                              border: '1px solid var(--surface-glass-border)',
-                              background: 'var(--surface-card)',
-                              color: 'var(--color-text)',
-                            }}
-                          />
-                          {currentDeliv.staging_url && (
-                            <a
-                              href={currentDeliv.staging_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.linkIcon}
-                              title="Open Staging URL"
-                              style={{ padding: '4px' }}
-                            >
-                              <ExternalLink size={16} />
-                            </a>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <input
-                            type="url"
-                            placeholder="Production Live URL (https://...)"
-                            value={currentDeliv.production_url}
-                            onChange={e =>
-                              setDeliverableEdits((prev: Record<string, unknown>) => ({
-                                ...prev,
-                                [c.scope_code]: { ...currentDeliv, production_url: e.target.value },
-                              }))
-                            }
-                            style={{
-                              flex: 1,
-                              padding: '0.4rem 0.6rem',
-                              fontSize: '0.8rem',
-                              borderRadius: '6px',
-                              border: '1px solid var(--surface-glass-border)',
-                              background: 'var(--surface-card)',
-                              color: 'var(--color-text)',
-                            }}
-                          />
-                          {currentDeliv.production_url && (
-                            <a
-                              href={currentDeliv.production_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.linkIcon}
-                              title="Open Production URL"
-                              style={{ padding: '4px' }}
-                            >
-                              <ExternalLink size={16} />
-                            </a>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <input
-                            type="url"
-                            placeholder="GitHub Repo URL (https://github.com/...)"
-                            value={currentDeliv.github_repo}
-                            onChange={e =>
-                              setDeliverableEdits((prev: Record<string, unknown>) => ({
-                                ...prev,
-                                [c.scope_code]: { ...currentDeliv, github_repo: e.target.value },
-                              }))
-                            }
-                            style={{
-                              flex: 1,
-                              padding: '0.4rem 0.6rem',
-                              fontSize: '0.8rem',
-                              borderRadius: '6px',
-                              border: '1px solid var(--surface-glass-border)',
-                              background: 'var(--surface-card)',
-                              color: 'var(--color-text)',
-                            }}
-                          />
-                          {currentDeliv.github_repo && (
-                            <a
-                              href={currentDeliv.github_repo}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.linkIcon}
-                              title="Open GitHub Repo"
-                              style={{ padding: '4px' }}
-                            >
-                              <ExternalLink size={16} />
-                            </a>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <input
-                            type="url"
-                            placeholder="Figma Specs URL (https://figma.com/...)"
-                            value={currentDeliv.figma_url}
-                            onChange={e =>
-                              setDeliverableEdits((prev: Record<string, unknown>) => ({
-                                ...prev,
-                                [c.scope_code]: { ...currentDeliv, figma_url: e.target.value },
-                              }))
-                            }
-                            style={{
-                              flex: 1,
-                              padding: '0.4rem 0.6rem',
-                              fontSize: '0.8rem',
-                              borderRadius: '6px',
-                              border: '1px solid var(--surface-glass-border)',
-                              background: 'var(--surface-card)',
-                              color: 'var(--color-text)',
-                            }}
-                          />
-                          {currentDeliv.figma_url && (
-                            <a
-                              href={currentDeliv.figma_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.linkIcon}
-                              title="Open Figma Specs"
-                              style={{ padding: '4px' }}
-                            >
-                              <ExternalLink size={16} />
-                            </a>
-                          )}
-                        </div>
+                  {/* Right Column: Allotment, Notes, Accordions, Change Orders & Invoices */}
+                  <div className={styles.clientColStack}>
+                    {/* Allot / Send Invite Inline Form */}
+                    <div className={styles.allotBox} style={{ marginBottom: 0 }}>
+                      <div className={styles.allotHeaderRow}>
+                        <span className={styles.allotTitle}>Allot / Send Invite</span>
+                        {isSignedOrPaidForAllot && (
+                          <span className={styles.ownershipHint}>
+                            Locked (signed/paid scopes cannot be re-allotted)
+                          </span>
+                        )}
                       </div>
+                      <div className={styles.allotGrid}>
+                        <label className={styles.ownershipField}>
+                          Allot target email
+                          <input
+                            type="email"
+                            className={styles.ownershipInput}
+                            placeholder="client@company.com"
+                            disabled={isSignedOrPaidForAllot || isAllotting}
+                            value={currentAllot.targetEmail}
+                            onChange={(e) =>
+                              setAllotEdits?.(
+                                (prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
+                                  ...prev,
+                                  [c.scope_code]: { ...currentAllot, targetEmail: e.target.value },
+                                })
+                              )
+                            }
+                          />
+                        </label>
+                        <label className={styles.ownershipField}>
+                          Allotment valid until (optional)
+                          <input
+                            type="date"
+                            className={styles.ownershipInput}
+                            disabled={isSignedOrPaidForAllot || isAllotting}
+                            value={currentAllot.validUntil}
+                            onChange={(e) =>
+                              setAllotEdits?.(
+                                (prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
+                                  ...prev,
+                                  [c.scope_code]: { ...currentAllot, validUntil: e.target.value },
+                                })
+                              )
+                            }
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className={styles.secondaryBtn}
+                          disabled={
+                            isSignedOrPaidForAllot ||
+                            isAllotting ||
+                            !currentAllot.targetEmail.trim() ||
+                            !handleAllotScope
+                          }
+                          onClick={() => handleAllotScope?.(c)}
+                        >
+                          <Mail size={14} aria-hidden="true" />
+                          <span>{isAllotting ? 'Allotting...' : 'Allot / Send Invite'}</span>
+                        </button>
+                      </div>
+                    </div>
 
+                    {notes.length > 0 && (
+                      <div className={styles.onboardingNotesBox}>
+                        <p className={styles.onboardingNotesTitle}>Client Onboarding Links &amp; Notes:</p>
+                        {notes.map(([k, v]) => (
+                          <p key={k} className={styles.onboardingNoteItem}>
+                            <strong>{k.replace('_note', '')}:</strong> {String(v)}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className={styles.accordionGroup}>
                       {/* Ownership, Architecture & Go-Live Editor */}
                       <details className={styles.ownershipDetails}>
                         <summary className={styles.ownershipSummary}>
@@ -509,8 +634,10 @@ export function ClientsLedgerTab(props: any) {
                               className={styles.ownershipTextarea}
                               rows={5}
                               value={currentOwnership.architectureDecisions}
-                              placeholder={'[{"layer":"Frontend & Hosting","choice":"Next.js on Vercel","rationale":"...","est_monthly_cost":"free tier – low monthly"}]'}
-                              onChange={e => patchOwnership({ architectureDecisions: e.target.value })}
+                              placeholder={
+                                '[{"layer":"Frontend & Hosting","choice":"Next.js on Vercel","rationale":"...","est_monthly_cost":"free tier – low monthly"}]'
+                              }
+                              onChange={(e) => patchOwnership({ architectureDecisions: e.target.value })}
                             />
                             {decisionsError && (
                               <span className={styles.ownershipError} role="alert">
@@ -528,8 +655,10 @@ export function ClientsLedgerTab(props: any) {
                               className={styles.ownershipTextarea}
                               rows={5}
                               value={currentOwnership.serviceRegistry}
-                              placeholder={'[{"service":"Domain","provider":"Cloudflare","owner_email":"ops@acme.com","plan_tier":"Free","access_status":"client_owned"}]'}
-                              onChange={e => patchOwnership({ serviceRegistry: e.target.value })}
+                              placeholder={
+                                '[{"service":"Domain","provider":"Cloudflare","owner_email":"ops@acme.com","plan_tier":"Free","access_status":"client_owned"}]'
+                              }
+                              onChange={(e) => patchOwnership({ serviceRegistry: e.target.value })}
                             />
                             {registryError && (
                               <span className={styles.ownershipError} role="alert">
@@ -545,7 +674,7 @@ export function ClientsLedgerTab(props: any) {
                               rows={3}
                               value={currentOwnership.envVarNames}
                               placeholder={'NEXT_PUBLIC_SUPABASE_URL\nRETRIEVER_API_URL'}
-                              onChange={e => patchOwnership({ envVarNames: e.target.value })}
+                              onChange={(e) => patchOwnership({ envVarNames: e.target.value })}
                             />
                           </label>
 
@@ -555,7 +684,7 @@ export function ClientsLedgerTab(props: any) {
                               className={styles.ownershipTextarea}
                               rows={2}
                               value={currentOwnership.rotationNotes}
-                              onChange={e => patchOwnership({ rotationNotes: e.target.value })}
+                              onChange={(e) => patchOwnership({ rotationNotes: e.target.value })}
                             />
                           </label>
 
@@ -566,7 +695,7 @@ export function ClientsLedgerTab(props: any) {
                                 type="date"
                                 className={styles.ownershipInput}
                                 value={currentOwnership.warrantyEndsAt}
-                                onChange={e => patchOwnership({ warrantyEndsAt: e.target.value })}
+                                onChange={(e) => patchOwnership({ warrantyEndsAt: e.target.value })}
                               />
                             </label>
                             <label className={styles.ownershipField}>
@@ -575,7 +704,9 @@ export function ClientsLedgerTab(props: any) {
                                 type="date"
                                 className={styles.ownershipInput}
                                 value={currentOwnership.validUntil}
-                                onChange={e => patchOwnership({ validUntil: e.target.value, validUntilDirty: true })}
+                                onChange={(e) =>
+                                  patchOwnership({ validUntil: e.target.value, validUntilDirty: true })
+                                }
                               />
                             </label>
                           </div>
@@ -586,8 +717,11 @@ export function ClientsLedgerTab(props: any) {
                               <select
                                 className={styles.ownershipInput}
                                 value={currentOwnership.blockerState}
-                                onChange={e => {
-                                  const nextState = e.target.value as 'clear' | 'waiting_on_client' | 'waiting_on_third_party';
+                                onChange={(e) => {
+                                  const nextState = e.target.value as
+                                    | 'clear'
+                                    | 'waiting_on_client'
+                                    | 'waiting_on_third_party';
                                   patchOwnership({
                                     blockerState: nextState,
                                     ...(nextState === 'clear' ? { blockerReason: '' } : {}),
@@ -608,7 +742,7 @@ export function ClientsLedgerTab(props: any) {
                                 disabled={currentOwnership.blockerState === 'clear'}
                                 value={currentOwnership.blockerReason}
                                 placeholder="e.g. Awaiting domain registrar invite or KYC approval"
-                                onChange={e => patchOwnership({ blockerReason: e.target.value })}
+                                onChange={(e) => patchOwnership({ blockerReason: e.target.value })}
                               />
                             </label>
                           </div>
@@ -620,7 +754,7 @@ export function ClientsLedgerTab(props: any) {
                                 type="text"
                                 className={styles.ownershipInput}
                                 value={currentOwnership.careLogLastBackup}
-                                onChange={e => patchOwnership({ careLogLastBackup: e.target.value })}
+                                onChange={(e) => patchOwnership({ careLogLastBackup: e.target.value })}
                               />
                             </label>
                             <label className={styles.ownershipField}>
@@ -629,7 +763,9 @@ export function ClientsLedgerTab(props: any) {
                                 type="text"
                                 className={styles.ownershipInput}
                                 value={currentOwnership.careLogLastDependencyAudit}
-                                onChange={e => patchOwnership({ careLogLastDependencyAudit: e.target.value })}
+                                onChange={(e) =>
+                                  patchOwnership({ careLogLastDependencyAudit: e.target.value })
+                                }
                               />
                             </label>
                             <label className={styles.ownershipField}>
@@ -638,19 +774,19 @@ export function ClientsLedgerTab(props: any) {
                                 type="text"
                                 className={styles.ownershipInput}
                                 value={currentOwnership.careLogUptimeNote}
-                                onChange={e => patchOwnership({ careLogUptimeNote: e.target.value })}
+                                onChange={(e) => patchOwnership({ careLogUptimeNote: e.target.value })}
                               />
                             </label>
                           </div>
 
                           <fieldset className={styles.ownershipChecklist}>
                             <legend className={styles.ownershipField}>DNS-safe go-live checklist</legend>
-                            {GO_LIVE_CHECKLIST_FIELDS.map(field => (
+                            {GO_LIVE_CHECKLIST_FIELDS.map((field) => (
                               <label key={field.key} className={styles.ownershipCheckItem}>
                                 <input
                                   type="checkbox"
                                   checked={Boolean(currentOwnership.goLiveChecklist[field.key])}
-                                  onChange={e =>
+                                  onChange={(e) =>
                                     patchOwnership({
                                       goLiveChecklist: {
                                         ...currentOwnership.goLiveChecklist,
@@ -677,8 +813,12 @@ export function ClientsLedgerTab(props: any) {
                         return (
                           <details
                             className={styles.ownershipDetails}
-                            onToggle={e => {
-                              if ((e.currentTarget as HTMLDetailsElement).open && !hasLoadedQa && fetchQaRevisions) {
+                            onToggle={(e) => {
+                              if (
+                                (e.currentTarget as HTMLDetailsElement).open &&
+                                !hasLoadedQa &&
+                                fetchQaRevisions
+                              ) {
                                 fetchQaRevisions(c.scope_code);
                               }
                             }}
@@ -699,7 +839,9 @@ export function ClientsLedgerTab(props: any) {
                                     disabled={isLoadingQa}
                                   >
                                     <RefreshCw size={13} aria-hidden="true" />
-                                    <span>{isLoadingQa ? 'Loading...' : hasLoadedQa ? 'Refresh QA' : 'Load QA'}</span>
+                                    <span>
+                                      {isLoadingQa ? 'Loading...' : hasLoadedQa ? 'Refresh QA' : 'Load QA'}
+                                    </span>
                                   </button>
                                 )}
                               </div>
@@ -708,7 +850,9 @@ export function ClientsLedgerTab(props: any) {
                                 <p className={styles.ownershipHint}>Loading QA revisions...</p>
                               ) : scopeRevisions.length === 0 ? (
                                 <p className={styles.ownershipHint}>
-                                  {hasLoadedQa ? 'No QA revisions logged for this scope.' : 'Expand or click Load QA to view staging revisions.'}
+                                  {hasLoadedQa
+                                    ? 'No QA revisions logged for this scope.'
+                                    : 'Expand or click Load QA to view staging revisions.'}
                                 </p>
                               ) : (
                                 <div className={styles.qaAdminList}>
@@ -760,7 +904,7 @@ export function ClientsLedgerTab(props: any) {
                                             maxLength={1000}
                                             value={currentAdminNote}
                                             placeholder="Note on fix or investigation..."
-                                            onChange={e =>
+                                            onChange={(e) =>
                                               setQaNoteEdits((prev) => ({
                                                 ...prev,
                                                 [rev.id]: e.target.value,
@@ -812,7 +956,7 @@ export function ClientsLedgerTab(props: any) {
 
                       {getAccessToken && c.scope_code && (
                         <details
-                          className={styles.ownershipPanel}
+                          className={styles.ownershipDetails}
                           onToggle={(e) => {
                             if ((e.currentTarget as HTMLDetailsElement).open) {
                               setOpenFilesScopes((prev) => ({ ...prev, [c.scope_code]: true }));
@@ -836,199 +980,210 @@ export function ClientsLedgerTab(props: any) {
                           </div>
                         </details>
                       )}
-
-                      {/* Phase 2 Change Orders Section */}
-                      {c.change_orders && c.change_orders.length > 0 && (
-                        <div style={{ marginTop: '0.85rem', borderTop: '1px dashed var(--surface-glass-border)', paddingTop: '0.65rem' }}>
-                          <p style={{ fontSize: '0.8rem', fontWeight: 700, margin: '0 0 0.5rem 0', color: 'var(--color-text)' }}>
-                            Phase 2 Change Orders ({c.change_orders.length}):
-                          </p>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            {c.change_orders.map(co => {
-                              const isPending = co.status === 'pending' || co.status === 'invoiced';
-                              const isApproved = co.status === 'approved';
-                              const isPaid = co.status === 'paid';
-                              const isRejected = co.status === 'rejected';
-
-                              return (
-                                <div
-                                  key={co.id}
-                                  style={{
-                                    background: 'var(--surface-elevated)',
-                                    border: '1px solid var(--surface-glass-border)',
-                                    borderRadius: '6px',
-                                    padding: '0.5rem 0.65rem',
-                                    fontSize: '0.78rem',
-                                  }}
-                                >
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                                    <span style={{ fontWeight: 700, fontFamily: 'monospace' }}>#{co.change_order_number}</span>
-                                    <span
-                                      className={
-                                        isPaid
-                                          ? styles.pillSuccess
-                                          : isApproved
-                                          ? styles.pillInfo
-                                          : isRejected
-                                          ? styles.pillDanger
-                                          : styles.pillDraft
-                                      }
-                                      style={{ textTransform: 'uppercase' }}
-                                    >
-                                      {co.status}
-                                    </span>
-                                  </div>
-                                  <div style={{ color: 'var(--color-text-muted)', fontSize: '0.74rem' }}>
-                                    {co.added_features?.length > 0 && <span>+{co.added_features.join(', ')} • </span>}
-                                    {co.removed_features?.length > 0 && <span>-{co.removed_features.join(', ')} • </span>}
-                                    <strong>
-                                      {c.currency === 'USD'
-                                        ? `${Number(co.price_delta_usd || 0) >= 0 ? '+' : '-'}$${Math.abs(Number(co.price_delta_usd || 0)).toLocaleString('en-US')}`
-                                        : `${Number(co.price_delta_inr || 0) >= 0 ? '+' : '-'}₹${Math.abs(Number(co.price_delta_inr || 0)).toLocaleString('en-IN')}`}
-                                    </strong>
-                                    {co.timeline_impact && ` (${co.timeline_impact})`}
-                                  </div>
-                                  {isPending && (
-                                    <div className={styles.coActionsRow}>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleChangeOrderAction(co.id, 'approve')}
-                                        disabled={actionLoadingCoId === co.id}
-                                        className={`${styles.coActionBtn} ${styles.coApproveBtn}`}
-                                      >
-                                        ✓ Approve
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleChangeOrderAction(co.id, 'mark_paid')}
-                                        disabled={actionLoadingCoId === co.id}
-                                        className={`${styles.coActionBtn} ${styles.coSettleBtn}`}
-                                      >
-                                        Mark Settled &amp; Merge
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleChangeOrderAction(co.id, 'reject')}
-                                        disabled={actionLoadingCoId === co.id}
-                                        className={`${styles.coActionBtn} ${styles.coRejectBtn}`}
-                                      >
-                                        ✕ Reject
-                                      </button>
-                                    </div>
-                                  )}
-                                  {isApproved && (
-                                    <div className={styles.coActionsRow}>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleChangeOrderAction(co.id, 'mark_paid')}
-                                        disabled={actionLoadingCoId === co.id}
-                                        className={`${styles.coActionBtn} ${styles.coSettleBtn}`}
-                                      >
-                                        Mark Settled &amp; Merge
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Invoices Ledger Summary */}
-                      {c.invoices && c.invoices.length > 0 && (
-                        <div style={{ marginTop: '0.65rem', borderTop: '1px dashed var(--surface-glass-border)', paddingTop: '0.5rem' }}>
-                          <p style={{ fontSize: '0.75rem', fontWeight: 600, margin: '0 0 0.35rem 0', color: 'var(--color-text-muted)' }}>
-                            Issued Invoices ({c.invoices.length}):
-                          </p>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                            {c.invoices.map((inv: AdminInvoiceRecord) => (
-                              <div
-                                key={inv.id}
-                                style={{
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
-                                  fontSize: '0.72rem',
-                                  background: 'var(--surface-elevated)',
-                                  padding: '0.35rem 0.5rem',
-                                  borderRadius: '4px',
-                                }}
-                              >
-                                <span>
-                                  <code>{inv.invoice_number}</code> ({inv.milestone_name})
-                                </span>
-                                <span className={inv.payment_status === 'paid' ? styles.statusTextSuccess : styles.statusTextDraft}>
-                                  {inv.currency} {Number(inv.amount || 0).toLocaleString()} [{inv.payment_status.toUpperCase()}]
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className={styles.cardFooter} style={{ marginTop: '0.75rem' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveScopeAdmin(c)}
-                          disabled={savingScopeCode === c.scope_code}
-                          className={styles.approveBtn}
-                        >
-                          <CheckCircle2 size={14} aria-hidden="true" />{' '}
-                          {savingScopeCode === c.scope_code
-                            ? 'Saving...'
-                            : 'Save Stage & Deliverables'}
-                        </button>
-                      </div>
                     </div>
-                  );
-                })
-              )}
-            </div>
 
-            {/* Master Commercial Invoice Ledger */}
-            {allInvoices && allInvoices.length > 0 && (
-              <div style={{ marginTop: '2.5rem' }}>
-                <h4 style={{ color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.05rem', marginBottom: '0.85rem' }}>
-                  <span>Master Commercial Invoice Ledger ({allInvoices.length})</span>
-                </h4>
-                <div className={styles.tableWrapper}>
-                  <table className={styles.ledgerTable}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Invoice #</th>
-                        <th scope="col">Customer / Email</th>
-                        <th scope="col">Milestone / Purpose</th>
-                        <th scope="col">Amount</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {allInvoices.map((inv: AdminInvoiceRecord) => (
-                        <tr key={inv.id}>
-                          <td className={styles.ledgerInvoiceCode}>{inv.invoice_number}</td>
-                          <td>{inv.customer_email || inv.customer_name || 'Client'}</td>
-                          <td>{inv.milestone_name || 'Standard Milestone'}</td>
-                          <td style={{ fontWeight: 600 }}>{inv.currency} {Number(inv.amount || 0).toLocaleString()}</td>
-                          <td>
-                            <span
-                              className={inv.payment_status === 'paid' ? styles.pillSuccess : styles.pillDraft}
-                              style={{ textTransform: 'uppercase' }}
-                            >
-                              {inv.payment_status || 'issued'}
-                            </span>
-                          </td>
-                          <td style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>
-                            {new Date(inv.created_at).toLocaleDateString()}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                    {/* Phase 2 Change Orders Section */}
+                    {c.change_orders && c.change_orders.length > 0 && (
+                      <div className={styles.changeOrderSection}>
+                        <p className={styles.onboardingNotesTitle}>
+                          Phase 2 Change Orders ({c.change_orders.length}):
+                        </p>
+                        <div className={styles.qaAdminList}>
+                          {c.change_orders.map((co) => {
+                            const isPending = co.status === 'pending' || co.status === 'invoiced';
+                            const isApproved = co.status === 'approved';
+                            const isPaid = co.status === 'paid';
+                            const isRejected = co.status === 'rejected';
+
+                            return (
+                              <div key={co.id} className={styles.changeOrderCard}>
+                                <div className={styles.changeOrderTop}>
+                                  <span className={styles.changeOrderCode}>#{co.change_order_number}</span>
+                                  <span
+                                    className={
+                                      isPaid
+                                        ? styles.pillSuccess
+                                        : isApproved
+                                        ? styles.pillInfo
+                                        : isRejected
+                                        ? styles.pillDanger
+                                        : styles.pillDraft
+                                    }
+                                    style={{ textTransform: 'uppercase' }}
+                                  >
+                                    {co.status}
+                                  </span>
+                                </div>
+                                <div className={styles.changeOrderDesc}>
+                                  {co.added_features?.length > 0 && (
+                                    <span>+{co.added_features.join(', ')} • </span>
+                                  )}
+                                  {co.removed_features?.length > 0 && (
+                                    <span>-{co.removed_features.join(', ')} • </span>
+                                  )}
+                                  <strong>
+                                    {c.currency === 'USD'
+                                      ? `${Number(co.price_delta_usd || 0) >= 0 ? '+' : '-'}$${Math.abs(
+                                          Number(co.price_delta_usd || 0)
+                                        ).toLocaleString('en-US')}`
+                                      : `${Number(co.price_delta_inr || 0) >= 0 ? '+' : '-'}₹${Math.abs(
+                                          Number(co.price_delta_inr || 0)
+                                        ).toLocaleString('en-IN')}`}
+                                  </strong>
+                                  {co.timeline_impact && ` (${co.timeline_impact})`}
+                                </div>
+                                {isPending && (
+                                  <div className={styles.coActionsRow}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleChangeOrderAction(co.id, 'approve')}
+                                      disabled={actionLoadingCoId === co.id}
+                                      className={`${styles.coActionBtn} ${styles.coApproveBtn}`}
+                                    >
+                                      ✓ Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleChangeOrderAction(co.id, 'mark_paid')}
+                                      disabled={actionLoadingCoId === co.id}
+                                      className={`${styles.coActionBtn} ${styles.coSettleBtn}`}
+                                    >
+                                      Mark Settled &amp; Merge
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleChangeOrderAction(co.id, 'reject')}
+                                      disabled={actionLoadingCoId === co.id}
+                                      className={`${styles.coActionBtn} ${styles.coRejectBtn}`}
+                                    >
+                                      ✕ Reject
+                                    </button>
+                                  </div>
+                                )}
+                                {isApproved && (
+                                  <div className={styles.coActionsRow}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleChangeOrderAction(co.id, 'mark_paid')}
+                                      disabled={actionLoadingCoId === co.id}
+                                      className={`${styles.coActionBtn} ${styles.coSettleBtn}`}
+                                    >
+                                      Mark Settled &amp; Merge
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Invoices Ledger Summary */}
+                    {c.invoices && c.invoices.length > 0 && (
+                      <div className={styles.invoiceMiniSection}>
+                        <p className={styles.onboardingNotesTitle}>
+                          Issued Invoices ({c.invoices.length}):
+                        </p>
+                        <div className={styles.invoiceMiniList}>
+                          {c.invoices.map((inv: AdminInvoiceRecord) => (
+                            <div key={inv.id} className={styles.invoiceMiniRow}>
+                              <span>
+                                <code>{inv.invoice_number}</code> ({inv.milestone_name})
+                              </span>
+                              <span
+                                className={
+                                  inv.payment_status === 'paid'
+                                    ? styles.statusTextSuccess
+                                    : styles.statusTextDraft
+                                }
+                              >
+                                {inv.currency} {Number(inv.amount || 0).toLocaleString()} [
+                                {inv.payment_status.toUpperCase()}]
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.clientCardFooter}>
+                  <span className={styles.ownershipHint}>
+                    {c.signed_at
+                      ? `Signed ${new Date(c.signed_at).toLocaleDateString()}`
+                      : `Created ${new Date(c.created_at).toLocaleDateString()}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveScopeAdmin(c)}
+                    disabled={savingScopeCode === c.scope_code}
+                    className={styles.approveBtn}
+                  >
+                    <CheckCircle2 size={14} aria-hidden="true" />{' '}
+                    {savingScopeCode === c.scope_code ? 'Saving...' : 'Save Stage & Deliverables'}
+                  </button>
                 </div>
               </div>
-            )}
+            );
+          })
+        )}
+      </div>
+
+      {/* Master Commercial Invoice Ledger */}
+      {allInvoices && allInvoices.length > 0 && (
+        <div className={styles.ledgerSection}>
+          <div className={styles.ledgerHeaderRow}>
+            <h4 className={styles.ledgerTitle}>
+              <span>Master Commercial Invoice Ledger ({allInvoices.length})</span>
+            </h4>
+            <div className={styles.clientBadgeCluster}>
+              <span className={styles.pillSuccess}>{paidInvoiceCount} Paid</span>
+              <span className={styles.pillDraft}>
+                {allInvoices.length - paidInvoiceCount} Pending
+              </span>
+            </div>
           </div>
+          <div className={styles.tableWrapper}>
+            <table className={styles.ledgerTable}>
+              <thead>
+                <tr>
+                  <th scope="col">Invoice #</th>
+                  <th scope="col">Customer / Email</th>
+                  <th scope="col">Milestone / Purpose</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allInvoices.map((inv: AdminInvoiceRecord) => (
+                  <tr key={inv.id}>
+                    <td className={styles.ledgerInvoiceCode}>{inv.invoice_number}</td>
+                    <td>{inv.customer_email || inv.customer_name || 'Client'}</td>
+                    <td>{inv.milestone_name || 'Standard Milestone'}</td>
+                    <td className={styles.ledgerAmountCell}>
+                      {inv.currency} {Number(inv.amount || 0).toLocaleString()}
+                    </td>
+                    <td>
+                      <span
+                        className={inv.payment_status === 'paid' ? styles.pillSuccess : styles.pillDraft}
+                        style={{ textTransform: 'uppercase' }}
+                      >
+                        {inv.payment_status || 'issued'}
+                      </span>
+                    </td>
+                    <td className={styles.ledgerDateCell}>
+                      {new Date(inv.created_at).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
