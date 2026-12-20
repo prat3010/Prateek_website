@@ -275,6 +275,8 @@ CREATE TABLE IF NOT EXISTS client_scopes (
   handover_pack JSONB NOT NULL DEFAULT '{}'::jsonb,
   valid_until TIMESTAMPTZ,
   blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}'::jsonb,
+  discovery JSONB NOT NULL DEFAULT '{}'::jsonb,
+  parent_scope_id UUID NULL REFERENCES client_scopes(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -306,6 +308,10 @@ ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS service_registry JSONB NOT NU
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS handover_pack JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS valid_until TIMESTAMPTZ;
 ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}'::jsonb;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS discovery JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE client_scopes ADD COLUMN IF NOT EXISTS parent_scope_id UUID NULL REFERENCES client_scopes(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_client_scopes_parent_scope_id ON client_scopes (parent_scope_id) WHERE parent_scope_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_client_scopes_maint_sub ON client_scopes (maintenance_subscription_id);
 CREATE INDEX IF NOT EXISTS idx_client_scopes_maint_status ON client_scopes (maintenance_status);
@@ -979,13 +985,15 @@ CREATE TABLE IF NOT EXISTS intake_leads (
   notes_internal TEXT DEFAULT '',
   chat_session_id TEXT,
   chat_transcript JSONB DEFAULT '[]'::jsonb,
-  promo_code TEXT DEFAULT NULL
+  promo_code TEXT DEFAULT NULL,
+  discovery JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS ip_hash TEXT;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS chat_session_id TEXT;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS chat_transcript JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS promo_code TEXT DEFAULT NULL;
+ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS discovery JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE intake_leads ENABLE ROW LEVEL SECURITY;
 -- Direct public reads/writes are disabled; all interactions go through service-role API routes.
 

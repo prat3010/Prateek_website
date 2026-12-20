@@ -93,7 +93,7 @@ describe('Hero Edition Badge', () => {
     expect(stamp?.textContent).toContain('ARCHITECT EDITION');
   });
 
-  it('renders symmetrical Hero pill links: /rag/benchmarks in developer mode and /async in business mode', () => {
+  it('renders symmetrical Hero pill links: /rag/benchmarks in developer mode and /services#how-to-start in business mode', () => {
     vi.spyOn(ThemeContext, 'useTheme').mockReturnValue({
       theme: 'light',
       toggleTheme: vi.fn(),
@@ -131,7 +131,9 @@ describe('Hero Edition Badge', () => {
     rerender(<HeroClient taglines={dummyTaglines} />);
     const bizPill = container.querySelector('[data-audience-pill="business"]');
     expect(bizPill).not.toBeNull();
-    expect(bizPill?.getAttribute('href')).toBe('/async');
-    expect(bizPill?.textContent).toContain('See the process');
+    expect(bizPill?.getAttribute('href')).toBe('/services#how-to-start');
+    expect(bizPill?.textContent).toContain('How to start');
+    expect(bizPill?.textContent).toContain('optional call');
+    expect(bizPill?.textContent).not.toContain('no discovery calls');
   });
 });

@@ -1,4 +1,8 @@
-import type { ClientScope } from '@/lib/clientOrder';
+import {
+  isFdeDiagnosticScope,
+  slugifyDiscoverySystem,
+  type ClientScope,
+} from '@/lib/clientOrder';
 import { formatMoney, type Currency } from '@/lib/pricing';
 
 export type ChecklistCategory = 'financial' | 'design' | 'technical' | 'governance';
@@ -22,6 +26,54 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
   const fmt = (amt: number) => formatMoney(Math.round(amt), curr);
 
   const isThreePart = scope.payment_structure === '40/30/30';
+  const isCorporateGst =
+    scope.tax_invoicing_preference === 'corporate_gst' ||
+    scope.onboarding_checklist?.tax_invoicing_preference === 'corporate_gst';
+
+  // FDE Diagnostic branch: suppress website/brand/kickoff & 50/50 split items
+  if (isFdeDiagnosticScope(scope)) {
+    items.push({
+      id: 'diagnostic_fee',
+      title: `Pay 100% Upfront Problem Diagnosis Fee (${fmt(total)})`,
+      description:
+        'Billed only after free fit review. Non-refundable once diagnosis begins; 100% credited toward any pilot approved within 30 calendar days.',
+      category: 'financial',
+      isMandatory: true,
+      inputType: 'payment',
+      actionLabel: 'Pay Diagnosis Fee',
+    });
+
+    if (isCorporateGst) {
+      items.push({
+        id: 'gst_credentials',
+        title: 'Provide Corporate GSTIN & Billing Address',
+        description: '15-digit GSTIN number and registered legal address for GST-compliant invoicing.',
+        category: 'financial',
+        isMandatory: false,
+        inputType: 'text',
+        placeholder: 'e.g. 07AAAAA0000A1Z5...',
+      });
+    }
+
+    const systems = scope.discovery?.systems || [];
+    for (const sys of systems) {
+      if (sys.access_status === 'requested' || sys.access_status === 'blocked') {
+        const slug = slugifyDiscoverySystem(sys.name);
+        items.push({
+          id: `discovery_access_${slug}`,
+          title: `Grant ${sys.access_status === 'blocked' ? 'blocked' : 'read-only'} access to ${sys.name}`,
+          description: sys.notes
+            ? `${sys.notes} (Invite collaborator or share 1Password/Doppler link — never raw passwords.)`
+            : `Coordinate with ${sys.owner || 'the system owner'} for ${sys.integration || 'read-only'} access. Never paste raw passwords or API keys.`,
+          category: 'technical',
+          isMandatory: true,
+          inputType: 'checkbox',
+        });
+      }
+    }
+
+    return items;
+  }
 
   // 1. Financial Milestones
   if (isThreePart) {
@@ -102,7 +154,6 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
   );
 
   // Corporate GST Invoicing Preference Task
-  const isCorporateGst = scope.tax_invoicing_preference === 'corporate_gst' || scope.onboarding_checklist?.tax_invoicing_preference === 'corporate_gst';
   if (isCorporateGst) {
     items.push({
       id: 'gst_credentials',
@@ -282,7 +333,7 @@ export function generateOnboardingChecklist(scope: ClientScope): ChecklistItem[]
   return items;
 }
 
-const PAYMENT_ITEM_IDS = new Set(['deposit_upfront', 'milestone_beta', 'balance_final']);
+const PAYMENT_ITEM_IDS = new Set(['deposit_upfront', 'milestone_beta', 'balance_final', 'diagnostic_fee']);
 
 /**
  * Resolves completion of a non-payment checklist item, honoring legacy
@@ -333,6 +384,10 @@ export function calcOnboardingReadiness(scope: ClientScope): { total: number; co
   let completedCount = 0;
   list.forEach((item) => {
     // Financial milestones strictly derive from verified database scope flags
+    if (item.id === 'diagnostic_fee') {
+      if (scope.deposit_paid || scope.is_fully_paid || scope.balance_paid) completedCount++;
+      return;
+    }
     if (item.id === 'deposit_upfront') {
       if (scope.deposit_paid) completedCount++;
       return;

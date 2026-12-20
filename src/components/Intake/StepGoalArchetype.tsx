@@ -18,12 +18,11 @@ import {
   MessageSquare,
   Brain,
   Settings,
-  Sparkles,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import type { GoalArchetype, BaseEngineItem, FeatureItem, ResumeData } from '@/data/resume';
-import { formatMoney, formatPricePair, packageTotalForArchetype, type Currency } from '@/lib/pricing';
+import { formatPricePair, packageTotalForArchetype, type Currency } from '@/lib/pricing';
 import NumberFlow from '@number-flow/react';
 import type { ParseIntentResponse } from '@/lib/rag-client';
 import { AiScopingPromptBar } from './AiScopingPromptBar';
@@ -109,6 +108,7 @@ interface StepGoalArchetypeProps {
   currency: Currency;
   user: User | null;
   onGoalChange: (label: string) => void;
+  onSelectDiagnostic?: () => void;
   onScopeStartTypeChange: (type: 'greenfield' | 'legacy_rebuild') => void;
   onResetServiceType: () => void;
   onChangeField: (field: string, value: string) => void;
@@ -139,6 +139,7 @@ export function StepGoalArchetype({
   setSelectedGoalCategory,
   currency,
   onGoalChange,
+  onSelectDiagnostic,
   onScopeStartTypeChange,
   onResetServiceType,
   onChangeField,
@@ -155,9 +156,17 @@ export function StepGoalArchetype({
   const categoryTabRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const [showAllArchetypes, setShowAllArchetypes] = React.useState(false);
 
+  const baseGoals = React.useMemo(
+    () =>
+      onSelectDiagnostic
+        ? goals.filter((g) => g.id !== 'ai_strategy_consulting' && g.recommendedEngineId !== 'ai_strategy_audit')
+        : goals,
+    [goals, onSelectDiagnostic]
+  );
+
   const filteredGoals = (selectedGoalCategory === 'all'
-    ? goals
-    : goals.filter((g) => {
+    ? baseGoals
+    : baseGoals.filter((g) => {
         const cat = GOAL_CATEGORIES.find((c) => c.id === selectedGoalCategory);
         return cat?.ids.includes(g.id);
       })
@@ -230,67 +239,7 @@ export function StepGoalArchetype({
         )}
       </div>
 
-      {/* Paid Architecture Audit Option */}
-      {(() => {
-        const auditGoal = goals.find((g) => g.id === 'ai_strategy_consulting' || g.recommendedEngineId === 'ai_strategy_audit');
-        const auditEngine = engines.find((e) => e.id === (auditGoal?.recommendedEngineId || 'ai_strategy_audit'));
-        const auditLabel = auditGoal ? auditGoal.label : 'AI Strategy & Solutioning Audit';
-        const auditDisplayTitle = cleanArchetypeLabel(auditGoal ? auditGoal.label : 'AI Strategy & Architecture Audit');
-        const isAuditSelected =
-          cleanArchetypeLabel(formData.projectGoal) === cleanArchetypeLabel(auditLabel) ||
-          formData.projectGoal === 'ai_strategy_consulting';
-        const auditPriceINR = auditEngine?.priceINR ?? 20000;
-        const auditPriceUSD = auditEngine?.priceUSD ?? 300;
-        return (
-          <div className={styles.discoveryWedgeBox}>
-            <div className={styles.discoveryWedgeContent}>
-              <div className={styles.discoveryWedgeText}>
-                <div className={styles.discoveryWedgeTitleRow}>
-                  <span className={styles.discoveryWedgeBadge}>
-                    <Sparkles size={12} aria-hidden="true" />
-                    <span>NOT SURE YET? — Paid Architecture Audit</span>
-                  </span>
-                  <h3 className={styles.discoveryWedgeTitle}>
-                    <Brain size={15} className={styles.inlineIcon} aria-hidden="true" />
-                    <span>{auditDisplayTitle}</span>
-                  </h3>
-                </div>
-                <p className={styles.discoveryWedgeDescription}>
-                  Not ready for a full build? Share your workflow in writing and get an async 3-page custom build plan within 48 hours, with no obligation to build.
-                </p>
-              </div>
-              <div className={styles.discoveryWedgeActions}>
-                <div className={styles.discoveryWedgePrice}>
-                  <span className={styles.discoveryWedgePriceTag}>
-                    {formatMoney(currency === 'INR' ? auditPriceINR : auditPriceUSD, currency)}
-                  </span>
-                  <span className={styles.discoveryWedgeDuration}>/ Async 48h Plan</span>
-                </div>
-                <button
-                  type="button"
-                  aria-pressed={isAuditSelected}
-                  className={`${styles.discoveryWedgeBtn} ${
-                    isAuditSelected ? styles.discoveryWedgeBtnActive : ''
-                  }`}
-                  onClick={() => onGoalChange(auditLabel)}
-                >
-                  {isAuditSelected ? (
-                    <>
-                      <Check size={14} />
-                      <span>Selected</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap size={14} />
-                      <span>Start with a paid architecture audit</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Goal Selection (duplicate discoveryWedgeBox removed — diagnostic mode has its own front door) */}
 
       <div className={styles.field}>
         <label className={styles.label}>
@@ -306,7 +255,7 @@ export function StepGoalArchetype({
           {GOAL_CATEGORIES.map((cat, catIdx) => {
             const isSelected = selectedGoalCategory === cat.id;
             const count =
-              cat.id === 'all' ? goals.length : goals.filter((g) => cat.ids.includes(g.id)).length;
+              cat.id === 'all' ? baseGoals.length : baseGoals.filter((g) => cat.ids.includes(g.id)).length;
             return (
               <button
                 key={cat.id}

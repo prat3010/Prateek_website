@@ -331,6 +331,156 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
   const projectCategory = cleanPDFText(data?.projectCategory) || 'Multi-Page Web App Engine';
   const assetsStatus = cleanPDFText(data?.assetsStatus) || 'All Brand Assets Ready';
 
+  if (data?.discovery?.mode === 'fde') {
+    const d = data.discovery;
+    const clipPdfText = (value: string | undefined, maxChars: number): string => {
+      const cleaned = cleanPDFText(value);
+      if (cleaned.length <= maxChars) return cleaned;
+      return `${cleaned.slice(0, maxChars - 3).trimEnd()}...`;
+    };
+    const feeText = cleanPDFText(formatPricePair(totalINR, totalUSD, currency));
+    const shownSystems = d.systems.slice(0, 8);
+    const remainingSystems = Math.max(0, d.systems.length - shownSystems.length);
+    const shownMetrics = d.success_metrics.slice(0, 5);
+    const remainingMetrics = Math.max(0, d.success_metrics.length - shownMetrics.length);
+    const shownEvidenceLinks = (d.evidence_links || []).slice(0, 5).map((u) => clipPdfText(u, 90));
+    const fdeTerms = [
+      `1. Free Fit Review & Fee Terms: No charge until the 24-hour fit review confirms a good fit. Once the 48-hour diagnosis begins, the flat fee (${feeText}) is 100% upfront and non-refundable (you keep all findings even if we recommend "do not build").`,
+      '2. 30-Day Pilot Credit: 100% of the diagnostic fee is credited toward any fixed-scope pilot approved within 30 calendar days of diagnosis delivery.',
+      '3. Data Hygiene: Do not share raw passwords, API keys, or DB connection strings. Access is coordinated via collaborator invites or 1Password/Doppler links.',
+      '4. Clean Exit: If we recommend "do not build" or you pause after diagnosis, there is zero obligation to proceed to a pilot.',
+    ];
+    return (
+      <Document title={`${companyName.replace(/\s+/g, '_')}_Problem_Diagnosis_Brief`}>
+        {/* PAGE 1: PROBLEM BRIEF & FEE SUMMARY */}
+        <Page size="A4" style={styles.page}>
+          <PdfBrandHeader
+            theme={theme}
+            title="PRATEEQ.IN"
+            subtitle="PROBLEM-FIRST DIAGNOSIS // DIAGNOSE -> PILOT -> EXPAND"
+          />
+          <View style={styles.docHeader}>
+            <Text style={styles.docTitle}>48-HOUR PROBLEM DIAGNOSIS BRIEF</Text>
+            <Text style={styles.docMeta}>Prateeq Sharma | Problem-First Engineering | REF: PRTQ-DIAG-2026</Text>
+          </View>
+          <View style={styles.metadataCard}>
+            <View style={styles.metaCol}>
+              <Text style={styles.metaLabel}>DATE</Text>
+              <Text style={styles.metaVal}>{new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+            </View>
+            <View style={styles.metaCol}>
+              <Text style={styles.metaLabel}>CLIENT / TEAM</Text>
+              <Text style={styles.metaVal}>{companyName}</Text>
+            </View>
+            <View style={styles.metaCol}>
+              <Text style={styles.metaLabel}>CONTACT EMAIL</Text>
+              <Text style={styles.metaVal}>{cleanPDFText(data?.contactEmail) || '___________________________'}</Text>
+            </View>
+            <View style={styles.metaCol}>
+              <Text style={styles.metaLabel}>PHASE / STATUS</Text>
+              <Text style={styles.metaVal}>{cleanPDFText(`${d.phase} / ${d.status}`)}</Text>
+            </View>
+          </View>
+          <Text style={styles.sectionHeader}>1. SUBMITTED SYMPTOM BRIEF</Text>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>What is stuck:</Text>
+            <Text style={styles.fieldVal}>{clipPdfText(d.problem_statement, 650) || 'Pending intake'}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>Current workflow:</Text>
+            <Text style={styles.fieldVal}>{clipPdfText(d.current_workflow, 800) || 'Pending intake'}</Text>
+          </View>
+          {d.desired_outcome ? (
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>Desired outcome:</Text>
+              <Text style={styles.fieldVal}>{clipPdfText(d.desired_outcome, 300)}</Text>
+            </View>
+          ) : null}
+          {shownEvidenceLinks.length ? (
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>Evidence links:</Text>
+              <Text style={styles.fieldVal}>{clipPdfText(shownEvidenceLinks.join(' | '), 260)}</Text>
+            </View>
+          ) : null}
+          <Text style={styles.sectionHeader}>2. FLAT DIAGNOSTIC FEE SUMMARY</Text>
+          <View style={styles.table}>
+            <View style={styles.tableTotalRow} wrap={false}>
+              <View style={styles.colModule}>
+                <Text style={styles.totalTitle}>48-HOUR PROBLEM DIAGNOSIS (100% UPFRONT AFTER FIT REVIEW)</Text>
+                <Text style={styles.moduleDesc}>Credited 100% toward any pilot scope approved within 30 calendar days.</Text>
+              </View>
+              <View style={styles.colPrice}>
+                <Text style={styles.totalVal}>{feeText}</Text>
+              </View>
+            </View>
+          </View>
+          <PdfFooter theme={theme} leftText="CONFIDENTIAL PROBLEM DIAGNOSIS BRIEF // GENERATED BY PRATEEQ.IN" />
+        </Page>
+
+        {/* PAGE 2: DIAGNOSIS, SYSTEMS & METRICS */}
+        <Page size="A4" style={styles.page}>
+          <View style={styles.docHeader}>
+            <Text style={styles.docTitle}>DIAGNOSIS FINDINGS, SYSTEMS &amp; PILOT RECOMMENDATION</Text>
+            <Text style={styles.docMeta}>Prateeq Sharma | Problem-First Engineering | Section 3 &amp; 4</Text>
+          </View>
+          <Text style={styles.sectionHeader}>3. DIAGNOSIS &amp; ROOT CAUSE</Text>
+          <Text style={styles.paragraph}>{clipPdfText(d.diagnosis_summary, 900) || 'Pending 48-hour diagnosis review.'}</Text>
+          {d.root_cause ? (
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>Root cause:</Text>
+              <Text style={styles.fieldVal}>{clipPdfText(d.root_cause, 450)}</Text>
+            </View>
+          ) : null}
+          <Text style={styles.sectionHeader}>4. SYSTEMS, METRICS &amp; PILOT RECOMMENDATION</Text>
+          {shownSystems.length > 0 ? shownSystems.map((sys, idx) => (
+            <Text key={idx} style={styles.termItem}>{clipPdfText(`- ${sys.name} (${sys.kind}) | ${sys.access_status} | ${sys.integration}`, 140)}</Text>
+          )) : <Text style={styles.paragraph}>Systems and access requirements are mapped during diagnosis.</Text>}
+          {remainingSystems > 0 ? (
+            <Text style={styles.termItem}>{`+ ${remainingSystems} more system(s) in the client workspace / Markdown export.`}</Text>
+          ) : null}
+          {shownMetrics.length > 0 ? shownMetrics.map((m, idx) => (
+            <Text key={idx} style={styles.termItem}>{clipPdfText(`Metric: ${m.metric} (${m.baseline} -> ${m.target})`, 140)}</Text>
+          )) : null}
+          {remainingMetrics > 0 ? (
+            <Text style={styles.termItem}>{`+ ${remainingMetrics} more metric(s) in the client workspace / Markdown export.`}</Text>
+          ) : null}
+          {d.pilot_recommendation ? (
+            <View style={styles.valueBlurb}>
+              <Text style={styles.valueBlurbText}>{clipPdfText(`[${d.pilot_recommendation.decision}] ${d.pilot_recommendation.summary}`, 500)}</Text>
+            </View>
+          ) : null}
+          <PdfFooter theme={theme} leftText="CONFIDENTIAL PROBLEM DIAGNOSIS BRIEF // GENERATED BY PRATEEQ.IN" />
+        </Page>
+
+        {/* PAGE 3: TERMS & SIGN-OFF */}
+        <Page size="A4" style={styles.page}>
+          <View style={styles.docHeader}>
+            <Text style={styles.docTitle}>DIAGNOSTIC ENGAGEMENT TERMS &amp; SIGN-OFF</Text>
+            <Text style={styles.docMeta}>Prateeq Sharma | Problem-First Engineering | Section 5 &amp; 6</Text>
+          </View>
+          <Text style={styles.sectionHeader}>5. DIAGNOSTIC TERMS</Text>
+          {fdeTerms.map((term, idx) => (
+            <Text key={idx} style={styles.termItem}>{cleanPDFText(term)}</Text>
+          ))}
+          <Text style={styles.sectionHeader}>6. ACKNOWLEDGEMENT</Text>
+          <View style={styles.sigContainer}>
+            <View style={styles.sigBox}>
+              <Text style={styles.sigTitle}>CLIENT</Text>
+              <Text style={styles.sigText}>NAME: {companyName}</Text>
+              <Text style={styles.sigText}>DATE: _______________</Text>
+            </View>
+            <View style={styles.sigBox}>
+              <Text style={styles.sigTitle}>PRINCIPAL ENGINEER</Text>
+              <Text style={styles.sigText}>NAME: Prateeq Sharma</Text>
+              <Text style={styles.sigText}>DATE: {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+            </View>
+          </View>
+          <PdfFooter theme={theme} leftText="CONFIDENTIAL PROBLEM DIAGNOSIS BRIEF // GENERATED BY PRATEEQ.IN" />
+        </Page>
+      </Document>
+    );
+  }
+
   return (
     <Document title={`${companyName.replace(/\s+/g, '_')}_Itemized_Scoping_Proposal`}>
       {/* ================= PAGE 1 ================= */}

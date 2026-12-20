@@ -60,9 +60,9 @@ const SECONDARY_TEXTS: ScramblerProps['texts'] = {
 
 const HERO_PILL_CONFIG = {
   business: {
-    href: '/async',
-    label: 'Async-first: written scope, no discovery calls',
-    action: 'See the process',
+    href: '/services#how-to-start',
+    label: 'Two tracks: fast fixed-scope builds (async) or problem-first diagnosis (optional call)',
+    action: 'How to start',
   },
   developer: {
     href: '/rag/benchmarks',

@@ -111,6 +111,7 @@ const parsePendingScopeFromStorageOrUrl = (catalog?: PricingCatalog): ClientScop
         deposit_paid: false,
         beta_paid: false,
         metadata,
+        ...(parsed.discovery && typeof parsed.discovery === 'object' ? { discovery: parsed.discovery } : {}),
         created_at: new Date().toISOString(),
       };
     } catch (e) {
@@ -231,6 +232,7 @@ export function useDashboardScopes({
             retrieverTenantId: updatedScope.retriever_tenant_id,
             metadata: updatedScope.metadata || {},
             inspirationLinks: updatedScope.inspiration_links,
+            ...(updatedScope.discovery ? { discovery: updatedScope.discovery } : {}),
           }),
         });
         if (res.status === 401) {
@@ -263,6 +265,10 @@ export function useDashboardScopes({
                         'pricing_snapshot' in data.scope ? data.scope.pricing_snapshot : s.pricing_snapshot,
                       catalog_version:
                         'catalog_version' in data.scope ? data.scope.catalog_version : s.catalog_version,
+                      discovery:
+                        'discovery' in data.scope && data.scope.discovery ? data.scope.discovery : s.discovery,
+                      parent_scope_id:
+                        'parent_scope_id' in data.scope ? data.scope.parent_scope_id : s.parent_scope_id,
                     }
                   : s
               )

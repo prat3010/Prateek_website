@@ -14,7 +14,7 @@ import styles from './services.module.css';
 export const metadata: Metadata = {
   title: 'AI Engineering, Custom RAG & Next.js SaaS Services | Prateeq Sharma',
   description:
-    'Hire a Forward Deployed AI Engineer for fixed-scope Next.js SaaS MVPs, private pgvector RAG knowledge systems, Voice AI bots, and 2–7 day technical sprints with transparent INR & USD pricing.',
+    'Working software built around the business problem — start with a 48-hour Problem Diagnosis when scope is unclear, or choose fixed-scope Next.js SaaS MVPs, private pgvector RAG systems, and 2–7 day technical sprints with transparent INR & USD pricing.',
   keywords: [
     'Hire AI Engineer',
     'Custom RAG Development Services',
@@ -73,8 +73,12 @@ function buildFaqItems(catalog: PricingCatalog) {
       a: 'Consolidating vectors alongside relational business data in PostgreSQL + pgvector enables strict database-level Row-Level Security (RLS) multi-tenancy, zero extra vector DB SaaS fees, local $0 embeddings via Ollama, and hybrid HNSW + BM25 retrieval.',
     },
     {
+      q: 'How is a Problem Diagnosis different from a fixed-scope build?',
+      a: `Fixed-scope builds are for clear specs — pick modules in the Scoping Lab and ship 100% async. If the problem is messy or the spec isn't clear yet, start with a 48-Hour Problem Diagnosis (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'flat fee'}). Fit review is free within 24 hours (zero charge if we don't proceed). Once diagnosis begins, the fee is non-refundable — you keep the root-cause findings, systems map, and options even if we recommend "don't build" — and 100% credited toward any pilot scope approved within 30 calendar days.`,
+    },
+    {
       q: 'Can I start with a small sprint or audit before committing to a full SaaS build?',
-      a: `Yes. You can start an async 48-hour AI Strategy & Architecture Audit (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'fixed-scope'}) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.`,
+      a: `Yes. You can start with a 48-Hour Problem Diagnosis (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'fixed-scope'}) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.`,
     },
   ];
 }
@@ -177,9 +181,9 @@ export default async function ServicesPage() {
             Fixed-Scope AI, RAG &amp; Next.js Engineering Services
           </h1>
           <p className={styles.subtitle}>
-            Ship production SaaS MVPs, hallucination-resistant pgvector RAG knowledge systems, and
-            high-converting web platforms directly with a Forward Deployed Engineer — zero agency
-            retainers, transparent pricing, and 100% IP ownership.
+            Working software built around the business problem — whether that&apos;s a transparent
+            fixed-scope build delivered 100% async, or a problem-first 48-hour diagnosis and pilot
+            when the scope isn&apos;t clear yet. Zero agency retainers, 100% IP ownership.
           </p>
 
           <div className={styles.heroActions}>
@@ -201,10 +205,81 @@ export default async function ServicesPage() {
           </div>
         </header>
 
+        {/* 0. How to Start: Two Certainty Tracks */}
+        <section
+          id="how-to-start"
+          className={styles.section}
+          aria-labelledby="how-to-start-heading"
+        >
+          <div className={styles.sectionHeader}>
+            <div className={styles.sectionEyebrow}>00 // How to Start</div>
+            <h2 id="how-to-start-heading" className={styles.sectionTitle}>
+              Two Ways to Start — Pick Based on Clarity
+            </h2>
+            <p className={styles.sectionLead}>
+              Already know the deliverable? Use the self-serve fixed-scope track. Still unpacking an
+              operational bottleneck? Start with the problem-first diagnosis.
+            </p>
+          </div>
+
+          <div className={styles.cardGrid}>
+            <article className={styles.card}>
+              <div className={styles.cardTop}>
+                <div className={styles.tierRow}>
+                  <span className={styles.tierBadge}>Diagnose → Pilot → Expand</span>
+                  <span className={styles.priceTag}>
+                    Pilot: Quoted after diagnosis
+                  </span>
+                </div>
+                <h3 className={styles.cardTitle}>Start with the Problem (48-Hour Diagnosis)</h3>
+                <p className={styles.cardDesc}>
+                  For messy workflows and unclear specs — internally our forward-deployed
+                  engineering track. Async-first intake with an optional 15–20 min unpacking call.
+                  Common problems we solve:
+                </p>
+                <ul className={styles.techSpecs} style={{ margin: '0.75rem 0 0', paddingLeft: '1.1rem', lineHeight: 1.55 }}>
+                  <li>Document &amp; back-office automation (PDFs, invoices, contracts → CRM/ERP/Sheets)</li>
+                  <li>Private, zero-leak internal AI over your SOPs &amp; docs (with citations)</li>
+                  <li>AI rescue, cost-cutting &amp; security hardening (hallucination fixes, lower LLM bills, RLS audits)</li>
+                  <li>Custom internal ops tools &amp; &ldquo;Excel-killer&rdquo; client/admin portals</li>
+                  <li>Missed-call / WhatsApp lead follow-up &amp; booking automation</li>
+                </ul>
+                <p className={styles.cardDesc} style={{ marginTop: '0.75rem', fontSize: '0.82rem' }}>
+                  Typical single-workflow pilots are scoped as fixed 2–4 week builds using the same
+                  transparent rates below, minus your credited diagnostic fee (approved within 30 days).
+                </p>
+              </div>
+              <Link href="/scoping?mode=diagnostic" className={styles.cardLink}>
+                <span>Start 48-Hour Problem Diagnosis</span>
+                <ArrowRight size={14} />
+              </Link>
+            </article>
+
+            <article className={styles.card}>
+              <div className={styles.cardTop}>
+                <div className={styles.tierRow}>
+                  <span className={styles.tierBadge}>Productized Fixed-Scope Tracks</span>
+                  <span className={styles.priceTag}>100% Async • No Calls Required</span>
+                </div>
+                <h3 className={styles.cardTitle}>Already Know What You Want Built?</h3>
+                <p className={styles.cardDesc}>
+                  Pick a Full Project Build (websites, apps, SaaS MVPs) or a 2–7 day Quick Sprint.
+                  Get instant INR/USD pricing, a downloadable PDF brief, and written milestone
+                  delivery through your private Client Dashboard.
+                </p>
+              </div>
+              <Link href="/scoping" className={styles.cardLink}>
+                <span>Configure Fixed-Scope Quote</span>
+                <ArrowRight size={14} />
+              </Link>
+            </article>
+          </div>
+        </section>
+
         {/* 1. Core Architecture Engines */}
         <section className={styles.section} aria-labelledby="core-engines-heading">
           <div className={styles.sectionHeader}>
-            <div className={styles.sectionEyebrow}>01 // Core Build Foundations</div>
+            <div className={styles.sectionEyebrow}>01 // Productized Fixed-Scope Tracks</div>
             <h2 id="core-engines-heading" className={styles.sectionTitle}>
               Base Architecture Engines
             </h2>

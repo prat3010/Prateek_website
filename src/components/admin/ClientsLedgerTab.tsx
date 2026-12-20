@@ -11,6 +11,7 @@ import {
   FolderKanban,
 } from 'lucide-react';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
+import { DiscoveryAdminEditor } from '@/components/admin/DiscoveryAdminEditor';
 import styles from '@/app/admin/admin.module.css';
 
 import {
@@ -20,9 +21,9 @@ import {
 } from '@/lib/ownershipEditor';
 
 import type { AdminInvoiceRecord, ClientRecord } from '@/app/admin/page';
-import type { QaRevisionEntity } from '@/lib/clientOrder';
+import { FDE_PHASE_LABELS, type QaRevisionEntity } from '@/lib/clientOrder';
 
-type ClientFilter = 'all' | 'pending_deposit' | 'active_delivery' | 'live' | 'has_co';
+type ClientFilter = 'all' | 'fde' | 'pending_deposit' | 'active_delivery' | 'live' | 'has_co';
 
 const STAGE_LABEL_MAP: Record<string, string> = {
   architecture: 'Phase 1 · Architecture',
@@ -66,12 +67,14 @@ export function ClientsLedgerTab(props: any) {
     actionLoadingCoId,
     handleChangeOrderAction,
     getAccessToken,
+    setActionMessage,
     onOpenMessages,
   } = props;
 
   const filteredClients = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return (clients as ClientRecord[]).filter((c) => {
+      if (activeFilter === 'fde' && c.discovery?.mode !== 'fde') return false;
       if (activeFilter === 'pending_deposit' && c.deposit_paid) return false;
       if (
         activeFilter === 'active_delivery' &&
@@ -137,6 +140,7 @@ export function ClientsLedgerTab(props: any) {
             {(
               [
                 { id: 'all', label: `All (${clients.length})` },
+                { id: 'fde', label: 'FDE' },
                 { id: 'pending_deposit', label: 'Pending Deposit' },
                 { id: 'active_delivery', label: 'In Delivery' },
                 { id: 'live', label: 'Live' },
@@ -241,6 +245,11 @@ export function ClientsLedgerTab(props: any) {
                       <h3 className={styles.leadName}>
                         #{c.scope_code} — {c.company_name || 'Client Project'}
                       </h3>
+                      {c.discovery?.mode === 'fde' && (
+                        <span className={styles.pillInfo}>
+                          FDE · {FDE_PHASE_LABELS[c.discovery.phase]}
+                        </span>
+                      )}
                       {hasUnsavedEdits && <span className={styles.unsavedPill}>Unsaved Edits</span>}
                     </div>
                     <p className={styles.leadMeta}>
@@ -1108,6 +1117,16 @@ export function ClientsLedgerTab(props: any) {
                     )}
                   </div>
                 </div>
+
+                {getAccessToken && (
+                  <DiscoveryAdminEditor
+                    key={`${c.scope_code}:${c.discovery?.updated_at || ''}:${c.discovery?.pilot_scope_code || ''}`}
+                    scope={c}
+                    getAccessToken={getAccessToken}
+                    onSaved={fetchClientScopes}
+                    onStatusMessage={(msg) => setActionMessage?.(msg)}
+                  />
+                )}
 
                 <div className={styles.clientCardFooter}>
                   <span className={styles.ownershipHint}>

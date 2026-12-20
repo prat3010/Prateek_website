@@ -39,7 +39,7 @@ import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
 import { PromoCodesTab } from '@/components/admin/PromoCodesTab';
 import { stripEmojis } from '@/lib/text';
-import type { HandoverPack, QaRevisionEntity } from '@/lib/clientOrder';
+import type { DiscoveryBrief, HandoverPack, QaRevisionEntity } from '@/lib/clientOrder';
 import {
   buildOwnershipSavePayload,
   type OwnershipEditState,
@@ -66,6 +66,7 @@ export interface IntakeLeadRecord {
   chat_session_id?: string;
   chat_transcript?: Array<{ role: string; content: string; timestamp?: string }>;
   promo_code?: string | null;
+  discovery?: DiscoveryBrief;
   created_at: string;
   visitor_country?: string;
   model_used?: string;
@@ -125,6 +126,8 @@ export interface ClientRecord {
   sow_hash?: string | null;
   file_count?: number;
   blocker_status?: Record<string, unknown>;
+  discovery?: DiscoveryBrief;
+  parent_scope_id?: string | null;
   deliverables?: {
     staging_url?: string;
     production_url?: string;
@@ -478,6 +481,49 @@ export default function AdminControlCenter() {
       setActionMessage({ text: 'Network error updating client scope.', isError: true });
     } finally {
       setSavingScopeCode(null);
+    }
+  };
+
+  const handleConvertLeadToScope = async (lead: IntakeLeadRecord) => {
+    const email = (lead.contact_email || '').trim().toLowerCase();
+    if (!email || !email.includes('@') || email.endsWith('@unauthenticated.client')) {
+      setActionMessage({ text: 'Lead needs a real contact email before converting to a client scope.', isError: true });
+      return;
+    }
+    try {
+      const token = await getAccessToken();
+      const isFdeLead = lead.discovery?.mode === 'fde';
+      const targetScopeCode = lead.scope_code?.trim() || `SCOPE-${Math.floor(10000 + Math.random() * 90000)}`;
+      const res = await fetch('/api/client/save-scope', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          scopeCode: targetScopeCode,
+          targetClientEmail: email,
+          companyName: lead.company_name || (isFdeLead ? 'Problem Diagnosis Brief' : 'My Custom Project'),
+          contactPhone: lead.contact_phone || '',
+          baseEngineTitle:
+            lead.base_engine_title || (isFdeLead ? '48-Hour Problem Diagnosis' : 'Full-Stack Web Engine'),
+          selectedFeatures: Array.isArray(lead.selected_features) ? lead.selected_features : [],
+          totalCostINR: Number(lead.total_cost_inr) || (isFdeLead ? 20000 : 0),
+          totalCostUSD: Number(lead.total_cost_usd) || (isFdeLead ? 300 : 0),
+          timeline: lead.timeline || (isFdeLead ? '48 hours after fit review' : 'Standard Turnaround'),
+          sourceLeadId: lead.id,
+          ...(isFdeLead ? { discovery: { ...lead.discovery, phase: 'diagnosis', status: 'intake' } } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionMessage({ text: json.error || 'Failed to convert lead to scope.', isError: true });
+        return;
+      }
+      setActionMessage({ text: `Converted lead ${lead.company_name || email} into Scope #${targetScopeCode}.` });
+      await Promise.all([fetchIntakeLeads(), fetchClientScopes()]);
+    } catch {
+      setActionMessage({ text: 'Network error converting lead to scope.', isError: true });
     }
   };
 
@@ -1315,6 +1361,7 @@ export default function AdminControlCenter() {
                 actionLoadingCoId,
                 handleChangeOrderAction,
                 getAccessToken,
+                setActionMessage,
                 onOpenMessages: (scopeCode: string) => {
                   setMessageScopeFocus(scopeCode);
                   setActiveTab('messages');
@@ -1490,7 +1537,7 @@ export default function AdminControlCenter() {
         {/* Tab 4: Scoping Leads & Copilot Chats */}
         {activeTab === 'leads' && (
           <div id="admin-panel-leads" role="tabpanel" aria-labelledby="admin-tab-leads">
-            <IntakeLeadsTab {...{ fetchIntakeLeads, loadingIntakeLeads, intakeLeads, scopingTraces, setSelectedLeadForDrawer, setLeadPitchDraft }} />
+            <IntakeLeadsTab {...{ fetchIntakeLeads, loadingIntakeLeads, intakeLeads, scopingTraces, setSelectedLeadForDrawer, setLeadPitchDraft, handleConvertLeadToScope }} />
           </div>
         )}
         </SectionErrorBoundary>

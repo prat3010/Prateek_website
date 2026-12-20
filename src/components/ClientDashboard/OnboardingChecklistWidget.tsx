@@ -62,7 +62,7 @@ export function OnboardingChecklistWidget({
   });
 
   const handleToggleItem = async (itemId: string, value: boolean | string) => {
-    if (['deposit_upfront', 'milestone_beta', 'balance_final'].includes(itemId)) {
+    if (['deposit_upfront', 'milestone_beta', 'balance_final', 'diagnostic_fee'].includes(itemId)) {
       toast.info('Milestone payments cannot be manually checked. They are automatically verified via payment capture.');
       return;
     }
@@ -296,10 +296,12 @@ export function OnboardingChecklistWidget({
           </div>
         ) : (
         filteredItems.map((item) => {
-          const isFinancialPayment = ['deposit_upfront', 'milestone_beta', 'balance_final'].includes(item.id);
+          const isFinancialPayment = ['deposit_upfront', 'milestone_beta', 'balance_final', 'diagnostic_fee'].includes(item.id);
           let isDone = isChecklistItemCompleted(item.id, checklistState);
 
-          if (item.id === 'deposit_upfront') {
+          if (item.id === 'diagnostic_fee') {
+            isDone = Boolean(currentScope.deposit_paid || currentScope.is_fully_paid || currentScope.balance_paid);
+          } else if (item.id === 'deposit_upfront') {
             isDone = Boolean(currentScope.deposit_paid);
           } else if (item.id === 'balance_final') {
             isDone = Boolean(currentScope.balance_paid);

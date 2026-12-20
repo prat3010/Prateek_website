@@ -1668,6 +1668,7 @@ export default function ClientDashboardPage() {
                 onPayInvoice={handlePayInvoice}
                 payingInvoiceId={payingInvoiceId}
                 onNavigateTab={(tab) => setActiveTab(tab)}
+                onUpdateScope={updateScope}
                 onOpenCollaborators={(s) => setCollaboratorsScope(s)}
                 onRequestQuoteRefresh={(s) => void handleRequestQuoteRefresh(s)}
                 refreshingScopeCode={refreshingQuoteScopeCode}

@@ -946,4 +946,164 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
       vi.unstubAllGlobals();
     }
   });
+
+  it('bills 100% upfront for FDE diagnostic scopes and rejects beta/balance milestones', async () => {
+    const prevEngine = mocks.mockScopeRow.base_engine;
+    const prevInr = mocks.mockScopeRow.total_cost_inr;
+    const prevUsd = mocks.mockScopeRow.total_cost_usd;
+    const prevFeatures = mocks.mockScopeRow.features;
+    const prevDepositPaid = mocks.mockScopeRow.deposit_paid;
+    const prevDiscovery = (mocks.mockScopeRow as Record<string, unknown>).discovery;
+
+    mocks.mockScopeRow.base_engine = '48-Hour Problem Diagnosis';
+    mocks.mockScopeRow.total_cost_inr = 20000;
+    mocks.mockScopeRow.total_cost_usd = 300;
+    mocks.mockScopeRow.features = [];
+    mocks.mockScopeRow.deposit_paid = false;
+    (mocks.mockScopeRow as Record<string, unknown>).discovery = {
+      mode: 'fde',
+      phase: 'diagnosis',
+      status: 'intake',
+      problem_statement: 'Manual quoting slows sales deals down significantly.',
+      current_workflow: 'Copy-pasting requirements from email to spreadsheets.',
+      systems: [],
+      stakeholders: [],
+      success_metrics: [],
+      unknowns: [],
+      assumptions: [],
+      out_of_scope: [],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 'order_fde_100', amount: 2000000, currency: 'INR' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
+    process.env.RAZORPAY_KEY_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
+
+    try {
+      const betaReq = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001', milestoneType: 'balance' }),
+      });
+      const betaRes = await createOrderPOST(betaReq);
+      expect(betaRes.status).toBe(400);
+
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.amount).toBe(2000000);
+      const rzpCallBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+      expect(rzpCallBody.amount).toBe(2000000);
+      expect(rzpCallBody.notes.original_amount).toBe(20000);
+      const invoiceWrite = [
+        ...(mocks.insertFn.mock.calls as Array<[Record<string, unknown>]>),
+        ...(mocks.updateFn.mock.calls as Array<[Record<string, unknown>]>),
+      ]
+        .map((c) => c[0])
+        .find((row) => typeof row.milestone_name === 'string' && row.milestone_name.includes('Problem Diagnosis'));
+      expect(String(invoiceWrite?.milestone_name || '')).toContain('100%');
+    } finally {
+      mocks.mockScopeRow.base_engine = prevEngine;
+      mocks.mockScopeRow.total_cost_inr = prevInr;
+      mocks.mockScopeRow.total_cost_usd = prevUsd;
+      mocks.mockScopeRow.features = prevFeatures;
+      mocks.mockScopeRow.deposit_paid = prevDepositPaid;
+      if (prevDiscovery === undefined) {
+        delete (mocks.mockScopeRow as Record<string, unknown>).discovery;
+      } else {
+        (mocks.mockScopeRow as Record<string, unknown>).discovery = prevDiscovery;
+      }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('charges credited stored total (not catalog price) for unsigned/unpaid linked pilot scopes with parent_scope_id', async () => {
+    const prevEngine = mocks.mockScopeRow.base_engine;
+    const prevInr = mocks.mockScopeRow.total_cost_inr;
+    const prevUsd = mocks.mockScopeRow.total_cost_usd;
+    const prevFeatures = mocks.mockScopeRow.features;
+    const prevDepositPaid = mocks.mockScopeRow.deposit_paid;
+    const prevSignedAt = mocks.mockScopeRow.signed_at;
+    const prevSowHash = (mocks.mockScopeRow as Record<string, unknown>).sow_hash;
+    const prevPaymentStructure = mocks.mockScopeRow.payment_structure;
+    const prevParentScopeId = (mocks.mockScopeRow as Record<string, unknown>).parent_scope_id;
+    const prevDiscovery = (mocks.mockScopeRow as Record<string, unknown>).discovery;
+
+    mocks.mockScopeRow.base_engine = 'Full-Stack SaaS MVP Core Engine';
+    mocks.mockScopeRow.total_cost_inr = 155000;
+    mocks.mockScopeRow.total_cost_usd = 2100;
+    mocks.mockScopeRow.features = [];
+    mocks.mockScopeRow.deposit_paid = false;
+    mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.payment_structure = '50/50';
+    (mocks.mockScopeRow as Record<string, unknown>).sow_hash = null;
+    (mocks.mockScopeRow as Record<string, unknown>).parent_scope_id = 'parent-audit-uuid';
+    (mocks.mockScopeRow as Record<string, unknown>).discovery = {
+      mode: 'fde',
+      phase: 'pilot',
+      status: 'confirmed',
+      problem_statement: 'Manual quoting slows sales deals down significantly.',
+      current_workflow: 'Copy-pasting requirements from email to spreadsheets.',
+      systems: [],
+      stakeholders: [],
+      success_metrics: [{ metric: 'Turnaround', baseline: '2d', target: '<2h' }],
+      unknowns: [],
+      assumptions: [],
+      out_of_scope: [],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 'order_pilot_credited', amount: 7750000, currency: 'INR' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
+    process.env.RAZORPAY_KEY_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+      const rzpCallBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+      // 50% of credited 155,000 INR = 77,500 INR = 7,750,000 paise (NOT 8,750,000 from catalog 175,000)
+      expect(rzpCallBody.amount).toBe(7750000);
+      expect(rzpCallBody.notes.original_amount).toBe(77500);
+    } finally {
+      mocks.mockScopeRow.base_engine = prevEngine;
+      mocks.mockScopeRow.total_cost_inr = prevInr;
+      mocks.mockScopeRow.total_cost_usd = prevUsd;
+      mocks.mockScopeRow.features = prevFeatures;
+      mocks.mockScopeRow.deposit_paid = prevDepositPaid;
+      mocks.mockScopeRow.signed_at = prevSignedAt;
+      mocks.mockScopeRow.payment_structure = prevPaymentStructure;
+      if (prevSowHash === undefined) {
+        delete (mocks.mockScopeRow as Record<string, unknown>).sow_hash;
+      } else {
+        (mocks.mockScopeRow as Record<string, unknown>).sow_hash = prevSowHash;
+      }
+      if (prevParentScopeId === undefined) {
+        delete (mocks.mockScopeRow as Record<string, unknown>).parent_scope_id;
+      } else {
+        (mocks.mockScopeRow as Record<string, unknown>).parent_scope_id = prevParentScopeId;
+      }
+      if (prevDiscovery === undefined) {
+        delete (mocks.mockScopeRow as Record<string, unknown>).discovery;
+      } else {
+        (mocks.mockScopeRow as Record<string, unknown>).discovery = prevDiscovery;
+      }
+      vi.unstubAllGlobals();
+    }
+  });
 });

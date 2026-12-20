@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { calculateInvoiceTotals, SELLER_CONFIG } from '@/lib/invoicing';
-import { createRazorpayOrderSchema, isQuoteExpired, isScopeCommerciallyLocked } from '@/lib/clientOrder';
+import {
+  createRazorpayOrderSchema,
+  isFdeDiagnosticScope,
+  isQuoteExpired,
+  isScopeCommerciallyLocked,
+  normalizeDiscovery,
+} from '@/lib/clientOrder';
 import {
   buildPricingSnapshot,
   calculateMilestoneBreakdown,
@@ -192,6 +198,8 @@ export async function POST(req: Request) {
       beta_paid?: boolean;
       balance_paid?: boolean;
       is_fully_paid?: boolean;
+      parent_scope_id?: string | null;
+      discovery?: unknown;
     } | null = null;
 
     try {
@@ -368,12 +376,15 @@ export async function POST(req: Request) {
     let verifiedInr: number;
     let verifiedUsd: number;
 
-    if (isLockedScope && hasStoredTotal) {
+    const isLinkedPilotScope = Boolean(scope.parent_scope_id);
+
+    if ((isLockedScope || isLinkedPilotScope) && hasStoredTotal) {
       verifiedInr = Number(scope.total_cost_inr || 0);
       verifiedUsd = Number(scope.total_cost_usd || 0);
 
       // Non-blocking drift telemetry if live catalog prices diverged after contract sign-off
       if (
+        isLockedScope &&
         canonical.matched &&
         (canonical.totalINR !== verifiedInr || canonical.totalUSD !== verifiedUsd)
       ) {
@@ -407,6 +418,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid scope cost amount.' }, { status: 400 });
     }
 
+    const isDiagnosticScope = isFdeDiagnosticScope({
+      base_engine: scope.base_engine,
+      discovery: normalizeDiscovery(scope.discovery),
+    });
+
+    if (isDiagnosticScope && (isBetaPayment || isBalancePayment)) {
+      return NextResponse.json(
+        { error: 'Diagnostic scopes use a single 100% upfront fee — no separate beta or balance milestone applies.' },
+        { status: 400 }
+      );
+    }
+
     const isThreePart = targetPaymentStructure === '40/30/30';
     const breakdown = calculateMilestoneBreakdown(
       verifiedInr,
@@ -420,7 +443,12 @@ export async function POST(req: Request) {
     let itemDescription: string;
     let depositAmount: number;
 
-    if (isBetaPayment) {
+    if (isDiagnosticScope) {
+      depositAmount = isUSD ? verifiedUsd : verifiedInr;
+      percentageText = '100%';
+      milestoneName = '100% Upfront Problem Diagnosis Fee';
+      itemDescription = `100% upfront 48-hour problem diagnosis fee (credited toward pilot within 30 days) for scope ${scopeCode}`;
+    } else if (isBetaPayment) {
       depositAmount = breakdown.beta;
       percentageText = '30%';
       milestoneName = '30% Staging Beta Milestone';
@@ -604,11 +632,13 @@ export async function POST(req: Request) {
       place_of_supply: hasSellerGstin ? 'Delhi' : undefined,
       line_items: [
         {
-          name: isBetaPayment
-            ? `Beta Staging Milestone (30%) — ${scope.company_name || scopeCode}`
-            : isBalancePayment
-              ? `Final Balance (${percentageText}) — ${scope.company_name || scopeCode}`
-              : `Scope Deposit (${percentageText}) — ${scope.company_name || scopeCode}`,
+          name: isDiagnosticScope
+            ? `Problem Diagnosis Fee (100%) — ${scope.company_name || scopeCode}`
+            : isBetaPayment
+              ? `Beta Staging Milestone (30%) — ${scope.company_name || scopeCode}`
+              : isBalancePayment
+                ? `Final Balance (${percentageText}) — ${scope.company_name || scopeCode}`
+                : `Scope Deposit (${percentageText}) — ${scope.company_name || scopeCode}`,
           description: itemDescription,
           sac_hsn: '998314',
           rate: depositAmount,
@@ -622,11 +652,13 @@ export async function POST(req: Request) {
     const createInvoiceRecord = async (orderId: string) => {
       if (!supabase) return;
       try {
-        const milestonePattern = isBetaPayment
-          ? '%beta%'
-          : isBalancePayment
-            ? '%balance%'
-            : '%deposit%';
+        const milestonePattern = isDiagnosticScope
+          ? '%diagnosis%'
+          : isBetaPayment
+            ? '%beta%'
+            : isBalancePayment
+              ? '%balance%'
+              : '%deposit%';
         // Reuse any existing unpaid invoice for this milestone to avoid duplicate pending rows on modal dismiss
         let existingPendingId: string | null = null;
         if (scope?.id) {
@@ -661,7 +693,7 @@ export async function POST(req: Request) {
           return;
         }
 
-        const invSuffix = isBetaPayment ? 'BETA' : isBalancePayment ? 'BAL' : (isThreePart ? '40' : '50');
+        const invSuffix = isDiagnosticScope ? '100' : isBetaPayment ? 'BETA' : isBalancePayment ? 'BAL' : (isThreePart ? '40' : '50');
         await supabase.from('invoices').insert({
           invoice_number: `INV-${scopeCode}-${invSuffix}-${orderId.slice(-4).toUpperCase()}`,
           scope_id: scope?.id || null,

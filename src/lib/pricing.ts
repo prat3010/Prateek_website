@@ -1309,13 +1309,19 @@ export function recalculateCanonicalScopeQuote(
     }
   }
 
-  // 2. Match Base Engine from Catalog
+  // 2. Match Base Engine from Catalog (including mode-aware diagnostic label alias)
+  const rawEngineLower = rawEngine.toLowerCase();
+  const isDiagnosticAlias =
+    rawEngineLower.includes('48-hour problem diagnosis') ||
+    rawEngineLower.includes('problem diagnosis') ||
+    rawEngineLower.includes('architecture audit');
   const matchedEngine = engines.find(
     (e) =>
-      e.id.toLowerCase() === rawEngine.toLowerCase() ||
-      e.title.toLowerCase() === rawEngine.toLowerCase() ||
-      rawEngine.toLowerCase().includes(e.title.toLowerCase()) ||
-      e.title.toLowerCase().includes(rawEngine.toLowerCase())
+      e.id.toLowerCase() === rawEngineLower ||
+      e.title.toLowerCase() === rawEngineLower ||
+      rawEngineLower.includes(e.title.toLowerCase()) ||
+      e.title.toLowerCase().includes(rawEngineLower) ||
+      (isDiagnosticAlias && e.id === 'ai_strategy_audit')
   );
 
   if (!matchedEngine) {

@@ -78,6 +78,38 @@ export function buildHandoverRunbook(scope: ClientScope): string {
   }
 
   lines.push('', '## Exit Path', 'Every account above is owned by the client email listed. The developer holds collaborator access only.');
+
+  if (scope.discovery?.mode === 'fde') {
+    const d = scope.discovery;
+    lines.push('', '## Diagnosis & Confirmed Brief');
+    lines.push(`- **Phase:** ${d.phase}`);
+    lines.push(`- **Status:** ${d.status}`);
+    if (scope.parent_scope_id) lines.push(`- **Parent Diagnosis Scope ID:** ${scope.parent_scope_id}`);
+    if (d.pilot_scope_code) lines.push(`- **Linked Pilot Scope:** ${d.pilot_scope_code}`);
+    if (d.problem_statement) lines.push('', `**Problem:** ${d.problem_statement}`);
+    if (d.current_workflow) lines.push('', `**Current Workflow:** ${d.current_workflow}`);
+    if (d.diagnosis_summary) lines.push('', `**Diagnosis Summary:** ${d.diagnosis_summary}`);
+    if (d.root_cause) lines.push('', `**Root Cause:** ${d.root_cause}`);
+    if (d.pilot_recommendation?.summary) {
+      lines.push('', `**Pilot Recommendation (${d.pilot_recommendation.decision}):** ${d.pilot_recommendation.summary}`);
+    }
+    if (d.success_metrics.length > 0) {
+      lines.push('', '**Success Metrics:**');
+      d.success_metrics.forEach((m) => lines.push(`- ${m.metric}: ${m.baseline} → ${m.target}`));
+    }
+
+    lines.push('', '## Systems & Access (no secrets)');
+    if (d.systems.length === 0) {
+      lines.push('_No external systems recorded._');
+    } else {
+      d.systems.forEach((sys) => {
+        lines.push(
+          `- **${sys.name}** (${sys.kind}) — owner: ${sys.owner || 'TBD'} · status: ${sys.access_status} · integration: ${sys.integration}${sys.notes ? ` · ${sys.notes}` : ''}`
+        );
+      });
+    }
+  }
+
   return lines.join('\n');
 }
 
@@ -114,6 +146,8 @@ export function buildHandoverBundleFiles(
       deliverables: scope.deliverables || {},
       architectureDecisions: scope.architecture_decisions ?? [],
       serviceRegistry: scope.service_registry ?? [],
+      discovery: scope.discovery ?? null,
+      parent_scope_id: scope.parent_scope_id ?? null,
       handoverPack: {
         envVarNames: (pack.env_var_names ?? []).filter((n) => typeof n === 'string' && n.trim()),
         rotationNotes: pack.rotation_notes || '',

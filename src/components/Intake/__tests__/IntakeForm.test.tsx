@@ -238,30 +238,36 @@ describe('IntakeForm Phase 0 Integration', () => {
     expect(emailInput.className).not.toContain('inputError');
   });
 
-  it('routes "Not sure what you need?" triage into full Step 1 and focuses the existing AiScopingPromptBar input once', () => {
+  it('routes "Start with a 48-Hour Problem Diagnosis" into the 2-step diagnostic flow without targetAudience or StepCommercials', async () => {
     render(<IntakeForm resumeData={mockResumeData} defaultAudience="business" />);
 
-    const triageBtn = screen.getByRole('button', {
-      name: /Not sure what you need\? Start with a problem brief/i,
+    const diagBtn = screen.getByRole('radio', {
+      name: /Start with a 48-Hour Problem Diagnosis/i,
     });
-    fireEvent.click(triageBtn);
+    fireEvent.click(diagBtn);
 
-    const promptBars = screen.getAllByTestId('ai-scoping-prompt-bar');
-    expect(promptBars).toHaveLength(1);
-    const promptInput = document.getElementById('ai-scoping-prompt-input') as HTMLInputElement;
-    expect(promptInput).toBeTruthy();
-    expect(document.activeElement).toBe(promptInput);
+    expect(screen.getByText(/STEP 1: TELL US ABOUT THE PROBLEM/i)).toBeDefined();
+    expect(screen.queryByLabelText(/Target Audience Persona/i)).toBeNull();
+    expect(screen.queryByTestId('ai-scoping-prompt-bar')).toBeNull();
 
-    // Navigating to Step 2 and back to Step 1 must not re-hijack focus (one-shot)
-    fireEvent.change(screen.getByLabelText(/Target Audience Persona/i), {
-      target: { value: 'Founders' },
+    // Validation blocks short symptom entries
+    fireEvent.click(screen.getByRole('button', { name: /NEXT: REQUEST DIAGNOSIS/i }));
+    expect(screen.getByRole('alert').textContent).toMatch(/at least 20 characters/i);
+
+    fireEvent.change(document.getElementById('diag-problem-statement')!, {
+      target: { value: 'Sales spends two days rebuilding quotes manually from scattered email threads.' },
     });
-    const step2Tab = screen.getByRole('tab', { name: /Step 2:/i });
-    fireEvent.click(step2Tab);
-    const step1Tab = screen.getByRole('tab', { name: /Step 1:/i });
-    step1Tab.focus();
-    fireEvent.click(step1Tab);
-    expect(document.activeElement).not.toBe(document.getElementById('ai-scoping-prompt-input'));
+    fireEvent.change(document.getElementById('diag-current-workflow')!, {
+      target: { value: 'Account executives copy requirements from email into spreadsheets and Word docs.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /NEXT: REQUEST DIAGNOSIS/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/STEP 2: 48-HOUR PROBLEM DIAGNOSIS/i)).toBeDefined();
+    });
+    expect(screen.getByRole('button', { name: /Request 48-hour diagnosis/i })).toBeDefined();
+    expect(screen.getByText(/100% credited/i)).toBeDefined();
+    expect(screen.queryByText(/50\/50 Deposit/i)).toBeNull();
   });
 
   it('displays the allotted target client email rather than the admin email after admin allotment submission', async () => {

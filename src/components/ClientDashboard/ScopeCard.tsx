@@ -24,9 +24,12 @@ import {
 } from 'lucide-react';
 
 import {
+  FDE_PHASE_LABELS,
+  isFdeDiagnosticScope,
   isQuoteExpired,
   isQuoteRefreshRecentlyRequested,
   type ClientScope,
+  type DiscoveryBrief,
   type ScopeChangeOrderEntity,
   type ClientDeliveryStage,
   type InvoiceEntity,
@@ -39,6 +42,7 @@ import sellerData from '@/data/seller.json';
 import { formatMoney, formatPromoEffectLabel, matchMaintenancePlan, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import { ProjectOwnershipPanel } from '@/components/ClientDashboard/ProjectOwnershipPanel';
+import { DiscoveryBriefPanel } from '@/components/ClientDashboard/DiscoveryBriefPanel';
 import NumberFlow from '@number-flow/react';
 import styles from '@/app/dashboard/dashboard.module.css';
 
@@ -59,7 +63,8 @@ interface ScopeCardProps {
   invoices?: InvoiceEntity[];
   onPayInvoice?: (invoice: InvoiceEntity) => void;
   payingInvoiceId?: string | null;
-  onNavigateTab?: (tab: 'updates') => void;
+  onNavigateTab?: (tab: 'updates' | 'onboarding') => void;
+  onUpdateScope?: (scope: ClientScope) => Promise<boolean>;
   onOpenCollaborators?: (scope: ClientScope) => void;
   onRequestQuoteRefresh?: (scope: ClientScope) => void;
   refreshingScopeCode?: string | null;
@@ -124,6 +129,7 @@ export function ScopeCard({
   onPayInvoice,
   payingInvoiceId = null,
   onNavigateTab,
+  onUpdateScope,
   onOpenCollaborators,
   onRequestQuoteRefresh,
   refreshingScopeCode = null,
@@ -149,6 +155,9 @@ export function ScopeCard({
     const isDateOnly = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00:00))?$/i.test(trimmed);
     return parsed.toLocaleDateString(undefined, isDateOnly ? { timeZone: 'UTC' } : undefined);
   })();
+  const isFdeScope = scope.discovery?.mode === 'fde';
+  const isDiagnosticScope = isFdeDiagnosticScope(scope);
+  const isOwnerForDiscovery = viewerRole === 'owner' || viewerRole === 'admin';
   const deliveryStage = scope.delivery_stage || (isDepositPaid ? 'engineering' : 'architecture');
   const blocker = scope.blocker_status;
   const isBlocked = Boolean(blocker && blocker.state !== 'clear');
@@ -233,10 +242,28 @@ export function ScopeCard({
                 <Users size={12} aria-hidden="true" /> Shared Seat ({viewerRole})
               </span>
             )}
-            <span className={`${styles.statusBadge} ${getStageBadgeClass(deliveryStage)}`}>
-              {getStageLabel(deliveryStage)}
-            </span>
-            {isDepositPaid ? (
+            {isFdeScope && scope.discovery ? (
+              <span className={`${styles.statusBadge} ${styles.statusBadgeEng}`}>
+                FDE · {FDE_PHASE_LABELS[scope.discovery.phase]}
+              </span>
+            ) : (
+              <span className={`${styles.statusBadge} ${getStageBadgeClass(deliveryStage)}`}>
+                {getStageLabel(deliveryStage)}
+              </span>
+            )}
+            {isDiagnosticScope ? (
+              <span className={`${styles.statusBadge} ${isDepositPaid || isBalancePaid ? styles.statusBadgeLive : styles.statusBadgeArch}`}>
+                {isDepositPaid || isBalancePaid ? (
+                  <>
+                    <CheckCircle2 size={12} /> Diagnosis Fee Paid
+                  </>
+                ) : (
+                  <>
+                    <Clock size={12} /> Diagnosis Fee Pending
+                  </>
+                )}
+              </span>
+            ) : isDepositPaid ? (
               <span className={`${styles.statusBadge} ${styles.statusBadgeLive}`}>
                 <CheckCircle2 size={12} />{' '}
                 {isThreePart ? '40% Escrow Confirmed' : '50% Escrow Confirmed'}
@@ -280,7 +307,9 @@ export function ScopeCard({
             />
           </h4>
           <span className={styles.paymentStructureText}>
-            {scope.payment_structure || '50/50 Deposit'}
+            {isDiagnosticScope
+              ? '100% upfront (after fit review)'
+              : scope.payment_structure || '50/50 Deposit'}
           </span>
           {(() => {
             const promoObj = (scope.metadata?.promoCode || scope.metadata?.appliedPromoCode) as
@@ -337,40 +366,54 @@ export function ScopeCard({
         </div>
       </div>
 
-      {/* Delivery Milestone Pipeline */}
-      <div className={styles.milestoneSection}>
-        <div className={styles.milestoneHeader}>
-          <span className={styles.milestoneHeaderLeft}>
-            <Activity size={15} /> Delivery Pipeline
-          </span>
-          <span className={styles.phaseBadge}>{getStageLabel(deliveryStage)}</span>
-        </div>
-        <div className={styles.milestonePipeline}>
-          <div className={styles.pipelineTrackBackdrop} aria-hidden="true" />
-          <div
-            className={styles.pipelineTrackProgress}
-            style={{ width: trackProgressWidth }}
-            aria-hidden="true"
-          />
-          <div className={styles.milestoneSteps}>
-            {deliveryStages.map((st, idx) => {
-              const isCompleted = idx < currentStageIdx || (deliveryStage === 'live' && idx === 3);
-              const isCurrent = idx === currentStageIdx && !isCompleted;
-              return (
-                <div
-                  key={st.key}
-                  className={`${styles.milestoneStep} ${isCurrent ? styles.stepActive : ''} ${
-                    isCompleted ? styles.stepCompleted : ''
-                  }`}
-                >
-                  <span className={styles.stepDot}>{isCompleted ? '✓' : st.step}</span>
-                  <span>{st.label}</span>
-                </div>
-              );
-            })}
+      {/* Primary Lifecycle: FDE 5-step panel OR Productized 4-stage Delivery Pipeline */}
+      {isFdeScope ? (
+        <DiscoveryBriefPanel
+          scope={scope}
+          readOnly={!isOwnerForDiscovery || !onUpdateScope}
+          onSaveDiscovery={
+            onUpdateScope
+              ? (updatedDiscovery: DiscoveryBrief) =>
+                  onUpdateScope({ ...scope, discovery: updatedDiscovery })
+              : undefined
+          }
+          onNavigateOnboarding={onNavigateTab ? () => onNavigateTab('onboarding') : undefined}
+        />
+      ) : (
+        <div className={styles.milestoneSection}>
+          <div className={styles.milestoneHeader}>
+            <span className={styles.milestoneHeaderLeft}>
+              <Activity size={15} /> Delivery Pipeline
+            </span>
+            <span className={styles.phaseBadge}>{getStageLabel(deliveryStage)}</span>
+          </div>
+          <div className={styles.milestonePipeline}>
+            <div className={styles.pipelineTrackBackdrop} aria-hidden="true" />
+            <div
+              className={styles.pipelineTrackProgress}
+              style={{ width: trackProgressWidth }}
+              aria-hidden="true"
+            />
+            <div className={styles.milestoneSteps}>
+              {deliveryStages.map((st, idx) => {
+                const isCompleted = idx < currentStageIdx || (deliveryStage === 'live' && idx === 3);
+                const isCurrent = idx === currentStageIdx && !isCompleted;
+                return (
+                  <div
+                    key={st.key}
+                    className={`${styles.milestoneStep} ${isCurrent ? styles.stepActive : ''} ${
+                      isCompleted ? styles.stepCompleted : ''
+                    }`}
+                  >
+                    <span className={styles.stepDot}>{isCompleted ? '✓' : st.step}</span>
+                    <span>{st.label}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Features Pill Box */}
       <div className={styles.featuresPillsContainer}>
@@ -759,7 +802,7 @@ export function ScopeCard({
                   className={styles.depositCtaBtn}
                   onClick={() => onOpenSignoff(scope)}
                 >
-                  <Lock size={15} /> Sign SOW & Pay Deposit
+                  <Lock size={15} /> {isDiagnosticScope ? 'Sign & Pay Diagnosis Fee' : 'Sign SOW & Pay Deposit'}
                 </button>
               ) : null}
               {canSignOrDelete && (

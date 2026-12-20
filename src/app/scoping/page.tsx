@@ -42,6 +42,7 @@ interface ScopingPageProps {
   searchParams?: Promise<{
     engine?: string;
     goal?: string;
+    mode?: string;
     type?: string;
     service?: string;
     features?: string;
@@ -63,6 +64,7 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
   let preset: {
     goalId?: string;
     engineId?: string;
+    engagementMode?: 'productized' | 'fde';
     serviceType?: 'full' | 'quick' | 'care';
     quickServiceId?: string;
     featureIds?: string[];
@@ -77,8 +79,22 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
   const currency = params?.currency?.toUpperCase() === 'USD' ? 'USD' : params?.currency?.toUpperCase() === 'INR' ? 'INR' : undefined;
   const paymentStructure = params?.split === '40/30/30' ? '40/30/30' : undefined;
   const promoCode = params?.promo?.trim() ? params.promo.trim().toUpperCase() : undefined;
+  const rawMode = params?.mode?.toLowerCase().trim();
+  const isDiagnosticRequest =
+    rawMode === 'diagnostic' ||
+    rawMode === 'fde' ||
+    params?.goal === 'ai_strategy_consulting';
 
-  if (params?.type === 'full') {
+  if (isDiagnosticRequest) {
+    preset = {
+      serviceType: 'full',
+      engagementMode: 'fde',
+      engineId: 'ai_strategy_audit',
+      goalId: 'ai_strategy_consulting',
+      currency,
+      promoCode,
+    };
+  } else if (params?.type === 'full') {
     preset = { serviceType: 'full', engineId: params?.engine, goalId: params?.goal, featureIds, brandId: params?.brand, careId: params?.care, currency, paymentStructure, promoCode };
   } else if (params?.type === 'quick') {
     preset = { serviceType: 'quick', quickServiceId: params?.service, currency, promoCode };

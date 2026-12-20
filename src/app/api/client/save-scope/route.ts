@@ -7,9 +7,21 @@ import {
   sendAdminScopeSavedNotification,
   sendAdminOnboardingCompletedNotification,
   sendClientMilestoneStageAdvancedNotification,
+  sendAdminDiscoveryBriefConfirmedNotification,
+  sendClientDiagnosisReadyNotification,
+  sendClientFdePhaseAdvancedNotification,
 } from '@/lib/emailNotification';
 import { shouldSendClientEmail } from '@/lib/notificationPreferences';
-import { isQuoteExpired, saveScopeSchema, type ClientScope } from '@/lib/clientOrder';
+import {
+  checkFdePhaseGuard,
+  isQuoteExpired,
+  normalizeDiscovery,
+  normalizeStringList,
+  saveScopeSchema,
+  validateDiscoveryBrief,
+  type ClientScope,
+  type DiscoveryBrief,
+} from '@/lib/clientOrder';
 import { isOnboardingChecklistComplete } from '@/lib/onboardingChecklist';
 import {
   buildPricingSnapshot,
@@ -55,7 +67,7 @@ export async function POST(req: Request) {
     const { data: existingScope, error: selectErr } = await supabase
       .from('client_scopes')
       .select(
-        'id, scope_code, client_email, company_name, client_phone, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, timeline, business_kpi, signed_at, signed_by_email, sow_hash, valid_until, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, blocker_status, metadata'
+        'id, scope_code, client_email, company_name, client_phone, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, payment_structure, timeline, business_kpi, signed_at, signed_by_email, sow_hash, valid_until, deposit_paid, beta_paid, balance_paid, catalog_version, pricing_snapshot, onboarding_checklist, delivery_stage, blocker_status, discovery, parent_scope_id, metadata'
       )
       .eq('scope_code', scopeCode)
       .maybeSingle();
@@ -149,18 +161,51 @@ export async function POST(req: Request) {
       console.warn('Client profile sync warning:', clientErr);
     }
 
-    // 2. Convert any matching intake_leads draft/new row to converted status
-    try {
-      const leadUpdate = supabase
-        .from('intake_leads')
-        .update({ status: 'converted' })
-        .eq('contact_email', clientEmail);
-      if (typeof (leadUpdate as unknown as { in?: unknown }).in === 'function') {
-        await (leadUpdate as unknown as { in: (col: string, vals: string[]) => Promise<unknown> }).in('status', ['new', 'draft']);
-      } else {
-        await leadUpdate.eq('status', 'draft');
-      }
-    } catch {}
+    // 2. Capture any pending FDE lead discovery before marking matching intake_leads converted
+    let autoCarriedLeadDiscovery: DiscoveryBrief | undefined;
+    let sourceLeadRow: { id: string; discovery?: unknown; company_name?: string; contact_email?: string } | null = null;
+
+    if (isAdmin && !existingScope && payload.sourceLeadId) {
+      try {
+        const leadRes = await supabase
+          .from('intake_leads')
+          .select('id, discovery, company_name, contact_email')
+          .eq('id', payload.sourceLeadId)
+          .maybeSingle();
+        if (leadRes?.data) {
+          sourceLeadRow = leadRes.data;
+          autoCarriedLeadDiscovery = normalizeDiscovery(leadRes.data.discovery);
+        }
+      } catch {}
+    }
+
+    if (!existingScope && !payload.discovery && !autoCarriedLeadDiscovery) {
+      try {
+        const leadQuery = supabase
+          .from('intake_leads')
+          .select('id, discovery')
+          .eq('contact_email', clientEmail);
+        const withStatus =
+          typeof (leadQuery as unknown as { in?: unknown }).in === 'function'
+            ? (leadQuery as unknown as { in: (col: string, vals: string[]) => Record<string, unknown> }).in('status', ['new', 'draft'])
+            : (leadQuery.eq('status', 'draft') as unknown as Record<string, unknown>);
+        const withOrder =
+          withStatus && typeof withStatus.order === 'function'
+            ? (withStatus.order as (col: string, opts: { ascending: boolean }) => Record<string, unknown>)('created_at', { ascending: false })
+            : withStatus;
+        const withLimit =
+          withOrder && typeof withOrder.limit === 'function'
+            ? (withOrder.limit as (n: number) => Record<string, unknown>)(1)
+            : withOrder;
+        if (withLimit && typeof withLimit.maybeSingle === 'function') {
+          const { data: pendingLead } = await (withLimit.maybeSingle as () => Promise<{ data?: { discovery?: unknown } | null }>)();
+          const norm = normalizeDiscovery(pendingLead?.discovery);
+          if (norm?.mode === 'fde') {
+            autoCarriedLeadDiscovery = norm;
+          }
+        }
+      } catch {}
+    }
 
     const hasField = (camel: string, snake: string): boolean =>
       rawObj[camel] !== undefined || rawObj[snake] !== undefined;
@@ -234,34 +279,61 @@ export async function POST(req: Request) {
       ? undefined
       : payload.sowHash || existingScope?.sow_hash || undefined;
 
+    const normalizeList = (arr: unknown): string[] =>
+      Array.isArray(arr) ? arr.map((x) => String(x).trim().toLowerCase()).sort() : [];
+
+    const existingEngine = String(existingScope?.base_engine || '').trim().toLowerCase();
+    const incomingEngine = String(payload.baseEngineTitle || existingScope?.base_engine || '').trim().toLowerCase();
+    const existingBrand = String(existingScope?.brand_asset || '').trim().toLowerCase();
+    const incomingBrand = String(payload.brandAssetOption || existingScope?.brand_asset || '').trim().toLowerCase();
+    const existingMaint = String(existingScope?.maintenance_plan || '').trim().toLowerCase();
+    const incomingMaint = String(payload.maintenancePlan || existingScope?.maintenance_plan || '').trim().toLowerCase();
+    const existingCurrency = String(existingScope?.currency || 'INR').toUpperCase();
+    const incomingCurrency = String(payload.currency || existingCurrency).toUpperCase();
+    const existingPromoCode = String(
+      ((existingMeta.promoCode || existingMeta.appliedPromoCode) as { code?: string } | undefined)?.code || ''
+    )
+      .trim()
+      .toUpperCase();
+
+    const commercialSelectionChanged = Boolean(
+      existingScope &&
+        ((hasField('baseEngineTitle', 'base_engine') && existingEngine && incomingEngine !== existingEngine) ||
+          (hasField('selectedFeatures', 'features') &&
+            JSON.stringify(normalizeList(payload.selectedFeatures || [])) !==
+              JSON.stringify(normalizeList(Array.isArray(existingScope.features) ? existingScope.features : []))) ||
+          (hasField('brandAssetOption', 'brand_asset') && existingBrand && incomingBrand !== existingBrand) ||
+          (hasField('maintenancePlan', 'maintenance_plan') && existingMaint && incomingMaint !== existingMaint) ||
+          (hasField('currency', 'currency') && existingScope.currency && incomingCurrency !== existingCurrency) ||
+          (hasField('metadata', 'metadata') && incomingPromoCode !== existingPromoCode))
+    );
+
+    const hasCommercialFieldsInRequest =
+      hasField('baseEngineTitle', 'base_engine') ||
+      hasField('selectedFeatures', 'features') ||
+      hasField('brandAssetOption', 'brand_asset') ||
+      hasField('maintenancePlan', 'maintenance_plan') ||
+      hasField('totalCostINR', 'total_cost_inr') ||
+      hasField('totalCostUSD', 'total_cost_usd') ||
+      hasField('metadata', 'metadata');
+    const isUnlockedDiscoveryOnlyUpdate =
+      !lockedExisting &&
+      Boolean(existingScope) &&
+      hasField('discovery', 'discovery') &&
+      !hasCommercialFieldsInRequest;
+    const hasIncomingPriceOverride =
+      hasField('totalCostINR', 'total_cost_inr') || hasField('totalCostUSD', 'total_cost_usd');
+    const isAdminLinkedPilotPriceUpdate =
+      isAdmin && Boolean(existingScope?.parent_scope_id) && hasIncomingPriceOverride;
+    const isPreservingLinkedPilotPricing =
+      !lockedExisting &&
+      Boolean(existingScope?.parent_scope_id) &&
+      !commercialSelectionChanged &&
+      !isAdminLinkedPilotPriceUpdate;
+
     if (lockedExisting && existingScope) {
-      const normalizeList = (arr: unknown): string[] =>
-        Array.isArray(arr) ? arr.map((x) => String(x).trim().toLowerCase()).sort() : [];
-
-      const existingEngine = String(existingScope.base_engine || '').trim().toLowerCase();
-      const incomingEngine = String(payload.baseEngineTitle || existingScope.base_engine || '').trim().toLowerCase();
-      const existingBrand = String(existingScope.brand_asset || '').trim().toLowerCase();
-      const incomingBrand = String(payload.brandAssetOption || existingScope.brand_asset || '').trim().toLowerCase();
-      const existingMaint = String(existingScope.maintenance_plan || '').trim().toLowerCase();
-      const incomingMaint = String(payload.maintenancePlan || existingScope.maintenance_plan || '').trim().toLowerCase();
-      const existingCurrency = String(existingScope.currency || 'INR').toUpperCase();
-      const incomingCurrency = String(payload.currency || existingCurrency).toUpperCase();
-      const existingPromoCode = String(
-        ((existingMeta.promoCode || existingMeta.appliedPromoCode) as { code?: string } | undefined)?.code || ''
-      )
-        .trim()
-        .toUpperCase();
-
       const commercialMutationAttempted =
-        (hasPaidMilestones && Boolean(payload.resetSignature)) ||
-        (existingEngine && incomingEngine !== existingEngine) ||
-        (Array.isArray(existingScope.features) &&
-          JSON.stringify(normalizeList(payload.selectedFeatures || [])) !==
-            JSON.stringify(normalizeList(existingScope.features))) ||
-        (existingBrand && incomingBrand !== existingBrand) ||
-        (existingMaint && incomingMaint !== existingMaint) ||
-        (existingScope.currency && incomingCurrency !== existingCurrency) ||
-        (incomingPromoCode !== existingPromoCode);
+        (hasPaidMilestones && Boolean(payload.resetSignature)) || commercialSelectionChanged;
 
       if (commercialMutationAttempted && !isAdmin) {
         return NextResponse.json(
@@ -273,6 +345,14 @@ export async function POST(req: Request) {
         );
       }
 
+      verifiedCostINR = Number(existingScope.total_cost_inr) || 0;
+      verifiedCostUSD = Number(existingScope.total_cost_usd) || 0;
+      resolvedCatalogVersion =
+        typeof existingScope.catalog_version === 'number' ? existingScope.catalog_version : undefined;
+      pricingSnapshot = (existingScope.pricing_snapshot as PricingSnapshot | null) || null;
+      validatedPromo =
+        ((existingMeta.promoCode || existingMeta.appliedPromoCode) as PromoDiscountInfo | undefined) || null;
+    } else if ((isUnlockedDiscoveryOnlyUpdate || isPreservingLinkedPilotPricing) && existingScope) {
       verifiedCostINR = Number(existingScope.total_cost_inr) || 0;
       verifiedCostUSD = Number(existingScope.total_cost_usd) || 0;
       resolvedCatalogVersion =
@@ -354,8 +434,21 @@ export async function POST(req: Request) {
         catalog
       );
 
-      verifiedCostINR = canonical.matched ? canonical.totalINR : fallbackINR;
-      verifiedCostUSD = canonical.matched ? canonical.totalUSD : fallbackUSD;
+      // Allow admin creating or updating a linked pilot scope (parent_scope_id) to record the credited pilot fee directly
+      const isAdminLinkedPilotOverride =
+        isAdmin && Boolean(!existingScope ? payload.parentScopeId : existingScope.parent_scope_id);
+      verifiedCostINR =
+        isAdminLinkedPilotOverride && hasIncomingINR
+          ? fallbackINR
+          : canonical.matched
+            ? canonical.totalINR
+            : fallbackINR;
+      verifiedCostUSD =
+        isAdminLinkedPilotOverride && hasIncomingUSD
+          ? fallbackUSD
+          : canonical.matched
+            ? canonical.totalUSD
+            : fallbackUSD;
       resolvedCatalogVersion = typeof catalog.version === 'number' && catalog.version > 0 ? catalog.version : undefined;
       if (canonical.quote) {
         pricingSnapshot = buildPricingSnapshot(canonical.quote, {
@@ -387,7 +480,9 @@ export async function POST(req: Request) {
     }
 
     const sanitizedMetadata: Record<string, unknown> = {
-      ...(lockedExisting || isAdmin ? existingMeta : {}),
+      ...(lockedExisting || isAdmin || isUnlockedDiscoveryOnlyUpdate || isPreservingLinkedPilotPricing
+        ? existingMeta
+        : {}),
       ...rawIncomingMeta,
       ...((payload.chatSessionId || typeof rawObj.chatSessionId === 'string')
         ? { chatSessionId: payload.chatSessionId || rawObj.chatSessionId }
@@ -402,6 +497,348 @@ export async function POST(req: Request) {
     } else if (!isAdmin || incomingPromoCode || 'promoCode' in rawIncomingMeta) {
       delete sanitizedMetadata.promoCode;
     }
+    if (!isAdmin && existingScope?.parent_scope_id) {
+      if ('convertedFromDiagnosis' in existingMeta) {
+        sanitizedMetadata.convertedFromDiagnosis = existingMeta.convertedFromDiagnosis;
+      }
+      if ('auditFeeCreditApplied' in existingMeta) {
+        sanitizedMetadata.auditFeeCreditApplied = existingMeta.auditFeeCreditApplied;
+      }
+    }
+
+    // ── Discovery Brief state machine & permission guard ─────────────────────
+    const existingDiscovery = normalizeDiscovery(
+      (existingScope as Record<string, unknown> | null)?.discovery
+    );
+    const hasIncomingDiscovery = hasField('discovery', 'discovery') && payload.discovery !== undefined;
+    let nextDiscovery: DiscoveryBrief | undefined;
+    let shouldNotifyAdminDiscoveryConfirmed = false;
+    let shouldNotifyClientDiagnosisReady = false;
+    let shouldNotifyClientFdePhaseChanged = false;
+    let prevFdePhase = existingDiscovery?.phase || 'diagnosis';
+
+    if (hasIncomingDiscovery && payload.discovery) {
+      const incoming = payload.discovery;
+      const nowIso = new Date().toISOString();
+      const rawDiscoveryObj =
+        rawObj.discovery && typeof rawObj.discovery === 'object' && !Array.isArray(rawObj.discovery)
+          ? (rawObj.discovery as Record<string, unknown>)
+          : {};
+
+      if (isAdmin) {
+        const mergedAdmin: DiscoveryBrief = existingDiscovery
+          ? {
+              ...existingDiscovery,
+              mode: 'mode' in rawDiscoveryObj ? incoming.mode : existingDiscovery.mode,
+              phase: 'phase' in rawDiscoveryObj ? incoming.phase : existingDiscovery.phase,
+              status: 'status' in rawDiscoveryObj ? incoming.status : existingDiscovery.status,
+              problem_statement:
+                'problem_statement' in rawDiscoveryObj
+                  ? incoming.problem_statement
+                  : existingDiscovery.problem_statement,
+              current_workflow:
+                'current_workflow' in rawDiscoveryObj
+                  ? incoming.current_workflow
+                  : existingDiscovery.current_workflow,
+              systems: 'systems' in rawDiscoveryObj ? incoming.systems : existingDiscovery.systems,
+              stakeholders:
+                'stakeholders' in rawDiscoveryObj
+                  ? incoming.stakeholders
+                  : existingDiscovery.stakeholders,
+              success_metrics:
+                'success_metrics' in rawDiscoveryObj
+                  ? incoming.success_metrics
+                  : existingDiscovery.success_metrics,
+              unknowns:
+                'unknowns' in rawDiscoveryObj ? incoming.unknowns : existingDiscovery.unknowns,
+              assumptions:
+                'assumptions' in rawDiscoveryObj
+                  ? incoming.assumptions
+                  : existingDiscovery.assumptions,
+              out_of_scope:
+                'out_of_scope' in rawDiscoveryObj
+                  ? incoming.out_of_scope
+                  : existingDiscovery.out_of_scope,
+              ...('desired_outcome' in rawDiscoveryObj && incoming.desired_outcome
+                ? { desired_outcome: incoming.desired_outcome }
+                : {}),
+              ...('diagnosis_summary' in rawDiscoveryObj && incoming.diagnosis_summary
+                ? { diagnosis_summary: incoming.diagnosis_summary }
+                : {}),
+              ...('root_cause' in rawDiscoveryObj && incoming.root_cause
+                ? { root_cause: incoming.root_cause }
+                : {}),
+              ...('options' in rawDiscoveryObj && incoming.options?.length
+                ? { options: incoming.options }
+                : {}),
+              ...('pilot_recommendation' in rawDiscoveryObj && incoming.pilot_recommendation
+                ? { pilot_recommendation: incoming.pilot_recommendation }
+                : {}),
+              ...('evidence_links' in rawDiscoveryObj && incoming.evidence_links?.length
+                ? { evidence_links: incoming.evidence_links }
+                : {}),
+              ...(incoming.diagnosis_ready_at
+                ? { diagnosis_ready_at: incoming.diagnosis_ready_at }
+                : existingDiscovery.diagnosis_ready_at
+                  ? { diagnosis_ready_at: existingDiscovery.diagnosis_ready_at }
+                  : {}),
+              ...(incoming.confirmed_at
+                ? { confirmed_at: incoming.confirmed_at }
+                : existingDiscovery.confirmed_at
+                  ? { confirmed_at: existingDiscovery.confirmed_at }
+                  : {}),
+              ...(incoming.confirmed_by_email
+                ? { confirmed_by_email: incoming.confirmed_by_email }
+                : existingDiscovery.confirmed_by_email
+                  ? { confirmed_by_email: existingDiscovery.confirmed_by_email }
+                  : {}),
+              ...(incoming.pilot_scope_code
+                ? { pilot_scope_code: incoming.pilot_scope_code }
+                : existingDiscovery.pilot_scope_code
+                  ? { pilot_scope_code: existingDiscovery.pilot_scope_code }
+                  : {}),
+              updated_at: nowIso,
+            }
+          : {
+              ...incoming,
+              updated_at: nowIso,
+            };
+
+        // Allow admin to intentionally clear optional fields (sent as '', [], or null)
+        if ('desired_outcome' in rawDiscoveryObj && !incoming.desired_outcome) {
+          delete mergedAdmin.desired_outcome;
+        }
+        if ('diagnosis_summary' in rawDiscoveryObj && !incoming.diagnosis_summary) {
+          delete mergedAdmin.diagnosis_summary;
+        }
+        if ('root_cause' in rawDiscoveryObj && !incoming.root_cause) {
+          delete mergedAdmin.root_cause;
+        }
+        if ('options' in rawDiscoveryObj && !incoming.options?.length) {
+          delete mergedAdmin.options;
+        }
+        if ('pilot_recommendation' in rawDiscoveryObj && !incoming.pilot_recommendation) {
+          delete mergedAdmin.pilot_recommendation;
+        }
+        if ('evidence_links' in rawDiscoveryObj && !incoming.evidence_links?.length) {
+          delete mergedAdmin.evidence_links;
+        }
+
+        if (mergedAdmin.mode === 'fde') {
+          const guardMissing = checkFdePhaseGuard(mergedAdmin, mergedAdmin.phase);
+          if (guardMissing.length > 0) {
+            return NextResponse.json(
+              {
+                error: `Cannot move FDE phase to '${mergedAdmin.phase}' until prerequisites are met.`,
+                code: 'FDE_PHASE_GUARD',
+                missing: guardMissing,
+              },
+              { status: 409 }
+            );
+          }
+        }
+
+        if (mergedAdmin.status === 'ready_for_review' && existingDiscovery?.status !== 'ready_for_review') {
+          mergedAdmin.diagnosis_ready_at = mergedAdmin.diagnosis_ready_at || nowIso;
+          shouldNotifyClientDiagnosisReady = true;
+        }
+        if (mergedAdmin.status === 'confirmed' && existingDiscovery?.status !== 'confirmed') {
+          mergedAdmin.confirmed_at = mergedAdmin.confirmed_at || nowIso;
+          mergedAdmin.confirmed_by_email = mergedAdmin.confirmed_by_email || sessionEmail;
+        }
+        if (
+          existingScope &&
+          existingDiscovery?.mode === 'fde' &&
+          mergedAdmin.mode === 'fde' &&
+          mergedAdmin.phase !== existingDiscovery.phase
+        ) {
+          prevFdePhase = existingDiscovery.phase;
+          shouldNotifyClientFdePhaseChanged = true;
+        }
+
+        nextDiscovery = mergedAdmin;
+      } else {
+        // Non-admin (client owner) rules
+        if (!existingScope || !existingDiscovery) {
+          // New FDE intake submission
+          if (incoming.mode === 'fde') {
+            const minIssues = validateDiscoveryBrief(incoming, { enforceMinLengths: true });
+            if (minIssues.length > 0) {
+              return NextResponse.json(
+                { error: minIssues.map((i) => `${i.field}: ${i.message}`).join(', '), issues: minIssues },
+                { status: 400 }
+              );
+            }
+            if (incoming.status === 'confirmed' || incoming.status === 'ready_for_review') {
+              return NextResponse.json(
+                {
+                  error: 'Discovery brief cannot be confirmed before diagnosis findings are ready.',
+                  code: 'DISCOVERY_NOT_READY',
+                },
+                { status: 409 }
+              );
+            }
+            nextDiscovery = {
+              mode: 'fde',
+              phase: 'diagnosis',
+              status: 'intake',
+              problem_statement: incoming.problem_statement,
+              current_workflow: incoming.current_workflow,
+              ...(incoming.desired_outcome ? { desired_outcome: incoming.desired_outcome } : {}),
+              ...(incoming.evidence_links?.length ? { evidence_links: incoming.evidence_links } : {}),
+              systems: [],
+              stakeholders: [],
+              success_metrics: [],
+              unknowns: [],
+              assumptions: [],
+              out_of_scope: [],
+              updated_at: nowIso,
+            };
+          } else {
+            nextDiscovery = {
+              mode: 'productized',
+              phase: 'diagnosis',
+              status: 'intake',
+              problem_statement: '',
+              current_workflow: '',
+              systems: [],
+              stakeholders: [],
+              success_metrics: [],
+              unknowns: [],
+              assumptions: [],
+              out_of_scope: [],
+              updated_at: nowIso,
+            };
+          }
+        } else {
+          const sameLinks = (a?: string[], b?: string[]): boolean =>
+            JSON.stringify(a || []) === JSON.stringify(b || []);
+          const coreEditedByClient =
+            ('problem_statement' in rawDiscoveryObj &&
+              incoming.problem_statement !== existingDiscovery.problem_statement) ||
+            ('current_workflow' in rawDiscoveryObj &&
+              incoming.current_workflow !== existingDiscovery.current_workflow) ||
+            ('desired_outcome' in rawDiscoveryObj &&
+              (incoming.desired_outcome || '') !== (existingDiscovery.desired_outcome || '')) ||
+            ('evidence_links' in rawDiscoveryObj &&
+              !sameLinks(incoming.evidence_links, existingDiscovery.evidence_links)) ||
+            ('diagnosis_summary' in rawDiscoveryObj &&
+              (incoming.diagnosis_summary || '') !== (existingDiscovery.diagnosis_summary || '')) ||
+            ('root_cause' in rawDiscoveryObj &&
+              (incoming.root_cause || '') !== (existingDiscovery.root_cause || '')) ||
+            (Array.isArray(rawDiscoveryObj.success_metrics) &&
+              JSON.stringify(incoming.success_metrics) !== JSON.stringify(existingDiscovery.success_metrics)) ||
+            ('pilot_recommendation' in rawDiscoveryObj &&
+              JSON.stringify(incoming.pilot_recommendation || null) !==
+                JSON.stringify(existingDiscovery.pilot_recommendation || null));
+
+          if (existingDiscovery.status === 'intake') {
+            if ('status' in rawDiscoveryObj && (incoming.status === 'confirmed' || incoming.status === 'ready_for_review')) {
+              return NextResponse.json(
+                {
+                  error: 'Discovery brief cannot be confirmed until diagnosis findings are marked ready for review.',
+                  code: 'DISCOVERY_NOT_READY',
+                },
+                { status: 409 }
+              );
+            }
+            const candidateIntake: DiscoveryBrief = {
+              ...existingDiscovery,
+              problem_statement:
+                'problem_statement' in rawDiscoveryObj
+                  ? incoming.problem_statement
+                  : existingDiscovery.problem_statement,
+              current_workflow:
+                'current_workflow' in rawDiscoveryObj
+                  ? incoming.current_workflow
+                  : existingDiscovery.current_workflow,
+              ...('desired_outcome' in rawDiscoveryObj && incoming.desired_outcome
+                ? { desired_outcome: incoming.desired_outcome }
+                : {}),
+              ...('evidence_links' in rawDiscoveryObj && incoming.evidence_links?.length
+                ? { evidence_links: incoming.evidence_links }
+                : {}),
+              updated_at: nowIso,
+            };
+            if ('desired_outcome' in rawDiscoveryObj && !incoming.desired_outcome) {
+              delete candidateIntake.desired_outcome;
+            }
+            if ('evidence_links' in rawDiscoveryObj && !incoming.evidence_links?.length) {
+              delete candidateIntake.evidence_links;
+            }
+            const minIssues = validateDiscoveryBrief(candidateIntake, { enforceMinLengths: true });
+            if (minIssues.length > 0) {
+              return NextResponse.json(
+                { error: minIssues.map((i) => `${i.field}: ${i.message}`).join(', '), issues: minIssues },
+                { status: 400 }
+              );
+            }
+            nextDiscovery = candidateIntake;
+          } else if (existingDiscovery.status === 'ready_for_review') {
+            if ('status' in rawDiscoveryObj && incoming.status === 'intake') {
+              return NextResponse.json(
+                { error: 'Cannot revert discovery status to intake.', code: 'DISCOVERY_LOCKED' },
+                { status: 409 }
+              );
+            }
+            if (coreEditedByClient) {
+              return NextResponse.json(
+                {
+                  error: 'Core brief and diagnosis findings are locked while under review. You can append unknowns, assumptions, or out-of-scope items.',
+                  code: 'DISCOVERY_LOCKED',
+                },
+                { status: 409 }
+              );
+            }
+            const confirmingNow = 'status' in rawDiscoveryObj && incoming.status === 'confirmed';
+            nextDiscovery = {
+              ...existingDiscovery,
+              unknowns: normalizeStringList([...existingDiscovery.unknowns, ...incoming.unknowns], 20, 300),
+              assumptions: normalizeStringList([...existingDiscovery.assumptions, ...incoming.assumptions], 20, 300),
+              out_of_scope: normalizeStringList([...existingDiscovery.out_of_scope, ...incoming.out_of_scope], 20, 300),
+              ...(confirmingNow
+                ? { status: 'confirmed', confirmed_at: nowIso, confirmed_by_email: sessionEmail }
+                : {}),
+              updated_at: nowIso,
+            };
+            if (confirmingNow) {
+              shouldNotifyAdminDiscoveryConfirmed = true;
+            }
+          } else {
+            // confirmed: core fields locked, append-only union on unknowns/assumptions/out_of_scope
+            if ('status' in rawDiscoveryObj && incoming.status !== 'confirmed') {
+              return NextResponse.json(
+                { error: 'Confirmed discovery brief cannot be reverted.', code: 'DISCOVERY_LOCKED' },
+                { status: 409 }
+              );
+            }
+            if (coreEditedByClient) {
+              return NextResponse.json(
+                {
+                  error: 'Confirmed brief and findings are locked. Contact Prateek to change core fields, or append unknowns, assumptions, and out-of-scope items.',
+                  code: 'DISCOVERY_LOCKED',
+                },
+                { status: 409 }
+              );
+            }
+            nextDiscovery = {
+              ...existingDiscovery,
+              unknowns: normalizeStringList([...existingDiscovery.unknowns, ...incoming.unknowns], 20, 300),
+              assumptions: normalizeStringList([...existingDiscovery.assumptions, ...incoming.assumptions], 20, 300),
+              out_of_scope: normalizeStringList([...existingDiscovery.out_of_scope, ...incoming.out_of_scope], 20, 300),
+              updated_at: nowIso,
+            };
+          }
+        }
+      }
+    } else if (!existingScope && autoCarriedLeadDiscovery) {
+      nextDiscovery = {
+        ...autoCarriedLeadDiscovery,
+        phase: isAdmin ? autoCarriedLeadDiscovery.phase : 'diagnosis',
+        status: isAdmin ? autoCarriedLeadDiscovery.status : 'intake',
+        updated_at: new Date().toISOString(),
+      };
+    }
 
     // 3. Target normalized `client_scopes` table
     const scopeData: Record<string, unknown> = {
@@ -411,30 +848,33 @@ export async function POST(req: Request) {
       company_name:
         !hasField('companyName', 'company_name') && existingScope?.company_name
           ? existingScope.company_name
-          : payload.companyName || 'My Custom Project',
+          : payload.companyName || sourceLeadRow?.company_name || 'My Custom Project',
       client_phone:
         !hasField('contactPhone', 'client_phone') && existingScope && typeof existingScope.client_phone === 'string'
           ? existingScope.client_phone
           : payload.contactPhone || '',
       base_engine: lockedExisting && existingScope?.base_engine
         ? existingScope.base_engine
-        : payload.baseEngineTitle || 'Full-Stack Web Engine',
+        : payload.baseEngineTitle ||
+          (existingScope?.base_engine && !hasField('baseEngineTitle', 'base_engine')
+            ? existingScope.base_engine
+            : 'Full-Stack Web Engine'),
       features: lockedExisting && Array.isArray(existingScope?.features)
         ? existingScope.features
-        : isAdmin && !Array.isArray(rawObj.selectedFeatures) && Array.isArray(existingScope?.features)
+        : !hasField('selectedFeatures', 'features') && Array.isArray(existingScope?.features)
           ? existingScope.features
           : payload.selectedFeatures || [],
       brand_asset: lockedExisting && existingScope?.brand_asset
         ? existingScope.brand_asset
-        : payload.brandAssetOption || (isAdmin ? existingScope?.brand_asset : undefined) || 'Standard',
+        : payload.brandAssetOption || (existingScope?.brand_asset && !hasField('brandAssetOption', 'brand_asset') ? existingScope.brand_asset : undefined) || 'Standard',
       maintenance_plan: lockedExisting && existingScope?.maintenance_plan
         ? existingScope.maintenance_plan
-        : payload.maintenancePlan || (isAdmin ? existingScope?.maintenance_plan : undefined) || 'Self-Managed (30-Day Warranty)',
+        : payload.maintenancePlan || (existingScope?.maintenance_plan && !hasField('maintenancePlan', 'maintenance_plan') ? existingScope.maintenance_plan : undefined) || 'Self-Managed (30-Day Warranty)',
       total_cost_inr: verifiedCostINR,
       total_cost_usd: verifiedCostUSD,
       currency: lockedExisting && existingScope?.currency
         ? existingScope.currency
-        : payload.currency || 'INR',
+        : payload.currency || existingScope?.currency || 'INR',
       timeline:
         !hasField('timeline', 'timeline') && existingScope?.timeline
           ? existingScope.timeline
@@ -446,7 +886,7 @@ export async function POST(req: Request) {
       payment_structure:
         lockedExisting && existingScope?.deposit_paid && existingScope?.payment_structure
           ? existingScope.payment_structure
-          : payload.paymentStructure || '50/50',
+          : payload.paymentStructure || existingScope?.payment_structure || '50/50',
       signed_at: shouldResetSignature
         ? null
         : existingScope?.signed_at || payload.signedAt || undefined,
@@ -457,6 +897,7 @@ export async function POST(req: Request) {
       sow_hash: shouldResetSignature ? '' : computedSowHash,
       ...(resolvedCatalogVersion !== undefined ? { catalog_version: resolvedCatalogVersion } : {}),
       ...(pricingSnapshot ? { pricing_snapshot: pricingSnapshot } : {}),
+      ...(nextDiscovery ? { discovery: nextDiscovery } : {}),
       metadata: sanitizedMetadata,
       updated_at: new Date().toISOString(),
     };
@@ -501,6 +942,9 @@ export async function POST(req: Request) {
       }
       if (hasField('validUntil', 'valid_until')) {
         scopeData.valid_until = payload.validUntil ?? null;
+      }
+      if (hasField('parentScopeId', 'parent_scope_id')) {
+        scopeData.parent_scope_id = payload.parentScopeId ?? null;
       }
       if (hasField('blockerStatus', 'blocker_status') && payload.blockerStatus) {
         const incomingBlocker = payload.blockerStatus;
@@ -563,6 +1007,28 @@ export async function POST(req: Request) {
       if (insertedScope?.id) {
         savedScopeId = String(insertedScope.id);
       }
+    }
+
+    // Mark matching intake_leads draft/new row(s) as converted only on scope creation or explicit sourceLeadId, after scope write succeeds
+    if (sourceLeadRow?.id || !existingScope) {
+      try {
+        if (sourceLeadRow?.id) {
+          await supabase
+            .from('intake_leads')
+            .update({ status: 'converted' })
+            .eq('id', sourceLeadRow.id);
+        } else {
+          const leadUpdate = supabase
+            .from('intake_leads')
+            .update({ status: 'converted' })
+            .eq('contact_email', clientEmail);
+          if (typeof (leadUpdate as unknown as { in?: unknown }).in === 'function') {
+            await (leadUpdate as unknown as { in: (col: string, vals: string[]) => Promise<unknown> }).in('status', ['new', 'draft']);
+          } else {
+            await leadUpdate.eq('status', 'draft');
+          }
+        }
+      } catch {}
     }
 
     if (isAdmin && rawObj.depositPaid === true && !existingScope?.deposit_paid && validatedPromo?.code && savedScopeId) {
@@ -701,6 +1167,36 @@ export async function POST(req: Request) {
       }).catch((err) => console.warn('Failed to send stage advancement notification:', err));
     }
 
+    if (shouldNotifyAdminDiscoveryConfirmed && nextDiscovery) {
+      sendAdminDiscoveryBriefConfirmedNotification({
+        scopeCode,
+        companyName: String(scopeData.company_name || existingScope?.company_name || scopeCode),
+        clientEmail,
+        pilotDecision: nextDiscovery.pilot_recommendation?.decision,
+        summary: nextDiscovery.pilot_recommendation?.summary,
+      }).catch((err) => console.warn('Failed to send discovery confirmed notification:', err));
+    }
+
+    if (shouldNotifyClientDiagnosisReady && nextDiscovery && (await shouldSendClientEmail(clientEmail, 'milestone_email'))) {
+      sendClientDiagnosisReadyNotification({
+        clientEmail,
+        companyName: String(scopeData.company_name || existingScope?.company_name || scopeCode),
+        scopeCode,
+        diagnosisSummary: nextDiscovery.diagnosis_summary,
+        pilotDecision: nextDiscovery.pilot_recommendation?.decision,
+      }).catch((err) => console.warn('Failed to send diagnosis ready notification:', err));
+    }
+
+    if (shouldNotifyClientFdePhaseChanged && nextDiscovery && (await shouldSendClientEmail(clientEmail, 'milestone_email'))) {
+      sendClientFdePhaseAdvancedNotification({
+        clientEmail,
+        companyName: String(scopeData.company_name || existingScope?.company_name || scopeCode),
+        scopeCode,
+        previousPhase: prevFdePhase,
+        newPhase: nextDiscovery.phase,
+      }).catch((err) => console.warn('Failed to send FDE phase changed notification:', err));
+    }
+
     return NextResponse.json({
       success: true,
       message: 'Scope brief persisted successfully.',
@@ -714,6 +1210,12 @@ export async function POST(req: Request) {
         signed_by_email: scopeData.signed_by_email ?? '',
         sow_hash: scopeData.sow_hash ?? '',
         metadata: sanitizedMetadata,
+        ...(nextDiscovery ? { discovery: nextDiscovery } : existingDiscovery ? { discovery: existingDiscovery } : {}),
+        ...(scopeData.parent_scope_id !== undefined
+          ? { parent_scope_id: scopeData.parent_scope_id }
+          : (existingScope as Record<string, unknown> | null)?.parent_scope_id !== undefined
+            ? { parent_scope_id: (existingScope as Record<string, unknown>).parent_scope_id }
+            : {}),
         ...(resolvedCatalogVersion !== undefined ? { catalog_version: resolvedCatalogVersion } : {}),
         ...(pricingSnapshot ? { pricing_snapshot: pricingSnapshot } : {}),
       },

@@ -124,6 +124,59 @@ export function computeDashboardNextSteps({
     }
   }
 
+  // 3b. FDE Problem-First next steps (review diagnosis, blocked access, review pilot)
+  for (const s of scopes) {
+    if (s.discovery?.mode !== 'fde') continue;
+    const d = s.discovery;
+    if (d.status === 'ready_for_review') {
+      items.push({
+        id: `fde-review-${s.scope_code}`,
+        priority: 88,
+        severity: 'action',
+        title: `Review & confirm 48-hour diagnosis (#${s.scope_code})`,
+        description:
+          'Your root-cause findings, systems map, and pilot recommendation are ready for co-sign.',
+        ctaLabel: 'Review Diagnosis',
+        actionType: 'tab',
+        targetTab: 'scopes',
+        scopeCode: s.scope_code,
+      });
+    } else if (d.status === 'confirmed') {
+      const blockedSystem = d.systems.find((sys) => sys.access_status === 'blocked');
+      if (blockedSystem) {
+        items.push({
+          id: `fde-access-${s.scope_code}`,
+          priority: 84,
+          severity: 'action',
+          title: `Provide access to ${blockedSystem.name} (#${s.scope_code})`,
+          description:
+            blockedSystem.notes ||
+            `Access to ${blockedSystem.name} is currently blocked and needed to proceed.`,
+          ctaLabel: 'Open Onboarding',
+          actionType: 'tab',
+          targetTab: 'onboarding',
+          scopeCode: s.scope_code,
+        });
+      }
+      if (d.phase === 'pilot') {
+        const firstMetric = d.success_metrics[0]?.metric || 'the target success metric';
+        items.push({
+          id: `fde-pilot-${s.scope_code}`,
+          priority: 78,
+          severity: 'info',
+          title: `Review pilot against ${firstMetric} (#${s.scope_code})`,
+          description:
+            d.pilot_recommendation?.summary ||
+            'Track pilot progress against the confirmed baseline and target metric.',
+          ctaLabel: 'View Pilot Brief',
+          actionType: 'tab',
+          targetTab: 'scopes',
+          scopeCode: s.scope_code,
+        });
+      }
+    }
+  }
+
   // 4. Staging review or final balance ready
   const stagingScope = scopes.find(
     (s) =>

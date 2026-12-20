@@ -12,7 +12,7 @@ import { stripEmojis } from '@/lib/text';
 
 import type { AdminScopingTraceRecord, IntakeLeadRecord } from '@/app/admin/page';
 
-type LeadFilter = 'all' | 'has_chat' | 'submitted' | 'draft';
+type LeadFilter = 'all' | 'fde' | 'has_chat' | 'submitted' | 'draft';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function IntakeLeadsTab(props: any) {
@@ -23,6 +23,7 @@ export function IntakeLeadsTab(props: any) {
     scopingTraces,
     setSelectedLeadForDrawer,
     setLeadPitchDraft,
+    handleConvertLeadToScope,
   } = props;
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,6 +37,8 @@ export function IntakeLeadsTab(props: any) {
         Array.isArray(lead.chat_transcript) && lead.chat_transcript.length > 0;
       const isSubmitted = lead.status === 'submitted' || lead.status === 'confirmed';
 
+      const isFdeLead = lead.discovery?.mode === 'fde';
+      if (leadFilter === 'fde' && !isFdeLead) return false;
       if (leadFilter === 'has_chat' && !hasTranscript) return false;
       if (leadFilter === 'submitted' && !isSubmitted) return false;
       if (leadFilter === 'draft' && isSubmitted) return false;
@@ -47,6 +50,7 @@ export function IntakeLeadsTab(props: any) {
         lead.scope_code,
         lead.base_engine_title,
         lead.project_goal,
+        lead.discovery?.problem_statement,
       ]
         .filter(Boolean)
         .join(' ')
@@ -87,6 +91,7 @@ export function IntakeLeadsTab(props: any) {
               {(
                 [
                   { id: 'all', label: `All (${intakeLeads.length})` },
+                  { id: 'fde', label: 'FDE' },
                   { id: 'has_chat', label: 'With AI Chat' },
                   { id: 'submitted', label: 'Submitted' },
                   { id: 'draft', label: 'Drafts' },
@@ -145,6 +150,9 @@ export function IntakeLeadsTab(props: any) {
                       <span className={styles.monoValue}>
                         Code: {lead.scope_code}
                       </span>
+                      {lead.discovery?.mode === 'fde' && (
+                        <span className={styles.pillInfo}>FDE</span>
+                      )}
                       {lead.promo_code ? (
                         <span className={styles.pillSuccess}>Promo: {lead.promo_code}</span>
                       ) : null}
@@ -221,9 +229,34 @@ export function IntakeLeadsTab(props: any) {
                   </div>
                 </div>
 
+                {lead.discovery?.mode === 'fde' && lead.discovery.problem_statement && (
+                  <div className={styles.projectGoalBox}>
+                    <strong>Problem Brief:</strong>{' '}
+                    {lead.discovery.problem_statement.slice(0, 240)}
+                    {lead.discovery.problem_statement.length > 240 ? '…' : ''}
+                    {lead.discovery.evidence_links && lead.discovery.evidence_links.length > 0 && (
+                      <span className={styles.pillNeutral} style={{ marginLeft: '0.5rem' }}>
+                        {lead.discovery.evidence_links.length} link(s)
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {lead.project_goal && (
                   <div className={styles.projectGoalBox}>
                     <strong>Project Goal:</strong> {stripEmojis(lead.project_goal)}
+                  </div>
+                )}
+
+                {handleConvertLeadToScope && lead.status !== 'converted' && (
+                  <div style={{ marginTop: '0.6rem', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className={styles.approveBtn}
+                      onClick={() => handleConvertLeadToScope(lead)}
+                    >
+                      Convert to Scope
+                    </button>
                   </div>
                 )}
               </div>

@@ -58,6 +58,7 @@ This document serves as the registry of critical architectural design decisions 
 * [ADR 48: Low-Latency AI Twin Streaming and Scheduled Retriever Warm-Up](#adr-48-low-latency-ai-twin-streaming-and-scheduled-retriever-warm-up)
 * [ADR 49: True Scoping Streaming, Bounded Copilot Budget, and Generation Warm-Up](#adr-49-true-scoping-streaming-bounded-copilot-budget-and-generation-warm-up)
 * [ADR 50: Reliable Warm-Up Scheduling and Server-Side Guest RAG](#adr-50-reliable-warm-up-scheduling-and-server-side-guest-rag)
+* [ADR 63: Problem-First Diagnostic Track (`mode: 'fde'`), Co-Signed Findings & Linked Pilot Scopes](#adr-63-problem-first-diagnostic-track-mode-fde-co-signed-findings--linked-pilot-scopes)
 
 ---
 
@@ -1012,6 +1013,22 @@ This document serves as the registry of critical architectural design decisions 
 * **Consequences**:
   * **Pros**: A failed provisioning can no longer produce a permanently unauthenticated workspace; GET is cache/proxy-safe; a database dump no longer exposes usable workspace keys; retries are idempotent.
   * **Cons**: Tenant provisioning now hard-depends on `RAG_KEY_ENCRYPTION_KEY` and a reachable Retriever engine. Existing plaintext `api_key` columns remain for backward-compatible reads and should be cleared after re-encryption.
+
+---
+
+# **ADR 63: Problem-First Diagnostic Track (`mode: 'fde'`), Co-Signed Findings & Linked Pilot Scopes**
+
+* **Status**: Approved & Implemented (`2026-12-21`, migration `20261220193211_fde_discovery_brief`)
+* **Context**: Buyers with ambiguous operational problems did not fit the fixed-scope, no-call CPQ configurator, and previously faced duplicate audit entry points (`discoveryWedgeBox` + `ai_strategy_consulting`), website-build onboarding tasks on diagnostic scopes, no real admin-authored findings artifact, and no clean Audit → Pilot or Lead → Scope conversion path.
+* **Decision**:
+  1. **Single schema addition, zero parallel portal**: Added `discovery JSONB NOT NULL DEFAULT '{}'::jsonb` to `client_scopes` and `intake_leads`, plus nullable `parent_scope_id UUID NULL REFERENCES public.client_scopes(id) ON DELETE SET NULL` (partial index `idx_client_scopes_parent_scope_id`) on `client_scopes`. Empty `discovery = {}` preserves productized behavior identically.
+  2. **Certainty fork & 2-step intake**: `/scoping` forks on certainty (*"I know what I need"* vs. *"I have a problem, not a spec"*), removes the duplicate `discoveryWedgeBox`, and maps `?mode=diagnostic`, `?mode=fde`, and `?goal=ai_strategy_consulting` to the 2-step diagnostic flow (`StepDiagnosticIntake` + `StepDiagnosticRequest`) backed by internal SKU `ai_strategy_audit` with mode-aware public label `"48-Hour Problem Diagnosis"`. Hero, `/async`, and `/services` scope "no discovery calls" strictly to fixed-scope builds.
+  3. **Server-enforced diagnosis state machine**: `POST /api/client/save-scope` enforces `intake → ready_for_review → confirmed`, rejects secret-like strings (`400`), blocks client self-confirm from `intake` (`409 DISCOVERY_NOT_READY`), locks core fields after `ready_for_review` (`409 DISCOVERY_LOCKED`, keeping `unknowns`/`assumptions`/`out_of_scope` append-only), and guards admin transitions to `pilot`/`rollout`/`handover` (`409 FDE_PHASE_GUARD`). Key-presence-aware merges allow partial updates without wiping omitted fields and allow admin clearing of optional diagnosis fields.
+  4. **Billing, onboarding & conversion integrity**: Diagnostic scopes bill a single **100% upfront** fee after free fit review (`invSuffix = '100'`, line item `Problem Diagnosis Fee (100%)`, pending-invoice match `'%diagnosis%'`, rejecting `beta`/`balance` with `400`). `generateOnboardingChecklist()` suppresses website/brand/kickoff items and emits `diagnostic_fee` + `discovery_access_<slug>` items. `DiscoveryAdminEditor` supports Lead → Scope conversion and Audit → Pilot conversion (`parent_scope_id`), with both `save-scope` and `create-razorpay-order` preserving credited totals on linked pilot scopes.
+  5. **PDF, handover & emails**: `ScopingBriefPDF` renders a clipped 3-page FDE summary (Azure & Noir); `handoverRunbook.ts` appends diagnosis/systems sections and exports `discovery`/`parent_scope_id`; `emailNotification.ts` sends diagnosis-ready, brief-confirmed, and phase-change notifications.
+* **Consequences**:
+  * **Pros**: One identity serves both fast fixed-scope cash flow and problem-first engagements without a separate `/fde` route, second client portal, or catalog drift; credited pilot fees cannot be silently overwritten at checkout or during dashboard appends.
+  * **Cons**: Two sequential `save-scope` requests handle Audit → Pilot creation and audit-row back-linking (reporting partial success if back-linking fails); `discovery` JSONB validation rules must stay synchronized across `clientOrder.ts`, `save-scope`, and `intake-draft`.
 
 ---
 

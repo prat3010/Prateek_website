@@ -19,7 +19,7 @@ import styles from './async.module.css';
 export const metadata: Metadata = {
   title: 'Async-First Product Engineering — No Calls Required | Prateeq Sharma',
   description:
-    'Ship a scoped Next.js SaaS MVP or RAG product through a written process: instant quote, async kickoff brief, private client dashboard, project messages, file uploads, and milestone payments. No discovery calls required.',
+    'For productized fixed-scope builds and quick services: ship through a written process with instant quote, async kickoff brief, private client dashboard, messages, files, and milestone payments. No discovery calls required.',
   keywords: [
     'Async software development',
     'No-call product engineering',
@@ -180,6 +180,27 @@ export default function AsyncPage() {
             schedule. Scope online, kick off with a Loom or brief, ask questions in the project
             thread, and track every milestone in one place. No discovery calls required.
           </p>
+
+          <div
+            role="note"
+            style={{
+              marginTop: '1rem',
+              padding: '0.85rem 1rem',
+              borderRadius: '10px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--surface-card)',
+              fontSize: '0.9rem',
+              lineHeight: 1.5,
+              color: 'var(--color-text)',
+            }}
+          >
+            This no-call written process applies to our <strong>Fixed-Scope Builds &amp; Quick Services</strong>.
+            Have an ambiguous operational problem? Start with a{' '}
+            <Link href="/scoping?mode=diagnostic" style={{ color: 'var(--pop-blue)', fontWeight: 700, textDecoration: 'underline' }}>
+              48-Hour Problem Diagnosis
+            </Link>{' '}
+            (async-first intake, optional 15–20 min unpacking session).
+          </div>
 
           <div className={styles.heroActions}>
             <Link href="/scoping" className="comic-btn comic-btn-blue">

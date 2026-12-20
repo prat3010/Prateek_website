@@ -93,6 +93,7 @@ export async function POST(req: Request) {
           chat_session_id: payload.chatSessionId || (typeof rawObj.chatSessionId === 'string' ? rawObj.chatSessionId.trim() : undefined),
           chat_transcript: payload.chatTranscript || (Array.isArray(rawObj.chatTranscript) ? rawObj.chatTranscript : undefined),
           promo_code: payload.promoCode ?? undefined,
+          ...(payload.discovery !== undefined ? { discovery: payload.discovery } : {}),
         };
 
         const effectiveEmail = payload.contactEmail || existingLead.contact_email;
@@ -192,6 +193,7 @@ export async function POST(req: Request) {
       chat_session_id: payload.chatSessionId || (typeof rawObj.chatSessionId === 'string' ? rawObj.chatSessionId.trim() : null),
       chat_transcript: payload.chatTranscript || (Array.isArray(rawObj.chatTranscript) ? rawObj.chatTranscript : []),
       promo_code: payload.promoCode ?? null,
+      discovery: payload.discovery ?? {},
       notes_internal: '',
       status: 'new',
       created_at: new Date().toISOString(),

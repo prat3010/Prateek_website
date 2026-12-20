@@ -4,6 +4,485 @@ import type { ScopeSeatRole } from '@/lib/scopePermissions';
 
 export type ClientDeliveryStage = 'architecture' | 'engineering' | 'staging' | 'live';
 
+export type EngagementMode = 'productized' | 'fde';
+export type FdePhase = 'diagnosis' | 'integration' | 'pilot' | 'rollout' | 'handover';
+export type DiscoveryStatus = 'intake' | 'ready_for_review' | 'confirmed';
+
+export interface DiscoverySystem {
+  name: string;
+  kind: 'system_of_record' | 'data_source' | 'identity' | 'other';
+  owner: string;
+  access_status: 'available' | 'requested' | 'blocked' | 'not_needed';
+  integration: string;
+  notes?: string;
+}
+
+export interface DiscoveryStakeholder {
+  name: string;
+  role: string;
+  authority: 'owner' | 'influencer' | 'blocker';
+}
+
+export interface DiscoveryMetric {
+  metric: string;
+  baseline: string;
+  target: string;
+}
+
+export interface DiscoveryOption {
+  label: string;
+  approach: string;
+  effort: 'low' | 'medium' | 'high';
+  risk: 'low' | 'medium' | 'high';
+}
+
+export interface PilotRecommendation {
+  decision: 'pilot' | 'do_not_build' | 'needs_more_data';
+  summary: string;
+  estimated_duration?: string;
+  estimated_price_range?: string;
+  acceptance_criteria?: string[];
+}
+
+export interface DiscoveryBrief {
+  mode: EngagementMode;
+  phase: FdePhase;
+  status: DiscoveryStatus;
+
+  // Client symptom intake (collected on /scoping Step 1)
+  problem_statement: string;
+  current_workflow: string;
+  desired_outcome?: string;
+  evidence_links?: string[];
+
+  // Admin-authored diagnosis output (populated during 48-hour diagnosis)
+  diagnosis_summary?: string;
+  root_cause?: string;
+  systems: DiscoverySystem[];
+  stakeholders: DiscoveryStakeholder[];
+  success_metrics: DiscoveryMetric[];
+  options?: DiscoveryOption[];
+  pilot_recommendation?: PilotRecommendation;
+  unknowns: string[];
+  assumptions: string[];
+  out_of_scope: string[];
+
+  // Audit trail & linkage
+  diagnosis_ready_at?: string;
+  confirmed_at?: string;
+  confirmed_by_email?: string;
+  pilot_scope_code?: string;
+  updated_at?: string;
+}
+
+export const FDE_PHASES: readonly FdePhase[] = [
+  'diagnosis',
+  'integration',
+  'pilot',
+  'rollout',
+  'handover',
+] as const;
+
+export const FDE_PHASE_LABELS: Record<FdePhase, string> = {
+  diagnosis: 'Diagnosis',
+  integration: 'Integration',
+  pilot: 'Pilot',
+  rollout: 'Rollout',
+  handover: 'Handover',
+};
+
+export const DISCOVERY_SECRET_PATTERN =
+  /(?:^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]+|AIza|postgres(?:ql)?:\/\/|Bearer\s+|ret_live_|SUPABASE_SERVICE_ROLE_KEY/;
+
+export function containsDiscoverySecret(value: string): boolean {
+  return DISCOVERY_SECRET_PATTERN.test(value);
+}
+
+function clampString(value: unknown, max: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, max);
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeStringList(value: unknown, maxItems = 20, maxLen = 300): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    const trimmed = clampString(item, maxLen);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export function normalizeDiscovery(value: unknown): DiscoveryBrief | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const obj = value as Record<string, unknown>;
+  if (obj.mode !== 'fde' && obj.mode !== 'productized') return undefined;
+
+  const mode: EngagementMode = obj.mode === 'fde' ? 'fde' : 'productized';
+
+  const rawPhase = typeof obj.phase === 'string' ? obj.phase.trim().toLowerCase() : '';
+  const mappedPhase = rawPhase === 'discovery' ? 'diagnosis' : rawPhase;
+  const phase: FdePhase =
+    mappedPhase === 'diagnosis' ||
+    mappedPhase === 'integration' ||
+    mappedPhase === 'pilot' ||
+    mappedPhase === 'rollout' ||
+    mappedPhase === 'handover'
+      ? mappedPhase
+      : 'diagnosis';
+
+  const rawStatus = typeof obj.status === 'string' ? obj.status.trim().toLowerCase() : '';
+  const mappedStatus = rawStatus === 'draft' ? 'intake' : rawStatus;
+  const status: DiscoveryStatus =
+    mappedStatus === 'intake' ||
+    mappedStatus === 'ready_for_review' ||
+    mappedStatus === 'confirmed'
+      ? mappedStatus
+      : 'intake';
+
+  const evidence_links = Array.isArray(obj.evidence_links)
+    ? obj.evidence_links
+        .filter((l): l is string => typeof l === 'string')
+        .map((l) => l.trim().slice(0, 500))
+        .filter((l) => l.length > 0 && isValidHttpUrl(l))
+        .slice(0, 5)
+    : undefined;
+
+  const systems: DiscoverySystem[] = Array.isArray(obj.systems)
+    ? obj.systems
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && !Array.isArray(s)))
+        .map((s): DiscoverySystem | null => {
+          const name = clampString(s.name, 120);
+          if (!name) return null;
+          const kind =
+            s.kind === 'system_of_record' ||
+            s.kind === 'data_source' ||
+            s.kind === 'identity' ||
+            s.kind === 'other'
+              ? s.kind
+              : 'other';
+          const access_status =
+            s.access_status === 'available' ||
+            s.access_status === 'requested' ||
+            s.access_status === 'blocked' ||
+            s.access_status === 'not_needed'
+              ? s.access_status
+              : 'requested';
+          const notes = clampString(s.notes, 300);
+          return {
+            name,
+            kind,
+            owner: clampString(s.owner, 160),
+            access_status,
+            integration: clampString(s.integration, 160) || 'unknown',
+            ...(notes ? { notes } : {}),
+          };
+        })
+        .filter((s): s is DiscoverySystem => s !== null)
+        .slice(0, 20)
+    : [];
+
+  const stakeholders: DiscoveryStakeholder[] = Array.isArray(obj.stakeholders)
+    ? obj.stakeholders
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && !Array.isArray(s)))
+        .map((s): DiscoveryStakeholder | null => {
+          const name = clampString(s.name, 120);
+          if (!name) return null;
+          const authority =
+            s.authority === 'owner' || s.authority === 'influencer' || s.authority === 'blocker'
+              ? s.authority
+              : 'influencer';
+          return { name, role: clampString(s.role, 120), authority };
+        })
+        .filter((s): s is DiscoveryStakeholder => s !== null)
+        .slice(0, 20)
+    : [];
+
+  const success_metrics: DiscoveryMetric[] = Array.isArray(obj.success_metrics)
+    ? obj.success_metrics
+        .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object' && !Array.isArray(m)))
+        .map((m): DiscoveryMetric | null => {
+          const metric = clampString(m.metric, 200);
+          if (!metric) return null;
+          return {
+            metric,
+            baseline: clampString(m.baseline, 200),
+            target: clampString(m.target, 200),
+          };
+        })
+        .filter((m): m is DiscoveryMetric => m !== null)
+        .slice(0, 10)
+    : [];
+
+  const options: DiscoveryOption[] | undefined = Array.isArray(obj.options)
+    ? obj.options
+        .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object' && !Array.isArray(o)))
+        .map((o): DiscoveryOption | null => {
+          const label = clampString(o.label, 160);
+          if (!label) return null;
+          const effort =
+            o.effort === 'low' || o.effort === 'medium' || o.effort === 'high' ? o.effort : 'medium';
+          const risk =
+            o.risk === 'low' || o.risk === 'medium' || o.risk === 'high' ? o.risk : 'medium';
+          return {
+            label,
+            approach: clampString(o.approach, 1000),
+            effort,
+            risk,
+          };
+        })
+        .filter((o): o is DiscoveryOption => o !== null)
+        .slice(0, 5)
+    : undefined;
+
+  let pilot_recommendation: PilotRecommendation | undefined;
+  if (obj.pilot_recommendation && typeof obj.pilot_recommendation === 'object' && !Array.isArray(obj.pilot_recommendation)) {
+    const pr = obj.pilot_recommendation as Record<string, unknown>;
+    const decision =
+      pr.decision === 'pilot' || pr.decision === 'do_not_build' || pr.decision === 'needs_more_data'
+        ? pr.decision
+        : 'needs_more_data';
+    const summary = clampString(pr.summary, 2000);
+    const estimated_duration = clampString(pr.estimated_duration, 120);
+    const estimated_price_range = clampString(pr.estimated_price_range, 160);
+    const acceptance_criteria = normalizeStringList(pr.acceptance_criteria, 10, 300);
+    pilot_recommendation = {
+      decision,
+      summary,
+      ...(estimated_duration ? { estimated_duration } : {}),
+      ...(estimated_price_range ? { estimated_price_range } : {}),
+      ...(acceptance_criteria.length > 0 ? { acceptance_criteria } : {}),
+    };
+  }
+
+  const desired_outcome = clampString(obj.desired_outcome, 1000);
+  const diagnosis_summary = clampString(obj.diagnosis_summary, 4000);
+  const root_cause = clampString(obj.root_cause, 4000);
+  const diagnosis_ready_at = clampString(obj.diagnosis_ready_at, 64);
+  const confirmed_at = clampString(obj.confirmed_at, 64);
+  const confirmed_by_email = clampString(obj.confirmed_by_email, 200).toLowerCase();
+  const pilot_scope_code = clampString(obj.pilot_scope_code, 64);
+  const updated_at = clampString(obj.updated_at, 64);
+
+  return {
+    mode,
+    phase,
+    status,
+    problem_statement: clampString(obj.problem_statement, 2000),
+    current_workflow: clampString(obj.current_workflow, 4000),
+    ...(desired_outcome ? { desired_outcome } : {}),
+    ...(evidence_links && evidence_links.length > 0 ? { evidence_links } : {}),
+    ...(diagnosis_summary ? { diagnosis_summary } : {}),
+    ...(root_cause ? { root_cause } : {}),
+    systems,
+    stakeholders,
+    success_metrics,
+    ...(options && options.length > 0 ? { options } : {}),
+    ...(pilot_recommendation ? { pilot_recommendation } : {}),
+    unknowns: normalizeStringList(obj.unknowns, 20, 300),
+    assumptions: normalizeStringList(obj.assumptions, 20, 300),
+    out_of_scope: normalizeStringList(obj.out_of_scope, 20, 300),
+    ...(diagnosis_ready_at ? { diagnosis_ready_at } : {}),
+    ...(confirmed_at ? { confirmed_at } : {}),
+    ...(confirmed_by_email ? { confirmed_by_email } : {}),
+    ...(pilot_scope_code ? { pilot_scope_code } : {}),
+    ...(updated_at ? { updated_at } : {}),
+  };
+}
+
+export function findDiscoverySecrets(raw: unknown, prefix = 'discovery'): string[] {
+  const hits: string[] = [];
+  if (typeof raw === 'string') {
+    if (containsDiscoverySecret(raw)) hits.push(prefix);
+    return hits;
+  }
+  if (Array.isArray(raw)) {
+    raw.forEach((item, idx) => {
+      hits.push(...findDiscoverySecrets(item, `${prefix}[${idx}]`));
+    });
+    return hits;
+  }
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      hits.push(...findDiscoverySecrets(v, `${prefix}.${k}`));
+    }
+  }
+  return hits;
+}
+
+export function validateDiscoveryBrief(
+  raw: unknown,
+  opts: { enforceMinLengths?: boolean } = {}
+): Array<{ field: string; message: string }> {
+  const issues: Array<{ field: string; message: string }> = [];
+  if (raw === undefined || raw === null) return issues;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    issues.push({ field: 'discovery', message: 'Must be an object.' });
+    return issues;
+  }
+
+  const secretHits = findDiscoverySecrets(raw);
+  if (secretHits.length > 0) {
+    issues.push({
+      field: secretHits[0],
+      message: 'Secret-like values (API keys, tokens, or DB URLs) are not allowed in discovery briefs.',
+    });
+    return issues;
+  }
+
+  const obj = raw as Record<string, unknown>;
+  if (Object.keys(obj).length === 0) return issues;
+
+  if (obj.mode !== 'fde' && obj.mode !== 'productized') {
+    issues.push({ field: 'discovery.mode', message: "Must be 'productized' or 'fde'." });
+    return issues;
+  }
+
+  if (typeof obj.problem_statement === 'string' && obj.problem_statement.trim().length > 2000) {
+    issues.push({ field: 'discovery.problem_statement', message: 'Must be 2,000 characters or fewer.' });
+  }
+  if (typeof obj.current_workflow === 'string' && obj.current_workflow.trim().length > 4000) {
+    issues.push({ field: 'discovery.current_workflow', message: 'Must be 4,000 characters or fewer.' });
+  }
+  if (typeof obj.desired_outcome === 'string' && obj.desired_outcome.trim().length > 1000) {
+    issues.push({ field: 'discovery.desired_outcome', message: 'Must be 1,000 characters or fewer.' });
+  }
+  if (typeof obj.diagnosis_summary === 'string' && obj.diagnosis_summary.trim().length > 4000) {
+    issues.push({ field: 'discovery.diagnosis_summary', message: 'Must be 4,000 characters or fewer.' });
+  }
+  if (typeof obj.root_cause === 'string' && obj.root_cause.trim().length > 4000) {
+    issues.push({ field: 'discovery.root_cause', message: 'Must be 4,000 characters or fewer.' });
+  }
+
+  if (obj.evidence_links !== undefined) {
+    if (!Array.isArray(obj.evidence_links)) {
+      issues.push({ field: 'discovery.evidence_links', message: 'Must be an array of URLs.' });
+    } else if (obj.evidence_links.length > 5) {
+      issues.push({ field: 'discovery.evidence_links', message: 'Maximum of 5 evidence links allowed.' });
+    } else {
+      for (const link of obj.evidence_links) {
+        if (typeof link !== 'string' || !link.trim()) continue;
+        const trimmed = link.trim();
+        if (trimmed.length > 500 || !isValidHttpUrl(trimmed)) {
+          issues.push({
+            field: 'discovery.evidence_links',
+            message: 'Each evidence link must be a valid https:// or http:// URL (max 500 chars).',
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(obj.systems) && obj.systems.length > 20) {
+    issues.push({ field: 'discovery.systems', message: 'Maximum of 20 systems allowed.' });
+  }
+  if (Array.isArray(obj.stakeholders) && obj.stakeholders.length > 20) {
+    issues.push({ field: 'discovery.stakeholders', message: 'Maximum of 20 stakeholders allowed.' });
+  }
+  if (Array.isArray(obj.success_metrics) && obj.success_metrics.length > 10) {
+    issues.push({ field: 'discovery.success_metrics', message: 'Maximum of 10 success metrics allowed.' });
+  }
+  if (Array.isArray(obj.options) && obj.options.length > 5) {
+    issues.push({ field: 'discovery.options', message: 'Maximum of 5 options allowed.' });
+  }
+  if (Array.isArray(obj.unknowns) && obj.unknowns.length > 20) {
+    issues.push({ field: 'discovery.unknowns', message: 'Maximum of 20 unknowns allowed.' });
+  }
+  if (Array.isArray(obj.assumptions) && obj.assumptions.length > 20) {
+    issues.push({ field: 'discovery.assumptions', message: 'Maximum of 20 assumptions allowed.' });
+  }
+  if (Array.isArray(obj.out_of_scope) && obj.out_of_scope.length > 20) {
+    issues.push({ field: 'discovery.out_of_scope', message: 'Maximum of 20 out_of_scope items allowed.' });
+  }
+
+  if (obj.pilot_recommendation && typeof obj.pilot_recommendation === 'object' && !Array.isArray(obj.pilot_recommendation)) {
+    const pr = obj.pilot_recommendation as Record<string, unknown>;
+    if (typeof pr.summary === 'string' && pr.summary.trim().length > 2000) {
+      issues.push({ field: 'discovery.pilot_recommendation.summary', message: 'Must be 2,000 characters or fewer.' });
+    }
+    if (Array.isArray(pr.acceptance_criteria) && pr.acceptance_criteria.length > 10) {
+      issues.push({ field: 'discovery.pilot_recommendation.acceptance_criteria', message: 'Maximum of 10 acceptance criteria allowed.' });
+    }
+  }
+
+  if (opts.enforceMinLengths && obj.mode === 'fde') {
+    const ps = typeof obj.problem_statement === 'string' ? obj.problem_statement.trim() : '';
+    const cw = typeof obj.current_workflow === 'string' ? obj.current_workflow.trim() : '';
+    if (ps.length < 20) {
+      issues.push({
+        field: 'discovery.problem_statement',
+        message: 'Describe the problem in at least 20 characters.',
+      });
+    }
+    if (cw.length < 20) {
+      issues.push({
+        field: 'discovery.current_workflow',
+        message: 'Describe the current workflow in at least 20 characters.',
+      });
+    }
+  }
+
+  return issues;
+}
+
+export function checkFdePhaseGuard(discovery: DiscoveryBrief | undefined, nextPhase: FdePhase): string[] {
+  if (nextPhase === 'diagnosis' || nextPhase === 'integration') return [];
+  const missing: string[] = [];
+  if (!discovery || discovery.status !== 'confirmed') {
+    missing.push("Discovery status must be 'confirmed'");
+  }
+  if (!discovery || discovery.success_metrics.length < 1) {
+    missing.push('At least 1 success metric is required');
+  }
+  if (!discovery?.pilot_recommendation?.summary?.trim()) {
+    missing.push('Pilot recommendation summary is required');
+  }
+  return missing;
+}
+
+export function isAiStrategyAuditEngine(baseEngine: string | null | undefined): boolean {
+  const lower = (baseEngine || '').toLowerCase().trim();
+  return (
+    lower === 'ai_strategy_audit' ||
+    lower.includes('ai strategy') ||
+    lower.includes('architecture audit') ||
+    lower.includes('48-hour problem diagnosis') ||
+    lower.includes('problem diagnosis')
+  );
+}
+
+export function isFdeDiagnosticScope(scope: {
+  discovery?: DiscoveryBrief | null;
+  base_engine?: string | null;
+}): boolean {
+  return scope.discovery?.mode === 'fde' && isAiStrategyAuditEngine(scope.base_engine);
+}
+
+export function slugifyDiscoverySystem(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48) || 'system';
+}
+
 export interface ArchitectureDecisionItem {
   layer: string;
   choice: string;
@@ -105,6 +584,8 @@ export interface ClientScope {
   handover_pack?: HandoverPack;
   valid_until?: string | null;
   blocker_status?: BlockerStatus;
+  discovery?: DiscoveryBrief;
+  parent_scope_id?: string | null;
   deliverables?: DeliverableEntity;
   metadata?: Record<string, unknown>;
   viewer_role?: ScopeSeatRole;
@@ -309,6 +790,8 @@ export interface ClientOrderRow {
   handover_pack?: unknown;
   valid_until?: string | null;
   blocker_status?: unknown;
+  discovery?: unknown;
+  parent_scope_id?: string | null;
   deliverables?: DeliverableEntity | unknown;
   metadata?: Record<string, unknown>;
   created_at?: string;
@@ -460,6 +943,8 @@ export function dbToClientScope(row: ClientOrderRow): ClientScope {
         : {},
     valid_until: row.valid_until ?? null,
     blocker_status: blockerStatus,
+    discovery: normalizeDiscovery(row.discovery),
+    parent_scope_id: row.parent_scope_id ?? null,
     deliverables:
       row.deliverables && typeof row.deliverables === 'object'
         ? (row.deliverables as DeliverableEntity)
@@ -516,6 +1001,9 @@ export interface SaveScopePayload {
   handoverPack?: HandoverPack;
   validUntil?: string | null;
   blockerStatus?: BlockerStatus;
+  discovery?: DiscoveryBrief;
+  parentScopeId?: string | null;
+  sourceLeadId?: string;
   targetClientEmail?: string;
   chatSessionId?: string;
   chatTranscript?: Array<{ role: string; content: string; timestamp?: string }>;
@@ -669,6 +1157,31 @@ export const saveScopeSchema = {
     }
     const targetClientEmail = trimmedTargetClientEmail || undefined;
 
+    let discovery: DiscoveryBrief | undefined;
+    if (obj.discovery !== undefined && obj.discovery !== null) {
+      const discoveryIssues = validateDiscoveryBrief(obj.discovery, { enforceMinLengths: false });
+      issues.push(...discoveryIssues);
+      if (discoveryIssues.length === 0) {
+        discovery = normalizeDiscovery(obj.discovery);
+      }
+    }
+
+    const rawParentScopeId =
+      obj.parentScopeId !== undefined ? obj.parentScopeId : obj.parent_scope_id;
+    let parentScopeId: string | null | undefined;
+    if (rawParentScopeId === null) {
+      parentScopeId = null;
+    } else if (typeof rawParentScopeId === 'string' && rawParentScopeId.trim()) {
+      parentScopeId = rawParentScopeId.trim();
+    }
+
+    const rawSourceLeadId =
+      typeof obj.sourceLeadId === 'string'
+        ? obj.sourceLeadId.trim()
+        : typeof obj.source_lead_id === 'string'
+          ? obj.source_lead_id.trim()
+          : undefined;
+
     if (issues.length > 0) {
       return { success: false, error: { message: issues.map((i) => `${i.field}: ${i.message}`).join(', '), issues } };
     }
@@ -705,6 +1218,9 @@ export const saveScopeSchema = {
         handoverPack,
         validUntil,
         blockerStatus,
+        discovery,
+        parentScopeId,
+        sourceLeadId: rawSourceLeadId || undefined,
         targetClientEmail,
         chatSessionId: typeof obj.chatSessionId === 'string' ? obj.chatSessionId.trim() : undefined,
         chatTranscript,
@@ -736,6 +1252,7 @@ export interface IntakeDraftPayload {
   chatSessionId?: string;
   chatTranscript?: Array<{ role: string; content: string; timestamp?: string }>;
   promoCode?: string;
+  discovery?: DiscoveryBrief;
 }
 
 export const intakeDraftSchema = {
@@ -769,6 +1286,21 @@ export const intakeDraftSchema = {
         : undefined;
     const promoCode = rawPromo && rawPromo.trim() ? rawPromo.trim().toUpperCase().slice(0, 50) : undefined;
 
+    let discovery: DiscoveryBrief | undefined;
+    if (obj.discovery !== undefined && obj.discovery !== null) {
+      const discoveryIssues = validateDiscoveryBrief(obj.discovery, { enforceMinLengths: false });
+      if (discoveryIssues.length > 0) {
+        return {
+          success: false,
+          error: {
+            message: discoveryIssues.map((i) => `${i.field}: ${i.message}`).join(', '),
+            issues: discoveryIssues,
+          },
+        };
+      }
+      discovery = normalizeDiscovery(obj.discovery);
+    }
+
     return {
       success: true,
       data: {
@@ -794,6 +1326,7 @@ export const intakeDraftSchema = {
         chatSessionId: typeof obj.chatSessionId === 'string' ? obj.chatSessionId.trim() : undefined,
         chatTranscript,
         promoCode,
+        discovery,
       },
     };
   },

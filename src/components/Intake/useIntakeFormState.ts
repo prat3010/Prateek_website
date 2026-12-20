@@ -20,6 +20,12 @@ import {
   type PromoDiscountInfo,
 } from '@/lib/pricing';
 import type { ParseIntentResponse } from '@/lib/rag-client';
+import {
+  containsDiscoverySecret,
+  type DiscoveryBrief,
+  type EngagementMode,
+} from '@/lib/clientOrder';
+import type { DiagnosticDraftData } from './StepDiagnosticIntake';
 import { generateQuestionnairePDF, generateQuestionnairePDFBase64 } from '@/utils/pdfGenerator';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail, signInWithGoogle } from '@/lib/auth';
@@ -92,6 +98,7 @@ async function requestPromoValidation(
 export interface IntakePreset {
   goalId?: string;
   engineId?: string;
+  engagementMode?: EngagementMode;
   serviceType?: 'full' | 'quick' | 'care';
   quickServiceId?: string;
   featureIds?: string[];
@@ -242,8 +249,21 @@ export function useIntakeFormState(
   }, [initialPreset, features, initialArchetype]);
 
   const [currentStep, setCurrentStep] = useState(() => (initialPreset?.serviceType === 'care' ? 4 : 1));
+  const [engagementMode, setEngagementMode] = useState<EngagementMode>(() =>
+    initialPreset?.engagementMode === 'fde' ? 'fde' : 'productized'
+  );
+  const [diagnosticData, setDiagnosticData] = useState<DiagnosticDraftData>({
+    problemStatement: '',
+    currentWorkflow: '',
+    desiredOutcome: '',
+    evidenceLinksText: '',
+  });
   const [serviceType, setServiceType] = useState<'full' | 'quick' | 'care' | null>(() =>
-    initialPreset?.serviceType === 'care' ? 'full' : initialPreset?.serviceType || null
+    initialPreset?.engagementMode === 'fde'
+      ? 'full'
+      : initialPreset?.serviceType === 'care'
+        ? 'full'
+        : initialPreset?.serviceType || null
   );
   const [currency, setCurrencyState] = useState<Currency>(() => initialPreset?.currency || resolveDefaultCurrency(null));
   const [selectedQuickServices, setSelectedQuickServices] = useState<string[]>(() =>
@@ -776,7 +796,142 @@ export function useIntakeFormState(
     return `SCOPE-${Math.floor(10000 + Math.random() * 90000)}`;
   });
 
+  const auditEngine = useMemo(
+    () => engines.find((e: BaseEngineItem) => e.id === 'ai_strategy_audit') || null,
+    [engines]
+  );
+
+  const parseEvidenceLinks = useCallback((rawText: string): string[] => {
+    return rawText
+      .split(/[\n,]+/)
+      .map((line) => line.trim())
+      .filter((line) => {
+        if (!line) return false;
+        try {
+          const parsed = new URL(line);
+          return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+        } catch {
+          return false;
+        }
+      })
+      .slice(0, 5);
+  }, []);
+
+  const buildDiagnosticDiscovery = useCallback((): DiscoveryBrief => {
+    const links = parseEvidenceLinks(diagnosticData.evidenceLinksText);
+    const desired = diagnosticData.desiredOutcome.trim();
+    return {
+      mode: 'fde',
+      phase: 'diagnosis',
+      status: 'intake',
+      problem_statement: diagnosticData.problemStatement.trim(),
+      current_workflow: diagnosticData.currentWorkflow.trim(),
+      ...(desired ? { desired_outcome: desired } : {}),
+      ...(links.length > 0 ? { evidence_links: links } : {}),
+      systems: [],
+      stakeholders: [],
+      success_metrics: [],
+      unknowns: [],
+      assumptions: [],
+      out_of_scope: [],
+    };
+  }, [diagnosticData, parseEvidenceLinks]);
+
+  const validateDiagnosticStep1 = useCallback((): boolean => {
+    const ps = diagnosticData.problemStatement.trim();
+    const cw = diagnosticData.currentWorkflow.trim();
+    const allText = `${ps}\n${cw}\n${diagnosticData.desiredOutcome}\n${diagnosticData.evidenceLinksText}`;
+    if (containsDiscoverySecret(allText)) {
+      setErrorMsg('Please remove any API keys, tokens, or database URLs before continuing.');
+      return false;
+    }
+    if (ps.length < 20) {
+      setErrorMsg('Please describe what is slow, manual, or broken in at least 20 characters.');
+      return false;
+    }
+    if (cw.length < 20) {
+      setErrorMsg('Please describe how this work happens today in at least 20 characters.');
+      return false;
+    }
+    const rawLinks = diagnosticData.evidenceLinksText
+      .split(/[\n,]+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (rawLinks.length > 5) {
+      setErrorMsg('Please include at most 5 evidence links.');
+      return false;
+    }
+    for (const l of rawLinks) {
+      try {
+        const parsed = new URL(l);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          setErrorMsg('Evidence links must start with https:// or http://.');
+          return false;
+        }
+      } catch {
+        setErrorMsg(`Invalid link URL: ${l}. Use https:// links only.`);
+        return false;
+      }
+    }
+    setErrorMsg('');
+    return true;
+  }, [diagnosticData]);
+
+  const enterDiagnosticMode = useCallback(() => {
+    setEngagementMode('fde');
+    setCurrentStep(1);
+    setErrorMsg('');
+    setFormData((prev) => ({
+      ...prev,
+      projectGoal: '48-Hour Problem Diagnosis',
+      selectedBaseEngineId: 'ai_strategy_audit',
+      selectedFeatures: [],
+      selectedBrandAssetId: brandAssets[0]?.id || 'ready',
+      selectedMaintenanceId: 'none',
+    }));
+    setServiceType('full');
+  }, [brandAssets]);
+
   const buildQuestionnaireData = useCallback(() => {
+    if (engagementMode === 'fde') {
+      const discovery = buildDiagnosticDiscovery();
+      const feeINR = auditEngine?.priceINR ?? 20000;
+      const feeUSD = auditEngine?.priceUSD ?? 300;
+      return {
+        companyName: formData.companyName || 'Problem Diagnosis Brief',
+        contactEmail: formData.contactEmail || user?.email || '',
+        contactPhone: formData.contactPhone || '',
+        projectGoal: '48-Hour Problem Diagnosis',
+        businessKPI: discovery.desired_outcome || 'Diagnose root cause & recommend 1-workflow pilot',
+        targetAudience: 'Internal Operations / Problem Brief',
+        projectCategory: '48-Hour Problem Diagnosis',
+        features: [],
+        assetsStatus: 'Not Applicable (Problem Diagnosis)',
+        totalBuildCostINR: feeINR,
+        totalBuildCostUSD: feeUSD,
+        grossTotalINR: feeINR,
+        grossTotalUSD: feeUSD,
+        maintenanceCostINR: 0,
+        maintenanceCostUSD: 0,
+        selectedBaseEngineId: 'ai_strategy_audit',
+        baseEngineTitle: '48-Hour Problem Diagnosis',
+        baseEnginePriceINR: feeINR,
+        baseEnginePriceUSD: feeUSD,
+        selectedFeatures: [],
+        brandAssetOption: 'Not Applicable',
+        brandAssetPriceINR: 0,
+        brandAssetPriceUSD: 0,
+        maintenancePlan: 'Self-Managed (30-Day Warranty)',
+        maintenancePriceINR: 0,
+        maintenancePriceUSD: 0,
+        paymentStructure: '100% upfront (after free fit review)',
+        totalCostINR: feeINR,
+        totalCostUSD: feeUSD,
+        timeline: '48 hours after fit review',
+        discovery,
+        additionalNotes: discovery.problem_statement,
+      };
+    }
     const selectedFeatureLabels = features
       .filter((f: FeatureItem) => formData.selectedFeatures.includes(f.id))
       .map((f: FeatureItem) => f.label);
@@ -828,7 +983,7 @@ export function useIntakeFormState(
         formData.additionalNotes,
       ].filter(Boolean).join(' | '),
     };
-  }, [formData, user, selectedEngine, totalCost, activeMaintenancePlan, features, appliedPromo]);
+  }, [engagementMode, buildDiagnosticDiscovery, auditEngine, formData, user, selectedEngine, totalCost, activeMaintenancePlan, features, appliedPromo]);
 
   const handleDownloadPDF = useCallback(async () => {
     setGeneratingPdf(true);
@@ -1073,6 +1228,34 @@ export function useIntakeFormState(
   );
 
   const buildScopePayload = useCallback(() => {
+    if (engagementMode === 'fde') {
+      const discovery = buildDiagnosticDiscovery();
+      const feeINR = auditEngine?.priceINR ?? 20000;
+      const feeUSD = auditEngine?.priceUSD ?? 300;
+      return {
+        scopeCode: generatedScopeCode,
+        companyName: formData.companyName || 'Problem Diagnosis Brief',
+        contactEmail: trimmedAdminTargetEmail || formData.contactEmail || user?.email || '',
+        ...(trimmedAdminTargetEmail ? { targetClientEmail: trimmedAdminTargetEmail } : {}),
+        contactPhone: formData.contactPhone || '',
+        projectGoal: '48-Hour Problem Diagnosis',
+        businessKPI: discovery.desired_outcome || '',
+        baseEngineId: 'ai_strategy_audit',
+        baseEngineTitle: '48-Hour Problem Diagnosis',
+        selectedFeatures: [],
+        brandAssetOption: 'Not Applicable',
+        maintenancePlan: 'Self-Managed (30-Day Warranty)',
+        paymentStructure: '50/50',
+        totalCostINR: feeINR,
+        totalCostUSD: feeUSD,
+        currency,
+        timeline: '48 hours after fit review',
+        discovery,
+        metadata: {
+          engagementMode: 'fde',
+        },
+      };
+    }
     return {
       scopeCode: generatedScopeCode,
       companyName: formData.companyName || 'My Custom Project',
@@ -1111,7 +1294,7 @@ export function useIntakeFormState(
         chatTranscript: chatTranscript.length > 0 ? chatTranscript : undefined,
       },
     };
-  }, [formData, user, generatedScopeCode, selectedEngine, features, totalCost, activeMaintenancePlan, currency, appliedPromo, chatSessionId, chatTranscript, trimmedAdminTargetEmail]);
+  }, [engagementMode, buildDiagnosticDiscovery, auditEngine, formData, user, generatedScopeCode, selectedEngine, features, totalCost, activeMaintenancePlan, currency, appliedPromo, chatSessionId, chatTranscript, trimmedAdminTargetEmail]);
 
   // Auto-persist scoping discovery draft to intake_leads when chat transcript has messages
   const lastSavedTranscriptLengthRef = useRef(0);
@@ -1281,7 +1464,7 @@ export function useIntakeFormState(
 
   const handleFastPass = useCallback(async () => {
     setSubmitAttempted(true);
-    if (!formData.agreedToTerms) {
+    if (engagementMode !== 'fde' && !formData.agreedToTerms) {
       setErrorMsg('Please accept the standard commercial terms before using Fast-Pass.');
       toast.error('Please accept the standard commercial terms before using Fast-Pass.');
       if (typeof document !== 'undefined') {
@@ -1293,7 +1476,22 @@ export function useIntakeFormState(
       }
       return;
     }
-    if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
+    if (engagementMode === 'fde') {
+      if (!validateDiagnosticStep1()) {
+        setCurrentStep(1);
+        if (typeof document !== 'undefined') {
+          requestAnimationFrame(() => {
+            const targetId = diagnosticData.problemStatement.trim().length < 20
+              ? 'diag-problem-statement'
+              : 'diag-current-workflow';
+            const input = document.getElementById(targetId);
+            input?.focus();
+            input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          });
+        }
+        return;
+      }
+    } else if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
       const msg = 'Please specify a target audience persona or industry in Step 1 before submitting.';
       setErrorMsg(msg);
       toast.error(msg);
@@ -1329,22 +1527,40 @@ export function useIntakeFormState(
       console.error('Fast-pass error:', err);
       setSubmitting(false);
     }
-  }, [formData.agreedToTerms, formData.targetAudience, buildScopePayload, persistPendingScope, getDashboardRedirectUrl]);
+  }, [engagementMode, validateDiagnosticStep1, diagnosticData.problemStatement, formData.agreedToTerms, formData.targetAudience, buildScopePayload, persistPendingScope, getDashboardRedirectUrl]);
 
   const validateStep1 = useCallback((): boolean => {
+    if (engagementMode === 'fde') {
+      return validateDiagnosticStep1();
+    }
     if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
       setErrorMsg('Please specify a target audience persona or industry in Step 1 before proceeding.');
       return false;
     }
     setErrorMsg('');
     return true;
-  }, [formData.targetAudience]);
+  }, [engagementMode, validateDiagnosticStep1, formData.targetAudience]);
 
   const handleSubmitOnline = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitAttempted(true);
 
-    if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
+    if (engagementMode === 'fde') {
+      if (!validateDiagnosticStep1()) {
+        setCurrentStep(1);
+        if (typeof document !== 'undefined') {
+          requestAnimationFrame(() => {
+            const targetId = diagnosticData.problemStatement.trim().length < 20
+              ? 'diag-problem-statement'
+              : 'diag-current-workflow';
+            const input = document.getElementById(targetId);
+            input?.focus();
+            input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          });
+        }
+        return;
+      }
+    } else if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
       setErrorMsg('Please specify a target audience persona or industry in Step 1 before submitting.');
       setCurrentStep(1);
       if (typeof document !== 'undefined') {
@@ -1386,7 +1602,7 @@ export function useIntakeFormState(
       return;
     }
 
-    if (!formData.agreedToTerms) {
+    if (engagementMode !== 'fde' && !formData.agreedToTerms) {
       setErrorMsg('Please accept the commercial terms below before sending your brief.');
       if (typeof document !== 'undefined') {
         requestAnimationFrame(() => {
@@ -1520,9 +1736,15 @@ export function useIntakeFormState(
       try {
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
       } catch {}
-      toast.success('Your brief is with me.', {
-        description: "I'll review your scope personally and reply within 24 hours.",
-      });
+      toast.success(
+        engagementMode === 'fde' ? 'Your problem brief is in.' : 'Your brief is with me.',
+        {
+          description:
+            engagementMode === 'fde'
+              ? "I'll review fit within 24 hours and reply with next steps (async, or an optional 15–20 min unpacking session if helpful)."
+              : "I'll review your scope personally and reply within 24 hours.",
+        }
+      );
 
       setSubmittedEmail(trimmedAdminTargetEmail || effectiveEmail);
       setSubmitted(true);
@@ -1532,7 +1754,7 @@ export function useIntakeFormState(
     } finally {
       setSubmitting(false);
     }
-  }, [formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload, persistPendingScope, trimmedAdminTargetEmail]);
+  }, [engagementMode, validateDiagnosticStep1, diagnosticData.problemStatement, formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload, persistPendingScope, trimmedAdminTargetEmail]);
 
   const handleQuickSubmit = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
@@ -1722,6 +1944,13 @@ export function useIntakeFormState(
     quickServices,
     currentStep,
     setCurrentStep,
+    engagementMode,
+    setEngagementMode,
+    diagnosticData,
+    setDiagnosticData,
+    validateDiagnosticStep1,
+    enterDiagnosticMode,
+    auditEngine,
     serviceType,
     setServiceType,
     currency,

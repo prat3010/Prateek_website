@@ -9,7 +9,7 @@ import { DeveloperResumePDF } from '@/components/pdf/DeveloperResumePDF';
 import { ServicesAndPricingPDF } from '@/components/pdf/ServicesAndPricingPDF';
 import { InvoicePDF } from '@/components/pdf/InvoicePDF';
 import type { PdfThemePreset } from '@/components/pdf/pdfTheme';
-import type { InvoiceEntity } from '@/lib/clientOrder';
+import type { DiscoveryBrief, InvoiceEntity } from '@/lib/clientOrder';
 import { registerPdfFontsClient } from '@/components/pdf/pdfFontsClient';
 
 let fontsRegistered = false;
@@ -53,6 +53,7 @@ export interface QuestionnaireData {
   promoDiscountAmountINR?: number;
   promoDiscountAmountUSD?: number;
   additionalNotes?: string;
+  discovery?: DiscoveryBrief;
 }
 
 function triggerDownloadFallback(blobUrl: string, fileName: string) {

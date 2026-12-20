@@ -38,7 +38,7 @@ downstream:
 > **Interactive Discovery Wizard & Instant Estimation Engine.**
 
 - **Path:** `src/components/Intake/IntakeForm.tsx` & `src/app/scoping/page.tsx`
-- **Features:** One-person studio vs. agency trust bar, multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
+- **Features:** Two-axis certainty fork on `ServiceTypeGate` (*"I know what I need"* for Full Project Build / Quick Service vs. *"I have a problem, not a spec"* for 48-Hour Problem Diagnosis), unified `?mode=diagnostic`, `?mode=fde`, and `?goal=ai_strategy_consulting` presets, stripped 2-step diagnostic intake (`StepDiagnosticIntake` + `StepDiagnosticRequest`, duplicate `discoveryWedgeBox` removed), one-person studio vs. agency trust bar, multimodal prompt input (`AiScopingPromptBar`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
 
 ---
 

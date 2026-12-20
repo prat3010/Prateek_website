@@ -286,4 +286,66 @@ describe('OnboardingChecklistWidget', () => {
     });
     expect(toast.success).not.toHaveBeenCalled();
   });
+
+  it('locks diagnostic_fee as a non-manual financial item and reflects deposit_paid', () => {
+    const baseScope: ClientScope = {
+      id: 'scope-fde-diag',
+      scope_code: 'SCOPE-DIAG1',
+      client_email: 'client@example.com',
+      company_name: 'Ops Co',
+      base_engine: '48-Hour Problem Diagnosis',
+      features: [],
+      brand_asset: 'Not Applicable',
+      maintenance_plan: 'Self-Managed (30-Day Warranty)',
+      total_cost_inr: 20000,
+      total_cost_usd: 300,
+      currency: 'INR',
+      timeline: '48 hours after fit review',
+      status: 'Draft Proposal',
+      deposit_paid: false,
+      discovery: {
+        mode: 'fde',
+        phase: 'diagnosis',
+        status: 'intake',
+        problem_statement: 'Manual quoting slows sales deals down significantly.',
+        current_workflow: 'Copy-pasting requirements from email to spreadsheets.',
+        systems: [],
+        stakeholders: [],
+        success_metrics: [],
+        unknowns: [],
+        assumptions: [],
+        out_of_scope: [],
+      },
+      created_at: '2026-12-20T00:00:00.000Z',
+      onboarding_checklist: {},
+    };
+
+    const { rerender } = render(
+      <OnboardingChecklistWidget
+        scopes={[baseScope]}
+        activeScope={baseScope}
+        onUpdateScope={vi.fn()}
+      />
+    );
+
+    const feeCheckbox = screen.getByRole('checkbox', {
+      name: /Pay 100% Upfront Problem Diagnosis Fee/i,
+    }) as HTMLInputElement;
+    expect(feeCheckbox.disabled).toBe(true);
+    expect(feeCheckbox.checked).toBe(false);
+    expect(screen.getByText(/Milestone Payment Required/i)).toBeDefined();
+
+    rerender(
+      <OnboardingChecklistWidget
+        scopes={[{ ...baseScope, deposit_paid: true }]}
+        activeScope={{ ...baseScope, deposit_paid: true }}
+        onUpdateScope={vi.fn()}
+      />
+    );
+    const paidCheckbox = screen.getByRole('checkbox', {
+      name: /Pay 100% Upfront Problem Diagnosis Fee/i,
+    }) as HTMLInputElement;
+    expect(paidCheckbox.checked).toBe(true);
+    expect(screen.getByText(/Settled & Verified/i)).toBeDefined();
+  });
 });

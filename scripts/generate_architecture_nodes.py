@@ -360,7 +360,7 @@ NODES = {
 
 - **Endpoint:** `POST /api/client/create-razorpay-order`
 - **Security:** Verified Supabase Session Token (`sessionVerify.ts`)
-- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier, rejects expired unsigned/un-deposited quotes via `isQuoteExpired()` (`410 QUOTE_EXPIRED`, signed-but-unpaid scopes ignore expiry), live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount.
+- **Calculation:** Recomputes package total from `intakeQuestionnaireDefaults.json` + bundle tier (preserving stored totals on locked scopes and linked pilot scopes with `parent_scope_id`), rejects expired unsigned/un-deposited quotes via `isQuoteExpired()` (`410 QUOTE_EXPIRED`, signed-but-unpaid scopes ignore expiry), live re-validates unpaid stored `metadata.promoCode` (`409 PROMO_NO_LONGER_VALID` on deactivated/expired/exhausted codes), applies `percentage` / `fixed` / `fixed_price` promo adjustments, and calculates exact 50/50 or 40/30/30 milestone deposit amount. For FDE diagnostic scopes (`isFdeDiagnosticScope`), bills a single 100% upfront fee (`invSuffix = '100'`, line item `Problem Diagnosis Fee (100%)`, pending-invoice match `'%diagnosis%'`) and rejects `beta`/`balance` milestones (`400`).
 - **Zero-Cost Settlement:** When a verified promo reduces the payable milestone to zero and SOW is signed, settles idempotently (`zeroCostSettled: true`), writes a zero-amount paid invoice, and calls `redeem_promo_code(..., source: 'zero_cost')`.
 - **Output:** `{ orderId, amount, currency, keyId, clientScopeId }` or `{ zeroCostSettled: true, invoiceNumber, scopeCode, currency, amount: 0 }`
 
@@ -466,6 +466,7 @@ NODES = {
 - **Admin-Only Persistence:** the five ownership/handover columns are written only when `isAdmin === true` and the raw payload explicitly contains the field. Omitting a field preserves the existing value so client checklist saves cannot wipe admin data. Commercial totals stay pinned for locked scopes.
 - **First-Save Identity:** new scopes insert with `.select('id').single()`, so the returned `scope.id` is the real row id. The first-call `project_deliverables` upsert and promo redemption depend on it; without it those writes were silently skipped.
 - **Admin Editor:** `ClientsLedgerTab.tsx` sends the ownership fields from `ownershipEdits` (`src/lib/ownershipEditor.ts`), including `validUntil` and `blockerStatus`; invalid JSON is rejected before the request is sent. `save-scope` sets `blocker_status.since` server-side when transitioning into a non-clear state and clears `reason`/`since` when returning to `clear`.
+- **FDE Discovery State Machine:** Accepts `discovery` (`DiscoveryBrief`) and admin-only `parentScopeId` / `sourceLeadId`. Enforces secret rejection (`400`), `intake → ready_for_review → confirmed`, `409 DISCOVERY_NOT_READY`, `409 DISCOVERY_LOCKED` (append-only `unknowns`/`assumptions`/`out_of_scope`), and `409 FDE_PHASE_GUARD` for `pilot`/`rollout`/`handover`. Key-presence-aware merges preserve omitted fields on partial updates while letting admins clear optional diagnosis fields; linked pilot scopes (`parent_scope_id`) preserve credited totals for non-admins and lock `convertedFromDiagnosis`/`auditFeeCreditApplied` metadata.
 
 ---
 
@@ -1179,7 +1180,7 @@ status: production
 > **Interactive Discovery Wizard & Instant Estimation Engine.**
 
 - **Path:** `src/components/Intake/IntakeForm.tsx` & `src/app/scoping/page.tsx`
-- **Features:** One-person studio vs. agency trust bar, multimodal prompt input (`AiScopingPromptBar`), `"Not sure what you need? Start with a problem brief →"` triage link on `ServiceTypeGate` (routes to `'full'` Step 1 and focuses `#ai-scoping-prompt-input`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
+- **Features:** Two-axis certainty fork on `ServiceTypeGate` (*"I know what I need"* for Full Project Build / Quick Service vs. *"I have a problem, not a spec"* for 48-Hour Problem Diagnosis), unified `?mode=diagnostic`, `?mode=fde`, and `?goal=ai_strategy_consulting` presets, stripped 2-step diagnostic intake (`StepDiagnosticIntake` + `StepDiagnosticRequest`, duplicate `discoveryWedgeBox` removed), one-person studio vs. agency trust bar, multimodal prompt input (`AiScopingPromptBar`), RFP dropzone, base engine selector, live currency switcher (`INR` / `USD`).
 
 ---
 
@@ -1247,7 +1248,8 @@ status: production
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
 - **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), unsigned quote expiry gating (`isQuoteExpired` badge + `/scoping` refresh link), post-launch `"Refer a Founder / Partner Commission"` card (`delivery_stage === 'live' && is_fully_paid`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
-- **Onboarding contract:** `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present), `legal_kyc_details` (for payment scopes), and `taste_references` (optional visual-reference input pre-filled from and mirrored to `inspiration_links`), renders every note as a plain text input, and shows the collaborator-first security rule. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
+- **Onboarding contract:** For productized scopes, `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present), `legal_kyc_details` (for payment scopes), and `taste_references` (optional visual-reference input pre-filled from and mirrored to `inspiration_links`), renders every note as a plain text input, and shows the collaborator-first security rule. For FDE diagnostic scopes (`isFdeDiagnosticScope`), `generateOnboardingChecklist()` suppresses website/brand/kickoff items and emits a locked 100%-upfront `diagnostic_fee` (synced with payment flags), optional `gst_credentials`, and `discovery_access_<slug>` items. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
+- **FDE Diagnostic Lifecycle:** When `discovery.mode === 'fde'`, `ScopeCard` renders `DiscoveryBriefPanel` (5-step `diagnosis → integration → pilot → rollout → handover` stepper, single primary timeline replacing the 4-stage `delivery_stage` bar, co-sign CTA, append-only unknowns/assumptions/out-of-scope, `.md` export).
 
 ---
 
@@ -1294,7 +1296,7 @@ status: production
 > **Master Operator Control Center for Lead Verification & Email Campaigns.**
 
 - **Path:** `src/app/admin/page.tsx` & `src/components/admin/`
-- **Features:** Table of prospective leads, qualification score threshold sliders, one-click email dispatch.
+- **Features:** Table of prospective leads, qualification score threshold sliders, one-click email dispatch, plus FDE diagnosis authoring (`DiscoveryAdminEditor`), `FDE` filters/badges in `ClientsLedgerTab` and `IntakeLeadsTab`, Lead → Scope conversion, and Audit → Pilot conversion (`parent_scope_id`).
 
 ---
 
@@ -1454,6 +1456,8 @@ CREATE TABLE IF NOT EXISTS client_scopes (
     handover_pack JSONB NOT NULL DEFAULT '{}',
     valid_until TIMESTAMPTZ,
     blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}',
+    discovery JSONB NOT NULL DEFAULT '{}',
+    parent_scope_id UUID NULL REFERENCES client_scopes(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -1463,6 +1467,7 @@ CREATE TABLE IF NOT EXISTS client_scopes (
 - `handover_pack.env_var_names` is the **only** environment-variable store; names only, never secret values.
 - `blocker_status` is the authoritative SLA-pause banner state; `project_events.event_type = 'blocker'` remains the narrative build log.
 - `valid_until` is enforced only for unsigned, un-deposited quotations via the canonical `isQuoteExpired(scope)` helper.
+- `discovery` (`DiscoveryBrief`) and `parent_scope_id` (partial index `idx_client_scopes_parent_scope_id`) power the problem-first Diagnose → Pilot → Expand track (`mode: 'fde'`). Empty `{}` means productized.
 - Deleting a `clients` profile must leave the scope intact (`client_id` becomes `NULL`), never cascade-delete a project.
 
 ---

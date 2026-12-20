@@ -306,4 +306,99 @@ describe('commercial PDF render smoke tests', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pageCount(pdf)).toBe(1);
   }, 60000);
+
+  it.each([
+    ['azure', false],
+    ['noir', true],
+  ] as const)('ScopingBriefPDF FDE diagnosis branch renders exact 3 pages in %s theme', async (_theme, isNoir) => {
+    const pdf = await renderToPdf(
+      React.createElement(ScopingBriefPDF, {
+        isNoir,
+        currency: 'USD',
+        data: {
+          companyName: 'Acme Ops',
+          contactEmail: 'ops@acme.com',
+          projectGoal: '48-Hour Problem Diagnosis',
+          totalBuildCostINR: 20000,
+          totalBuildCostUSD: 300,
+          discovery: {
+            mode: 'fde',
+            phase: 'diagnosis',
+            status: 'ready_for_review',
+            problem_statement: 'Sales spends two days rebuilding quotes manually across email threads and spreadsheets.',
+            current_workflow: 'AE gathers requirements via email, copies into Google Sheets, and manually drafts a Word quote.',
+            desired_outcome: 'Generate a reliable first draft in under an hour without chasing the sales lead.',
+            evidence_links: ['https://loom.com/share/example-quote-walkthrough'],
+            diagnosis_summary: 'The bottleneck is undocumented pricing rules and unstructured deal intake, not document formatting.',
+            root_cause: 'Missing typed SKU pricing table and manual discount approvals.',
+            systems: [
+              { name: 'HubSpot', kind: 'system_of_record', owner: 'Sales Ops', access_status: 'requested', integration: 'REST API' },
+              { name: 'Pricing Sheet', kind: 'data_source', owner: 'Finance', access_status: 'blocked', integration: 'CSV export' },
+            ],
+            stakeholders: [{ name: 'Priya', role: 'VP Sales', authority: 'owner' }],
+            success_metrics: [{ metric: 'Quote turnaround time', baseline: '2 days', target: '< 2 hours' }],
+            pilot_recommendation: {
+              decision: 'pilot',
+              summary: 'Build a structured intake and rule-checked draft PDF generator for the top 20 SKUs.',
+            },
+            unknowns: ['HubSpot sandbox availability'],
+            assumptions: ['Read-only access suffices for the pilot'],
+            out_of_scope: ['Replacing HubSpot'],
+          },
+        },
+      }) as React.ReactElement<DocumentProps>
+    );
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(pdf)).toBe(3);
+  }, 60000);
+
+  it('ScopingBriefPDF FDE diagnosis branch stays at 3 pages with long problem/workflow text and many systems/metrics', async () => {
+    const longText = 'Operational handoffs across email, spreadsheets, and legacy ERPs cause multi-day quoting delays and margin errors. '.repeat(22);
+    const pdf = await renderToPdf(
+      React.createElement(ScopingBriefPDF, {
+        isNoir: false,
+        currency: 'INR',
+        data: {
+          companyName: 'Stress Test Ops Pvt Ltd',
+          contactEmail: 'ops@stresstest.in',
+          projectGoal: '48-Hour Problem Diagnosis',
+          totalBuildCostINR: 20000,
+          totalBuildCostUSD: 300,
+          discovery: {
+            mode: 'fde',
+            phase: 'diagnosis',
+            status: 'confirmed',
+            problem_statement: longText.slice(0, 2000),
+            current_workflow: longText.repeat(2).slice(0, 4000),
+            desired_outcome: 'Cut turnaround under 2 hours with zero unapproved margin overrides.',
+            evidence_links: Array.from({ length: 5 }, (_, i) => `https://loom.com/share/walkthrough-${i + 1}`),
+            diagnosis_summary: longText.slice(0, 2000),
+            root_cause: longText.slice(0, 1000),
+            systems: Array.from({ length: 12 }, (_, i) => ({
+              name: `System ${i + 1}`,
+              kind: 'data_source' as const,
+              owner: 'Ops Team',
+              access_status: 'requested' as const,
+              integration: 'REST API',
+            })),
+            stakeholders: [],
+            success_metrics: Array.from({ length: 6 }, (_, i) => ({
+              metric: `KPI ${i + 1}`,
+              baseline: '2 days',
+              target: '< 2 hours',
+            })),
+            pilot_recommendation: {
+              decision: 'pilot',
+              summary: 'Build a structured single-workflow pilot targeting the top 20 SKUs first.',
+            },
+            unknowns: [],
+            assumptions: [],
+            out_of_scope: [],
+          },
+        },
+      }) as React.ReactElement<DocumentProps>
+    );
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pageCount(pdf)).toBe(3);
+  }, 60000);
 });

@@ -2491,3 +2491,190 @@ export async function sendCollaboratorInviteNotification(
     return false;
   }
 }
+
+export interface AdminDiscoveryConfirmedParams {
+  scopeCode: string;
+  companyName: string;
+  clientEmail: string;
+  pilotDecision?: string;
+  summary?: string;
+}
+
+/**
+ * Notifies the operator when a client confirms their 48-hour problem diagnosis brief & findings.
+ */
+export async function sendAdminDiscoveryBriefConfirmedNotification(
+  params: AdminDiscoveryConfirmedParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client) return false;
+
+  const safeScope = escapeHtml(params.scopeCode);
+  const safeCompany = escapeHtml(params.companyName || 'Client Project');
+  const safeEmail = escapeHtml(params.clientEmail);
+  const safeDecision = params.pilotDecision ? escapeHtml(params.pilotDecision) : 'pilot';
+  const safeSummary = params.summary ? escapeHtml(params.summary.slice(0, 400)) : '';
+  const adminUrl = 'https://prateeq.in/admin?tab=clients';
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: client.recipient,
+      replyTo: params.clientEmail,
+      subject: `[Diagnosis Confirmed] #${params.scopeCode} — ${params.companyName || params.clientEmail}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #10b981; border-radius: 12px; padding: 24px;">
+              <h2 style="color: #10b981; margin-top: 0;">Problem Diagnosis Confirmed</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">
+                <strong>${safeEmail}</strong> confirmed the diagnosis brief and findings for <strong>${safeCompany}</strong> (<code>#${safeScope}</code>).
+              </p>
+              <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; color: #cbd5e1;">
+                <div><strong>Recommendation:</strong> ${safeDecision}</div>
+                ${safeSummary ? `<p style="margin: 8px 0 0; color: #94a3b8;">${safeSummary}</p>` : ''}
+              </div>
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="${adminUrl}" style="display: inline-block; background: #10b981; color: #0f172a; padding: 10px 20px; font-weight: 700; border-radius: 6px; text-decoration: none;">Review &amp; Convert to Pilot</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    if (error) {
+      console.warn('sendAdminDiscoveryBriefConfirmedNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendAdminDiscoveryBriefConfirmedNotification exception:', err);
+    return false;
+  }
+}
+
+export interface ClientDiagnosisReadyParams {
+  clientEmail: string;
+  companyName: string;
+  scopeCode: string;
+  diagnosisSummary?: string;
+  pilotDecision?: string;
+}
+
+/**
+ * Notifies the client when their 48-hour problem diagnosis is ready to review and confirm.
+ */
+export async function sendClientDiagnosisReadyNotification(
+  params: ClientDiagnosisReadyParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const safeCompany = escapeHtml(params.companyName || 'Your Project');
+  const safeScope = escapeHtml(params.scopeCode);
+  const safeSummary = params.diagnosisSummary ? escapeHtml(params.diagnosisSummary.slice(0, 500)) : '';
+  const dashboardUrl = buildDashboardUrl('scopes', params.scopeCode);
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.clientEmail,
+      subject: `Your 48-Hour Diagnosis Is Ready — ${params.companyName || params.scopeCode}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #38bdf8; border-radius: 12px; padding: 24px;">
+              <div style="display: inline-block; background: rgba(56,189,248,0.12); border: 1px solid #38bdf8; color: #38bdf8; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 12px;">
+                READY FOR REVIEW
+              </div>
+              <h2 style="color: #f8fafc; margin-top: 0;">Your 48-Hour Problem Diagnosis Is Ready</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                Findings, systems map, options, and the pilot recommendation for <strong>${safeCompany}</strong> (<code>#${safeScope}</code>) are ready in your workspace.
+              </p>
+              ${safeSummary ? `
+                <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px; color: #cbd5e1;">
+                  <strong style="color: #38bdf8;">Summary:</strong> ${safeSummary}
+                </div>
+              ` : ''}
+              <div style="text-align: center; margin-top: 22px;">
+                <a href="${escapeHtml(dashboardUrl)}" style="display: inline-block; background: #38bdf8; color: #0f172a; padding: 11px 22px; font-weight: 700; border-radius: 8px; text-decoration: none;">Review &amp; Confirm Diagnosis →</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    if (error) {
+      console.warn('sendClientDiagnosisReadyNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientDiagnosisReadyNotification exception:', err);
+    return false;
+  }
+}
+
+export interface ClientFdePhaseAdvancedParams {
+  clientEmail: string;
+  companyName: string;
+  scopeCode: string;
+  previousPhase: string;
+  newPhase: string;
+}
+
+/**
+ * Notifies the client when the operator advances the FDE engagement phase.
+ */
+export async function sendClientFdePhaseAdvancedNotification(
+  params: ClientFdePhaseAdvancedParams
+): Promise<boolean> {
+  const client = getResendClient();
+  if (!client || !params.clientEmail || !params.clientEmail.includes('@')) {
+    return false;
+  }
+
+  const phaseLabel = params.newPhase.charAt(0).toUpperCase() + params.newPhase.slice(1);
+  const safeCompany = escapeHtml(params.companyName || 'Your Project');
+  const safeScope = escapeHtml(params.scopeCode);
+  const dashboardUrl = buildDashboardUrl('scopes', params.scopeCode);
+
+  try {
+    const { error } = await client.resend.emails.send({
+      from: 'Prateeq Studio Workspace <notifications@prateeq.in>',
+      to: params.clientEmail,
+      subject: `Engagement Phase Updated to ${phaseLabel} — ${params.companyName || params.scopeCode}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <body style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px;">
+            <div style="max-width: 560px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px;">
+              <div style="display: inline-block; background: rgba(16,185,129,0.12); border: 1px solid #10b981; color: #10b981; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 12px;">
+                PHASE UPDATE
+              </div>
+              <h2 style="color: #f8fafc; margin-top: 0;">Engagement Moved to ${escapeHtml(phaseLabel)}</h2>
+              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                Your project <strong>${safeCompany}</strong> (<code>#${safeScope}</code>) has moved from <strong>${escapeHtml(params.previousPhase)}</strong> to <strong>${escapeHtml(phaseLabel)}</strong>.
+              </p>
+              <div style="text-align: center; margin-top: 22px;">
+                <a href="${escapeHtml(dashboardUrl)}" style="display: inline-block; background: #10b981; color: #0f172a; padding: 11px 22px; font-weight: 700; border-radius: 8px; text-decoration: none;">Open Client Workspace →</a>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    if (error) {
+      console.warn('sendClientFdePhaseAdvancedNotification Resend error:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('sendClientFdePhaseAdvancedNotification exception:', err);
+    return false;
+  }
+}

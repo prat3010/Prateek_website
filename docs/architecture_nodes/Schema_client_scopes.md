@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS client_scopes (
     handover_pack JSONB NOT NULL DEFAULT '{}',
     valid_until TIMESTAMPTZ,
     blocker_status JSONB NOT NULL DEFAULT '{"state": "clear"}',
+    discovery JSONB NOT NULL DEFAULT '{}',
+    parent_scope_id UUID NULL REFERENCES client_scopes(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -80,6 +82,7 @@ CREATE TABLE IF NOT EXISTS client_scopes (
 - `handover_pack.env_var_names` is the **only** environment-variable store; names only, never secret values.
 - `blocker_status` is the authoritative SLA-pause banner state; `project_events.event_type = 'blocker'` remains the narrative build log.
 - `valid_until` is enforced only for unsigned, un-deposited quotations via the canonical `isQuoteExpired(scope)` helper.
+- `discovery` (`DiscoveryBrief`) and `parent_scope_id` (partial index `idx_client_scopes_parent_scope_id`) power the problem-first Diagnose → Pilot → Expand track (`mode: 'fde'`). Empty `{}` means productized.
 - Deleting a `clients` profile must leave the scope intact (`client_id` becomes `NULL`), never cascade-delete a project.
 
 ---

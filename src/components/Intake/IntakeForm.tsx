@@ -33,6 +33,8 @@ import { StepGoalArchetype } from './StepGoalArchetype';
 import { StepTechnicalScope } from './StepTechnicalScope';
 import { StepBrandKit } from './StepBrandKit';
 import { StepCommercials } from './StepCommercials';
+import { StepDiagnosticIntake } from './StepDiagnosticIntake';
+import { StepDiagnosticRequest } from './StepDiagnosticRequest';
 import { QuickServiceFlow } from './QuickServiceFlow';
 import { StickyPriceBar } from './StickyPriceBar';
 import { ArchitectureCartDrawer } from './ArchitectureCartDrawer';
@@ -75,6 +77,13 @@ export default function IntakeForm({
     quickServices,
     currentStep,
     setCurrentStep,
+    engagementMode,
+    setEngagementMode,
+    diagnosticData,
+    setDiagnosticData,
+    validateDiagnosticStep1,
+    enterDiagnosticMode,
+    auditEngine,
     serviceType,
     setServiceType,
     currency,
@@ -370,7 +379,8 @@ export default function IntakeForm({
       submitted ||
       emailSubmitAttempted);
 
-  // Reset form data cleanly when changing service type (Issue 4.8)
+  const isDiagnosticMode = serviceType === 'full' && engagementMode === 'fde';
+
   const resetServiceType = () => {
     setSelectedQuickServices([]);
     setQuickStep(1);
@@ -378,6 +388,8 @@ export default function IntakeForm({
     setActivePopoverId(null);
     setPopoverAnchor(null);
     setFocusScopingPrompt(false);
+    setEngagementMode('productized');
+    setCurrentStep(1);
     setServiceType(null);
   };
 
@@ -447,15 +459,31 @@ export default function IntakeForm({
               <div className={styles.submittedIcon}>
                 <CheckCircle2 size={44} />
               </div>
-              <h3 className={styles.submittedTitle}>Your brief is with me.</h3>
+              <h3 className={styles.submittedTitle}>
+                {isDiagnosticMode ? 'Your problem brief is in.' : 'Your brief is with me.'}
+              </h3>
               <p className={styles.submittedText}>
-                I&apos;ll review this scope personally and reply within 24 hours
-                {displaySubmittedEmail ? (
+                {isDiagnosticMode ? (
                   <>
-                    {' '}at <strong>{displaySubmittedEmail}</strong>
+                    I&apos;ll review fit within 24 hours and reply
+                    {displaySubmittedEmail ? (
+                      <>
+                        {' '}at <strong>{displaySubmittedEmail}</strong>
+                      </>
+                    ) : null}
+                    {' '}with next steps (async, or an optional 15–20 min unpacking session if helpful).
                   </>
-                ) : null}
-                . Your PDF is ready now — keep it for your records.
+                ) : (
+                  <>
+                    I&apos;ll review this scope personally and reply within 24 hours
+                    {displaySubmittedEmail ? (
+                      <>
+                        {' '}at <strong>{displaySubmittedEmail}</strong>
+                      </>
+                    ) : null}
+                    . Your PDF is ready now — keep it for your records.
+                  </>
+                )}
               </p>
               <p className={styles.submittedRef}>
                 Scope reference: <strong>{generatedScopeCode}</strong>
@@ -490,10 +518,164 @@ export default function IntakeForm({
             <ServiceTypeGate
               onSelectType={(type) => {
                 setFocusScopingPrompt(false);
+                setEngagementMode('productized');
                 setServiceType(type);
               }}
+              onSelectDiagnostic={enterDiagnosticMode}
               onStartProblemBrief={handleStartProblemBrief}
             />
+          ) : isDiagnosticMode ? (
+            <>
+              <div className={styles.progressContainer}>
+                <div className={styles.progressBarTrack} aria-hidden="true">
+                  <div
+                    className={styles.progressBarFill}
+                    style={{ width: `${(Math.min(currentStep, 2) / 2) * 100}%` }}
+                  />
+                </div>
+                <div className={styles.stepIndicator} role="tablist" aria-label="Problem Diagnosis Steps">
+                  {[
+                    { num: 1, title: 'Problem Brief', icon: Building2 },
+                    { num: 2, title: 'Request Diagnosis', icon: ShieldCheck },
+                  ].map((s) => {
+                    const Icon = s.icon;
+                    const isActive = currentStep === s.num;
+                    const isDone = currentStep > s.num;
+                    return (
+                      <button
+                        key={s.num}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-label={`Step ${s.num}: ${s.title}`}
+                        className={`${styles.stepItem} ${isActive ? styles.stepItemActive : ''} ${isDone ? styles.stepItemDone : ''}`}
+                        onClick={() => {
+                          if (s.num === 2 && !validateDiagnosticStep1()) return;
+                          setErrorMsg('');
+                          setCurrentStep(s.num);
+                        }}
+                      >
+                        <div className={`${styles.stepBadge} ${isActive ? styles.stepBadgeActive : ''} ${isDone ? styles.stepBadgeDone : ''}`}>
+                          {isDone ? <CheckCircle2 size={16} /> : <Icon size={16} />}
+                        </div>
+                        <span className={`${styles.stepLabel} ${isActive ? styles.stepLabelActive : ''}`}>
+                          {s.title}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className={styles.mobileStepSubhead} aria-live="polite">
+                  <span>STEP {Math.min(currentStep, 2)} OF 2</span>
+                  <strong>{currentStep === 1 ? 'Problem Brief' : 'Request Diagnosis'}</strong>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmitOnline} aria-labelledby={formTitleId} noValidate>
+                {currentStep === 1 ? (
+                  <StepDiagnosticIntake
+                    formData={formData}
+                    diagnosticData={diagnosticData}
+                    isLoggedIn={Boolean(user)}
+                    onChangeField={(field, val) => {
+                      setFormData((prev) => ({ ...prev, [field]: val }));
+                      if (field === 'contactEmail') setEmailSubmitAttempted(false);
+                    }}
+                    onChangeDiagnostic={(field, val) => {
+                      setDiagnosticData((prev) => ({ ...prev, [field]: val }));
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    onResetServiceType={resetServiceType}
+                    stepHeadingRef={stepHeadingRef}
+                    errorMsg={errorMsg}
+                  />
+                ) : (
+                  <StepDiagnosticRequest
+                    currency={currency}
+                    auditPriceINR={auditEngine?.priceINR ?? 20000}
+                    auditPriceUSD={auditEngine?.priceUSD ?? 300}
+                    companyName={formData.companyName}
+                    contactEmail={formData.contactEmail}
+                    isLoggedIn={Boolean(user)}
+                    diagnosticData={diagnosticData}
+                    onChangeField={(field, val) => {
+                      setFormData((prev) => ({ ...prev, [field]: val }));
+                      if (field === 'contactEmail') {
+                        setEmailSubmitAttempted(false);
+                        if (errorMsg.toLowerCase().includes('email')) setErrorMsg('');
+                      }
+                    }}
+                    emailError={contactEmailError}
+                    stepHeadingRef={stepHeadingRef}
+                  />
+                )}
+
+                {errorMsg && (
+                  <p id="form-error" role="alert" aria-live="assertive" className={styles.formError}>
+                    {errorMsg}
+                  </p>
+                )}
+
+                <div className={styles.actions}>
+                  <div className={styles.leftActions}>
+                    {currentStep > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg('');
+                          setCurrentStep(1);
+                        }}
+                        className={`${styles.btn} ${styles.btnSecondary}`}
+                      >
+                        <ArrowLeft size={16} />
+                        <span>BACK TO PROBLEM BRIEF</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleDownloadPDF}
+                      disabled={generatingPdf}
+                      className={`${styles.btn} ${styles.btnSecondary} ${generatingPdf ? styles.btnDisabled : ''}`}
+                    >
+                      <Download size={16} />
+                      <span>{generatingPdf ? 'GENERATING PDF...' : 'DOWNLOAD BRIEF PDF'}</span>
+                    </button>
+                  </div>
+
+                  <div className={styles.submitWrapper}>
+                    {currentStep === 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (validateDiagnosticStep1()) {
+                            setErrorMsg('');
+                            setCurrentStep(2);
+                          }
+                        }}
+                        className={`${styles.btn} ${styles.btnPrimary}`}
+                      >
+                        <span>NEXT: REQUEST DIAGNOSIS</span>
+                        <ArrowRight size={16} />
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className={`${styles.btn} ${styles.btnPrimary} ${submitting ? styles.btnDisabled : ''}`}
+                        >
+                          <span>{submitting ? 'SUBMITTING...' : 'Request 48-hour diagnosis'}</span>
+                          <Send size={16} />
+                        </button>
+                        <p className={styles.checkoutReassurance}>
+                          Free fit review within 24 hours — no card charged today.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </form>
+            </>
           ) : serviceType === 'quick' ? (
             <QuickServiceFlow
               quickServices={quickServices}
@@ -584,6 +766,7 @@ export default function IntakeForm({
                     currency={currency}
                     user={user}
                     onGoalChange={handleGoalChange}
+                    onSelectDiagnostic={enterDiagnosticMode}
                     onScopeStartTypeChange={handleScopeStartTypeChange}
                     onResetServiceType={resetServiceType}
                     onChangeField={(field, val) => {
@@ -825,39 +1008,43 @@ export default function IntakeForm({
         </div>
       </div>
 
-      <ArchitectureCartDrawer
-        isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        quote={totalCost}
-        currency={currency}
-        allFeatures={features}
-        onRemoveFeature={requestRemoveFeature}
-        onAddFeature={addFeature}
-        onSwitchEngine={() => handleAiNavigateStep(2)}
-        promoCode={appliedPromo}
-        onApplyPromo={applyPromoCode}
-        onRemovePromo={removePromoCode}
-        onProceed={() => handleValidateAndNavigate(4)}
-        onExportPdf={handleDownloadPDF}
-        isNoir={isNoir}
-        lockedFeatureIds={lockedFeatureIds}
-        generatingPdf={generatingPdf}
-      />
+      {!isDiagnosticMode && (
+        <>
+          <ArchitectureCartDrawer
+            isOpen={isCartOpen}
+            onClose={() => setIsCartOpen(false)}
+            quote={totalCost}
+            currency={currency}
+            allFeatures={features}
+            onRemoveFeature={requestRemoveFeature}
+            onAddFeature={addFeature}
+            onSwitchEngine={() => handleAiNavigateStep(2)}
+            promoCode={appliedPromo}
+            onApplyPromo={applyPromoCode}
+            onRemovePromo={removePromoCode}
+            onProceed={() => handleValidateAndNavigate(4)}
+            onExportPdf={handleDownloadPDF}
+            isNoir={isNoir}
+            lockedFeatureIds={lockedFeatureIds}
+            generatingPdf={generatingPdf}
+          />
 
-      <ScopeCopilotDrawer
-        isOpen={isCopilotDrawerOpen}
-        onClose={() => setIsCopilotDrawerOpen(false)}
-        currency={currency}
-        isNoir={isNoir}
-        onApplyBlueprint={applyBlueprint}
-        onNavigateStep={handleAiNavigateStep}
-        chatSessionId={chatSessionId}
-        setChatSessionId={setChatSessionId}
-        chatTranscript={chatTranscript}
-        setChatTranscript={setChatTranscript}
-        currentScope={currentScopeContext}
-        resumeData={resumeData}
-      />
+          <ScopeCopilotDrawer
+            isOpen={isCopilotDrawerOpen}
+            onClose={() => setIsCopilotDrawerOpen(false)}
+            currency={currency}
+            isNoir={isNoir}
+            onApplyBlueprint={applyBlueprint}
+            onNavigateStep={handleAiNavigateStep}
+            chatSessionId={chatSessionId}
+            setChatSessionId={setChatSessionId}
+            chatTranscript={chatTranscript}
+            setChatTranscript={setChatTranscript}
+            currentScope={currentScopeContext}
+            resumeData={resumeData}
+          />
+        </>
+      )}
 
       <DependencyCascadeModal
         isOpen={Boolean(cascadeState)}

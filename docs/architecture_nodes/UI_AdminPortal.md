@@ -36,7 +36,7 @@ downstream:
 > **Master Operator Control Center for Lead Verification & Email Campaigns.**
 
 - **Path:** `src/app/admin/page.tsx` & `src/components/admin/`
-- **Features:** Table of prospective leads, qualification score threshold sliders, one-click email dispatch.
+- **Features:** Table of prospective leads, qualification score threshold sliders, one-click email dispatch, plus FDE diagnosis authoring (`DiscoveryAdminEditor`), `FDE` filters/badges in `ClientsLedgerTab` and `IntakeLeadsTab`, Lead → Scope conversion, and Audit → Pilot conversion (`parent_scope_id`).
 
 ---
 
