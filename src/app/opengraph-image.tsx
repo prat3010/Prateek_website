@@ -3,29 +3,20 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const runtime = 'nodejs';
-export const alt = 'PRATEEQ — AI Engineering Ecosystem & Solutions Architecture';
+export const alt = 'PRATEEQ — AI Engineer & Solutions Architect';
 export const size = {
   width: 1200,
   height: 630,
 };
 export const contentType = 'image/png';
 
-const PILLARS = [
-  { label: 'Retriever', dot: '#5A8EB6' },
-  { label: 'Scoping', dot: '#D95D67' },
-  { label: 'Portal', dot: '#79B48B' },
-  { label: 'SSH', dot: '#E28E66' },
-] as const;
-
 export default async function OpenGraphImage() {
-  const [playfairBold, loraRegular, jetbrainsBold, jetbrainsRegular, islandBuf] =
-    await Promise.all([
-      readFile(join(process.cwd(), 'public/fonts/PlayfairDisplay-Bold.ttf')),
-      readFile(join(process.cwd(), 'public/fonts/Lora-Regular.ttf')),
-      readFile(join(process.cwd(), 'public/fonts/JetBrainsMono-Bold.ttf')),
-      readFile(join(process.cwd(), 'public/fonts/JetBrainsMono-Regular.ttf')),
-      readFile(join(process.cwd(), 'public/images/og-ecosystem-island.jpg')),
-    ]);
+  const [playfairBold, loraRegular, jetbrainsBold, islandBuf] = await Promise.all([
+    readFile(join(process.cwd(), 'public/fonts/PlayfairDisplay-Bold.ttf')),
+    readFile(join(process.cwd(), 'public/fonts/Lora-Regular.ttf')),
+    readFile(join(process.cwd(), 'public/fonts/JetBrainsMono-Bold.ttf')),
+    readFile(join(process.cwd(), 'public/images/og-ecosystem-island.jpg')),
+  ]);
 
   const islandDataUri = `data:image/jpeg;base64,${islandBuf.toString('base64')}`;
 
@@ -46,7 +37,7 @@ export default async function OpenGraphImage() {
           overflow: 'hidden',
         }}
       >
-        {/* Bespoke isometric ecosystem illustration framed cleanly inside the card */}
+        {/* Bespoke isometric studio illustration framed cleanly inside the card */}
         <img
           src={islandDataUri}
           alt=""
@@ -77,62 +68,33 @@ export default async function OpenGraphImage() {
           }}
         />
 
-        {/* Left Editorial Typography Column */}
+        {/* Left Minimal Typography Column */}
         <div
           style={{
             position: 'relative',
-            width: '54%',
+            width: '50%',
             height: '100%',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            padding: '64px 0 60px 68px',
+            padding: '68px 0 64px 72px',
             boxSizing: 'border-box',
           }}
         >
-          {/* Top Eyebrow */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-            }}
-          >
-            <div
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '9999px',
-                backgroundColor: rose,
-                display: 'flex',
-              }}
-            />
-            <span
-              style={{
-                fontFamily: 'JetBrainsMono',
-                fontWeight: 700,
-                fontSize: '12.5px',
-                letterSpacing: '0.18em',
-                color: rose,
-              }}
-            >
-              THE ECOSYSTEM
-            </span>
-          </div>
+          <div style={{ display: 'flex', height: '16px' }} />
 
-          {/* Center Brand Lockup */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              marginTop: '-12px',
+              marginTop: '-8px',
             }}
           >
             <span
               style={{
                 fontFamily: 'PlayfairDisplay',
                 fontWeight: 700,
-                fontSize: '96px',
+                fontSize: '98px',
                 lineHeight: 0.94,
                 letterSpacing: '0.025em',
                 color: ink,
@@ -146,8 +108,8 @@ export default async function OpenGraphImage() {
                 width: '44px',
                 height: '3px',
                 backgroundColor: rose,
-                marginTop: '22px',
-                marginBottom: '20px',
+                marginTop: '24px',
+                marginBottom: '22px',
                 display: 'flex',
               }}
             />
@@ -158,102 +120,30 @@ export default async function OpenGraphImage() {
                 flexDirection: 'column',
                 fontFamily: 'Lora',
                 fontWeight: 400,
-                fontSize: '23px',
-                lineHeight: 1.42,
+                fontSize: '25px',
+                lineHeight: 1.4,
                 color: mutedInk,
               }}
             >
-              <span>Forward Deployed AI Engineer</span>
-              <span>&amp; Solutions Architect</span>
-            </div>
-
-            {/* Quiet Pillar Index */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginTop: '26px',
-              }}
-            >
-              {PILLARS.map((pillar) => (
-                <div
-                  key={pillar.label}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '6.5px',
-                      height: '6.5px',
-                      borderRadius: '9999px',
-                      backgroundColor: pillar.dot,
-                      display: 'flex',
-                    }}
-                  />
-                  <span
-                    style={{
-                      fontFamily: 'JetBrainsMono',
-                      fontWeight: 700,
-                      fontSize: '12px',
-                      letterSpacing: '0.06em',
-                      color: ink,
-                    }}
-                  >
-                    {pillar.label}
-                  </span>
-                </div>
-              ))}
+              <span>AI Engineer &amp;</span>
+              <span>Solutions Architect</span>
             </div>
           </div>
 
-          {/* Bottom Signature */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '22px',
+              gap: '6px',
+              fontFamily: 'JetBrainsMono',
+              fontWeight: 700,
+              fontSize: '15px',
+              letterSpacing: '0.03em',
+              color: ink,
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontFamily: 'JetBrainsMono',
-                fontWeight: 700,
-                fontSize: '15px',
-                letterSpacing: '0.03em',
-                color: ink,
-              }}
-            >
-              <span style={{ color: rose }}>&gt;</span>
-              <span>prateeq.in</span>
-            </div>
-
-            <div
-              style={{
-                width: '1px',
-                height: '14px',
-                backgroundColor: 'rgba(43,43,54,0.22)',
-                display: 'flex',
-              }}
-            />
-
-            <span
-              style={{
-                fontFamily: 'JetBrainsMono',
-                fontWeight: 400,
-                fontSize: '13px',
-                letterSpacing: '0.02em',
-                color: 'rgba(43,43,54,0.62)',
-              }}
-            >
-              Prateeq Sharma
-            </span>
+            <span style={{ color: rose }}>&gt;</span>
+            <span>prateeq.in</span>
           </div>
         </div>
       </div>
@@ -278,12 +168,6 @@ export default async function OpenGraphImage() {
           data: jetbrainsBold,
           style: 'normal',
           weight: 700,
-        },
-        {
-          name: 'JetBrainsMono',
-          data: jetbrainsRegular,
-          style: 'normal',
-          weight: 400,
         },
       ],
     }
