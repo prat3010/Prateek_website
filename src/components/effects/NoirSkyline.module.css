@@ -1039,38 +1039,40 @@
 }
 
 .lightPopart {
-  --pop-cyan: #c4f0f2;       /* soft pastel cyan watercolor color */
-  --pop-blue: #bbdcf2;       /* soft pastel blue watercolor color */
-  --pop-yellow: #fdf2c5;     /* soft pastel yellow watercolor color */
-  --pop-pink: #fbcacf;       /* soft pastel pink watercolor color */
-  --pop-magenta: #fbcacf;    /* soft pastel rose watercolor color */
-  --pop-orange: #fcd5b8;     /* soft pastel peach/orange watercolor color */
-  --pop-red: #fbb3b9;        /* soft pastel red watercolor color */
-  --pop-green: #caf0d5;      /* soft pastel mint watercolor color */
-  --pop-cream: #fbf5df;      /* soft cream background watercolor color */
-  --pop-white: #fdfdfa;      /* warm off-white watercolor color */
-  --pop-black: #1A1A2E;
+  /* Muted mineral watercolor tokens (matches Ligne Claire / cold-press print aesthetic) */
+  --pop-cyan: #c4dcd9;       /* sea-glass teal wash */
+  --pop-blue: #b4c8d6;       /* muted slate blue wash */
+  --pop-yellow: #f0dfb5;     /* warm ochre sandstone wash */
+  --pop-pink: #e2bfb8;       /* dusty blush rose wash */
+  --pop-magenta: #dbb2aa;    /* muted terracotta rose wash */
+  --pop-orange: #e6c3a4;     /* soft apricot clay wash */
+  --pop-red: #d49689;        /* weathered brick terracotta */
+  --pop-green: #c1cfaf;      /* sage moss watercolor wash */
+  --pop-cream: #f4ecda;      /* warm limestone cream wash */
+  --pop-white: #faf6ec;      /* cotton-rag warm off-white */
+  --pop-black: #2b2b36;      /* warm graphite charcoal ink */
   
-  /* Additional pastel tones for structures */
-  --pop-roof-gray: #fbf5df;  /* warm soft yellow/cream for lower roof */
-  --pop-pier-gray: #bbdcf2;  /* blue watercolor for piers */
-  --pop-bridge-red: #fbb3b9; /* soft red watercolor for bridge tower */
-  --pop-brick-brown: #fbb3b9; /* soft red watercolor for brick brown */
+  /* Additional mineral tones for structures */
+  --pop-roof-gray: #efe5d0;  /* warm sunlit parchment roof */
+  --pop-pier-gray: #b4c8d6;  /* wet river slate pier */
+  --pop-bridge-red: #d49689; /* weathered iron-rose bridge tower */
+  --pop-brick-brown: #d49689;/* weathered brick terracotta */
 
-  --skyline-window-deco-stroke: var(--pop-black);
-  --skyline-window-deco-fill: #c8a696;
+  --skyline-window-deco-stroke: rgba(43, 43, 54, 0.72);
+  --skyline-window-deco-fill: #c7a994;
 
-  --skyline-sky-bg: #e5f6fd;
+  --skyline-sky-bg: #f6f2e7;
+  /* Atmospheric ink depth: softest in the distance, richest in foreground */
   --skyline-stroke-fg: var(--pop-black);
-  --skyline-stroke-mid: var(--pop-black);
-  --skyline-stroke-bg: var(--pop-black);
-  --skyline-stroke-fine: rgba(26, 26, 46, 0.75);
+  --skyline-stroke-mid: rgba(43, 43, 54, 0.74);
+  --skyline-stroke-bg: rgba(43, 43, 54, 0.46);
+  --skyline-stroke-fine: rgba(43, 43, 54, 0.48);
   --skyline-stroke-bold: var(--pop-black);
-  --skyline-mortar-stroke: var(--pop-black);
+  --skyline-mortar-stroke: rgba(43, 43, 54, 0.42);
   
   --skyline-fill-bg: var(--pop-roof-gray);
-  --skyline-window-dark-fill: #855447;
-  --skyline-river-fill: #b2e3e2;
+  --skyline-window-dark-fill: #8f6b5c;
+  --skyline-river-fill: url(#riverGradPopart);
   
   --skyline-hatch-bg: url(#hatch-bg-black);
   --skyline-hatch-mid: url(#hatch-mid-black);
@@ -1083,49 +1085,49 @@
   --skyline-searchlight-left: url(#leftLightGradPopart);
   --skyline-searchlight-right: url(#rightLightGradPopart);
   --skyline-blimp-spotlight: url(#blimpLightGradPopart);
-  --skyline-blimp-envelope: var(--pop-yellow);
-  --skyline-blimp-stroke: var(--pop-black);
-  --skyline-blimp-stroke-fine: rgba(26, 26, 46, 0.4);
-  --skyline-blimp-window: var(--pop-cyan);
+  --skyline-blimp-envelope: url(#wcOchre);
+  --skyline-blimp-stroke: rgba(43, 43, 54, 0.8);
+  --skyline-blimp-stroke-fine: rgba(43, 43, 54, 0.36);
+  --skyline-blimp-window: #c4dcd9;
   
-  --skyline-shed-door: var(--pop-orange);
-  --skyline-bulb-glow: var(--pop-yellow);
-  --skyline-light-ray: rgba(255, 243, 168, 0.15);
+  --skyline-shed-door: #d8a280;
+  --skyline-bulb-glow: #f7e4b2;
+  --skyline-light-ray: rgba(244, 220, 149, 0.18);
   
-  --skyline-billboard-bg: var(--pop-pink);
-  --skyline-billboard-text: var(--pop-white);
+  --skyline-billboard-bg: #e7c2b9;
+  --skyline-billboard-text: #6d3b38;
   
-  --skyline-laundry-coat: var(--pop-yellow);
-  --skyline-laundry-trousers: var(--pop-blue);
-  --skyline-laundry-fedora: var(--pop-magenta);
-  --skyline-laundry-fedora-band: var(--pop-cyan);
+  --skyline-laundry-coat: #ecd7a8;
+  --skyline-laundry-trousers: #9eb7c7;
+  --skyline-laundry-fedora: #c98c84;
+  --skyline-laundry-fedora-band: #f6efe0;
   
-  --skyline-tugboat-hull: var(--pop-red);
-  --skyline-tugboat-cabin: var(--pop-white);
-  --skyline-tugboat-smoke: rgba(26, 26, 46, 0.25);
+  --skyline-tugboat-hull: #c97f73;
+  --skyline-tugboat-cabin: #faf6ec;
+  --skyline-tugboat-smoke: rgba(43, 43, 54, 0.18);
   
-  --skyline-sailboat-hull: var(--pop-blue);
-  --skyline-sailboat-sail: var(--pop-yellow);
-  --skyline-speedboat-hull: var(--pop-orange);
-  --skyline-speedboat-windshield: var(--pop-cyan);
+  --skyline-sailboat-hull: #8ea9ba;
+  --skyline-sailboat-sail: #f4e6c5;
+  --skyline-speedboat-hull: #d89b77;
+  --skyline-speedboat-windshield: #c4dcd9;
   
-  --skyline-cat-fill: var(--pop-black);
-  --skyline-cat-eyes: var(--pop-yellow);
+  --skyline-cat-fill: #2b2b36;
+  --skyline-cat-eyes: #f4dc95;
   
-  --skyline-gargoyle-fill: var(--pop-black);
-  --skyline-gargoyle-eyes: #ff2a55;
+  --skyline-gargoyle-fill: #2b2b36;
+  --skyline-gargoyle-eyes: #d95d67;
   
-  --skyline-pigeon-stroke: var(--pop-black);
-  --skyline-pigeon-fill: var(--pop-black);
-  --skyline-cloud-fill: rgba(255, 255, 255, 0.45);
+  --skyline-pigeon-stroke: rgba(43, 43, 54, 0.72);
+  --skyline-pigeon-fill: #2b2b36;
+  --skyline-cloud-fill: rgba(255, 253, 248, 0.72);
   
-  --skyline-traffic-headlight-trail: rgba(255, 243, 168, 0.35);
-  --skyline-traffic-taillight-trail: rgba(250, 163, 171, 0.3);
+  --skyline-traffic-headlight-trail: rgba(247, 226, 170, 0.4);
+  --skyline-traffic-taillight-trail: rgba(217, 93, 103, 0.28);
   
-  --skyline-clock-face: var(--pop-white);
+  --skyline-clock-face: #faf6ec;
   --skyline-clock-border: var(--pop-black);
   --skyline-clock-details: var(--pop-black);
-  --skyline-clock-seconds: var(--pop-red);
+  --skyline-clock-seconds: #d95d67;
 }
 
 /* Conic Sunburst Wedges */
@@ -1148,7 +1150,9 @@
 }
 
 .lightPopart .vignette {
-  background: none;
+  /* Soft sunlit watercolor wash & faint cotton-rag edge shading */
+  background: radial-gradient(ellipse 80% 65% at 45% 28%, rgba(255, 252, 242, 0.45) 0%, transparent 58%, rgba(196, 178, 148, 0.14) 100%);
+  z-index: 4;
 }
 
 /* Light pop-art window colors - replace neon yellow glow with retro solid colors and box shapes */
@@ -1192,67 +1196,67 @@
   opacity: 0.9;
 }
 
-/* ── Light Pop-Art Buildings Individual Coloring ── */
+/* ── Light Pop-Art Buildings Individual Watercolor Washes ── */
 
-/* Layer 1 (Background Buildings) */
-.lightPopart .bldBgSkyscrapers { fill: var(--pop-blue); }
-.lightPopart .bldBgNeedle { fill: var(--pop-cyan); }
-.lightPopart .bldBgChrysler { fill: var(--pop-pink); }
-.lightPopart .bldBgEmpire { fill: var(--pop-cream); }
-.lightPopart .bldBgFlatTop { fill: var(--pop-orange); }
-.lightPopart .bldBgStepped { fill: var(--pop-green); }
-.lightPopart .bldBgArtDecoGap1 { fill: var(--pop-magenta); }
-.lightPopart .bldBgSlimNeedleGap2a { fill: var(--pop-cyan); }
-.lightPopart .bldBgTwinLeft { fill: var(--pop-yellow); }
-.lightPopart .bldBgTwinRight { fill: var(--pop-yellow); }
-.lightPopart .bldBgSetbackGap3a { fill: var(--pop-blue); }
-.lightPopart .bldBgNarrowDecoGap3b { fill: var(--pop-pink); }
-.lightPopart .bldBgBlockGap1b { fill: var(--pop-blue); }
+/* Layer 1 (Background Buildings — softest washes, recede into paper) */
+.lightPopart .bldBgSkyscrapers { fill: url(#wcSlateBlue); }
+.lightPopart .bldBgNeedle { fill: url(#wcTeal); }
+.lightPopart .bldBgChrysler { fill: url(#wcRose); }
+.lightPopart .bldBgEmpire { fill: url(#wcCream); }
+.lightPopart .bldBgFlatTop { fill: url(#wcPeach); }
+.lightPopart .bldBgStepped { fill: url(#wcSage); }
+.lightPopart .bldBgArtDecoGap1 { fill: url(#wcRose); }
+.lightPopart .bldBgSlimNeedleGap2a { fill: url(#wcTeal); }
+.lightPopart .bldBgTwinLeft { fill: url(#wcOchre); }
+.lightPopart .bldBgTwinRight { fill: url(#wcOchre); }
+.lightPopart .bldBgSetbackGap3a { fill: url(#wcSlateBlue); }
+.lightPopart .bldBgNarrowDecoGap3b { fill: url(#wcRose); }
+.lightPopart .bldBgBlockGap1b { fill: url(#wcSlateBlue); }
 
-/* Background Water Tanks (Popart Colors) */
-.lightPopart .bldBgWaterTank1Body { fill: var(--pop-yellow); }
-.lightPopart .bldBgWaterTank1Roof { fill: var(--pop-red); }
-.lightPopart .bldBgWaterTank2Body { fill: var(--pop-green); }
-.lightPopart .bldBgWaterTank2Roof { fill: var(--pop-pink); }
-.lightPopart .bldBgWaterTank3Body { fill: var(--pop-orange); }
-.lightPopart .bldBgWaterTank3Roof { fill: var(--pop-cyan); }
+/* Background Water Tanks */
+.lightPopart .bldBgWaterTank1Body { fill: url(#wcOchre); }
+.lightPopart .bldBgWaterTank1Roof { fill: url(#wcBrick); }
+.lightPopart .bldBgWaterTank2Body { fill: url(#wcSage); }
+.lightPopart .bldBgWaterTank2Roof { fill: url(#wcRose); }
+.lightPopart .bldBgWaterTank3Body { fill: url(#wcPeach); }
+.lightPopart .bldBgWaterTank3Roof { fill: url(#wcTeal); }
 
 /* Layer 2 (Midground Buildings) */
-.lightPopart .bldMidFarLeft { fill: var(--pop-pink); }
-.lightPopart .bldMidStaggered { fill: var(--pop-green); }
-.lightPopart .bldMidBlockySpire { fill: var(--pop-orange); }
-.lightPopart .bldMidFlatiron { fill: var(--pop-magenta); }
-.lightPopart .bldMidCitigroup { fill: var(--pop-cyan); }
-.lightPopart .bldMidSetbacks { fill: var(--pop-blue); }
-.lightPopart .bldMidClock { fill: var(--pop-cream); }
-.lightPopart .bldMidWaterTower { fill: var(--pop-yellow); }
-.lightPopart .bldMidSlab { fill: var(--pop-pink); }
-.lightPopart .bldMidNarrow { fill: var(--pop-green); }
-.lightPopart .bldMidWarehouse { fill: var(--pop-orange); }
-.lightPopart .bldMidGlass { fill: var(--pop-cyan); }
-.lightPopart .bldMidSlimSpire { fill: var(--pop-magenta); }
-.lightPopart .bldMidFarRight { fill: var(--pop-blue); }
-.lightPopart .bldMidEdge { fill: var(--pop-pink); }
-.lightPopart .bldMidLeftGap { fill: var(--pop-yellow); }
-.lightPopart .bldMidRightGap { fill: var(--pop-green); }
+.lightPopart .bldMidFarLeft { fill: url(#wcRose); }
+.lightPopart .bldMidStaggered { fill: url(#wcSage); }
+.lightPopart .bldMidBlockySpire { fill: url(#wcPeach); }
+.lightPopart .bldMidFlatiron { fill: url(#wcRose); }
+.lightPopart .bldMidCitigroup { fill: url(#wcTeal); }
+.lightPopart .bldMidSetbacks { fill: url(#wcSlateBlue); }
+.lightPopart .bldMidClock { fill: url(#wcCream); }
+.lightPopart .bldMidWaterTower { fill: url(#wcOchre); }
+.lightPopart .bldMidSlab { fill: url(#wcRose); }
+.lightPopart .bldMidNarrow { fill: url(#wcSage); }
+.lightPopart .bldMidWarehouse { fill: url(#wcPeach); }
+.lightPopart .bldMidGlass { fill: url(#wcTeal); }
+.lightPopart .bldMidSlimSpire { fill: url(#wcRose); }
+.lightPopart .bldMidFarRight { fill: url(#wcSlateBlue); }
+.lightPopart .bldMidEdge { fill: url(#wcRose); }
+.lightPopart .bldMidLeftGap { fill: url(#wcOchre); }
+.lightPopart .bldMidRightGap { fill: url(#wcSage); }
 
 
-/* Layer 3 (Foreground Buildings & Structures) */
-.lightPopart .bldFgLeftRoof { fill: var(--pop-brick-brown); }
-.lightPopart .bldFgRightRoof { fill: var(--pop-brick-brown); }
-.lightPopart .bldFgShed { fill: var(--pop-white); }
-.lightPopart .bldFgChimney { fill: var(--pop-orange); }
-.lightPopart .bldFgHvac { fill: var(--pop-blue); }
-.lightPopart .bldFgBlower { fill: var(--pop-green); }
-.lightPopart .bldFgBridgeTower { fill: var(--pop-bridge-red); }
-.lightPopart .bldFgBridgePier { fill: var(--pop-pier-gray); }
-.lightPopart .bldFgDolphinPiles { fill: var(--pop-orange); }
+/* Layer 3 (Foreground Buildings & Structures — richest mineral pigment) */
+.lightPopart .bldFgLeftRoof { fill: url(#wcBrick); }
+.lightPopart .bldFgRightRoof { fill: url(#wcBrick); }
+.lightPopart .bldFgShed { fill: url(#wcCream); }
+.lightPopart .bldFgChimney { fill: url(#wcPeach); }
+.lightPopart .bldFgHvac { fill: url(#wcSlateBlue); }
+.lightPopart .bldFgBlower { fill: url(#wcSage); }
+.lightPopart .bldFgBridgeTower { fill: url(#wcBridgeRose); }
+.lightPopart .bldFgBridgePier { fill: url(#wcPierSlate); }
+.lightPopart .bldFgDolphinPiles { fill: url(#wcPeach); }
 
-/* Foreground Water Tanks (Popart Colors) */
-.lightPopart .bldFgLeftWaterTankBody { fill: var(--pop-orange); }
-.lightPopart .bldFgLeftWaterTankRoof { fill: var(--pop-red); }
-.lightPopart .bldFgRightWaterTankBody { fill: var(--pop-yellow); }
-.lightPopart .bldFgRightWaterTankRoof { fill: var(--pop-blue); }
+/* Foreground Water Tanks */
+.lightPopart .bldFgLeftWaterTankBody { fill: url(#wcPeach); }
+.lightPopart .bldFgLeftWaterTankRoof { fill: url(#wcBrick); }
+.lightPopart .bldFgRightWaterTankBody { fill: url(#wcOchre); }
+.lightPopart .bldFgRightWaterTankRoof { fill: url(#wcSlateBlue); }
 
 /* ── Interactive Gargoyle ── */
 .gargoyleEyes {
@@ -1851,11 +1855,12 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 4; /* Render on top of layers to blend them under one sheet of paper */
-  background-image: url('/images/textures/watercolor_pastel_yellow.jpg');
-  background-size: cover;
-  background-position: center;
-  opacity: 0.08;
+  z-index: 4; /* Bind all layers under one cold-press watercolor sheet */
+  background-image: url('/images/textures/cold_press_paper.jpg');
+  background-repeat: repeat;
+  background-size: 420px 420px;
+  mix-blend-mode: multiply;
+  opacity: 0.42;
 }
 
 /* ── GPU Promotion for Static Cityscape Backdrop Layers ── */

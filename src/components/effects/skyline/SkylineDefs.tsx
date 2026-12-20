@@ -104,8 +104,59 @@ const SkylineDefs = React.memo(function SkylineDefs() {
       </linearGradient>
 
       <linearGradient id="riverGradPopart" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#A1DEDC" />
-        <stop offset="100%" stopColor="#7FB3D5" />
+        <stop offset="0%" stopColor="#B8DBD8" />
+        <stop offset="55%" stopColor="#9BC4C4" />
+        <stop offset="100%" stopColor="#81AAB0" />
+      </linearGradient>
+
+      {/* ── Mineral Watercolor Washes (Azure / Ligne Claire Print) ── */}
+      <linearGradient id="wcSlateBlue" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#D3DFE7" />
+        <stop offset="60%" stopColor="#B3C7D5" />
+        <stop offset="100%" stopColor="#96AEC0" />
+      </linearGradient>
+      <linearGradient id="wcTeal" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#D8E6E4" />
+        <stop offset="60%" stopColor="#B7D0CD" />
+        <stop offset="100%" stopColor="#9AB8B5" />
+      </linearGradient>
+      <linearGradient id="wcSage" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#DCE4D2" />
+        <stop offset="60%" stopColor="#BECBAE" />
+        <stop offset="100%" stopColor="#A2B38F" />
+      </linearGradient>
+      <linearGradient id="wcRose" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#EBD4CE" />
+        <stop offset="60%" stopColor="#DAB3AB" />
+        <stop offset="100%" stopColor="#C4938B" />
+      </linearGradient>
+      <linearGradient id="wcOchre" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#F4E7C7" />
+        <stop offset="60%" stopColor="#E8D2A4" />
+        <stop offset="100%" stopColor="#D6B882" />
+      </linearGradient>
+      <linearGradient id="wcPeach" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#F0D8C3" />
+        <stop offset="60%" stopColor="#E1B999" />
+        <stop offset="100%" stopColor="#CC9B78" />
+      </linearGradient>
+      <linearGradient id="wcCream" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stopColor="#F7F1E2" />
+        <stop offset="65%" stopColor="#ECE1CB" />
+        <stop offset="100%" stopColor="#D9CAB0" />
+      </linearGradient>
+      <linearGradient id="wcBrick" x1="0" y1="0" x2="0.4" y2="1">
+        <stop offset="0%" stopColor="#DFAFA2" />
+        <stop offset="50%" stopColor="#CE9182" />
+        <stop offset="100%" stopColor="#B87466" />
+      </linearGradient>
+      <linearGradient id="wcBridgeRose" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#E2B2A5" />
+        <stop offset="100%" stopColor="#BE7E71" />
+      </linearGradient>
+      <linearGradient id="wcPierSlate" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#C8D5DF" />
+        <stop offset="100%" stopColor="#94AAB9" />
       </linearGradient>
 
       {/* ── Architectural Hatch Patterns ── */}
@@ -114,7 +165,7 @@ const SkylineDefs = React.memo(function SkylineDefs() {
         <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(250, 250, 250, 0.08)" strokeWidth="0.8" />
       </pattern>
       <pattern id="hatch-bg-black" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-        <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(26, 26, 46, 0.08)" strokeWidth="0.8" />
+        <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(43, 43, 54, 0.07)" strokeWidth="0.8" />
       </pattern>
 
       {/* Layer 2 Midground Hatch */}
@@ -122,7 +173,7 @@ const SkylineDefs = React.memo(function SkylineDefs() {
         <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(250, 250, 250, 0.15)" strokeWidth="1.0" />
       </pattern>
       <pattern id="hatch-mid-black" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-        <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(26, 26, 46, 0.15)" strokeWidth="1.0" />
+        <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(43, 43, 54, 0.11)" strokeWidth="0.95" />
       </pattern>
 
       {/* Layer 3 Foreground Hatch */}
@@ -130,7 +181,7 @@ const SkylineDefs = React.memo(function SkylineDefs() {
         <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(250, 250, 250, 0.22)" strokeWidth="1.2" />
       </pattern>
       <pattern id="hatch-fg-black" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-        <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(26, 26, 46, 0.22)" strokeWidth="1.2" />
+        <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(43, 43, 54, 0.16)" strokeWidth="1.1" />
       </pattern>
 
       {/* Layer 3 Brick Mortar Texture */}
