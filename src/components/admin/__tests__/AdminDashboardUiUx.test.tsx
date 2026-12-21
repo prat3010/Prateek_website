@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -39,15 +39,28 @@ vi.mock('framer-motion', () => ({
   },
 }));
 
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+  },
+}));
+
 import AdminControlCenter from '@/app/admin/page';
 import { ClientsLedgerTab } from '@/components/admin/ClientsLedgerTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
 import { OutreachQueueTab } from '@/components/admin/OutreachQueueTab';
 import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
+import { SubscribersTab } from '@/components/admin/SubscribersTab';
 
 describe('Admin Dashboard UI/UX audit regressions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/admin');
   });
 
   it('defines all referenced classes and semantic tokens without dark-only hexes or undefined vars', () => {
@@ -86,8 +99,8 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     const tablist = await screen.findByRole('tablist', { name: /admin sections/i });
     expect(tablist).toBeInTheDocument();
 
-    const prospectsTab = screen.getByRole('tab', { name: /autonomous outreach/i });
-    const clientsTab = screen.getByRole('tab', { name: /client scopes & ledgers/i });
+    const prospectsTab = screen.getByRole('tab', { name: /^outreach/i });
+    const clientsTab = screen.getByRole('tab', { name: /client scopes/i });
     expect(prospectsTab).toHaveAttribute('tabindex', '0');
     expect(clientsTab).toHaveAttribute('tabindex', '-1');
 
@@ -464,7 +477,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     render(<AdminControlCenter />);
 
-    const leadsTab = await screen.findByRole('tab', { name: /scoping leads & chats/i });
+    const leadsTab = await screen.findByRole('tab', { name: /scoping leads/i });
     fireEvent.click(leadsTab);
 
     const openBtn = await screen.findByRole('button', { name: /view copilot chat/i });
@@ -515,7 +528,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     render(<AdminControlCenter />);
 
-    const clientsTab = await screen.findByRole('tab', { name: /client scopes & ledgers/i });
+    const clientsTab = await screen.findByRole('tab', { name: /client scopes/i });
     fireEvent.click(clientsTab);
 
     const expiryInput = await screen.findByLabelText(/Allotment valid until/i);
@@ -654,7 +667,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     render(<AdminControlCenter />);
 
-    const clientsTab = await screen.findByRole('tab', { name: /client scopes & ledgers/i });
+    const clientsTab = await screen.findByRole('tab', { name: /client scopes/i });
     fireEvent.click(clientsTab);
 
     const stagingInput = await screen.findByPlaceholderText(/Staging Preview URL/i);
@@ -712,7 +725,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     render(<AdminControlCenter />);
 
-    const messagesTab = await screen.findByRole('tab', { name: /project messages/i });
+    const messagesTab = await screen.findByRole('tab', { name: /^messages$/i });
     await waitFor(() => {
       expect(messagesTab).toHaveAttribute('aria-selected', 'true');
     });
@@ -771,7 +784,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     expect(await screen.findByText('Client Files & Deliverables')).toBeInTheDocument();
   });
 
-  it('switches tabs from the KPI command strip and filters client scopes with unsaved-edit indicators', async () => {
+  it('keeps KPI overview strip read-only, avoids duplicate header Sign Out, and filters client scopes with unsaved-edit indicators', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -810,10 +823,11 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     const kpiRegion = await screen.findByLabelText(/Workspace overview metrics/i);
     expect(kpiRegion).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sign out of admin console/i })).toBeInTheDocument();
+    expect(kpiRegion.querySelectorAll('button')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Sign out/i })).not.toBeInTheDocument();
 
-    const clientsKpiBtn = screen.getByRole('button', { name: /Client Scopes/i });
-    fireEvent.click(clientsKpiBtn);
+    const clientsTab = screen.getByRole('tab', { name: /client scopes/i });
+    fireEvent.click(clientsTab);
 
     expect(await screen.findByText(/#SCOPE-LIVE — Live Corp/)).toBeInTheDocument();
     expect(screen.getByText(/#SCOPE-DEP — Deposit Pending LLC/)).toBeInTheDocument();
@@ -838,7 +852,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     // Jump straight to Messages tab with that scope selected
     fireEvent.click(screen.getByRole('button', { name: /^Messages$/i }));
-    const messagesTab = screen.getByRole('tab', { name: /project messages/i });
+    const messagesTab = screen.getByRole('tab', { name: /^messages$/i });
     expect(messagesTab).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -933,6 +947,14 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
                 lastMessageAt: '2026-12-01T00:00:00Z',
                 unreadCount: 0,
               },
+              {
+                scopeCode: 'SCOPE-UNREAD-2',
+                companyName: 'Unread Two',
+                clientEmail: 'u2@co.com',
+                lastMessage: 'Waiting',
+                lastMessageAt: '2026-12-01T00:00:00Z',
+                unreadCount: 3,
+              },
             ],
           }),
         };
@@ -942,9 +964,398 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
 
     render(<MessagesInboxTab getAccessToken={vi.fn().mockResolvedValue('mock-token')} />);
     expect(await screen.findByText('Read Co')).toBeInTheDocument();
+    const conversationList = screen.getByRole('complementary', { name: 'Conversations' });
+
+    // Select the already-read thread so the unread thread remains unread for the filter check.
+    fireEvent.click(within(conversationList).getByRole('button', { name: /^Read Co/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 3, name: /^Read Co/i })
+      ).toBeInTheDocument();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Unread Only/i }));
-    expect(screen.getByText('Unread Co')).toBeInTheDocument();
-    expect(screen.queryByText('Read Co')).not.toBeInTheDocument();
+    // Unread Two stays unread because Read Co is the selected thread, which marks it read.
+    expect(within(conversationList).getByText('Unread Two')).toBeInTheDocument();
+    expect(within(conversationList).queryByText('Read Co')).not.toBeInTheDocument();
+  });
+
+  it('syncs ?tab=, gates initial empty states, shows Messages unread badge, and uses sonner toasts in AdminControlCenter', async () => {
+    let resolveLoad!: () => void;
+    const gate = new Promise<void>((r) => {
+      resolveLoad = r;
+    });
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      await gate;
+      if (url === '/api/messages?all=true') {
+        return {
+          ok: true,
+          json: async () => ({
+            threads: [
+              {
+                scopeCode: 'SCOPE-MSG',
+                companyName: 'Msg Co',
+                clientEmail: 'msg@co.com',
+                lastMessage: 'Need update',
+                lastMessageAt: '2026-12-01T00:00:00Z',
+                unreadCount: 3,
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ leads: [], scopes: [], allInvoices: [], subscribers: [], traces: [] }) };
+    });
+
+    render(<AdminControlCenter />);
+
+    // Initial load shows loading panel instead of flashing empty state
+    expect(screen.getByText(/Loading outreach queue/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No pending outreach/i)).not.toBeInTheDocument();
+
+    resolveLoad();
+    expect(await screen.findByLabelText('3 unread')).toBeInTheDocument();
+
+    // Switching tabs syncs ?tab= to URL
+    fireEvent.click(screen.getByRole('tab', { name: /subscribers/i }));
+    expect(window.location.search).toContain('tab=subscribers');
+  });
+
+  it('collapses locked allotment on paid scopes, filters Master Invoice Ledger, supports Discard, and renders SubscribersTab', () => {
+    const discardSpy = vi.fn();
+    render(
+      <ClientsLedgerTab
+        fetchClientScopes={vi.fn()}
+        loadingClients={false}
+        clients={[
+          {
+            id: 's-paid',
+            scope_code: 'SCOPE-PAID',
+            company_name: 'Paid Co',
+            client_email: 'paid@co.com',
+            currency: 'USD',
+            total_cost_usd: 4000,
+            deposit_paid: true,
+            delivery_stage: 'live',
+            invoices: [
+              {
+                id: 'inv-p',
+                invoice_number: 'INV-PAID-1',
+                amount: 4000,
+                currency: 'USD',
+                payment_status: 'paid',
+                milestone_name: 'Full',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+          },
+          {
+            id: 's-draft',
+            scope_code: 'SCOPE-DRAFT',
+            company_name: 'Draft Co',
+            client_email: 'draft@co.com',
+            currency: 'USD',
+            total_cost_usd: 1500,
+            deposit_paid: false,
+            delivery_stage: 'architecture',
+          },
+        ]}
+        allInvoices={[
+          {
+            id: 'inv-p',
+            scope_id: 's-paid',
+            invoice_number: 'INV-PAID-1',
+            amount: 4000,
+            currency: 'USD',
+            payment_status: 'paid',
+            milestone_name: 'Full',
+            customer_email: 'paid@co.com',
+            created_at: '2026-12-01T00:00:00Z',
+          },
+          {
+            id: 'inv-d',
+            scope_id: 's-draft',
+            invoice_number: 'INV-DRAFT-1',
+            amount: 750,
+            currency: 'USD',
+            payment_status: 'pending',
+            milestone_name: 'Deposit',
+            customer_email: 'draft@co.com',
+            created_at: '2026-12-02T00:00:00Z',
+          },
+        ]}
+        stageEdits={{ 'SCOPE-PAID': 'staging' }}
+        setStageEdits={vi.fn()}
+        paymentEdits={{}}
+        setPaymentEdits={vi.fn()}
+        maintenanceEdits={{}}
+        setMaintenanceEdits={vi.fn()}
+        deliverableEdits={{}}
+        setDeliverableEdits={vi.fn()}
+        ownershipEdits={{}}
+        setOwnershipEdits={vi.fn()}
+        allotEdits={{}}
+        setAllotEdits={vi.fn()}
+        allottingScopeCode={null}
+        handleAllotScope={vi.fn()}
+        qaRevisions={{}}
+        qaLoadingScopeCode={null}
+        qaSavingId={null}
+        fetchQaRevisions={vi.fn()}
+        handleUpdateQaRevision={vi.fn()}
+        savingScopeCode={null}
+        handleSaveScopeAdmin={vi.fn()}
+        handleDiscardScopeEdits={discardSpy}
+        actionLoadingCoId={null}
+        handleChangeOrderAction={vi.fn()}
+      />
+    );
+
+    // Locked paid scope collapses allotment form to compact status bar
+    expect(screen.getByText(/Allotment locked/i)).toBeInTheDocument();
+    // Issued invoices mini-list replaced by jump link to Master Ledger
+    expect(screen.getByRole('link', { name: /View in Master Ledger/i })).toBeInTheDocument();
+    // Discard clears unsaved edits
+    fireEvent.click(screen.getByRole('button', { name: /^Discard$/i }));
+    expect(discardSpy).toHaveBeenCalledWith('SCOPE-PAID');
+
+    // Filter chip filters Master Commercial Invoice Ledger consistently
+    fireEvent.click(screen.getByRole('button', { name: /^Live$/i }));
+    expect(screen.getByText('INV-PAID-1')).toBeInTheDocument();
+    expect(screen.queryByText('INV-DRAFT-1')).not.toBeInTheDocument();
+    expect(screen.getByText(/Master Commercial Invoice Ledger \(1 of 2\)/i)).toBeInTheDocument();
+
+    // Extracted SubscribersTab filters cleanly
+    render(
+      <SubscribersTab
+        subscribers={[
+          {
+            id: 'sub-1',
+            tenantId: 'ten-1',
+            workspaceName: 'Acme AI',
+            ownerEmail: 'ops@acme.io',
+            planTier: 'pro',
+            isActive: true,
+            isPaidSubscription: true,
+            isExpired: false,
+            trialDaysRemaining: 0,
+            razorpaySubscriptionId: 'sub_abc',
+            monthlyTokenLimit: 100000,
+            tokensUsedThisMonth: 12000,
+            currentPeriodEnd: null,
+            hasApiKey: true,
+            createdAt: '2026-12-01T00:00:00Z',
+            updatedAt: '2026-12-01T00:00:00Z',
+          },
+          {
+            id: 'sub-2',
+            tenantId: 'ten-2',
+            workspaceName: 'Trial Studio',
+            ownerEmail: 'try@studio.io',
+            planTier: 'starter',
+            isActive: true,
+            isPaidSubscription: false,
+            isExpired: false,
+            trialDaysRemaining: 7,
+            razorpaySubscriptionId: '',
+            monthlyTokenLimit: 25000,
+            tokensUsedThisMonth: 500,
+            currentPeriodEnd: null,
+            hasApiKey: false,
+            createdAt: '2026-12-02T00:00:00Z',
+            updatedAt: '2026-12-02T00:00:00Z',
+          },
+        ]}
+        loadingSubscribers={false}
+        fetchSubscribers={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Acme AI')).toBeInTheDocument();
+    expect(screen.getByText('Trial Studio')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Paid$/i }));
+    expect(screen.getByText('Acme AI')).toBeInTheDocument();
+    expect(screen.queryByText('Trial Studio')).not.toBeInTheDocument();
+  });
+
+  it('prevents stale unreadMessagesCount overwrite on /admin?tab=messages and links invoices missing scope_id', async () => {
+    window.history.replaceState({}, '', '/admin?tab=messages');
+    let resolveSlowScopes!: () => void;
+    const slowScopesGate = new Promise<void>((r) => {
+      resolveSlowScopes = r;
+    });
+    let parentMessagesCall = 0;
+
+    global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/client/get-scopes')) {
+        await slowScopesGate;
+        return { ok: true, json: async () => ({ scopes: [], allInvoices: [] }) };
+      }
+      if (url === '/api/messages?all=true') {
+        parentMessagesCall += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            threads: [
+              {
+                scopeCode: 'SCOPE-M1',
+                companyName: 'Message Co',
+                clientEmail: 'm@co.com',
+                lastMessage: 'Hi',
+                lastMessageAt: '2026-12-01T00:00:00Z',
+                unreadCount: parentMessagesCall === 1 ? 2 : 2,
+              },
+            ],
+          }),
+        };
+      }
+      if (url === '/api/messages' && init?.method === 'PATCH') {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: true, json: async () => ({ leads: [], subscribers: [], traces: [], messages: [], files: [], events: [] }) };
+    });
+
+    const { unmount } = render(<AdminControlCenter />);
+
+    // MessagesInboxTab loads thread and marks it read BEFORE parent's slow Promise.all settles
+    expect(await screen.findByRole('heading', { name: /Message Co/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByLabelText(/unread/i)).not.toBeInTheDocument();
+    });
+
+    // Now resolve the slow Promise.all containing stale unreadCount: 2
+    resolveSlowScopes();
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /Client Scopes/i })).toHaveTextContent('0');
+    });
+    expect(screen.queryByLabelText(/unread/i)).not.toBeInTheDocument();
+    unmount();
+
+    // Invoice without scope_id still links via c.invoices id; dead jump anchor hidden when allInvoices empty
+    const { rerender } = render(
+      <ClientsLedgerTab
+        fetchClientScopes={vi.fn()}
+        loadingClients={false}
+        clients={[
+          {
+            id: 's-live-1',
+            scope_code: 'SCOPE-L1',
+            company_name: 'Linked Corp',
+            client_email: 'l@corp.com',
+            currency: 'USD',
+            total_cost_usd: 2000,
+            deposit_paid: true,
+            delivery_stage: 'live',
+            created_at: '2026-12-01T00:00:00Z',
+            invoices: [
+              {
+                id: 'inv-orphan-id',
+                invoice_number: 'INV-ORPHAN',
+                amount: 2000,
+                currency: 'USD',
+                payment_status: 'paid',
+                milestone_name: 'Full',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+          },
+        ]}
+        allInvoices={[
+          {
+            id: 'inv-orphan-id',
+            // intentionally missing scope_id
+            invoice_number: 'INV-ORPHAN',
+            amount: 2000,
+            currency: 'USD',
+            payment_status: 'paid',
+            milestone_name: 'Full',
+            customer_email: 'l@corp.com',
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ]}
+        stageEdits={{}}
+        setStageEdits={vi.fn()}
+        paymentEdits={{}}
+        setPaymentEdits={vi.fn()}
+        maintenanceEdits={{}}
+        setMaintenanceEdits={vi.fn()}
+        deliverableEdits={{}}
+        setDeliverableEdits={vi.fn()}
+        ownershipEdits={{}}
+        setOwnershipEdits={vi.fn()}
+        allotEdits={{}}
+        setAllotEdits={vi.fn()}
+        allottingScopeCode={null}
+        handleAllotScope={vi.fn()}
+        qaRevisions={{}}
+        qaLoadingScopeCode={null}
+        qaSavingId={null}
+        fetchQaRevisions={vi.fn()}
+        handleUpdateQaRevision={vi.fn()}
+        savingScopeCode={null}
+        handleSaveScopeAdmin={vi.fn()}
+        actionLoadingCoId={null}
+        handleChangeOrderAction={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Live$/i }));
+    expect(screen.getByText('INV-ORPHAN')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /View in Master Ledger/i })).toBeInTheDocument();
+
+    rerender(
+      <ClientsLedgerTab
+        fetchClientScopes={vi.fn()}
+        loadingClients={false}
+        clients={[
+          {
+            id: 's-live-1',
+            scope_code: 'SCOPE-L1',
+            company_name: 'Linked Corp',
+            client_email: 'l@corp.com',
+            currency: 'USD',
+            total_cost_usd: 2000,
+            deposit_paid: true,
+            delivery_stage: 'live',
+            created_at: '2026-12-01T00:00:00Z',
+            invoices: [
+              {
+                id: 'inv-orphan-id',
+                invoice_number: 'INV-ORPHAN',
+                amount: 2000,
+                currency: 'USD',
+                payment_status: 'paid',
+                milestone_name: 'Full',
+                created_at: '2026-12-01T00:00:00Z',
+              },
+            ],
+          },
+        ]}
+        allInvoices={[]}
+        stageEdits={{}}
+        setStageEdits={vi.fn()}
+        paymentEdits={{}}
+        setPaymentEdits={vi.fn()}
+        maintenanceEdits={{}}
+        setMaintenanceEdits={vi.fn()}
+        deliverableEdits={{}}
+        setDeliverableEdits={vi.fn()}
+        ownershipEdits={{}}
+        setOwnershipEdits={vi.fn()}
+        allotEdits={{}}
+        setAllotEdits={vi.fn()}
+        allottingScopeCode={null}
+        handleAllotScope={vi.fn()}
+        qaRevisions={{}}
+        qaLoadingScopeCode={null}
+        qaSavingId={null}
+        fetchQaRevisions={vi.fn()}
+        handleUpdateQaRevision={vi.fn()}
+        savingScopeCode={null}
+        handleSaveScopeAdmin={vi.fn()}
+        actionLoadingCoId={null}
+        handleChangeOrderAction={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('link', { name: /View in Master Ledger/i })).not.toBeInTheDocument();
   });
 });

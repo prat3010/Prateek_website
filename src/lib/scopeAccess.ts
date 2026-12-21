@@ -22,7 +22,7 @@ export interface ScopeAccessResult {
 /**
  * Queries scope_collaborators for a single (scope_id, email) seat.
  */
-export async function resolveCollaboratorRole(
+async function resolveCollaboratorRole(
   scopeId: string,
   callerEmail: string
 ): Promise<CollaboratorRole | null> {

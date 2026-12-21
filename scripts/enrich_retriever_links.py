@@ -17,7 +17,7 @@ README_CONTENT = """# Retriever — Enterprise Multi-Tenant RAG Cognitive Platfo
 
 > **High-Performance Hybrid Vector Search, GraphRAG, Context Compression & Recursive Agentic Cognition.**
 > 
-> 📌 **Master Cross-Platform Roadmap (SSoT):** [`../Prateek_website/docs/UNIFIED_MASTER_ROADMAP.md`](../Prateek_website/docs/UNIFIED_MASTER_ROADMAP.md)  
+> 📌 **Master Cross-Platform Roadmap (SSoT):** [`../Prateek_website/docs/archive/UNIFIED_MASTER_ROADMAP.md`](../Prateek_website/docs/archive/UNIFIED_MASTER_ROADMAP.md)  
 > 📌 **Admin Dashboard Guide:** [`docs/guides/ADMIN_DASHBOARD_GUIDE.md`](docs/guides/ADMIN_DASHBOARD_GUIDE.md)  
 > 📌 **Frontend Client Studio:** [`../Prateek_website/docs/24_RAG_App_Studio_PRD.md`](../Prateek_website/docs/24_RAG_App_Studio_PRD.md)
 
@@ -136,15 +136,15 @@ def clean_file_urls(content: str, current_dir: Path) -> str:
 
 RETRIEVER_CROSS_REFS = {
     "ROADMAP.md": [
-        ("../Prateek_website/docs/UNIFIED_MASTER_ROADMAP.md", "Master Cross-Platform Roadmap (SSoT)"),
+        ("../Prateek_website/docs/archive/UNIFIED_MASTER_ROADMAP.md", "Master Cross-Platform Roadmap (SSoT)"),
         ("docs/operations/PROJECT_STATUS.md", "Project Health & Test Status"),
         ("../Prateek_website/docs/24_RAG_App_Studio_PRD.md", "RAG App Studio PRD"),
-        ("../Prateek_website/docs/CLIENT_DASHBOARD_ROADMAP.md", "Client Dashboard & SaaS Studio Roadmap"),
+        ("../Prateek_website/docs/archive/CLIENT_DASHBOARD_ROADMAP.md", "Client Dashboard & SaaS Studio Roadmap"),
         ("docs/operations/TECH_DEBT.md", "Technical Debt Ledger"),
     ],
     "docs/operations/PROJECT_STATUS.md": [
         ("../../ROADMAP.md", "Backend Engineering Roadmap"),
-        ("../../../Prateek_website/docs/UNIFIED_MASTER_ROADMAP.md", "Unified Master Roadmap (Phase G)"),
+        ("../../../Prateek_website/docs/archive/UNIFIED_MASTER_ROADMAP.md", "Unified Master Roadmap (Phase G)"),
         ("../../../Prateek_website/docs/24_RAG_App_Studio_PRD.md", "RAG App Studio PRD"),
         ("TECH_DEBT.md", "Technical Debt & Deferred Items"),
         ("../infrastructure/DEPLOYMENT.md", "Production Deployment Reference"),
@@ -152,7 +152,7 @@ RETRIEVER_CROSS_REFS = {
     "docs/guides/ADMIN_DASHBOARD_GUIDE.md": [
         ("../features/admin-dashboard.md", "Admin Dashboard Feature Spec"),
         ("ONBOARDING_WORKFLOW.md", "Tenant Onboarding Workflow"),
-        ("../../../Prateek_website/docs/CLIENT_DASHBOARD_ROADMAP.md", "Client SaaS Studio Specification"),
+        ("../../../Prateek_website/docs/archive/CLIENT_DASHBOARD_ROADMAP.md", "Client SaaS Studio Specification"),
         ("../../ROADMAP.md", "Backend Engine Roadmap"),
     ],
     "docs/infrastructure/DEPLOYMENT.md": [
@@ -160,7 +160,7 @@ RETRIEVER_CROSS_REFS = {
         ("ORACLE_AMPERE_CLAIM_GUIDE.md", "Oracle Ampere VM Provisioning Guide"),
         ("../operations/PROJECT_STATUS.md", "System Status & Production Hardening"),
     ],
-    "docs/engineering/SELF_AWARE_RAG_PLAN.md": [
+    "docs/archive/SELF_AWARE_RAG_PLAN.md": [
         ("../../../Prateek_website/docs/25_SOTA_Scoping_Engine_PRD.md", "SOTA Scoping Engine PRD"),
         ("../architecture.md", "System Architecture Blueprint"),
         ("../operations/TECH_DEBT.md", "Technical Debt Profiling"),
@@ -175,7 +175,7 @@ RETRIEVER_CROSS_REFS = {
         ("../architecture.md", "System Architecture Blueprint"),
         ("../constitution/master-vision.md", "Engineering Constitution"),
         ("../features/core-platform.md", "Core Platform Features"),
-        ("../engineering/rag-audit-report.md", "RAG Audit Report"),
+        ("../archive/rag-audit-report.md", "RAG Audit Report (Archived)"),
         ("../infrastructure/database_and_schemas.md", "Database Schemas & Partitions"),
     ],
     "docs/features/core-platform.md": [

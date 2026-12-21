@@ -213,15 +213,6 @@ export function formatCurrencyAmount(amount: number, currency: string = 'INR'): 
 }
 
 /**
- * Generates a unique invoice number format (e.g. INV-2026-8A3B).
- */
-export function generateInvoiceNumber(prefix = 'INV'): string {
-  const year = new Date().getFullYear();
-  const hex = Math.random().toString(16).substring(2, 6).toUpperCase();
-  return `${prefix}-${year}-${hex}`;
-}
-
-/**
  * Computes Indian Financial Year code (Apr–Mar), e.g., Apr 2026 -> "2627".
  */
 export function getFinancialYearCode(date = new Date()): string {

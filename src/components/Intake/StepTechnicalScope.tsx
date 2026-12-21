@@ -1,7 +1,9 @@
-import React, { useRef, useEffect, useCallback } from 'react';
-import { SlidersHorizontal, Layers, Info, X, Boxes, Settings, Zap, Sparkles, Rocket, Bot, Lock, Link, Wrench } from 'lucide-react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
+import Link from 'next/link';
+import { SlidersHorizontal, Layers, Info, X, Boxes, Settings, Zap, Sparkles, Rocket, Bot, Lock, Link as LinkIcon, Wrench, Network } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
-import type { GoalArchetype, BaseEngineItem, FeatureItem } from '@/data/resume';
+import type { GoalArchetype, BaseEngineItem, FeatureItem, QuickServiceItem } from '@/data/resume';
+import type { Audience } from '@/context/ThemeContext';
 import { formatPricePair, resolveFeatureDependencies, type Currency } from '@/lib/pricing';
 import { FEATURE_CATEGORIES } from './useIntakeFormState';
 import TiltCard from '@/components/ui/TiltCard';
@@ -34,6 +36,8 @@ interface StepTechnicalScopeProps {
   dependsOnMap: Record<string, { id: string; label: string }[]>;
   stepHeadingRef?: React.RefObject<HTMLDivElement | null>;
   onOpenCopilot?: () => void;
+  activeAudience?: Audience;
+  quickServices?: QuickServiceItem[];
 }
 
 export function StepTechnicalScope({
@@ -58,10 +62,13 @@ export function StepTechnicalScope({
   dependsOnMap,
   stepHeadingRef,
   onOpenCopilot,
+  activeAudience = 'business',
+  quickServices = [],
 }: StepTechnicalScopeProps) {
   const popoverCloseRef = useRef<HTMLButtonElement>(null);
   const popoverTriggerRef = useRef<HTMLButtonElement | null>(null);
   const engineCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [showTopology, setShowTopology] = useState(false);
 
   const visibleEngines = React.useMemo(
     () => engines.filter((e) => !e.hideFromFullProject || e.id === selectedEngine.id),
@@ -137,17 +144,23 @@ export function StepTechnicalScope({
     <div className={styles.formStep}>
       <div className={styles.groupTitle} ref={stepHeadingRef} tabIndex={-1}>
         <SlidersHorizontal size={18} />
-        <span>STEP 2: TECHNICAL ARCHITECTURE &amp; FEATURE MATRIX</span>
+        <span>
+          {activeAudience === 'developer'
+            ? 'STEP 2: TECHNICAL ARCHITECTURE & MODULE MATRIX'
+            : 'STEP 2: CHOOSE YOUR FOUNDATION & ADD-ONS'}
+        </span>
       </div>
 
       {/* Base Engine Selector */}
       <div className={`${styles.field} ${styles.fieldMarginMd}`}>
         <label className={styles.label}>
           <Layers size={14} className={styles.inlineIcon} />
-          Base Platform Foundation Engine
+          {activeAudience === 'developer' ? 'Base Platform Foundation' : 'Core Build Foundation'}
         </label>
         <p className={styles.fieldHelpText}>
-          Auto-assigned based on your Step 1 archetype target. Expand to override with a custom foundation tier.
+          {activeAudience === 'developer'
+            ? 'Auto-assigned based on your Step 1 archetype. Expand to override with a different foundation tier.'
+            : 'Picked automatically from Step 1. Change it anytime if you want a simpler or larger starting setup.'}
         </p>
 
         {!showEngineOverride ? (
@@ -172,7 +185,7 @@ export function StepTechnicalScope({
                 >
                   <span>
                     <Settings size={12} className={styles.inlineIcon} />
-                    Change Base Engine
+                    {activeAudience === 'developer' ? 'Change Base Engine' : 'Change Foundation'}
                   </span>
                 </button>
               </div>
@@ -321,21 +334,42 @@ export function StepTechnicalScope({
         )}
       </div>
 
-      {/* Live Visual Architecture Topology Map */}
-      <ArchitectureTopologyMap
-        selectedEngineId={formData.selectedBaseEngineId}
-        selectedFeatureIds={formData.selectedFeatures}
-        allEngines={engines}
-        allFeatures={features}
-        currency={currency}
-        onAddFeature={onFeatureToggle}
-      />
+      {/* Collapsible Visual Architecture Map (collapsed by default to reduce Step 2 clutter) */}
+      <div style={{ marginBottom: '1rem' }}>
+        <button
+          type="button"
+          className={styles.termsAccordionToggle}
+          onClick={() => setShowTopology((prev) => !prev)}
+          aria-expanded={showTopology}
+        >
+          <Network size={14} className={styles.inlineIcon} aria-hidden="true" />
+          <span>
+            {showTopology
+              ? 'Hide Visual System Map ▲'
+              : 'Show Visual System Map (Optional) ▼'}
+          </span>
+        </button>
+        {showTopology && (
+          <div style={{ marginTop: '0.75rem' }}>
+            <ArchitectureTopologyMap
+              selectedEngineId={formData.selectedBaseEngineId}
+              selectedFeatureIds={formData.selectedFeatures}
+              allEngines={engines}
+              allFeatures={features}
+              currency={currency}
+              onAddFeature={onFeatureToggle}
+            />
+          </div>
+        )}
+      </div>
 
       {/* Grouped Feature Checkboxes */}
       <div className={styles.field}>
         <label className={styles.label}>
           <Boxes size={14} className={styles.inlineIcon} />
-          Select Architecture Add-on Modules (Pure Additive Pricing)
+          {activeAudience === 'developer'
+            ? 'Select Architecture Modules (Itemized Pricing)'
+            : 'Select Add-on Features (Itemized Pricing)'}
         </label>
 
         {/* 1-Click Smart Scope Presets */}
@@ -404,6 +438,37 @@ export function StepTechnicalScope({
               <div className={styles.featureCategoryHeader}>
                 <h4 className={styles.featureCategoryTitle}>{cat.title}</h4>
                 <p className={styles.featureCategoryDesc}>{cat.description}</p>
+                {cat.id === 'ai_automation' && (() => {
+                  const chatbotSvc = quickServices.find((s) => s.id === 'chatbot');
+                  const voiceSvc = quickServices.find((s) => s.id === 'voice_ai_setup');
+                  const ragSvc = quickServices.find((s) => s.id === 'rag_knowledge_base');
+                  const exampleParts = [
+                    chatbotSvc ? `Chatbot Widget ${priceInCurrency(chatbotSvc.priceINR, chatbotSvc.priceUSD)}` : null,
+                    voiceSvc ? `Voice AI Setup ${priceInCurrency(voiceSvc.priceINR, voiceSvc.priceUSD)}` : null,
+                    ragSvc ? `RAG Knowledge Base ${priceInCurrency(ragSvc.priceINR, ragSvc.priceUSD)}` : null,
+                  ].filter(Boolean);
+                  return (
+                    <p
+                      className={styles.fieldHint}
+                      style={{
+                        marginTop: '0.4rem',
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-muted)',
+                        background: 'var(--surface-elevated)',
+                      }}
+                    >
+                      <strong>Already have a website?</strong> Quick Service embeds are lower-cost add-ons that plug
+                      into an existing site
+                      {exampleParts.length > 0 ? ` (e.g., ${exampleParts.join(', ')})` : ''}. Full-Project
+                      modules here include deeper integration with accounts, admin controls, and custom workflows. See{' '}
+                      <Link href="/rag" style={{ color: 'var(--badge-active-text)', textDecoration: 'underline' }}>
+                        Retriever live demo
+                      </Link>{' '}
+                      for a production RAG example.
+                    </p>
+                  );
+                })()}
               </div>
               <div className={styles.checkboxGrid}>
                 {categoryFeatures.map((m) => {
@@ -494,7 +559,7 @@ export function StepTechnicalScope({
                               </span>
                             ) : isRequiredDependency ? (
                               <span className={styles.lockedBadge} title={dependencyTitle}>
-                                <Link size={10} className={styles.inlineIcon} />
+                                <LinkIcon size={10} className={styles.inlineIcon} />
                                 REQUIRED BY SELECTED MODULE
                               </span>
                             ) : null}

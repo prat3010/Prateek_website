@@ -609,6 +609,95 @@
   color: var(--intake-summary-text);
 }
 
+.inlineLink {
+  color: var(--badge-active-text);
+  text-decoration: underline;
+}
+
+.moduleBreakdownList {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-muted);
+  background: var(--surface-elevated);
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.moduleBreakdownItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--color-text);
+  opacity: 0.92;
+}
+
+.moduleBreakdownPrice {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.runningCostsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.scopeInfoCard {
+  border: 1px solid var(--border-muted);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  background: var(--surface-elevated);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.scopeInfoCardTitle {
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+  color: var(--color-text);
+}
+
+.scopeInfoCardText {
+  margin: 0 0 0.45rem;
+  opacity: 0.85;
+}
+
+.scopeInfoCardList {
+  margin: 0;
+  padding-left: 1rem;
+  opacity: 0.85;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.timelineEstimateHint {
+  margin-top: 0.35rem;
+}
+
+.timelineWarning {
+  margin-top: 0.35rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--badge-draft-border);
+  background: var(--surface-card);
+  color: var(--badge-draft-text);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+
+.timelineWarningIcon {
+  flex-shrink: 0;
+  margin-top: 0.12rem;
+  color: var(--badge-draft-text);
+}
+
 .summarySavingsRow {
   background: var(--badge-success-bg);
   border-radius: 6px;

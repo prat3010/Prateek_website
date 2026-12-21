@@ -10,7 +10,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
  * predictable secret would let anyone mint tokens.
  */
 
-export const TUI_TOKEN_TTL_SECONDS = 15 * 60;
+const TUI_TOKEN_TTL_SECONDS = 15 * 60;
 
 export interface TuiTokenPayload {
   sub: string;

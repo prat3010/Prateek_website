@@ -47,7 +47,7 @@ export interface RetrieverPricingConfig {
   licenses?: RetrieverLicenseTier[];
 }
 
-export function computeCatalogChecksum(catalog: PricingCatalog): string {
+function computeCatalogChecksum(catalog: PricingCatalog): string {
   const canonical = JSON.stringify({
     engines: catalog.engines,
     features: catalog.features,

@@ -1,4 +1,5 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import {
   ShieldCheck,
   Info,
@@ -17,17 +18,23 @@ import {
   Scale,
   Mail,
   Phone,
+  AlertCircle,
+  Wallet,
 } from 'lucide-react';
 import NumberFlow from '@number-flow/react';
 import Portal from '@/components/ui/Portal';
-import type { BaseEngineItem, MaintenancePlanOption } from '@/data/resume';
+import type { BaseEngineItem, FeatureItem, MaintenancePlanOption } from '@/data/resume';
 import {
   calculateMilestoneBreakdown,
+  checkTimelineFit,
+  estimateMonthlyThirdPartyCosts,
+  formatMoney,
   formatPricePair,
   normalizePaymentStructure,
   type Currency,
   type PaymentStructure,
   type PromoDiscountInfo,
+  type TimelineEstimateResult,
 } from '@/lib/pricing';
 import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
 import { isAdminEmail } from '@/lib/auth';
@@ -36,6 +43,8 @@ import styles from './intakeStyles';
 
 interface StepCommercialsProps {
   selectedEngine: BaseEngineItem;
+  features?: FeatureItem[];
+  timelineEstimate?: TimelineEstimateResult;
   totalCost: {
     totalINR: number;
     totalUSD: number;
@@ -62,6 +71,8 @@ interface StepCommercialsProps {
     selectedMaintenanceId: string;
     paymentStructure?: PaymentStructure;
     timeline: string;
+    targetBudget?: string;
+    phase2Notes?: string;
     additionalNotes: string;
     hostingOwnership: 'client_owned' | 'needs_setup';
     taxInvoicingPreference: 'standard' | 'corporate_gst';
@@ -92,6 +103,8 @@ interface StepCommercialsProps {
 
 export function StepCommercials({
   selectedEngine,
+  features = [],
+  timelineEstimate,
   totalCost,
   maintenancePlans,
   formData,
@@ -216,6 +229,26 @@ export function StepCommercials({
       ? totalCost.balanceUSD
       : splitBreakdown.balanceUSD;
 
+  const selectedFeatureItems = useMemo(
+    () => features.filter((f) => formData.selectedFeatures.includes(f.id)),
+    [features, formData.selectedFeatures]
+  );
+
+  const runningCosts = useMemo(
+    () => estimateMonthlyThirdPartyCosts(selectedEngine.id, formData.selectedFeatures),
+    [selectedEngine.id, formData.selectedFeatures]
+  );
+
+  const timelineFit = useMemo(
+    () => (timelineEstimate ? checkTimelineFit(formData.timeline, timelineEstimate) : null),
+    [formData.timeline, timelineEstimate]
+  );
+
+  const hasAiModules = useMemo(
+    () => formData.selectedFeatures.some((id) => ['ai_rag', 'ai_agents', 'ai_voice_agent', 'ai_vision_ocr'].includes(id)),
+    [formData.selectedFeatures]
+  );
+
   return (
     <div className={styles.formStep}>
       <div className={styles.groupTitle} ref={stepHeadingRef} tabIndex={-1}>
@@ -234,9 +267,21 @@ export function StepCommercials({
         <div className={styles.summaryRow}>
           <span className={styles.summaryLabel}>SELECTED ADD-ON MODULES</span>
           <span className={styles.summaryValue}>
-            {`+${priceInCurrency(totalCost.featuresINR, totalCost.featuresUSD)} (${formData.selectedFeatures.length} Modules incl. required deps)`}
+            {`+${priceInCurrency(totalCost.featuresINR, totalCost.featuresUSD)} (${formData.selectedFeatures.length} Module${formData.selectedFeatures.length === 1 ? '' : 's'})`}
           </span>
         </div>
+        {selectedFeatureItems.length > 0 && (
+          <ul aria-label="Itemized selected modules" className={styles.moduleBreakdownList}>
+            {selectedFeatureItems.map((mod) => (
+              <li key={mod.id} className={styles.moduleBreakdownItem}>
+                <span>{mod.label}</span>
+                <span className={styles.moduleBreakdownPrice}>
+                  +{formatMoney(currency === 'INR' ? mod.priceINR : mod.priceUSD, currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className={styles.summaryRow}>
           <span className={styles.summaryLabel}>BRAND KIT ADD-ON</span>
           <span className={styles.summaryValue}>
@@ -329,7 +374,62 @@ export function StepCommercials({
 
       <p className={styles.summaryDisclaimer}>
         Instant estimate (excluding applicable taxes). Fixed price confirmed after personal review within 24 hours.
+        {hasAiModules ? (
+          <>
+            {' '}
+            Want to inspect a live production AI build first? See{' '}
+            <Link href="/rag" className={styles.inlineLink}>
+              Retriever (AI RAG platform)
+            </Link>
+            .
+          </>
+        ) : (
+          <>
+            {' '}
+            Explore live shipped work in{' '}
+            <Link href="/playground" className={styles.inlineLink}>
+              The Playground
+            </Link>
+            .
+          </>
+        )}
       </p>
+
+      {/* Ongoing Third-Party Running Costs & Scope Boundaries */}
+      <div className={styles.runningCostsGrid}>
+        <div className={styles.scopeInfoCard}>
+          <div className={styles.scopeInfoCardTitle}>
+            Est. Monthly Third-Party Costs (Paid Directly)
+          </div>
+          <p className={styles.scopeInfoCardText}>
+            Typical range:{' '}
+            <strong>
+              {formatMoney(currency === 'INR' ? runningCosts.totalMinINR : runningCosts.totalMinUSD, currency)}–
+              {formatMoney(currency === 'INR' ? runningCosts.totalMaxINR : runningCosts.totalMaxUSD, currency)}/mo
+            </strong>{' '}
+            depending on traffic &amp; usage. Billed directly to your accounts — zero markup.
+          </p>
+          <ul className={styles.scopeInfoCardList}>
+            {runningCosts.items.map((item) => (
+              <li key={item.label}>
+                <strong>{item.label}:</strong> {item.providers}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className={styles.scopeInfoCard}>
+          <div className={styles.scopeInfoCardTitle}>
+            What&apos;s Not Included &amp; Revisions
+          </div>
+          <ul className={styles.scopeInfoCardList}>
+            <li>Third-party hosting, domain, SaaS, SMS/voice, and LLM API fees.</li>
+            <li>Native iOS/Android App Store or Play Store builds (web/PWA included).</li>
+            <li>Custom 3D art, photography, or copywriting unless selected in Brand Kit.</li>
+            <li>Includes 2 revision rounds on staging; extra rounds or new features are quoted as Change Orders.</li>
+          </ul>
+        </div>
+      </div>
 
       {/* Maintenance Selector */}
       <div className={styles.field}>
@@ -480,6 +580,19 @@ export function StepCommercials({
               </option>
             ))}
           </select>
+          {timelineEstimate && (
+            <p className={`${styles.fieldHint} ${styles.timelineEstimateHint}`}>
+              <Clock size={12} className={styles.inlineIcon} aria-hidden="true" />
+              Estimated for your current scope: <strong>{timelineEstimate.recommendedSprintWeeks}</strong> (
+              {timelineEstimate.calendarDaysMin}–{timelineEstimate.calendarDaysMax} days).
+            </p>
+          )}
+          {timelineFit?.isTight && timelineFit.warning && (
+            <p role="status" className={styles.timelineWarning}>
+              <AlertCircle size={14} className={styles.timelineWarningIcon} aria-hidden="true" />
+              <span>{timelineFit.warning}</span>
+            </p>
+          )}
         </div>
 
         <div className={styles.field}>
@@ -491,10 +604,45 @@ export function StepCommercials({
             id="intake-additional-notes"
             type="text"
             className={styles.input}
+            maxLength={2000}
             aria-label="Specific Project Context & Integrations"
             placeholder="e.g., Stripe, Hubspot, existing Postgres DB..."
             value={formData.additionalNotes}
             onChange={(e) => onChangeField('additionalNotes', e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className={styles.fieldGrid}>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="intake-target-budget">
+            <Wallet size={14} className={styles.inlineIcon} />
+            Target Budget Ceiling (Optional)
+          </label>
+          <input
+            id="intake-target-budget"
+            type="text"
+            className={styles.input}
+            maxLength={120}
+            placeholder="e.g., Target cap for Phase 1 MVP"
+            value={formData.targetBudget || ''}
+            onChange={(e) => onChangeField('targetBudget', e.target.value)}
+          />
+        </div>
+
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="intake-phase2-notes">
+            <Sparkles size={14} className={styles.inlineIcon} />
+            Nice-to-Have / Phase 2 Ideas (Optional)
+          </label>
+          <input
+            id="intake-phase2-notes"
+            type="text"
+            className={styles.input}
+            maxLength={1000}
+            placeholder="Features we can defer to keep Phase 1 lean..."
+            value={formData.phase2Notes || ''}
+            onChange={(e) => onChangeField('phase2Notes', e.target.value)}
           />
         </div>
       </div>
@@ -559,7 +707,9 @@ export function StepCommercials({
           {formData.taxInvoicingPreference === 'corporate_gst' && (
             <p className={styles.chipHelpText}>
               <Building2 size={12} className={styles.inlineIcon} />
-              Baseline estimates reflect developer fees. Applicable 18% GST (with GSTIN input tax credit) will be itemized on formal corporate tax invoices.
+              {currency === 'USD'
+                ? 'Baseline estimates reflect developer fees. International B2B engagements billed in USD are typically treated as zero-rated exports of services from India (no Indian GST added; applicable local taxes or reverse-charge rules remain the buyer\u2019s responsibility). Formal corporate invoices include export details.'
+                : 'Baseline estimates reflect developer fees. Applicable 18% GST (with GSTIN input tax credit) will be itemized on formal corporate tax invoices.'}
             </p>
           )}
         </div>

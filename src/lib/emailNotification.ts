@@ -10,7 +10,7 @@ function getResendClient(): { resend: Resend; recipient: string } | null {
   return { resend: new Resend(apiKey), recipient };
 }
 
-export function buildDashboardUrl(
+function buildDashboardUrl(
   tab?: 'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings',
   scopeCode?: string
 ): string {

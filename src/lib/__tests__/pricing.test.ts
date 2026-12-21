@@ -14,6 +14,8 @@ import {
   findDependentFeatures,
   calcCascadeRemovalSavings,
   estimateScopeTimeline,
+  estimateMonthlyThirdPartyCosts,
+  checkTimelineFit,
   mergeChangeOrderIntoScope,
   recalculateCanonicalScopeQuote,
 } from '@/lib/pricing';
@@ -382,6 +384,60 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(withFunctional.hoursP50).toBeGreaterThan(base.hoursP50);
     expect(withFunctional.hoursP90).toBeGreaterThan(base.hoursP90);
     expect(withFunctional.topEffortDrivers.some((d) => d.category === 'Functional Module')).toBe(true);
+  });
+
+  it('applies real catalog brand IDs, categorizes migration as Database & Storage, and does not cap big builds at 3-4 weeks', () => {
+    const readyEst = estimateScopeTimeline(
+      { engineId: 'saas', featureIds: ['migration'], brandAssetId: 'ready' },
+      features as FeatureItem[]
+    );
+    const copyEst = estimateScopeTimeline(
+      { engineId: 'saas', featureIds: ['migration'], brandAssetId: 'copy' },
+      features as FeatureItem[]
+    );
+    const scratchEst = estimateScopeTimeline(
+      { engineId: 'saas', featureIds: ['migration'], brandAssetId: 'scratch' },
+      features as FeatureItem[]
+    );
+
+    expect(readyEst.topEffortDrivers.some((d) => d.category === 'Database & Storage')).toBe(true);
+    expect(copyEst.hoursP50).toBeGreaterThan(readyEst.hoursP50);
+    expect(scratchEst.hoursP50).toBeGreaterThan(copyEst.hoursP50);
+    expect(readyEst.confidenceScore).toBeLessThan(0.8);
+
+    const megaEst = estimateScopeTimeline(
+      {
+        engineId: 'saas',
+        featureIds: ['auth', 'admin', 'payments', 'commerce', 'lms', 'ai_rag', 'ai_voice_agent', 'ai_agents'],
+        brandAssetId: 'scratch',
+      },
+      features as FeatureItem[]
+    );
+    expect(megaEst.calendarDaysMax).toBeGreaterThan(28);
+    expect(megaEst.recommendedSprintWeeks).not.toBe('3 to 4 Weeks Sprint');
+
+    const fit = checkTimelineFit('Fast-Track MVP (2–3 weeks)', megaEst);
+    expect(fit.isTight).toBe(true);
+    expect(fit.warning).toContain(megaEst.recommendedSprintWeeks);
+
+    const costs = estimateMonthlyThirdPartyCosts('saas', ['ai_rag', 'ai_voice_agent']);
+    expect(costs.totalMaxUSD).toBeGreaterThan(costs.totalMinUSD);
+    expect(costs.items.some((i) => i.label.includes('Voice AI'))).toBe(true);
+  });
+
+  it('does not misclassify email as AI/RAG and classifies commerce under Payment & Commerce', () => {
+    const emailEst = estimateScopeTimeline(
+      { engineId: 'landing', featureIds: ['email'] },
+      features as FeatureItem[]
+    );
+    expect(emailEst.topEffortDrivers.every((d) => d.category !== 'AI / RAG / Vector')).toBe(true);
+    expect(emailEst.topEffortDrivers.some((d) => d.category === 'Functional Module' && d.addedHoursEstimate === 5)).toBe(true);
+
+    const commerceEst = estimateScopeTimeline(
+      { engineId: 'multipage', featureIds: ['commerce'] },
+      features as FeatureItem[]
+    );
+    expect(commerceEst.topEffortDrivers.some((d) => d.category === 'Payment & Commerce' && d.addedHoursEstimate === 10)).toBe(true);
   });
 
   it('handles nullish fixed promo discount amounts without falling back to raw INR integers', () => {

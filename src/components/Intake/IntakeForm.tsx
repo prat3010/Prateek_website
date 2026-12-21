@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import {
   Building2,
@@ -50,13 +50,18 @@ export interface IntakeFormProps {
   resumeData: ResumeData | null;
   initialPreset?: IntakePreset | null;
   defaultAudience?: Audience;
+  defaultRegion?: string | null;
 }
+
+const emptySubscribe = () => () => {};
 
 export default function IntakeForm({
   resumeData,
   initialPreset = null,
   defaultAudience = 'business',
+  defaultRegion = null,
 }: IntakeFormProps) {
+  const isHydrated = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const { theme, audience } = useTheme();
   const { user, loading: authLoading } = useAuth();
   const activeAudience: Audience = audience ?? defaultAudience;
@@ -66,7 +71,7 @@ export default function IntakeForm({
   const stepHeadingRef = useRef<HTMLDivElement>(null);
   const formTitleId = 'scoping-form-title';
 
-  const state = useIntakeFormState(resumeData, initialPreset, user, isNoir);
+  const state = useIntakeFormState(resumeData, initialPreset, user, isNoir, defaultRegion);
 
   const {
     goals,
@@ -157,6 +162,11 @@ export default function IntakeForm({
     setChatSessionId,
     chatTranscript,
     setChatTranscript,
+    timelineEstimate,
+    diagnosticTermsError,
+    setDiagnosticTermsError,
+    hasRestoredDraft,
+    clearDraft,
   } = state;
 
   const [isCopilotDrawerOpen, setIsCopilotDrawerOpen] = React.useState(false);
@@ -185,20 +195,18 @@ export default function IntakeForm({
 
   const handleValidateAndNavigate = React.useCallback((targetStep: number, options?: { skipStep1Validation?: boolean }) => {
     setFocusScopingPrompt(false);
-    if (currentStep === 1 && targetStep > 1 && !options?.skipStep1Validation) {
+    // Defer targetAudience validation to final submission so prospects can browse Step 2–4 pricing freely
+    if (engagementMode === 'fde' && currentStep === 1 && targetStep > 1 && !options?.skipStep1Validation) {
       if (!validateStep1()) {
         setIsCartOpen(false);
         setIsCopilotDrawerOpen(false);
-        const input = document.getElementById('intake-target-audience');
-        input?.focus();
-        input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
     }
     setErrorMsg('');
     const finalStep = targetStep === 3 && shouldSkipBrandStep ? 4 : targetStep;
     setCurrentStep(finalStep);
-  }, [currentStep, shouldSkipBrandStep, validateStep1, setErrorMsg, setCurrentStep, setIsCartOpen, setIsCopilotDrawerOpen]);
+  }, [engagementMode, currentStep, shouldSkipBrandStep, validateStep1, setErrorMsg, setCurrentStep, setIsCartOpen, setIsCopilotDrawerOpen]);
 
   const handleAiNavigateStep = React.useCallback((targetStep: number) => {
     handleValidateAndNavigate(targetStep, { skipStep1Validation: targetStep === 2 });
@@ -206,13 +214,8 @@ export default function IntakeForm({
 
   const handleNextStep = React.useCallback(() => {
     setFocusScopingPrompt(false);
-    if (currentStep === 1) {
-      if (!validateStep1()) {
-        const input = document.getElementById('intake-target-audience');
-        input?.focus();
-        input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
-      }
+    if (engagementMode === 'fde' && currentStep === 1 && !validateStep1()) {
+      return;
     }
     setErrorMsg('');
     if (currentStep === 2 && shouldSkipBrandStep) {
@@ -220,7 +223,7 @@ export default function IntakeForm({
     } else if (currentStep < 4) {
       setCurrentStep((prev) => prev + 1);
     }
-  }, [currentStep, shouldSkipBrandStep, validateStep1, setErrorMsg, setCurrentStep]);
+  }, [engagementMode, currentStep, shouldSkipBrandStep, validateStep1, setErrorMsg, setCurrentStep]);
 
   useEffect(() => {
     if (prevStepRef.current === currentStep) {
@@ -382,6 +385,7 @@ export default function IntakeForm({
   const isDiagnosticMode = serviceType === 'full' && engagementMode === 'fde';
 
   const resetServiceType = () => {
+    const leavingDiagnostic = engagementMode === 'fde' || formData.selectedBaseEngineId === 'ai_strategy_audit';
     setSelectedQuickServices([]);
     setQuickStep(1);
     setErrorMsg('');
@@ -389,6 +393,15 @@ export default function IntakeForm({
     setPopoverAnchor(null);
     setFocusScopingPrompt(false);
     setEngagementMode('productized');
+    if (leavingDiagnostic) {
+      const defaultEngineId = engines.find((e) => e.id !== 'ai_strategy_audit')?.id || engines[0]?.id || 'saas';
+      setFormData((prev) => ({
+        ...prev,
+        projectGoal: '',
+        selectedBaseEngineId: defaultEngineId,
+        selectedMaintenanceId: '',
+      }));
+    }
     setCurrentStep(1);
     setServiceType(null);
   };
@@ -452,6 +465,36 @@ export default function IntakeForm({
                 $ USD Rates
               </button>
             </div>
+            {isHydrated && hasRestoredDraft && !submitted && serviceType !== null && (
+              <p
+                style={{
+                  margin: '0.5rem auto 0',
+                  fontSize: '0.78rem',
+                  color: 'var(--color-text-muted, var(--color-text))',
+                  opacity: 0.9,
+                }}
+              >
+                Resumed your saved draft from this browser.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearDraft({ resetFields: true });
+                    resetServiceType();
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: 'var(--pop-blue)',
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  Start fresh
+                </button>
+              </p>
+            )}
           </div>
 
           {submitted ? (
@@ -514,7 +557,7 @@ export default function IntakeForm({
                 </Link>
               </div>
             </div>
-          ) : serviceType === null ? (
+          ) : !isHydrated || serviceType === null ? (
             <ServiceTypeGate
               onSelectType={(type) => {
                 setFocusScopingPrompt(false);
@@ -576,10 +619,8 @@ export default function IntakeForm({
                   <StepDiagnosticIntake
                     formData={formData}
                     diagnosticData={diagnosticData}
-                    isLoggedIn={Boolean(user)}
                     onChangeField={(field, val) => {
                       setFormData((prev) => ({ ...prev, [field]: val }));
-                      if (field === 'contactEmail') setEmailSubmitAttempted(false);
                     }}
                     onChangeDiagnostic={(field, val) => {
                       setDiagnosticData((prev) => ({ ...prev, [field]: val }));
@@ -605,7 +646,15 @@ export default function IntakeForm({
                         if (errorMsg.toLowerCase().includes('email')) setErrorMsg('');
                       }
                     }}
+                    onToggleTermsAccepted={(accepted) => {
+                      setDiagnosticData((prev) => ({ ...prev, diagnosticTermsAccepted: accepted }));
+                      if (accepted) {
+                        setDiagnosticTermsError(false);
+                        if (errorMsg.toLowerCase().includes('diagnosis fee terms')) setErrorMsg('');
+                      }
+                    }}
                     emailError={contactEmailError}
+                    termsError={diagnosticTermsError}
                     stepHeadingRef={stepHeadingRef}
                   />
                 )}
@@ -815,6 +864,8 @@ export default function IntakeForm({
                     dependsOnMap={dependsOnMap}
                     stepHeadingRef={stepHeadingRef}
                     onOpenCopilot={() => setIsCopilotDrawerOpen(true)}
+                    activeAudience={activeAudience}
+                    quickServices={quickServices}
                   />
                 )}
 
@@ -837,7 +888,9 @@ export default function IntakeForm({
                 {currentStep === 4 && (
                   <StepCommercials
                     selectedEngine={selectedEngine}
+                    features={features}
                     totalCost={totalCost}
+                    timelineEstimate={timelineEstimate}
                     maintenancePlans={maintenancePlans}
                     formData={formData}
                     autoMaintenancePlanId={autoMaintenancePlanId}
@@ -887,6 +940,8 @@ export default function IntakeForm({
                   setShowMobileFormula={setShowMobileFormula}
                   onOpenCart={() => setIsCartOpen(true)}
                   onOpenCopilot={() => setIsCopilotDrawerOpen(true)}
+                  activeAudience={activeAudience}
+                  estimatedTimeline={timelineEstimate.recommendedSprintWeeks}
                   itemCount={
                     (selectedEngine ? 1 : 0) +
                     formData.selectedFeatures.length +

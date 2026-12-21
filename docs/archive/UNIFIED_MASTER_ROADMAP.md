@@ -104,11 +104,11 @@ timeline
 | **M57** | AI Lead Prospecting Engine | `Prateek_website` | 24/7 lead discovery & `gemini-3.6-flash` personalized pitch generator | **Completed** |
 | **M58** | Web Control Center HITL Queue| `Prateek_website` | Mobile-friendly 1-click email/social approval queue in `/admin` | **Completed** |
 | **M58.5** | Retriever Grounded Outbound (`prateeq_outreach`) | Both | Dedicated Retriever tenant for Synchronizer pitch generation & evidence inspector | **Planned** |
-| **M58.6** | Dual-Plane Operational Decoupling | `Prateek_website` | Streamlit Desktop Developer Tooling vs Mobile-First `/admin` Cloud Control Center ([`ADR 20`](99_DECISIONS.md#adr-20-separation-of-concerns-local-streamlit-developer-tooling-vs-cloud-nextjs-mobile-control-center-admin)) | **Architecturally Specified** |
+| **M58.6** | Dual-Plane Operational Decoupling | `Prateek_website` | Streamlit Desktop Developer Tooling vs Mobile-First `/admin` Cloud Control Center ([`ADR 20`](../99_DECISIONS.md#adr-20-separation-of-concerns-local-streamlit-developer-tooling-vs-cloud-nextjs-mobile-control-center-admin)) | **Architecturally Specified** |
 | **M59** | Automated AI Newsjacking | `Prateek_website` | Daily HN/HF news scraper + technical blog case study synthesis | **Completed** |
 | **M60** | Client Telemetry Analytics | Both | Real-time token usage meter & semantic cache USD savings display | **Completed** |
 
-> 📌 **Operational Plane Decoupling ([ADR 20](99_DECISIONS.md#adr-20-separation-of-concerns-local-streamlit-developer-tooling-vs-cloud-nextjs-mobile-control-center-admin)):**
+> 📌 **Operational Plane Decoupling ([ADR 20](../99_DECISIONS.md#adr-20-separation-of-concerns-local-streamlit-developer-tooling-vs-cloud-nextjs-mobile-control-center-admin)):**
 > - **💻 Desktop Streamlit Cockpit (Laptop Only):** Local JSON fallbacks (`src/data/*.json`), Git operations (`sync_git.py`), asset optimization (`photos.py`), DB backups (`backup_db.py`).
 > - **📱 Mobile `/admin` Control Center (Smartphone/Anywhere):** Real-time lead review queue, 1-tap Resend dispatch, client scoping brief approvals, Razorpay invoice tracking, live traffic pulse.
 
@@ -389,7 +389,7 @@ timeline
 
 ### Phase J.5: Forensic Audit Remediation — Blueprint-to-Reality Parity (M85.1 – M85.4) — **COMPLETED**
 
-> 📌 **Origin:** [FORENSIC_TECHNICAL_AUDIT_2026_08_26.md](../../Prateek_Ecosystem_Vault/FORENSIC_TECHNICAL_AUDIT_2026_08_26.md) — Section 3.3 scored the "Vault Blueprint vs. Code Reality Gap" at **4.0/10**. These 4 milestones close the gap between what the docs claim and what the code actually does.
+> 📌 **Origin:** [FORENSIC_TECHNICAL_AUDIT_2026_08_26.md](../../../Prateek_Ecosystem_Vault/internal_archives/audits/FORENSIC_TECHNICAL_AUDIT_2026_08_26.md) — Section 3.3 scored the "Vault Blueprint vs. Code Reality Gap" at **4.0/10**. These 4 milestones close the gap between what the docs claim and what the code actually does.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -511,7 +511,7 @@ timeline
 
 ### Phase J.7: Honest AI Wiring, Trust Hardening & FDE Hiring Credibility (M85.11 – M85.16) — **ACTIVE NEXT**
 
-> 📌 **Origin:** [BRUTAL_MARKET_AUDIT_2026_09_02.md](../../Prateek_Ecosystem_Vault/internal_archives/BRUTAL_MARKET_AUDIT_2026_09_02.md) and [FORENSIC_TECHNICAL_AUDIT_2026_08_26.md](../../Prateek_Ecosystem_Vault/FORENSIC_TECHNICAL_AUDIT_2026_08_26.md). These milestones close the remaining blueprint-to-reality honesty gaps (the `parse-intent` keyword classifier presented as AI), remove trust-damaging communication overclaims, and add the CI + career artifacts needed to land a Forward Deployed Engineering (FDE) role. They continue the M85.x "Blueprint-to-Reality Parity" remediation pattern.
+> 📌 **Origin:** [BRUTAL_MARKET_AUDIT_2026_09_02.md](../../../Prateek_Ecosystem_Vault/internal_archives/BRUTAL_MARKET_AUDIT_2026_09_02.md) and [FORENSIC_TECHNICAL_AUDIT_2026_08_26.md](../../../Prateek_Ecosystem_Vault/internal_archives/audits/FORENSIC_TECHNICAL_AUDIT_2026_08_26.md). These milestones close the remaining blueprint-to-reality honesty gaps (the `parse-intent` keyword classifier presented as AI), remove trust-damaging communication overclaims, and add the CI + career artifacts needed to land a Forward Deployed Engineering (FDE) role. They continue the M85.x "Blueprint-to-Reality Parity" remediation pattern.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -1122,51 +1122,51 @@ The following table serves as the definitive directory linking all specialized p
 ### 🌐 Platform & Product Roadmaps (Prateek_website)
 | Roadmap / PRD | Focus & Scope | File Link |
 | :--- | :--- | :--- |
-| **SOTA Scoping Engine PRD** | Phase G (M63–M68): Discovery, Cart Drawer, Topology Map, SOW Freeze | [25_SOTA_Scoping_Engine_PRD.md](25_SOTA_Scoping_Engine_PRD.md) |
+| **SOTA Scoping Engine PRD** | Phase G (M63–M68): Discovery, Cart Drawer, Topology Map, SOW Freeze | [25_SOTA_Scoping_Engine_PRD.md](../25_SOTA_Scoping_Engine_PRD.md) |
 | **Client Dashboard Roadmap** | Dual Portals: Commercial Client Workspace (`/dashboard`) & SaaS Studio (`/rag/app`) | [CLIENT_DASHBOARD_ROADMAP.md](CLIENT_DASHBOARD_ROADMAP.md) |
-| **RAG SaaS Studio PRD** | Phase D (M54–M56): SaaS Studio Workspace, Document Library, Citations | [24_RAG_App_Studio_PRD.md](24_RAG_App_Studio_PRD.md) |
+| **RAG SaaS Studio PRD** | Phase D (M54–M56): SaaS Studio Workspace, Document Library, Citations | [24_RAG_App_Studio_PRD.md](../24_RAG_App_Studio_PRD.md) |
 | **Autonomous Outreach Agent** | Phase E (M57–M58): Multi-Source Lead Prospector, HITL Approval Queue | [AI_OUTREACH_AGENT_ROADMAP.md](AI_OUTREACH_AGENT_ROADMAP.md) |
 | **Automated AI Blogging Engine** | Phase E (M59): Newsjacking Pipeline, Automated Research & SEO Publisher | [AUTOMATED_AI_BLOGGING_ROADMAP.md](AUTOMATED_AI_BLOGGING_ROADMAP.md) |
-| **Revenue Execution Plan** | Commercial Escrow, Tier Packages, Sales Partner Commissions | [REVENUE_EXECUTION_PLAN.md](commercial/REVENUE_EXECUTION_PLAN.md) |
-| **Scoping Audit Roadmap** | 360° Quality Checklist & Security Validation for Scoping Engine | [SCOPING_AUDIT_ROADMAP.md](archive/SCOPING_AUDIT_ROADMAP_COMPLETED.md) |
+| **Revenue Execution Plan** | Commercial Escrow, Tier Packages, Sales Partner Commissions | [REVENUE_EXECUTION_PLAN.md](../commercial/REVENUE_EXECUTION_PLAN.md) |
+| **Scoping Audit Roadmap** | 360° Quality Checklist & Security Validation for Scoping Engine | [SCOPING_AUDIT_ROADMAP.md](SCOPING_AUDIT_ROADMAP_COMPLETED.md) |
 | **ZKP Vector Attestation & Verifiable Grounding PRD** | Phase P (M118): Binary Merkle DAG, Zero-Knowledge Leaf Commitments, Ed25519 Certificates | [39_Zero_Knowledge_Vector_Attestation_PRD.md](39_Zero_Knowledge_Vector_Attestation_PRD.md) |
-| **Enterprise Identity Federation & RB-VAC PRD** | Phase P (M119): SAML 2.0 IdP SSO, RFC 7644 SCIM 2.0, Pre-Retrieval Set-Intersection RB-VAC | [40_Enterprise_Identity_Federation_and_RBVAC_PRD.md](40_Enterprise_Identity_Federation_and_RBVAC_PRD.md) |
+| **Enterprise Identity Federation & RB-VAC PRD** | Phase P (M119): SAML 2.0 IdP SSO, RFC 7644 SCIM 2.0, Pre-Retrieval Set-Intersection RB-VAC | [40_Enterprise_Identity_Federation_and_RBVAC_PRD.md](../40_Enterprise_Identity_Federation_and_RBVAC_PRD.md) |
 | **Continuous DPO / ORPO Tuning Pipeline PRD** | Phase P (M120): Autonomous Preference Harvesting, Bradley-Terry DPO, ORPO Odds Ratio, Validation Gating | [41_Continuous_DPO_ORPO_Tuning_Pipeline_PRD.md](41_Continuous_DPO_ORPO_Tuning_Pipeline_PRD.md) |
 | **Autonomous Continuous Benchmark & Regression Gatekeeper PRD** | Phase P (M122): Welch's t-Test Hypothesis Testing, NDCG@K, MRR, Faithfulness, Automated Rollback | [43_Autonomous_Continuous_Benchmark_and_Regression_Gatekeeper_PRD.md](43_Autonomous_Continuous_Benchmark_and_Regression_Gatekeeper_PRD.md) |
 | **Hierarchical Memory & Graph-of-Thoughts (GoT) PRD** | Phase P (M123): GoT DAG Reasoning, Kahn's Topo DP Optimal Path, 3-Tier Memory & Ebbinghaus Decay | [44_Hierarchical_Memory_Graph_of_Thoughts_PRD.md](44_Hierarchical_Memory_Graph_of_Thoughts_PRD.md) |
-| **Enterprise SaaS Connectors & ACL Inheritance PRD** | Phase P (M125): Google Drive/Docs, Notion Tables, Confluence/Jira, Microsoft 365 Graph Delta & Sublinear JSONB ACL (?|) Filtering | [45_Enterprise_SaaS_Connectors_and_ACL_Inheritance_PRD.md](45_Enterprise_SaaS_Connectors_and_ACL_Inheritance_PRD.md) |
-| **Visual DAG Workflow Canvas & Agentic Graph Composer PRD** | Phase P (M126): React 19 / SVG Studio, Kahn's Topological Sort Cycle Detection, Token Cost Attribution & Enterprise Templates | [46_Visual_DAG_Workflow_Canvas_PRD.md](46_Visual_DAG_Workflow_Canvas_PRD.md) |
-| **The Playground Universal Creation Showcase PRD** | Phase Q (M128): Autonomous Software Laboratory, Retro Arcade Cabinet Shell, AI Prompt Lightbox & Digital Goods Commerce | [48_The_Playground_Universal_Creation_Showcase_PRD.md](48_The_Playground_Universal_Creation_Showcase_PRD.md) & [PRD_PLAYGROUND_COMMERCE.md](specs/PRD_PLAYGROUND_COMMERCE.md) |
+| **Enterprise SaaS Connectors & ACL Inheritance PRD** | Phase P (M125): Google Drive/Docs, Notion Tables, Confluence/Jira, Microsoft 365 Graph Delta & Sublinear JSONB ACL (?|) Filtering | [45_Enterprise_SaaS_Connectors_and_ACL_Inheritance_PRD.md](../45_Enterprise_SaaS_Connectors_and_ACL_Inheritance_PRD.md) |
+| **Visual DAG Workflow Canvas & Agentic Graph Composer PRD** | Phase P (M126): React 19 / SVG Studio, Kahn's Topological Sort Cycle Detection, Token Cost Attribution & Enterprise Templates | [46_Visual_DAG_Workflow_Canvas_PRD.md](../46_Visual_DAG_Workflow_Canvas_PRD.md) |
+| **The Playground Universal Creation Showcase PRD** | Phase Q (M128): Autonomous Software Laboratory, Retro Arcade Cabinet Shell, AI Prompt Lightbox & Digital Goods Commerce | [48_The_Playground_Universal_Creation_Showcase_PRD.md](../48_The_Playground_Universal_Creation_Showcase_PRD.md) & [PRD_PLAYGROUND_COMMERCE.md](../specs/PRD_PLAYGROUND_COMMERCE.md) |
 | **Platform Future Roadmap** | General Portfolio & Ecosystem Evolution Horizon | [21_Future_Roadmap.md](21_Future_Roadmap.md) |
 
 ### 🧠 Engine & Infrastructure Roadmaps (retriever)
 | Roadmap / Blueprint | Focus & Scope | File Link |
 | :--- | :--- | :--- |
-| **Retriever Backend Roadmap** | Complete Backend Milestones (M1–M73), Database Schemas, RLS, Storage | [../../retriever/ROADMAP.md](../../retriever/ROADMAP.md) |
-| **2026 SOTA RAG Engine Spec (Archived)** | Phase H (M69–M73): Contextual Chunking, ColBERT Rerank, CRAG, Leiden GraphRAG | [../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md](../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md) |
-| **Admin Dashboard Roadmap (Archived)** | Admin Control Panel (`apps/web` on `admin.rag.prateeq.in`), Tenant Management | [../../Prateek_Ecosystem_Vault/internal_archives/retriever/ADMIN_DASHBOARD_ROADMAP.md](../../Prateek_Ecosystem_Vault/internal_archives/retriever/ADMIN_DASHBOARD_ROADMAP.md) |
-| **Retriever Project Status** | Live Operational Health, Test Status, Completed Milestones | [../../retriever/docs/operations/PROJECT_STATUS.md](../../retriever/docs/operations/PROJECT_STATUS.md) |
-| **Technical Debt & Deferred** | Audit Findings, Tracked Security Items, Deferred Optimizations | [../../retriever/docs/operations/TECH_DEBT.md](../../retriever/docs/operations/TECH_DEBT.md) |
+| **Retriever Backend Roadmap** | Complete Backend Milestones (M1–M73), Database Schemas, RLS, Storage | [../../retriever/ROADMAP.md](../../../retriever/ROADMAP.md) |
+| **2026 SOTA RAG Engine Spec (Archived)** | Phase H (M69–M73): Contextual Chunking, ColBERT Rerank, CRAG, Leiden GraphRAG | [../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md](../../../Prateek_Ecosystem_Vault/internal_archives/retriever/RAG_2026_PRODUCT_ROADMAP.md) |
+| **Admin Dashboard Roadmap (Archived)** | Admin Control Panel (`apps/web` on `admin.rag.prateeq.in`), Tenant Management | [../../Prateek_Ecosystem_Vault/internal_archives/retriever/ADMIN_DASHBOARD_ROADMAP.md](../../../Prateek_Ecosystem_Vault/internal_archives/retriever/ADMIN_DASHBOARD_ROADMAP.md) |
+| **Retriever Project Status** | Live Operational Health, Test Status, Completed Milestones | [../../retriever/docs/operations/PROJECT_STATUS.md](../../../retriever/docs/operations/PROJECT_STATUS.md) |
+| **Technical Debt & Deferred** | Audit Findings, Tracked Security Items, Deferred Optimizations | [../../retriever/docs/operations/TECH_DEBT.md](../../../retriever/docs/operations/TECH_DEBT.md) |
 
 ---
 
 ## **Related Architecture Specifications**
 
-- [Razorpay Payments & Invoicing System](14_Razorpay_Payments_and_Invoicing.md)
-- [Content Platform Architecture](10_Content_Platform_Architecture.md)
-- [All Section Specifications](09_Section_Specifications/README.md)
-- [Architecture Dependency Map](ARCHITECTURE_DEPENDENCY_MAP.md)
-- [Architecture Decisions Record (99_DECISIONS)](99_DECISIONS.md)
+- [Razorpay Payments & Invoicing System](../14_Razorpay_Payments_and_Invoicing.md)
+- [Content Platform Architecture](../10_Content_Platform_Architecture.md)
+- [All Section Specifications](../09_Section_Specifications/README.md)
+- [Architecture Dependency Map](../ARCHITECTURE_DEPENDENCY_MAP.md)
+- [Architecture Decisions Record (99_DECISIONS)](../99_DECISIONS.md)
 
 ---
 
 ## **Related Architecture & Cross-References**
 
-- [Phase G: SOTA Scoping Engine & Commerce PRD (M63–M68)](25_SOTA_Scoping_Engine_PRD.md)
-- [Phase D: RAG SaaS Studio Workspace PRD (M54–M56)](24_RAG_App_Studio_PRD.md)
+- [Phase G: SOTA Scoping Engine & Commerce PRD (M63–M68)](../25_SOTA_Scoping_Engine_PRD.md)
+- [Phase D: RAG SaaS Studio Workspace PRD (M54–M56)](../24_RAG_App_Studio_PRD.md)
 - [Client Dashboard Specification](CLIENT_DASHBOARD_ROADMAP.md)
 - [Phase E: Autonomous AI Outreach Agent (M57–M58)](AI_OUTREACH_AGENT_ROADMAP.md)
 - [Phase E: Automated AI Newsjacking (M59)](AUTOMATED_AI_BLOGGING_ROADMAP.md)
-- [Razorpay Payments & Invoicing System](14_Razorpay_Payments_and_Invoicing.md)
-- [Content Platform Architecture](10_Content_Platform_Architecture.md)
-- [All Section Specifications](09_Section_Specifications/README.md)
+- [Razorpay Payments & Invoicing System](../14_Razorpay_Payments_and_Invoicing.md)
+- [Content Platform Architecture](../10_Content_Platform_Architecture.md)
+- [All Section Specifications](../09_Section_Specifications/README.md)

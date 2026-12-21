@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserCheck, Save, CheckCircle2, Lock, ShieldAlert } from 'lucide-react';
+import { UserCheck, Save, CheckCircle2, Lock, ShieldAlert, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   generateOnboardingChecklist,
@@ -16,6 +16,8 @@ interface OnboardingChecklistWidgetProps {
   scopes: ClientScope[];
   activeScope: ClientScope | null;
   initialScopeCode?: string | null;
+  selectedScopeCode?: string | null;
+  onSelectScopeCode?: (scopeCode: string) => void;
   onUpdateScope: (updated: ClientScope) => Promise<boolean | void>;
   getAccessToken?: () => Promise<string | null>;
 }
@@ -24,12 +26,20 @@ export function OnboardingChecklistWidget({
   scopes,
   activeScope,
   initialScopeCode,
+  selectedScopeCode: controlledScopeCode,
+  onSelectScopeCode,
   onUpdateScope,
   getAccessToken,
 }: OnboardingChecklistWidgetProps) {
-  const [selectedScopeCode, setSelectedScopeCode] = useState<string>(
+  const [internalScopeCode, setInternalScopeCode] = useState<string>(
     initialScopeCode || activeScope?.scope_code || scopes[0]?.scope_code || ''
   );
+  const selectedScopeCode = controlledScopeCode ?? internalScopeCode;
+  const setSelectedScopeCode = (code: string) => {
+    setInternalScopeCode(code);
+    onSelectScopeCode?.(code);
+  };
+  const [isEditingProfile, setIsEditingProfile] = useState<Record<string, boolean>>({});
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<
     'all' | 'financial' | 'technical' | 'design' | 'governance'
   >('all');
@@ -161,11 +171,19 @@ export function OnboardingChecklistWidget({
       const ok = await onUpdateScope(updatedScope);
       if (ok !== false) {
         toast.success('Client profile details saved successfully!');
+        if (newCompany.trim() && newPhone.trim()) {
+          setIsEditingProfile((prev) => ({ ...prev, [currentScope.scope_code]: false }));
+        }
       }
     } finally {
       setIsSaving(false);
     }
   };
+
+  const hasSavedProfileDetails = Boolean(
+    (currentScope.company_name || '').trim() && (currentScope.client_phone || '').trim()
+  );
+  const showProfileForm = !hasSavedProfileDetails || Boolean(isEditingProfile[currentScope.scope_code]);
 
   return (
     <div className={styles.onboardingContainer}>
@@ -178,18 +196,20 @@ export function OnboardingChecklistWidget({
         </div>
 
         {scopes.length > 1 && (
-          <select
-            value={currentScope.scope_code}
-            onChange={(e) => setSelectedScopeCode(e.target.value)}
-            className={styles.scopeSelectDropdown}
-            aria-label="Select project scope"
-          >
-            {scopes.map((s) => (
-              <option key={s.scope_code} value={s.scope_code}>
-                {s.company_name || s.scope_code} (#{s.scope_code})
-              </option>
-            ))}
-          </select>
+          <label className={styles.scopePicker}>
+            <span>Project</span>
+            <select
+              value={currentScope.scope_code}
+              onChange={(e) => setSelectedScopeCode(e.target.value)}
+              aria-label="Select project scope"
+            >
+              {scopes.map((s) => (
+                <option key={s.scope_code} value={s.scope_code}>
+                  {s.company_name || s.scope_code} (#{s.scope_code})
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 
@@ -221,49 +241,92 @@ export function OnboardingChecklistWidget({
         </div>
       </div>
 
-      {/* Profile & Business Input Box */}
+      {/* Profile & Business Input Box (auto-collapses once both fields are filled) */}
       <div className={styles.onboardingProfileBox}>
-        <h4 className={styles.sectionHeading}>Client & Organization Details</h4>
-        <div className={styles.profileInputsRow}>
-          <div className={styles.profileInputGroup}>
-            <label htmlFor={`onboarding-company-${currentScope.scope_code}`}>Company / Project Name</label>
-            <input
-              id={`onboarding-company-${currentScope.scope_code}`}
-              type="text"
-              value={companyInputs[currentScope.scope_code] ?? currentScope.company_name ?? ''}
-              onChange={(e) =>
-                setCompanyInputs((prev) => ({
-                  ...prev,
-                  [currentScope.scope_code]: e.target.value,
-                }))
+        {showProfileForm ? (
+          <>
+            <div className={styles.profileHeaderRow}>
+              <h4 className={styles.sectionHeading}>Client &amp; Organization Details</h4>
+              {hasSavedProfileDetails && (
+                <button
+                  type="button"
+                  className={styles.careLogLinkBtn}
+                  onClick={() => {
+                    const code = currentScope.scope_code;
+                    setCompanyInputs((prev) => {
+                      const next = { ...prev };
+                      delete next[code];
+                      return next;
+                    });
+                    setPhoneInputs((prev) => {
+                      const next = { ...prev };
+                      delete next[code];
+                      return next;
+                    });
+                    setIsEditingProfile((prev) => ({ ...prev, [code]: false }));
+                  }}
+                >
+                  Done
+                </button>
+              )}
+            </div>
+            <div className={styles.profileInputsRow}>
+              <div className={styles.profileInputGroup}>
+                <label htmlFor={`onboarding-company-${currentScope.scope_code}`}>Company / Project Name</label>
+                <input
+                  id={`onboarding-company-${currentScope.scope_code}`}
+                  type="text"
+                  value={companyInputs[currentScope.scope_code] ?? currentScope.company_name ?? ''}
+                  onChange={(e) =>
+                    setCompanyInputs((prev) => ({
+                      ...prev,
+                      [currentScope.scope_code]: e.target.value,
+                    }))
+                  }
+                  placeholder="e.g. Acme Corporation"
+                />
+              </div>
+              <div className={styles.profileInputGroup}>
+                <label htmlFor={`onboarding-phone-${currentScope.scope_code}`}>Contact Phone (optional — payment receipts)</label>
+                <input
+                  id={`onboarding-phone-${currentScope.scope_code}`}
+                  type="tel"
+                  value={phoneInputs[currentScope.scope_code] ?? currentScope.client_phone ?? ''}
+                  onChange={(e) =>
+                    setPhoneInputs((prev) => ({
+                      ...prev,
+                      [currentScope.scope_code]: e.target.value,
+                    }))
+                  }
+                  placeholder="+91 98765 43210"
+                />
+              </div>
+              <button
+                type="button"
+                className={styles.saveProfileBtn}
+                onClick={handleSaveCompanyPhone}
+                disabled={isSaving}
+              >
+                <Save size={15} /> Save Details
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className={styles.profileCompactRow}>
+            <span className={styles.profileCompactSummary}>
+              <strong>{currentScope.company_name}</strong> · {currentScope.client_phone}
+            </span>
+            <button
+              type="button"
+              className={styles.careLogLinkBtn}
+              onClick={() =>
+                setIsEditingProfile((prev) => ({ ...prev, [currentScope.scope_code]: true }))
               }
-              placeholder="e.g. Acme Corporation"
-            />
+            >
+              <Pencil size={13} aria-hidden="true" /> Edit details
+            </button>
           </div>
-          <div className={styles.profileInputGroup}>
-            <label htmlFor={`onboarding-phone-${currentScope.scope_code}`}>Contact Phone (optional — payment receipts)</label>
-            <input
-              id={`onboarding-phone-${currentScope.scope_code}`}
-              type="tel"
-              value={phoneInputs[currentScope.scope_code] ?? currentScope.client_phone ?? ''}
-              onChange={(e) =>
-                setPhoneInputs((prev) => ({
-                  ...prev,
-                  [currentScope.scope_code]: e.target.value,
-                }))
-              }
-              placeholder="+91 98765 43210"
-            />
-          </div>
-          <button
-            type="button"
-            className={styles.saveProfileBtn}
-            onClick={handleSaveCompanyPhone}
-            disabled={isSaving}
-          >
-            <Save size={15} /> Save Details
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Category Filter Pills */}

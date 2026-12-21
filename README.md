@@ -22,7 +22,7 @@ A highly interactive, storyteller-driven personal portfolio website designed wit
 | `/terminal` | Interactive diagnostics terminal console (supports commands like `git-info`, `qrcode`, `projects`, `system`, `analytics`) |
 | `/scoping` | Project Scoping Lab & Instant Quote wizard page (deep-linkable via `?engine=landing\|multipage\|saas` or `?goal=<archetype id>`) |
 | `/dashboard` | Client Workspace Dashboard (Google OAuth profile confirmation, active project scopes, interactive feature customizer, zero-secret onboarding checklist, milestone progress tracker, invoice ledger, project messages, project file uploads, PDF proposal exporter, and direct scope confirmation CTA) |
-| `/admin` | Master Admin Control Center (Google OAuth auth gate, Autonomous Outreach queue, client scopes & ledgers, signed-up accounts, project messages, promo codes) |
+| `/admin` | Master Admin Control Center (Google OAuth auth gate, Autonomous Outreach queue, client scopes & ledgers, signed-up accounts, RAG subscribers, project messages, promo codes) |
 | `/analytics` | Visitor analytics dashboard |
 | `/rag` | Retriever AI SaaS Product Landing Page — Hero, live mini-RAG sandbox, feature grid, 1-line embed snippet, and dynamic Geo-IP pricing (INR vs. USD) |
 | `/rag/app` | Login-required SaaS App Studio Workspace — Chat Studio, Document Library, Search Inspector, Embed Configurator, Vector Sharding, ZKP Verifiable Grounding, Enterprise Identity Federation & RB-VAC, Continuous DPO / ORPO Tuning, and role-gated admin link |
@@ -61,11 +61,15 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/notification-preferences` | GET, PUT | Session-gated email toggles for project messages, milestone changes, and the Friday digest |
 | `/api/files` | GET, POST, PUT | Session-gated project file registry; signed upload/download URLs (`project-files` bucket) and `PUT` email alerts to admin/client |
 | `/api/client/intake-draft` | POST | Save unauthenticated scoping draft to intake_leads with Zod validation |
-| `/api/client/create-razorpay-order` | POST | Initiate 50% scope deposit Razorpay order |
+| `/api/client/create-razorpay-order` | POST | Initiate scope deposit Razorpay order (50%/40% milestone deposit, or 100% flat FDE diagnosis fee) |
 | `/api/client/verify-razorpay-payment`| POST | Verify Razorpay payment signature and return `202`; the signed webhook is the sole authority that marks the ledger paid |
 | `/api/client/create-razorpay-subscription` | POST | Initiate RAG SaaS recurring subscription |
 | `/api/client/create-razorpay-invoice` | POST | Generate GST Razorpay invoice (`email_notify: 0`) and send Resend invoice email with hosted payment URL |
 | `/api/client/get-invoices` | GET | Retrieve itemized invoice ledger for client |
+| `/api/client/collaborators` | GET, POST, DELETE | Session-gated scope collaborator invites and access management |
+| `/api/client/qa-revisions` | GET, POST, PATCH | Session-gated staging QA revision rounds (`open` / `in_progress` / `fixed` / `verified`) |
+| `/api/client/request-quote-refresh` | POST | Session-gated request to refresh an expired quote |
+| `/api/client/playground-licenses` | GET, POST | Session-gated Playground order licenses (`GET`) and GitHub repo collaborator invites (`POST`) |
 | `/api/rag/invite` | POST | Dispatch team member invitation email |
 | `/api/rag/members` | GET, DELETE | Manage RAG tenant team memberships |
 | `/api/rag/telemetry` | GET | Fetch real-time RAG usage telemetry & cache stats |
@@ -76,12 +80,16 @@ The client-side commercial PDFs (Scoping Brief, Services & Pricing Guide, Sales 
 | `/api/cron/weekly-digest` | GET | Friday written digest for clients with a settled deposit; honors `digest_email`, logs to `email_logs`, requires `CRON_SECRET` |
 | `/api/cron/lifecycle-checks` | GET, POST | Daily `10:00 UTC` cron auditing overdue invoices and expiring/expired trials; sends deduped Resend reminders (`email_logs`) and admin summary, requires `CRON_SECRET` |
 | `/api/scoping/chat` | POST | Stream live Retriever tokens for the scoping copilot with a local blueprint fallback |
+| `/api/scoping/session` | POST | Scoping copilot session creation |
 | `/api/scoping/parse-intent` | POST | AI intent classification for scoping copilot |
-| `/api/scoping/parse-rfp` | POST | AI extraction of scope from uploaded RFP documents |
+| `/api/scoping/parse-rfp` | POST | AI extraction of scope from uploaded RFP documents (PDF, DOCX, Markdown, or plain text) |
+| `/api/scoping/estimate-timeline` | POST | Deterministic scope timeline estimate (always flagged `isFallback: true` / deterministic model) |
 | `/api/scoping/validate-promo` | POST | Validate promotional discount codes |
+| `/api/admin/allot-scope` | POST | Admin-assisted scope allotment to a client account (rejects signed/paid scopes) |
 | `/api/admin/promo-codes` | GET, POST, PATCH | Admin-only promo code management (create, edit, activate/deactivate; no hard delete) |
 | `/api/admin/accounts` | GET | Admin-only view of signed-up accounts merged with client profiles and project scopes |
 | `/api/rag/tenant` | GET, POST | Manage RAG tenant workspace configuration |
+| `/api/rag/admin-subscribers` | GET | Admin-only workspace subscriber roster (paid / trial / expired) |
 | `/api/outreach/prospect` | POST | Generate AI outreach prospect leads |
 | `/api/outreach/get-leads` | GET | Retrieve stored outreach leads |
 | `/api/outreach/dispatch` | POST | Dispatch approved outreach messages |

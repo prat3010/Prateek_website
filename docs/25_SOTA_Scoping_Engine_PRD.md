@@ -700,12 +700,12 @@ timeline
 
 ## **Related Architecture & Cross-References**
 
-- [Master Sequential Roadmap (Phase G: M63–M68)](UNIFIED_MASTER_ROADMAP.md)
+- [Master Sequential Roadmap (Phase G: M63–M68)](archive/UNIFIED_MASTER_ROADMAP.md)
 - [Scoping Lab Section Specification](09_Section_Specifications/12_Scoping_Lab.md)
 - [Client Workspace Dashboard Spec](09_Section_Specifications/13_Client_Workspace_Dashboard.md)
 - [50% Deposit Lock & Invoicing Ledger](14_Razorpay_Payments_and_Invoicing.md)
 - [RAG SaaS Studio & `prateeq_scoping` Tenant](24_RAG_App_Studio_PRD.md)
-- [Client Workspace Architecture Spec](CLIENT_DASHBOARD_ROADMAP.md)
+- [Client Workspace Architecture Spec](archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [Sales Partner Commission Engine](commercial/MIDDLEMAN_PARTNERSHIP_AGREEMENT.md)
 - [Revenue Strategy & Client Conversion](commercial/REVENUE_EXECUTION_PLAN.md)
 - [Architecture Node: Route /scoping](architecture_nodes/Route_scoping.md)

@@ -32,7 +32,6 @@ const lora = Lora({
 });
 
 const jetbrainsMono = JetBrains_Mono({
-  weight: ["400", "700"],
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
   display: "optional",

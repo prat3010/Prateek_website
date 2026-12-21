@@ -9,7 +9,7 @@ This document outlines the architectural specification for building an automated
 
 ## Strategic Goals & Moat
 
-1. **Organic SEO & High-Intent Conversion**: Convert trending AI/software news into authoritative, code-first case studies that drive traffic directly to the [AI Strategy & Architecture Audit](architecture_nodes/Route_scoping.md) (₹20,000 / $300) and custom SaaS MVP builds.
+1. **Organic SEO & High-Intent Conversion**: Convert trending AI/software news into authoritative, code-first case studies that drive traffic directly to the [AI Strategy & Architecture Audit](../architecture_nodes/Route_scoping.md) (₹20,000 / $300) and custom SaaS MVP builds.
 2. **Zero-Penalty SEO Safeguard**: Employ a human-in-the-loop 1-click approval workflow (Gmail/Telegram + Supabase Drafts) to prevent Google *Scaled Content Abuse* penalties.
 3. **Deep Portfolio Taxonomies**: Automatically cross-reference news topics with Prateek's actual shipped codebases (`retriever`, `PaintMix AI`, `MetaWipe`, `PrateeqSync AI`).
 
@@ -31,10 +31,10 @@ graph TD
 
 ### Phase 2: Deep-Linking Project & Service Taxonomy
 - Map tech news domains to portfolio projects:
-  - **Vector DB / RAG / Embeddings / Ollama** ➔ [retriever / RAG Lab](architecture_nodes/Route_rag_app.md) + Private AI Knowledge Base Module.
-  - **Computer Vision / Color Spaces / Image Processing** ➔ [PaintMix AI](architecture_nodes/Schema_projects.md) + [MetaWipe](architecture_nodes/Schema_projects.md).
-  - **Full-Stack / Next.js / Supabase / FastAPI** ➔ Full-Stack SaaS MVP Engine + [AI Strategy Audit](architecture_nodes/Route_scoping.md).
-  - **Local Content / Automation / OCR** ➔ [PrateeqSync AI](architecture_nodes/Schema_projects.md).
+  - **Vector DB / RAG / Embeddings / Ollama** ➔ [retriever / RAG Lab](../architecture_nodes/Route_rag_app.md) + Private AI Knowledge Base Module.
+  - **Computer Vision / Color Spaces / Image Processing** ➔ [PaintMix AI](../architecture_nodes/Schema_projects.md) + [MetaWipe](../architecture_nodes/Schema_projects.md).
+  - **Full-Stack / Next.js / Supabase / FastAPI** ➔ Full-Stack SaaS MVP Engine + [AI Strategy Audit](../architecture_nodes/Route_scoping.md).
+  - **Local Content / Automation / OCR** ➔ [PrateeqSync AI](../architecture_nodes/Schema_projects.md).
 
 ### Phase 3: Automated Scraper & Synthesis Script (`scripts/ai_blog_generator.py`)
 - RSS News Scraper (HackerNews, TechCrunch AI, HuggingFace Papers, Google Dev Blog).
@@ -53,9 +53,9 @@ graph TD
 ## **Related Architecture & Cross-References**
 
 - [Master Roadmap (Milestone 59)](UNIFIED_MASTER_ROADMAP.md)
-- [Brand Voice & Writing Style](07_Content_Strategy.md)
-- [Deep-Linking Taxonomy](playbooks/BLOG_DEEP_LINKING_MAP.md)
-- [Zero-Penalty SEO Safeguards](17_SEO_Strategy.md)
-- [Blog Section Specification](09_Section_Specifications/11_Blog.md)
-- [Architecture Node: Publish API](architecture_nodes/API_blog_publish.md)
-- [Architecture Node: Blog Posts Schema](architecture_nodes/Schema_blog_posts.md)
+- [Brand Voice & Writing Style](../07_Content_Strategy.md)
+- [Deep-Linking Taxonomy](../playbooks/BLOG_DEEP_LINKING_MAP.md)
+- [Zero-Penalty SEO Safeguards](../17_SEO_Strategy.md)
+- [Blog Section Specification](../09_Section_Specifications/11_Blog.md)
+- [Architecture Node: Publish API](../architecture_nodes/API_blog_publish.md)
+- [Architecture Node: Blog Posts Schema](../architecture_nodes/Schema_blog_posts.md)

@@ -1,7 +1,8 @@
-import { Zap, ShoppingCart, Sparkles, Bot, ArrowRight } from 'lucide-react';
+import { Zap, ShoppingCart, Sparkles, Bot, ArrowRight, Clock } from 'lucide-react';
 import NumberFlow from '@number-flow/react';
 import type { BaseEngineItem } from '@/data/resume';
 import type { Currency, PromoDiscountInfo } from '@/lib/pricing';
+import type { Audience } from '@/context/ThemeContext';
 import MagneticButton from '@/components/ui/MagneticButton';
 import styles from './intakeStyles';
 
@@ -28,6 +29,8 @@ interface StickyPriceBarProps {
   onNextStep?: () => void;
   nextStepLabel?: string;
   isNextDisabled?: boolean;
+  activeAudience?: Audience;
+  estimatedTimeline?: string;
 }
 
 export function StickyPriceBar({
@@ -44,8 +47,14 @@ export function StickyPriceBar({
   onNextStep,
   nextStepLabel,
   isNextDisabled = false,
+  activeAudience = 'business',
+  estimatedTimeline,
 }: StickyPriceBarProps) {
   const hasDiscount = (totalCost.bundleDiscountPercent && totalCost.bundleDiscountPercent > 0) || totalCost.promoDiscount;
+  const barLabel =
+    activeAudience === 'developer'
+      ? 'Live Itemized Estimate Formula'
+      : 'Live Estimate Breakdown';
 
   return (
     <div className={styles.stickyBar}>
@@ -53,8 +62,21 @@ export function StickyPriceBar({
         <div className={styles.stickyTitleRow}>
           <span className={styles.stickyTitle}>
             <Zap size={14} className={styles.inlineIcon} />
-            Live Pure Additive Arithmetic Formula
+            {barLabel}
           </span>
+          {estimatedTimeline ? (
+            <span
+              className={styles.discountBadge}
+              style={{
+                background: 'var(--surface-elevated)',
+                color: 'var(--color-text)',
+                border: '1px solid var(--border-muted)',
+              }}
+            >
+              <Clock size={11} aria-hidden="true" />
+              Est. {estimatedTimeline}
+            </span>
+          ) : null}
           {hasDiscount ? (
             <span className={styles.discountBadge}>
               <Sparkles size={11} />
@@ -70,14 +92,14 @@ export function StickyPriceBar({
             className={styles.mobileFormulaToggle}
             onClick={() => setShowMobileFormula((prev) => !prev)}
           >
-            {showMobileFormula ? 'Hide Formula' : 'Show Formula'}
+            {showMobileFormula ? 'Hide Breakdown' : 'Show Breakdown'}
           </button>
         </div>
         <span className={`${styles.stickyBreakdown} ${showMobileFormula ? styles.stickyBreakdownMobileShow : ''}`}>
-          {`Base (${selectedEngine.title}: ${priceInCurrency(selectedEngine.priceINR, selectedEngine.priceUSD)})` +
+          {`${activeAudience === 'developer' ? 'Base' : 'Foundation'} (${selectedEngine.title}: ${priceInCurrency(selectedEngine.priceINR, selectedEngine.priceUSD)})` +
             ` + Add-ons (${priceInCurrency(totalCost.featuresINR, totalCost.featuresUSD)})` +
             (totalCost.brandPriceINR > 0
-              ? ` + Brand Collateral (${priceInCurrency(totalCost.brandPriceINR, totalCost.brandPriceUSD)})`
+              ? ` + Brand Kit (${priceInCurrency(totalCost.brandPriceINR, totalCost.brandPriceUSD)})`
               : '')}
         </span>
       </div>

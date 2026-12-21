@@ -49,10 +49,6 @@ vi.mock('@/context/ThemeContext', () => ({
   useTheme: () => ({ theme: 'azure' }),
 }));
 
-vi.mock('@/components/ui/WorkspaceSwitcher', () => ({
-  WorkspaceSwitcher: () => <div data-testid="workspace-switcher" />,
-}));
-
 vi.mock('@/components/ui/Portal', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));

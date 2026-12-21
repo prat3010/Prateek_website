@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare, RefreshCw, Send, Inbox, Search } from 'lucide-react';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import { AdminBuildLogComposer } from '@/components/admin/AdminBuildLogComposer';
@@ -31,6 +31,7 @@ interface ProjectMessage {
 interface MessagesInboxTabProps {
   getAccessToken: () => Promise<string | null>;
   initialScopeCode?: string | null;
+  onUnreadCountChange?: (count: number) => void;
 }
 
 function formatTimestamp(value: string | null): string {
@@ -45,7 +46,7 @@ function formatTimestamp(value: string | null): string {
   });
 }
 
-export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesInboxTabProps) {
+export function MessagesInboxTab({ getAccessToken, initialScopeCode, onUnreadCountChange }: MessagesInboxTabProps) {
   const [threads, setThreads] = useState<MessageThreadSummary[]>([]);
   const [selectedScopeCode, setSelectedScopeCode] = useState<string | null>(initialScopeCode || null);
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
@@ -56,6 +57,12 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
   const [isLoadingThread, setIsLoadingThread] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasLoadedThreadsRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasLoadedThreadsRef.current) return;
+    onUnreadCountChange?.(threads.reduce((sum, t) => sum + Number(t.unreadCount || 0), 0));
+  }, [threads, onUnreadCountChange]);
 
   const loadThreads = useCallback(async () => {
     setIsLoadingThreads(true);
@@ -75,6 +82,7 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
         return;
       }
       const loaded: MessageThreadSummary[] = Array.isArray(data?.threads) ? data.threads : [];
+      hasLoadedThreadsRef.current = true;
       setThreads(loaded);
       setSelectedScopeCode((current) => {
         if (current && loaded.some((thread) => thread.scopeCode === current)) return current;
@@ -110,19 +118,21 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
         }
         setMessages(Array.isArray(data?.messages) ? data.messages : []);
 
-        await fetch('/api/messages', {
+        const patchRes = await fetch('/api/messages', {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ scopeCode }),
-        }).catch(() => {});
-        setThreads((prev) =>
-          prev.map((thread) =>
-            thread.scopeCode === scopeCode ? { ...thread, unreadCount: 0 } : thread
-          )
-        );
+        }).catch(() => null);
+        if (patchRes?.ok) {
+          setThreads((prev) =>
+            prev.map((thread) =>
+              thread.scopeCode === scopeCode ? { ...thread, unreadCount: 0 } : thread
+            )
+          );
+        }
       } catch {
         setError('Network error while loading the thread.');
       } finally {
@@ -216,7 +226,7 @@ export function MessagesInboxTab({ getAccessToken, initialScopeCode }: MessagesI
             <button
               type="button"
               onClick={() => setUnreadOnly((prev) => !prev)}
-              className={`${styles.inboxUnreadToggle} ${unreadOnly ? styles.inboxUnreadToggleActive : ''}`}
+              className={`${styles.filterChip} ${unreadOnly ? styles.filterChipActive : ''}`}
               aria-pressed={unreadOnly}
             >
               Unread Only

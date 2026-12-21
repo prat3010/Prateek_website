@@ -2,6 +2,55 @@ import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import pako from 'pako';
 import { POST, extractTextFromPdfBuffer } from '../scoping/parse-rfp/route';
+import { extractTextFromDocxBuffer } from '@/lib/scoping/extractDocx';
+
+function buildMinimalZip(entries: Array<{ name: string; content: string; deflate?: boolean }>): Buffer {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const nameBuf = Buffer.from(entry.name, 'utf-8');
+    const rawBuf = Buffer.from(entry.content, 'utf-8');
+    const method = entry.deflate ? 8 : 0;
+    const dataBuf = entry.deflate ? Buffer.from(pako.deflateRaw(rawBuf)) : rawBuf;
+
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0, 6);
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt32LE(0, 14);
+    localHeader.writeUInt32LE(dataBuf.length, 18);
+    localHeader.writeUInt32LE(rawBuf.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32LE(0x02014b50, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(method, 10);
+    centralHeader.writeUInt32LE(dataBuf.length, 20);
+    centralHeader.writeUInt32LE(rawBuf.length, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt32LE(offset, 42);
+
+    localParts.push(localHeader, nameBuf, dataBuf);
+    centralParts.push(centralHeader, nameBuf);
+    offset += localHeader.length + nameBuf.length + dataBuf.length;
+  }
+
+  const centralSize = centralParts.reduce((s, b) => s + b.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...localParts, ...centralParts, eocd]);
+}
 
 describe('POST /api/scoping/parse-rfp', () => {
   it('returns 400 when no document or filename is provided', async () => {
@@ -221,8 +270,8 @@ Users need to log in and pay with Razorpay.
       expect(data.featureIds).toContain('ai_vision_ocr');
     } finally {
       global.fetch = originalFetch;
-      process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
-      process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
 
@@ -260,8 +309,8 @@ Users need to log in and pay with Razorpay.
       expect(data.featureIds).toContain('ai_voice_agent');
     } finally {
       global.fetch = originalFetch;
-      process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
-      process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
 
@@ -293,8 +342,8 @@ Users need to log in and pay with Razorpay.
       expect(data.archetypeId).toBe('autonomous_agents');
       expect(data.featureIds).toContain('ai_agents');
     } finally {
-      process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
-      process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
 
@@ -342,8 +391,120 @@ Users need to log in and pay with Razorpay.
       expect(data.featureIds).toContain('ai_rag');
       expect(data.telemetry.fallbackMode).toBe(true);
     } finally {
-      process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
-      process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
+  });
+
+  it('extracts word/document.xml text from valid .docx ZIP uploads and rejects corrupt .docx with 400', async () => {
+    const docxBuffer = buildMinimalZip([
+      {
+        name: 'word/document.xml',
+        content:
+          '<w:document><w:body><w:p><w:r><w:t>Internal CRM &amp; lead management dashboard</w:t></w:r></w:p></w:body></w:document>',
+        deflate: true,
+      },
+    ]);
+
+    expect(extractTextFromDocxBuffer(docxBuffer)).toContain('Internal CRM & lead management dashboard');
+
+    const prevTenant = process.env.RETRIEVER_SCOPING_TENANT_ID;
+    const prevKey = process.env.RETRIEVER_SCOPING_API_KEY;
+    delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+    delete process.env.RETRIEVER_SCOPING_API_KEY;
+
+    try {
+      const mockFile = {
+        name: 'requirements.docx',
+        size: docxBuffer.length,
+        arrayBuffer: async () =>
+          docxBuffer.buffer.slice(docxBuffer.byteOffset, docxBuffer.byteOffset + docxBuffer.byteLength),
+      };
+      const req = new NextRequest('http://localhost:3000/api/scoping/parse-rfp', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.1.12' },
+      });
+      vi.spyOn(req, 'formData').mockResolvedValue({ get: (k: string) => (k === 'file' ? mockFile : 'USD') } as unknown as FormData);
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.archetypeId).toBe('crm_admin');
+      expect(data.featureIds).toContain('crm');
+
+      // Corrupt .docx returns honest 400 instead of feeding binary bytes
+      const badReq = new NextRequest('http://localhost:3000/api/scoping/parse-rfp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.1.13' },
+        body: JSON.stringify({ filename: 'broken.docx', content: 'not-a-zip-archive' }),
+      });
+      const badRes = await POST(badReq);
+      expect(badRes.status).toBe(400);
+    } finally {
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+    }
+  });
+
+  it('defaults unrecognized RFP documents conservatively to business_multipage instead of saas_app', async () => {
+    const prevTenant = process.env.RETRIEVER_SCOPING_TENANT_ID;
+    const prevKey = process.env.RETRIEVER_SCOPING_API_KEY;
+    delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+    delete process.env.RETRIEVER_SCOPING_API_KEY;
+    try {
+      const req = new NextRequest('http://localhost:3000/api/scoping/parse-rfp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.1.14' },
+        body: JSON.stringify({
+          filename: 'overview.md',
+          content: 'We want a clean online presence to showcase our architecture studio and photo storage app.',
+        }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.archetypeId).toBe('business_multipage');
+      expect(data.baseEngineId).toBe('multipage');
+      expect(data.brandAssetId).not.toBe('scratch');
+      expect(data.featureIds).not.toContain('ai_rag');
+    } finally {
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+    }
+  });
+
+  it('ignores Word tracked deletions, handles PK\\x05\\x06 in ZIP comment, rejects spoofed deflate bombs, and rejects invalid extensions early', async () => {
+    const docxWithDel = buildMinimalZip([
+      {
+        name: 'word/document.xml',
+        content:
+          '<w:document><w:body><w:p><w:del><w:r><w:delText>voice AI agent</w:delText></w:r></w:del><w:r><w:t>Simple company brochure site</w:t></w:r></w:p></w:body></w:document>',
+        deflate: true,
+      },
+    ]);
+    const fakeComment = Buffer.from([0x50, 0x4b, 0x05, 0x06, 0x00, 0x00, 0x00, 0x00]);
+    const patched = Buffer.concat([docxWithDel, fakeComment]);
+    const realEocdOffset = docxWithDel.length - 22;
+    patched.writeUInt16LE(fakeComment.length, realEocdOffset + 20);
+    const text = extractTextFromDocxBuffer(patched);
+    expect(text).toContain('Simple company brochure site');
+    expect(text).not.toContain('voice AI agent');
+
+    const bigXml = '<w:document>' + 'A'.repeat(6 * 1024 * 1024) + '</w:document>';
+    const bombBuf = buildMinimalZip([{ name: 'word/document.xml', content: bigXml, deflate: true }]);
+    for (let i = 0; i < bombBuf.length - 28; i++) {
+      if (bombBuf.readUInt32LE(i) === 0x02014b50) {
+        bombBuf.writeUInt32LE(100, i + 24);
+        break;
+      }
+    }
+    expect(extractTextFromDocxBuffer(bombBuf)).toBeNull();
+
+    const badExtReq = new NextRequest('http://localhost:3000/api/scoping/parse-rfp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.1.15' },
+      body: JSON.stringify({ filename: 'malware.exe', content: 'binary' }),
+    });
+    expect((await POST(badExtReq)).status).toBe(415);
   });
 });

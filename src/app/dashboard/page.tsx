@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
+import { useLenis } from 'lenis/react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { isAdminEmail } from '@/lib/auth';
-import { recalculateCanonicalScopeQuote, formatMoney, type PricingCatalog } from '@/lib/pricing';
+import { recalculateCanonicalScopeQuote, formatMoney, type PaymentStructure, type PricingCatalog } from '@/lib/pricing';
 import {
   ShieldCheck,
   Layers,
@@ -21,17 +22,19 @@ import {
   Plus,
   CheckCircle2,
   Clock,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { calcOnboardingReadiness } from '@/lib/onboardingChecklist';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
+import Portal from '@/components/ui/Portal';
 import { generateQuestionnairePDF, generateExecutiveBriefPDF } from '@/utils/pdfGenerator';
 import type { ClientScope, InvoiceEntity } from '@/lib/clientOrder';
-import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
+import { isFdeDiagnosticScope, resolveMaintenancePlanKey } from '@/lib/clientOrder';
 import { toast } from 'sonner';
 
 import resumeData from '@/data/resume.json';
 import type { ResumeData } from '@/data/resume';
-import { WorkspaceSwitcher } from '@/components/ui/WorkspaceSwitcher';
 import ClientProjectCopilot from '@/components/ClientDashboard/ClientProjectCopilot';
 import { ScopeCard } from '@/components/ClientDashboard/ScopeCard';
 import { ScopeEditorModal } from '@/components/ClientDashboard/ScopeEditorModal';
@@ -61,6 +64,9 @@ declare global {
 
 export default function ClientDashboardPage() {
   const router = useRouter();
+  const lenis = useLenis();
+  const cancelModalRef = useRef<HTMLDivElement | null>(null);
+  const cancellingScopeCodeRef = useRef<string | null>(null);
   const { user, loading, loginWithGoogle, updatePassword, getAccessToken } = useAuth();
   const { theme } = useTheme();
   const isNoir = theme === 'noir';
@@ -209,12 +215,50 @@ export default function ClientDashboardPage() {
   const [authGateError, setAuthGateError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [cancellingScopeCode, setCancellingScopeCode] = useState<string | null>(null);
+  const [confirmCancelSubScope, setConfirmCancelSubScope] = useState<ClientScope | null>(null);
+  const [focusedScopeCode, setFocusedScopeCode] = useState<string | null>(initialScopeCode);
   const [showPasswordSetup, setShowPasswordSetup] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('setup_password') === '1';
   });
   const [setupPasswordValue, setSetupPasswordValue] = useState('');
   const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  const updateDashboardUrlParams = useCallback((patch: Record<string, string | null>) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null || value === '') {
+          url.searchParams.delete(key);
+        } else {
+          url.searchParams.set(key, value);
+        }
+      }
+      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+    } catch {}
+  }, []);
+
+  const handleSelectDashboardTab = useCallback(
+    (tab: 'scopes' | 'onboarding' | 'updates' | 'messages' | 'invoices' | 'settings', scopeCode?: string) => {
+      setActiveTab(tab);
+      if (scopeCode) {
+        setFocusedScopeCode(scopeCode);
+        updateDashboardUrlParams({ tab, scope: scopeCode });
+      } else {
+        updateDashboardUrlParams({ tab });
+      }
+    },
+    [updateDashboardUrlParams]
+  );
+
+  const handleSelectScopeCode = useCallback(
+    (scopeCode: string) => {
+      setFocusedScopeCode(scopeCode);
+      updateDashboardUrlParams({ scope: scopeCode });
+    },
+    [updateDashboardUrlParams]
+  );
 
   const clearSetupPasswordParam = () => {
     setShowPasswordSetup(false);
@@ -253,7 +297,7 @@ export default function ClientDashboardPage() {
   };
 
   const handleCancelSubscription = async (scopeCode: string) => {
-    if (!confirm('Are you sure you want to cancel this recurring subscription?')) return;
+    cancellingScopeCodeRef.current = scopeCode;
     setCancellingScopeCode(scopeCode);
     try {
       const token = await getAccessToken();
@@ -270,6 +314,7 @@ export default function ClientDashboardPage() {
         setScopes(prev =>
           prev.map(s => (s.scope_code === scopeCode ? { ...s, maintenance_status: 'cancelled' } : s))
         );
+        setConfirmCancelSubScope(null);
       } else {
         const err = await res.json().catch(() => ({}));
         toast.error(err.error || 'Failed to cancel subscription.');
@@ -277,9 +322,64 @@ export default function ClientDashboardPage() {
     } catch {
       toast.error('Network error cancelling subscription.');
     } finally {
+      cancellingScopeCodeRef.current = null;
       setCancellingScopeCode(null);
     }
   };
+
+  const lenisRef = useRef(lenis);
+  useEffect(() => {
+    lenisRef.current = lenis;
+  }, [lenis]);
+
+  useEffect(() => {
+    if (!confirmCancelSubScope) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    lenisRef.current?.stop();
+
+    const modalEl = cancelModalRef.current;
+    const focusableSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const focusTimer = setTimeout(() => {
+      modalEl?.querySelector<HTMLElement>(focusableSelector)?.focus();
+    }, 0);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !cancellingScopeCodeRef.current) {
+        setConfirmCancelSubScope(null);
+        return;
+      }
+      if (e.key === 'Tab' && modalEl) {
+        const focusables = Array.from(modalEl.querySelectorAll<HTMLElement>(focusableSelector));
+        if (focusables.length === 0) {
+          e.preventDefault();
+          modalEl.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      lenisRef.current?.start();
+      previousFocus?.focus?.();
+    };
+  }, [confirmCancelSubScope]);
 
   // Modal States
   const [customizingScope, setCustomizingScope] = useState<ClientScope | null>(null);
@@ -289,7 +389,6 @@ export default function ClientDashboardPage() {
   const [stagingPreviewScope, setStagingPreviewScope] = useState<ClientScope | null>(null);
   const [collaboratorsScope, setCollaboratorsScope] = useState<ClientScope | null>(null);
   const [refreshingQuoteScopeCode, setRefreshingQuoteScopeCode] = useState<string | null>(null);
-  const [focusedScopeCode, setFocusedScopeCode] = useState<string | null>(initialScopeCode);
   const [isSubmittingChangeOrder, setIsSubmittingChangeOrder] = useState(false);
   const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
   const [pendingPayment, setPendingPayment] = useState<{
@@ -523,7 +622,7 @@ export default function ClientDashboardPage() {
 
   const handleRazorpayCheckout = async (
     scope: ClientScope,
-    paymentStructure?: '50/50' | '40/30/30',
+    paymentStructure?: PaymentStructure,
     options?: { skipSave?: boolean }
   ) => {
     if (pendingPayment?.scopeCode === scope.scope_code && pendingPayment.milestone === 'deposit') {
@@ -537,9 +636,13 @@ export default function ClientDashboardPage() {
         if (!saved) return;
       }
 
-      const selectedStructure = paymentStructure || scope.payment_structure || '50/50';
+      const isDiagnosticScope = isFdeDiagnosticScope(scope);
+      const selectedStructure = isDiagnosticScope
+        ? '100%'
+        : paymentStructure || scope.payment_structure || '50/50';
       const isThreePart = selectedStructure === '40/30/30';
-      const pctText = isThreePart ? '40%' : '50%';
+      const pctText = isDiagnosticScope ? '100%' : isThreePart ? '40%' : '50%';
+      const milestoneLabel = isDiagnosticScope ? 'Problem Diagnosis Fee' : `${pctText} Milestone Deposit`;
 
       const accessToken = await getAccessToken();
       const res = await fetch('/api/client/create-razorpay-order', {
@@ -603,7 +706,7 @@ export default function ClientDashboardPage() {
         amount: orderData.amount,
         currency: orderData.currency,
         name: 'Prateeq Studio',
-        description: `${pctText} Milestone Deposit for Scope #${scope.scope_code}`,
+        description: `${milestoneLabel} for Scope #${scope.scope_code}`,
         order_id: orderData.orderId,
         handler: async (response: Record<string, string>) => {
           try {
@@ -1247,7 +1350,7 @@ export default function ClientDashboardPage() {
 
   const handleNextStepTrigger = (item: DashboardActionItem) => {
     if (item.scopeCode) {
-      setFocusedScopeCode(item.scopeCode);
+      handleSelectScopeCode(item.scopeCode);
     }
     if (item.actionType === 'refresh_quote' && item.scope) {
       void handleRequestQuoteRefresh(item.scope);
@@ -1262,7 +1365,7 @@ export default function ClientDashboardPage() {
       return;
     }
     if (item.targetTab) {
-      setActiveTab(item.targetTab);
+      handleSelectDashboardTab(item.targetTab, item.scopeCode);
     }
   };
 
@@ -1290,7 +1393,7 @@ export default function ClientDashboardPage() {
     }
     if (nextTab) {
       e.preventDefault();
-      setActiveTab(nextTab);
+      handleSelectDashboardTab(nextTab);
       document.getElementById(`dashboard-tab-${nextTab}`)?.focus();
     }
   };
@@ -1324,7 +1427,6 @@ export default function ClientDashboardPage() {
         </div>
 
         <div className={styles.headerActions}>
-          <WorkspaceSwitcher active="dashboard" variant="inline" />
           <Link href="/scoping" className={styles.newScopeLink}>
             <Plus size={15} aria-hidden="true" />
             <span>New Scope</span>
@@ -1380,27 +1482,19 @@ export default function ClientDashboardPage() {
 
       {activeScopesCount > 0 && (
         <section className={styles.overviewStrip} aria-label="Workspace summary">
-          <button
-            type="button"
-            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
-            onClick={() => setActiveTab('scopes')}
-          >
+          <div className={styles.overviewCard}>
             <span className={styles.overviewCardLabel}>
-              <Layers size={13} /> Active Scopes
+              <Layers size={13} aria-hidden="true" /> Active Scopes
             </span>
             <strong className={styles.overviewCardValue}>{activeScopesCount}</strong>
             <span className={styles.overviewCardSub}>
               {settledDepositsCount} of {activeScopesCount} deposit settled
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
-            onClick={() => setActiveTab('onboarding')}
-          >
+          <div className={styles.overviewCard}>
             <span className={styles.overviewCardLabel}>
-              <UserCheck size={13} /> Kickoff Readiness
+              <UserCheck size={13} aria-hidden="true" /> Kickoff Readiness
             </span>
             <strong className={styles.overviewCardValue}>
               {primaryReadiness ? `${primaryReadiness.percent}%` : '0%'}
@@ -1410,15 +1504,11 @@ export default function ClientDashboardPage() {
                 ? `${scopes.length > 1 && primaryScope ? `#${primaryScope.scope_code} · ` : ''}${primaryReadiness.completed} of ${primaryReadiness.total} items done`
                 : 'Checklist pending'}
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
-            onClick={() => setActiveTab('invoices')}
-          >
+          <div className={styles.overviewCard}>
             <span className={styles.overviewCardLabel}>
-              <CheckCircle2 size={13} /> Settled Ledger
+              <CheckCircle2 size={13} aria-hidden="true" /> Settled Ledger
             </span>
             <strong className={styles.overviewCardValue}>
               {settledLedgerDisplay}
@@ -1426,15 +1516,11 @@ export default function ClientDashboardPage() {
             <span className={styles.overviewCardSub}>
               {paidInvoices.length} paid {paidInvoices.length === 1 ? 'invoice' : 'invoices'}
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            className={`${styles.overviewCard} ${styles.overviewCardInteractive}`}
-            onClick={() => setActiveTab('invoices')}
-          >
+          <div className={styles.overviewCard}>
             <span className={styles.overviewCardLabel}>
-              <Clock size={13} /> Open Balance
+              <Clock size={13} aria-hidden="true" /> Open Balance
             </span>
             <strong className={styles.overviewCardValue}>
               {pendingLedgerDisplay}
@@ -1442,7 +1528,7 @@ export default function ClientDashboardPage() {
             <span className={styles.overviewCardSub}>
               {unpaidInvoices.length} {unpaidInvoices.length === 1 ? 'invoice' : 'invoices'} pending
             </span>
-          </button>
+          </div>
         </section>
       )}
 
@@ -1464,7 +1550,7 @@ export default function ClientDashboardPage() {
           aria-selected={activeTab === 'scopes'}
           aria-controls="dashboard-panel-scopes"
           className={`${styles.tabBtn} ${activeTab === 'scopes' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('scopes')}
+          onClick={() => handleSelectDashboardTab('scopes')}
           onKeyDown={(e) => handleTabKeyDown(e, 'scopes')}
         >
           {activeTab === 'scopes' && (
@@ -1489,7 +1575,7 @@ export default function ClientDashboardPage() {
           aria-selected={activeTab === 'onboarding'}
           aria-controls="dashboard-panel-onboarding"
           className={`${styles.tabBtn} ${activeTab === 'onboarding' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('onboarding')}
+          onClick={() => handleSelectDashboardTab('onboarding')}
           onKeyDown={(e) => handleTabKeyDown(e, 'onboarding')}
         >
           {activeTab === 'onboarding' && (
@@ -1513,7 +1599,7 @@ export default function ClientDashboardPage() {
           aria-selected={activeTab === 'updates'}
           aria-controls="dashboard-panel-updates"
           className={`${styles.tabBtn} ${activeTab === 'updates' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('updates')}
+          onClick={() => handleSelectDashboardTab('updates')}
           onKeyDown={(e) => handleTabKeyDown(e, 'updates')}
         >
           {activeTab === 'updates' && (
@@ -1537,7 +1623,7 @@ export default function ClientDashboardPage() {
           aria-selected={activeTab === 'messages'}
           aria-controls="dashboard-panel-messages"
           className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('messages')}
+          onClick={() => handleSelectDashboardTab('messages')}
           onKeyDown={(e) => handleTabKeyDown(e, 'messages')}
         >
           {activeTab === 'messages' && (
@@ -1569,7 +1655,7 @@ export default function ClientDashboardPage() {
           aria-selected={activeTab === 'invoices'}
           aria-controls="dashboard-panel-invoices"
           className={`${styles.tabBtn} ${activeTab === 'invoices' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('invoices')}
+          onClick={() => handleSelectDashboardTab('invoices')}
           onKeyDown={(e) => handleTabKeyDown(e, 'invoices')}
         >
           {activeTab === 'invoices' && (
@@ -1594,7 +1680,7 @@ export default function ClientDashboardPage() {
           aria-selected={activeTab === 'settings'}
           aria-controls="dashboard-panel-settings"
           className={`${styles.tabBtn} ${activeTab === 'settings' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('settings')}
+          onClick={() => handleSelectDashboardTab('settings')}
           onKeyDown={(e) => handleTabKeyDown(e, 'settings')}
         >
           {activeTab === 'settings' && (
@@ -1652,7 +1738,6 @@ export default function ClientDashboardPage() {
                 scope={scope}
                 changeOrders={scopeChangeOrders[scope.scope_code] || []}
                 maintenancePlans={activeCatalog?.maintenancePlans}
-                getAccessToken={getAccessToken}
                 onOpenCustomizer={(s) => setCustomizingScope(s)}
                 onOpenSignoff={(s) => setSigningScope(s)}
                 onOpenProposalSuite={(s) => setProposalSuiteScope(s)}
@@ -1667,7 +1752,7 @@ export default function ClientDashboardPage() {
                 invoices={invoices}
                 onPayInvoice={handlePayInvoice}
                 payingInvoiceId={payingInvoiceId}
-                onNavigateTab={(tab) => setActiveTab(tab)}
+                onNavigateTab={(tab, scopeCode) => handleSelectDashboardTab(tab, scopeCode)}
                 onUpdateScope={updateScope}
                 onOpenCollaborators={(s) => setCollaboratorsScope(s)}
                 onRequestQuoteRefresh={(s) => void handleRequestQuoteRefresh(s)}
@@ -1684,6 +1769,8 @@ export default function ClientDashboardPage() {
             scopes={scopes}
             activeScope={scopes[0] || null}
             initialScopeCode={focusedScopeCode}
+            selectedScopeCode={focusedScopeCode}
+            onSelectScopeCode={handleSelectScopeCode}
             onUpdateScope={updateScope}
             getAccessToken={getAccessToken}
           />
@@ -1696,6 +1783,8 @@ export default function ClientDashboardPage() {
             scopes={scopes}
             getAccessToken={getAccessToken}
             initialScopeCode={focusedScopeCode}
+            selectedScopeCode={focusedScopeCode}
+            onSelectScopeCode={handleSelectScopeCode}
           />
         </div>
       )}
@@ -1706,6 +1795,8 @@ export default function ClientDashboardPage() {
             scopes={scopes}
             getAccessToken={getAccessToken}
             initialScopeCode={focusedScopeCode}
+            selectedScopeCode={focusedScopeCode}
+            onSelectScopeCode={handleSelectScopeCode}
             onThreadRead={handleThreadRead}
           />
         </div>
@@ -1786,7 +1877,7 @@ export default function ClientDashboardPage() {
                     {s.maintenance_status !== 'cancelled' && (
                       <button
                         type="button"
-                        onClick={() => handleCancelSubscription(s.scope_code)}
+                        onClick={() => setConfirmCancelSubScope(s)}
                         disabled={cancellingScopeCode === s.scope_code}
                         className={styles.cancelSubBtn}
                       >
@@ -1890,6 +1981,76 @@ export default function ClientDashboardPage() {
         onClose={() => setCollaboratorsScope(null)}
         getAccessToken={getAccessToken}
       />
+
+      {confirmCancelSubScope && (
+        <Portal>
+          <div
+            className={styles.modalOverlay}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-sub-modal-title"
+            aria-describedby="cancel-sub-modal-desc"
+            onClick={() => {
+              if (!cancellingScopeCodeRef.current) setConfirmCancelSubScope(null);
+            }}
+          >
+            <div
+              ref={cancelModalRef}
+              tabIndex={-1}
+              className={`${styles.modalCard} ${styles.confirmModalCard}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className={styles.modalHeader}>
+                <div className={styles.modalHeaderTitle}>
+                  <AlertTriangle size={20} className={styles.modalIcon} aria-hidden="true" />
+                  <div>
+                    <h3 id="cancel-sub-modal-title">Cancel Recurring Subscription?</h3>
+                    <p className={styles.modalSubtitle}>
+                      {confirmCancelSubScope.maintenance_plan || 'Care Plan'} · #{confirmCancelSubScope.scope_code}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={styles.closeBtn}
+                  disabled={Boolean(cancellingScopeCode)}
+                  onClick={() => setConfirmCancelSubScope(null)}
+                  aria-label="Close cancellation dialog"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <div className={styles.confirmModalBody} data-lenis-prevent>
+                <p id="cancel-sub-modal-desc">
+                  Cancelling stops automated monthly billing for{' '}
+                  <strong>{confirmCancelSubScope.company_name || confirmCancelSubScope.scope_code}</strong>.
+                  Your existing codebase, deliverables, and data ownership remain unaffected.
+                </p>
+              </div>
+              <div className={styles.confirmModalActions}>
+                <button
+                  type="button"
+                  className={styles.modalSecondaryBtn}
+                  disabled={Boolean(cancellingScopeCode)}
+                  onClick={() => setConfirmCancelSubScope(null)}
+                >
+                  Keep Subscription
+                </button>
+                <button
+                  type="button"
+                  className={styles.modalDangerBtn}
+                  disabled={cancellingScopeCode === confirmCancelSubScope.scope_code}
+                  onClick={() => void handleCancelSubscription(confirmCancelSubScope.scope_code)}
+                >
+                  {cancellingScopeCode === confirmCancelSubScope.scope_code
+                    ? 'Cancelling...'
+                    : 'Confirm Cancellation'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
 
       {/* Persistent Client Project Copilot Assistant */}
       <ClientProjectCopilot scopes={scopes} />

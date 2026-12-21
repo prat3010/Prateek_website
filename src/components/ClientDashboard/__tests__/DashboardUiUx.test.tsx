@@ -151,6 +151,7 @@ describe('Client Dashboard UI/UX improvements', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.history.replaceState({}, '', '/dashboard');
   });
 
   it('renders delivery pipeline stages, empty feature baseline message, and accessible delete button on ScopeCard', () => {
@@ -270,8 +271,10 @@ describe('Client Dashboard UI/UX improvements', () => {
       render(<ClientDashboardPage />);
     });
 
-    // Overview strip renders summary cards
-    expect(screen.getByLabelText('Workspace summary')).toBeDefined();
+    // Overview strip renders read-only summary cards (no duplicate tab buttons)
+    const overviewStrip = screen.getByLabelText('Workspace summary');
+    expect(overviewStrip).toBeDefined();
+    expect(overviewStrip.querySelectorAll('button').length).toBe(0);
     expect(screen.getByText(/Kickoff Readiness/i)).toBeDefined();
 
     const scopesTab = screen.getByRole('tab', { name: /Project Scopes/i });
@@ -292,8 +295,9 @@ describe('Client Dashboard UI/UX improvements', () => {
     expect(settingsTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText(/Profile & Subscription Settings/i)).toBeDefined();
 
-    // Header should not duplicate Navbar's Sign Out button
+    // Header should not duplicate Navbar's Sign Out button or WorkspaceSwitcher links
     expect(screen.queryByRole('button', { name: /Sign Out/i })).toBeNull();
+    expect(screen.queryByTestId('workspace-switcher')).toBeNull();
     expect(screen.getByRole('link', { name: /New Scope/i })).toBeDefined();
   });
 
@@ -595,7 +599,7 @@ describe('Client Dashboard UI/UX improvements', () => {
     const { rerender } = render(
       <ProjectUpdatesPanel scopes={[scopeA, scopeB]} getAccessToken={mockGetAccessToken} />
     );
-    const select = screen.getByLabelText('Scope') as HTMLSelectElement;
+    const select = screen.getByLabelText('Project') as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'SCOPE-B' } });
     const firstBox = screen.getAllByRole('checkbox')[0] as HTMLInputElement;
     fireEvent.click(firstBox);
@@ -1016,5 +1020,223 @@ describe('Client Dashboard UI/UX improvements', () => {
     expect(screen.getByLabelText(/Change order scope comparison/i)).toBeInTheDocument();
     expect(screen.getByText(/Contracted Baseline/i)).toBeInTheDocument();
     expect(screen.getByText(/Proposed Stack/i)).toBeInTheDocument();
+  });
+
+  it('syncs ?tab= and ?scope= to URL, lifts selectedScopeCode across tabs, and opens Messages files shortcut from ScopeCard', async () => {
+    const scopeA = makeScope({ id: 's-a', scope_code: 'SCOPE-ALPHA', company_name: 'Alpha Co' });
+    const scopeB = makeScope({ id: 's-b', scope_code: 'SCOPE-BETA', company_name: 'Beta Co' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(JSON.stringify({ scopes: [scopeA, scopeB] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices: [] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/change-orders')) {
+          return new Response(JSON.stringify({ changeOrders: [] }), { status: 200 });
+        }
+        if (url === '/api/messages?unread=true') {
+          return new Response(JSON.stringify({ unreadCount: 0, byScope: {} }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ messages: [], events: [], approvals: [] }), { status: 200 });
+      })
+    );
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    // Click the ScopeCard files shortcut on the second scope (SCOPE-BETA)
+    const fileShortcuts = screen.getAllByRole('button', { name: /Open project files & attachments/i });
+    expect(fileShortcuts).toHaveLength(2);
+    await act(async () => {
+      fireEvent.click(fileShortcuts[1]);
+    });
+
+    expect(window.location.search).toContain('tab=messages');
+    expect(window.location.search).toContain('scope=SCOPE-BETA');
+    expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('SCOPE-BETA');
+
+    // Switch to Onboarding tab — lifted selectedScopeCode carries over
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: /Onboarding/i }));
+    });
+    expect(window.location.search).toContain('tab=onboarding');
+    expect((screen.getByLabelText(/Select project scope/i) as HTMLSelectElement).value).toBe('SCOPE-BETA');
+
+    // Switch to Build Log tab — lifted selectedScopeCode carries over
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: /Build Log/i }));
+    });
+    expect(window.location.search).toContain('tab=updates');
+    expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('SCOPE-BETA');
+  });
+
+  it('uses a themed confirmation modal (not window.confirm) to cancel an active subscription', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => true);
+    const activeSubScope = makeScope({
+      scope_code: 'SCOPE-SUB-1',
+      maintenance_plan: 'Standard Care',
+      maintenance_status: 'active',
+      maintenance_subscription_id: 'sub_123',
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/client/get-scopes')) {
+        return new Response(JSON.stringify({ scopes: [activeSubScope] }), { status: 200 });
+      }
+      if (url.startsWith('/api/client/get-invoices')) {
+        return new Response(JSON.stringify({ invoices: [] }), { status: 200 });
+      }
+      if (url === '/api/client/cancel-razorpay-subscription') {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    window.history.replaceState({}, '', '/dashboard?tab=settings');
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel Subscription/i }));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText(/Cancel Recurring Subscription\?/i)).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirm Cancellation/i }));
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/client/cancel-razorpay-subscription',
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+    confirmSpy.mockRestore();
+  });
+
+  it('auto-collapses Onboarding profile form when company and phone exist and renders compact unpaid draft retainer on ScopeCard', () => {
+    const filledScope = makeScope({
+      company_name: 'Filled Corp',
+      client_phone: '+91 98765 43210',
+      deposit_paid: false,
+      delivery_stage: 'architecture',
+    });
+
+    const { unmount } = render(
+      <OnboardingChecklistWidget
+        scopes={[filledScope]}
+        activeScope={filledScope}
+        onUpdateScope={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: /Save Details/i })).toBeNull();
+    expect(screen.getByText(/Filled Corp/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Edit details/i }));
+    expect(screen.getByRole('button', { name: /Save Details/i })).toBeInTheDocument();
+    unmount();
+
+    render(
+      <ScopeCard
+        scope={filledScope}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+      />
+    );
+
+    // Stage badge appears once (not duplicated in Delivery Pipeline header)
+    expect(screen.getAllByText('Phase 1: Architecture Blueprint')).toHaveLength(1);
+    // Unpaid draft renders compact retainer row instead of full SLA grid
+    expect(screen.queryByText(/Monthly Maintenance & SLA Retainer/i)).toBeNull();
+    expect(screen.getByText(/Care Retainer:/i)).toBeInTheDocument();
+  });
+
+  it('passes scope_code on ScopeCard updates navigation and keeps cancel modal focused while request is in flight', async () => {
+    const onNavigateTab = vi.fn();
+    const activeScope = makeScope({
+      scope_code: 'SCOPE-FOCUS-2',
+      deposit_paid: true,
+      maintenance_status: 'active',
+      maintenance_subscription_id: 'sub_focus_2',
+    });
+
+    const { unmount } = render(
+      <ScopeCard
+        scope={activeScope}
+        changeOrders={[]}
+        onOpenCustomizer={vi.fn()}
+        onOpenSignoff={vi.fn()}
+        onOpenProposalSuite={vi.fn()}
+        onOpenStagingPreview={vi.fn()}
+        onDeleteScope={vi.fn()}
+        onNavigateTab={onNavigateTab}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /View build log & weekly updates/i }));
+    expect(onNavigateTab).toHaveBeenCalledWith('updates', 'SCOPE-FOCUS-2');
+    unmount();
+
+    let resolveCancel!: (res: Response) => void;
+    const cancelPromise = new Promise<Response>((r) => {
+      resolveCancel = r;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/client/get-scopes')) {
+          return new Response(JSON.stringify({ scopes: [activeScope] }), { status: 200 });
+        }
+        if (url.startsWith('/api/client/get-invoices')) {
+          return new Response(JSON.stringify({ invoices: [] }), { status: 200 });
+        }
+        if (url === '/api/client/cancel-razorpay-subscription') {
+          return cancelPromise;
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+    window.history.replaceState({}, '', '/dashboard?tab=settings');
+
+    await act(async () => {
+      render(<ClientDashboardPage />);
+    });
+
+    const openBtn = screen.getByRole('button', { name: /Cancel Subscription/i });
+    openBtn.focus();
+    fireEvent.click(openBtn);
+
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+    const confirmBtn = screen.getByRole('button', { name: /Confirm Cancellation/i });
+    confirmBtn.focus();
+    fireEvent.click(confirmBtn);
+
+    // While in flight, Escape must NOT dismiss and focus must NOT be yanked back to openBtn
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(openBtn);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await act(async () => {
+      resolveCancel(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 });

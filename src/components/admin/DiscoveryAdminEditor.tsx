@@ -268,7 +268,7 @@ export function DiscoveryAdminEditor({
     <div
       style={{
         marginTop: '0.75rem',
-        border: '1px solid var(--border-color)',
+        border: '1px solid var(--border-muted)',
         borderRadius: '10px',
         padding: '0.75rem',
         background: 'var(--surface-elevated)',

@@ -60,7 +60,7 @@
   3. **Low-Definition Horizon:** Keep future milestones (M+3 and beyond) in high-level roadmap markdowns (`docs/`, `ROADMAP.md`), avoiding premature line-by-line over-specification.
 - **Post-Milestone Synchronization Rule:** Immediately upon completing code implementation and verifying tests:
   1. **Promote Node Status:** Update the frontmatter from `status: planned` → `status: production`.
-  2. **Synchronize Roadmaps & Learnings:** Update milestone checkboxes in `UNIFIED_MASTER_ROADMAP.md` / `ROADMAP.md` and document any runtime quirks/learnings in `docs/LEARNINGS.md`.
+  2. **Synchronize Roadmaps & Learnings:** Update milestone entries in `ROADMAP.md` / `../../../Prateek_Ecosystem_Vault/BACKLOG.md` and document any runtime quirks/learnings in `docs/LEARNINGS.md`.
   3. **Regenerate Canvases & Vault Index:** Execute:
      ```bash
      python3 scripts/sync_graph_with_code.py

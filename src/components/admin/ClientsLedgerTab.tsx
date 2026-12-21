@@ -9,6 +9,8 @@ import {
   Search,
   MessageSquare,
   FolderKanban,
+  Lock,
+  RotateCcw,
 } from 'lucide-react';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import { DiscoveryAdminEditor } from '@/components/admin/DiscoveryAdminEditor';
@@ -41,6 +43,7 @@ export function ClientsLedgerTab(props: any) {
 
   const {
     fetchClientScopes,
+    loadingClients = false,
     clients,
     allInvoices,
     stageEdits,
@@ -64,6 +67,7 @@ export function ClientsLedgerTab(props: any) {
     handleUpdateQaRevision,
     savingScopeCode,
     handleSaveScopeAdmin,
+    handleDiscardScopeEdits,
     actionLoadingCoId,
     handleChangeOrderAction,
     getAccessToken,
@@ -108,18 +112,58 @@ export function ClientsLedgerTab(props: any) {
     });
   }, [clients, searchQuery, activeFilter]);
 
+  const filteredInvoices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const allClients = clients as ClientRecord[];
+    const filteredScopeIds = new Set(filteredClients.map((c) => c.id).filter(Boolean));
+    const scopeById = new Map(allClients.map((c) => [c.id, c]));
+    const scopeByInvoiceId = new Map<string, ClientRecord>();
+    for (const c of allClients) {
+      for (const inv of c.invoices || []) {
+        if (inv.id) scopeByInvoiceId.set(inv.id, c);
+      }
+    }
+    return (allInvoices as AdminInvoiceRecord[]).filter((inv) => {
+      const linkedScope = (inv.scope_id ? scopeById.get(inv.scope_id) : undefined) || scopeByInvoiceId.get(inv.id);
+      if (activeFilter !== 'all') {
+        if (!linkedScope?.id || !filteredScopeIds.has(linkedScope.id)) return false;
+      }
+      if (!q) return true;
+      return [
+        inv.invoice_number,
+        inv.customer_email,
+        inv.customer_name,
+        inv.milestone_name,
+        inv.payment_status,
+        linkedScope?.scope_code,
+        linkedScope?.company_name,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [allInvoices, clients, filteredClients, searchQuery, activeFilter]);
+
   const paidInvoiceCount = useMemo(
-    () => (allInvoices as AdminInvoiceRecord[]).filter((inv) => inv.payment_status === 'paid').length,
-    [allInvoices]
+    () => filteredInvoices.filter((inv) => inv.payment_status === 'paid').length,
+    [filteredInvoices]
   );
+
+  const isLedgerFiltered = activeFilter !== 'all' || Boolean(searchQuery.trim());
 
   return (
     <div>
       <div className={styles.actionsBar}>
         <div className={styles.actionsLeft}>
-          <button type="button" onClick={fetchClientScopes} className={styles.secondaryBtn}>
+          <button
+            type="button"
+            onClick={() => void fetchClientScopes()}
+            disabled={loadingClients}
+            className={styles.secondaryBtn}
+          >
             <RefreshCw size={16} aria-hidden="true" />
-            <span>Refresh Client Scopes</span>
+            <span>{loadingClients ? 'Refreshing...' : 'Refresh Client Scopes'}</span>
           </button>
         </div>
 
@@ -150,6 +194,7 @@ export function ClientsLedgerTab(props: any) {
               <button
                 key={chip.id}
                 type="button"
+                aria-pressed={activeFilter === chip.id}
                 onClick={() => setActiveFilter(chip.id)}
                 className={`${styles.filterChip} ${activeFilter === chip.id ? styles.filterChipActive : ''}`}
               >
@@ -553,78 +598,87 @@ export function ClientsLedgerTab(props: any) {
 
                   {/* Right Column: Allotment, Notes, Accordions, Change Orders & Invoices */}
                   <div className={styles.clientColStack}>
-                    {/* Allot / Send Invite Inline Form */}
-                    <div className={styles.allotBox} style={{ marginBottom: 0 }}>
-                      <div className={styles.allotHeaderRow}>
-                        <span className={styles.allotTitle}>Allot / Send Invite</span>
-                        {isSignedOrPaidForAllot && (
-                          <span className={styles.ownershipHint}>
-                            Locked (signed/paid scopes cannot be re-allotted)
-                          </span>
-                        )}
+                    {/* Allot / Send Invite Inline Form (collapsed to status line when locked) */}
+                    {isSignedOrPaidForAllot ? (
+                      <div className={styles.allotLockedBar}>
+                        <span className={styles.allotTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Lock size={13} aria-hidden="true" /> Allotment locked
+                        </span>
+                        <span className={styles.ownershipHint}>
+                          Signed/paid scope ({c.client_email || c.email || 'assigned'}) cannot be re-allotted
+                        </span>
                       </div>
-                      <div className={styles.allotGrid}>
-                        <label className={styles.ownershipField}>
-                          Allot target email
-                          <input
-                            type="email"
-                            className={styles.ownershipInput}
-                            placeholder="client@company.com"
-                            disabled={isSignedOrPaidForAllot || isAllotting}
-                            value={currentAllot.targetEmail}
-                            onChange={(e) =>
-                              setAllotEdits?.(
-                                (prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
-                                  ...prev,
-                                  [c.scope_code]: { ...currentAllot, targetEmail: e.target.value },
-                                })
-                              )
+                    ) : (
+                      <div className={styles.allotBox} style={{ marginBottom: 0 }}>
+                        <div className={styles.allotHeaderRow}>
+                          <span className={styles.allotTitle}>Allot / Send Invite</span>
+                        </div>
+                        <div className={styles.allotGrid}>
+                          <label className={styles.ownershipField}>
+                            Allot target email
+                            <input
+                              type="email"
+                              className={styles.ownershipInput}
+                              placeholder="client@company.com"
+                              disabled={isAllotting}
+                              value={currentAllot.targetEmail}
+                              onChange={(e) =>
+                                setAllotEdits?.(
+                                  (prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
+                                    ...prev,
+                                    [c.scope_code]: { ...currentAllot, targetEmail: e.target.value },
+                                  })
+                                )
+                              }
+                            />
+                          </label>
+                          <label className={styles.ownershipField}>
+                            Allotment valid until (optional)
+                            <input
+                              type="date"
+                              className={styles.ownershipInput}
+                              disabled={isAllotting}
+                              value={currentAllot.validUntil}
+                              onChange={(e) =>
+                                setAllotEdits?.(
+                                  (prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
+                                    ...prev,
+                                    [c.scope_code]: { ...currentAllot, validUntil: e.target.value },
+                                  })
+                                )
+                              }
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className={styles.secondaryBtn}
+                            disabled={
+                              isAllotting ||
+                              !currentAllot.targetEmail.trim() ||
+                              !handleAllotScope
                             }
-                          />
-                        </label>
-                        <label className={styles.ownershipField}>
-                          Allotment valid until (optional)
-                          <input
-                            type="date"
-                            className={styles.ownershipInput}
-                            disabled={isSignedOrPaidForAllot || isAllotting}
-                            value={currentAllot.validUntil}
-                            onChange={(e) =>
-                              setAllotEdits?.(
-                                (prev: Record<string, { targetEmail: string; validUntil: string }>) => ({
-                                  ...prev,
-                                  [c.scope_code]: { ...currentAllot, validUntil: e.target.value },
-                                })
-                              )
-                            }
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          className={styles.secondaryBtn}
-                          disabled={
-                            isSignedOrPaidForAllot ||
-                            isAllotting ||
-                            !currentAllot.targetEmail.trim() ||
-                            !handleAllotScope
-                          }
-                          onClick={() => handleAllotScope?.(c)}
-                        >
-                          <Mail size={14} aria-hidden="true" />
-                          <span>{isAllotting ? 'Allotting...' : 'Allot / Send Invite'}</span>
-                        </button>
+                            onClick={() => handleAllotScope?.(c)}
+                          >
+                            <Mail size={14} aria-hidden="true" />
+                            <span>{isAllotting ? 'Allotting...' : 'Allot / Send Invite'}</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {notes.length > 0 && (
-                      <div className={styles.onboardingNotesBox}>
-                        <p className={styles.onboardingNotesTitle}>Client Onboarding Links &amp; Notes:</p>
-                        {notes.map(([k, v]) => (
-                          <p key={k} className={styles.onboardingNoteItem}>
-                            <strong>{k.replace('_note', '')}:</strong> {String(v)}
-                          </p>
-                        ))}
-                      </div>
+                      <details className={styles.ownershipDetails}>
+                        <summary className={styles.ownershipSummary}>
+                          Client Onboarding Links &amp; Notes ({notes.length})
+                        </summary>
+                        <div className={styles.ownershipBody}>
+                          {notes.map(([k, v]) => (
+                            <p key={k} className={styles.onboardingNoteItem}>
+                              <strong>{k.replace('_note', '')}:</strong> {String(v)}
+                            </p>
+                          ))}
+                        </div>
+                      </details>
                     )}
 
                     <div className={styles.accordionGroup}>
@@ -1088,31 +1142,21 @@ export function ClientsLedgerTab(props: any) {
                       </div>
                     )}
 
-                    {/* Invoices Ledger Summary */}
+                    {/* Compact jump link to Master Commercial Invoice Ledger */}
                     {c.invoices && c.invoices.length > 0 && (
-                      <div className={styles.invoiceMiniSection}>
-                        <p className={styles.onboardingNotesTitle}>
-                          Issued Invoices ({c.invoices.length}):
-                        </p>
-                        <div className={styles.invoiceMiniList}>
-                          {c.invoices.map((inv: AdminInvoiceRecord) => (
-                            <div key={inv.id} className={styles.invoiceMiniRow}>
-                              <span>
-                                <code>{inv.invoice_number}</code> ({inv.milestone_name})
-                              </span>
-                              <span
-                                className={
-                                  inv.payment_status === 'paid'
-                                    ? styles.statusTextSuccess
-                                    : styles.statusTextDraft
-                                }
-                              >
-                                {inv.currency} {Number(inv.amount || 0).toLocaleString()} [
-                                {inv.payment_status.toUpperCase()}]
-                              </span>
-                            </div>
-                          ))}
-                        </div>
+                      <div className={styles.invoiceLedgerJumpRow}>
+                        <span>
+                          {c.invoices.length} {c.invoices.length === 1 ? 'invoice' : 'invoices'} issued
+                        </span>
+                        {allInvoices && allInvoices.length > 0 && (
+                          <a
+                            href="#master-invoice-ledger"
+                            className={styles.invoiceLedgerJumpLink}
+                            onClick={() => setSearchQuery(c.scope_code)}
+                          >
+                            View in Master Ledger
+                          </a>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1133,16 +1177,30 @@ export function ClientsLedgerTab(props: any) {
                     {c.signed_at
                       ? `Signed ${new Date(c.signed_at).toLocaleDateString()}`
                       : `Created ${new Date(c.created_at).toLocaleDateString()}`}
+                    {hasUnsavedEdits ? ' • Unsaved changes' : ''}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveScopeAdmin(c)}
-                    disabled={savingScopeCode === c.scope_code}
-                    className={styles.approveBtn}
-                  >
-                    <CheckCircle2 size={14} aria-hidden="true" />{' '}
-                    {savingScopeCode === c.scope_code ? 'Saving...' : 'Save Stage & Deliverables'}
-                  </button>
+                  <div className={styles.clientCardFooterActions}>
+                    {hasUnsavedEdits && handleDiscardScopeEdits && (
+                      <button
+                        type="button"
+                        onClick={() => handleDiscardScopeEdits(c.scope_code)}
+                        disabled={savingScopeCode === c.scope_code}
+                        className={`${styles.secondaryBtn} ${styles.compactActionBtn}`}
+                      >
+                        <RotateCcw size={13} aria-hidden="true" />
+                        <span>Discard</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleSaveScopeAdmin(c)}
+                      disabled={savingScopeCode === c.scope_code}
+                      className={styles.approveBtn}
+                    >
+                      <CheckCircle2 size={14} aria-hidden="true" />{' '}
+                      {savingScopeCode === c.scope_code ? 'Saving...' : 'Save Stage & Deliverables'}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -1152,15 +1210,18 @@ export function ClientsLedgerTab(props: any) {
 
       {/* Master Commercial Invoice Ledger */}
       {allInvoices && allInvoices.length > 0 && (
-        <div className={styles.ledgerSection}>
+        <div id="master-invoice-ledger" className={styles.ledgerSection}>
           <div className={styles.ledgerHeaderRow}>
             <h4 className={styles.ledgerTitle}>
-              <span>Master Commercial Invoice Ledger ({allInvoices.length})</span>
+              <span>
+                Master Commercial Invoice Ledger ({filteredInvoices.length}
+                {isLedgerFiltered ? ` of ${allInvoices.length}` : ''})
+              </span>
             </h4>
             <div className={styles.clientBadgeCluster}>
               <span className={styles.pillSuccess}>{paidInvoiceCount} Paid</span>
               <span className={styles.pillDraft}>
-                {allInvoices.length - paidInvoiceCount} Pending
+                {filteredInvoices.length - paidInvoiceCount} Pending
               </span>
             </div>
           </div>
@@ -1177,27 +1238,35 @@ export function ClientsLedgerTab(props: any) {
                 </tr>
               </thead>
               <tbody>
-                {allInvoices.map((inv: AdminInvoiceRecord) => (
-                  <tr key={inv.id}>
-                    <td className={styles.ledgerInvoiceCode}>{inv.invoice_number}</td>
-                    <td>{inv.customer_email || inv.customer_name || 'Client'}</td>
-                    <td>{inv.milestone_name || 'Standard Milestone'}</td>
-                    <td className={styles.ledgerAmountCell}>
-                      {inv.currency} {Number(inv.amount || 0).toLocaleString()}
-                    </td>
-                    <td>
-                      <span
-                        className={inv.payment_status === 'paid' ? styles.pillSuccess : styles.pillDraft}
-                        style={{ textTransform: 'uppercase' }}
-                      >
-                        {inv.payment_status || 'issued'}
-                      </span>
-                    </td>
-                    <td className={styles.ledgerDateCell}>
-                      {new Date(inv.created_at).toLocaleDateString()}
+                {filteredInvoices.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className={styles.emptyTableCell}>
+                      No invoices match the current search or filter.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredInvoices.map((inv: AdminInvoiceRecord) => (
+                    <tr key={inv.id}>
+                      <td className={styles.ledgerInvoiceCode}>{inv.invoice_number}</td>
+                      <td>{inv.customer_email || inv.customer_name || 'Client'}</td>
+                      <td>{inv.milestone_name || 'Standard Milestone'}</td>
+                      <td className={styles.ledgerAmountCell}>
+                        {inv.currency} {Number(inv.amount || 0).toLocaleString()}
+                      </td>
+                      <td>
+                        <span
+                          className={inv.payment_status === 'paid' ? styles.pillSuccess : styles.pillDraft}
+                          style={{ textTransform: 'uppercase' }}
+                        >
+                          {inv.payment_status || 'issued'}
+                        </span>
+                      </td>
+                      <td className={styles.ledgerDateCell}>
+                        {new Date(inv.created_at).toLocaleDateString()}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

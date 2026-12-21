@@ -1271,4 +1271,176 @@ describe('useIntakeFormState - applyBlueprint', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('preserves additionalNotes, targetBudget, and phase2Notes in buildScopePayload and sends rich email fallback when PDF fails', async () => {
+    const originalFetch = global.fetch;
+    const contactPayloads: Array<{ message?: string }> = [];
+    global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/contact' && init?.body) {
+        contactPayloads.push(JSON.parse(String(init.body)));
+      }
+      return { ok: true, json: async () => ({ success: true }) };
+    });
+
+    const pdfMod = await import('@/utils/pdfGenerator');
+    const spy = vi.spyOn(pdfMod, 'generateQuestionnairePDFBase64').mockRejectedValueOnce(new Error('PDF font error'));
+
+    try {
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, null, false, 'global')
+      );
+
+      // Geo-IP region='global' defaults currency to USD
+      expect(result.current.currency).toBe('USD');
+
+      act(() => {
+        result.current.setFormData((prev) => ({
+          ...prev,
+          companyName: 'Northstar Ops',
+          contactEmail: 'ops@northstar.io',
+          targetAudience: 'Logistics SMBs',
+          additionalNotes: 'Integrate HubSpot webhooks and existing Postgres DB',
+          targetBudget: '$4,000 max for Phase 1',
+          phase2Notes: 'Defer mobile push notifications to Phase 2',
+          agreedToTerms: true,
+        }));
+      });
+
+      const payload = result.current.buildScopePayload();
+      expect(payload.additionalNotes).toContain('Integrate HubSpot webhooks');
+      expect(payload.additionalNotes).toContain('$4,000 max for Phase 1');
+      expect(payload.additionalNotes).toContain('Defer mobile push notifications');
+      expect((payload.metadata as Record<string, unknown>).additionalNotes).toBe(
+        'Integrate HubSpot webhooks and existing Postgres DB'
+      );
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(true);
+      expect(contactPayloads).toHaveLength(1);
+      expect(contactPayloads[0].message).toContain('Northstar Ops');
+      expect(contactPayloads[0].message).toContain('Integrate HubSpot webhooks');
+      expect(contactPayloads[0].message).toContain('PDF attachment could not be generated');
+    } finally {
+      spy.mockRestore();
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('keeps diagnostic mode payload, shareable URL, and pending-scope cookie consistent and under 4KB', () => {
+    const clipboardSpy = vi.fn();
+    Object.assign(navigator, { clipboard: { writeText: clipboardSpy } });
+
+    const { result } = renderHook(() =>
+      useIntakeFormState(mockResumeData, { serviceType: 'full', engagementMode: 'fde', currency: 'USD' }, null, false, 'india')
+    );
+
+    // Explicit URL currency overrides geo-IP region
+    expect(result.current.currency).toBe('USD');
+
+    const longWorkflow = 'Step detail explaining manual workflow handoffs. '.repeat(90); // > 4KB
+    act(() => {
+      result.current.setDiagnosticData({
+        problemStatement: 'Manual invoice processing takes two days every single week.',
+        currentWorkflow: longWorkflow,
+        desiredOutcome: 'Under 1 hour turnaround',
+        evidenceLinksText: '',
+        diagnosticTermsAccepted: true,
+      });
+    });
+
+    const diagPayload = result.current.buildScopePayload();
+    expect(diagPayload.paymentStructure).toBe('100%');
+    expect(diagPayload.maintenancePlan).toBe('Not Applicable (48-Hour Diagnosis)');
+
+    act(() => {
+      result.current.handleCopyShareableUrl();
+    });
+    expect(clipboardSpy).toHaveBeenCalledTimes(1);
+    const copiedUrl = String(clipboardSpy.mock.calls[0][0]);
+    expect(copiedUrl).toContain('mode=diagnostic');
+    expect(copiedUrl).toContain('currency=USD');
+    expect(copiedUrl).not.toContain('split=');
+
+    act(() => {
+      result.current.handleProceedToDashboard();
+    });
+    const cookieMatch = document.cookie.match(/(?:^|; )prateeq_pending_scope=([^;]*)/);
+    expect(cookieMatch).toBeTruthy();
+    expect((cookieMatch?.[1] || '').length).toBeLessThanOrEqual(3500);
+  });
+
+  it('auto-saves and restores Quick Service draft, preserves draft on URL preset visits, and resets fields on clearDraft', async () => {
+    vi.useFakeTimers();
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((k: string) => store[k] ?? null),
+        setItem: vi.fn((k: string, v: string) => { store[k] = String(v); }),
+        removeItem: vi.fn((k: string) => { delete store[k]; }),
+        clear: vi.fn(() => { for (const k of Object.keys(store)) delete store[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    try {
+      const first = renderHook(() => useIntakeFormState(mockResumeData, null, null, false));
+      act(() => {
+        first.result.current.setServiceType('quick');
+        first.result.current.setSelectedQuickServices(['chatbot']);
+        first.result.current.setQuickStep(2);
+        first.result.current.setQuickFormData((prev) => ({
+          ...prev,
+          companyName: 'Saved Quick Co',
+          siteUrl: 'https://saved-quick.example',
+        }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(store['prateeq_scoping_draft']).toContain('Saved Quick Co');
+      first.unmount();
+
+      // Explicit URL preset must NOT overwrite saved draft
+      const presetHook = renderHook(() =>
+        useIntakeFormState(mockResumeData, { serviceType: 'full', goalId: 'ecommerce' }, null, false)
+      );
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(store['prateeq_scoping_draft']).toContain('Saved Quick Co');
+      presetHook.unmount();
+
+      // Plain reload restores Quick Service state cleanly
+      const resumed = renderHook(() => useIntakeFormState(mockResumeData, null, null, false));
+      expect(resumed.result.current.hasRestoredDraft).toBe(true);
+      expect(resumed.result.current.serviceType).toBe('quick');
+      expect(resumed.result.current.selectedQuickServices).toEqual(['chatbot']);
+      expect(resumed.result.current.quickStep).toBe(2);
+      expect(resumed.result.current.quickFormData.companyName).toBe('Saved Quick Co');
+
+      // Start fresh clears both localStorage and in-memory state
+      act(() => {
+        resumed.result.current.clearDraft({ resetFields: true });
+      });
+      expect(store['prateeq_scoping_draft']).toBeUndefined();
+      expect(resumed.result.current.hasRestoredDraft).toBe(false);
+      expect(resumed.result.current.selectedQuickServices).toEqual([]);
+      expect(resumed.result.current.quickFormData.companyName).toBe('');
+      resumed.unmount();
+    } finally {
+      vi.useRealTimers();
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
 });

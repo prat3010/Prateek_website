@@ -241,7 +241,7 @@ The revamped `/rag/app` uses a modern **SaaS Left Sidebar + Dedicated Sub-Views 
 - **⚙️ Continuous Fine-Tuning Jobs & Convergence:** Visual state machine (`COLLECTING` $\to$ `QUEUED` $\to$ `TRAINING` $\to$ `EVALUATING` $\to$ `COMPLETED`) with epoch loss table tracking Bradley-Terry reward margins, odds ratios, and automated evaluation gate checks ($\ge 75\%$ validation accuracy).
 - **🎯 LoRA Adapter Governance & Hot Rollback:** Parameter-efficient LoRA adapter registry with zero-downtime hot promotion and 1-click atomic rollback to prior checkpoints.
 - **🔬 Real-Time DPO / ORPO Math Simulator:** Interactive parameter sliders for temperature $\beta$, ORPO weight $\lambda$, and token probabilities with live mathematical computation of implicit rewards, reward margin, and monolithic ORPO loss.
-- *Full specification documented in [PRD 41: Automated Continuous DPO / ORPO Model Fine-Tuning Pipeline](41_Continuous_DPO_ORPO_Tuning_Pipeline_PRD.md).*
+- **Signed Merkle Attestation (`M118`):** Vector grounding & Ed25519 attestation specs updated; legacy DPO/ORPO tuning (`M120`) retired under Remediation `R2.6`.
 
 ---
 
@@ -395,10 +395,10 @@ To eliminate cognitive overload for new subscribers, the SaaS Studio implements 
 
 - [RAG Lab Showcase Overview](playbooks/rag-lab.md)
 - [Scoping Lab Dogfooding Tenant (`prateeq_scoping`)](25_SOTA_Scoping_Engine_PRD.md)
-- [Client Workspace & RAG Studio Auth](CLIENT_DASHBOARD_ROADMAP.md)
+- [Client Workspace & RAG Studio Auth](archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [SaaS Plan Subscriptions](14_Razorpay_Payments_and_Invoicing.md)
 - [Multi-Tenant Isolation & RLS](16_Security_and_Privacy.md)
-- [Master Roadmap (Phases B, D, G)](UNIFIED_MASTER_ROADMAP.md)
+- [Master Roadmap (Phases B, D, G)](archive/UNIFIED_MASTER_ROADMAP.md)
 - [Architecture Node: SaaS Studio](architecture_nodes/Route_rag_app.md)
 - [Architecture Node: RAG Client SDK](architecture_nodes/Lib_rag_client.md)
 - [Architecture Node: /v1/tenants/{tenantId}/chat/completions](architecture_nodes/Retriever_API_v1_chat.md)

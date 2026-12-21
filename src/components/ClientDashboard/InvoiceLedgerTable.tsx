@@ -99,7 +99,8 @@ export function InvoiceLedgerTable({
             title="Refresh Invoices"
             aria-label="Refresh Invoices"
           >
-            <RefreshCw size={15} className={isLoading ? styles.spinning : ''} />
+            <RefreshCw size={15} className={isLoading ? styles.spinning : ''} aria-hidden="true" />
+            <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
           </button>
           {onOpenCreateModal && (
             <button

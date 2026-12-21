@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ClientScope } from '@/lib/clientOrder';
+import dashboardStyles from '@/app/dashboard/dashboard.module.css';
 import styles from './ProjectUpdatesPanel.module.css';
 
 interface ProjectEvent {
@@ -41,6 +42,8 @@ interface ProjectUpdatesPanelProps {
   scopes: ClientScope[];
   getAccessToken: () => Promise<string | null>;
   initialScopeCode?: string | null;
+  selectedScopeCode?: string | null;
+  onSelectScopeCode?: (scopeCode: string) => void;
 }
 
 const EVENT_META: Record<
@@ -97,10 +100,17 @@ export function ProjectUpdatesPanel({
   scopes,
   getAccessToken,
   initialScopeCode,
+  selectedScopeCode: controlledScopeCode,
+  onSelectScopeCode,
 }: ProjectUpdatesPanelProps) {
-  const [selectedScopeCode, setSelectedScopeCode] = useState(
+  const [internalScopeCode, setInternalScopeCode] = useState(
     initialScopeCode || scopes[0]?.scope_code || ''
   );
+  const selectedScopeCode = controlledScopeCode ?? internalScopeCode;
+  const setSelectedScopeCode = (code: string) => {
+    setInternalScopeCode(code);
+    onSelectScopeCode?.(code);
+  };
   const currentScope = scopes.find((scope) => scope.scope_code === selectedScopeCode) || scopes[0];
   const activeScopeCode = currentScope?.scope_code || '';
 
@@ -233,8 +243,8 @@ export function ProjectUpdatesPanel({
         </div>
         <div className={styles.toolbarActions}>
           {scopes.length > 1 && (
-            <label className={styles.scopeSelectLabel}>
-              <span>Scope</span>
+            <label className={dashboardStyles.scopePicker}>
+              <span>Project</span>
               <select
                 value={activeScopeCode}
                 onChange={(event) => {
@@ -242,7 +252,6 @@ export function ProjectUpdatesPanel({
                   setChecked({});
                   setNotes('');
                 }}
-                className={styles.scopeSelect}
               >
                 {scopes.map((scope) => (
                   <option key={scope.scope_code} value={scope.scope_code}>
@@ -254,12 +263,12 @@ export function ProjectUpdatesPanel({
           )}
           <button
             type="button"
-            className={styles.refreshBtn}
+            className={dashboardStyles.refreshBtn}
             onClick={() => void load(activeScopeCode)}
             disabled={isLoading}
           >
-            <RefreshCw size={15} className={isLoading ? styles.spinning : undefined} />
-            <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
+            <RefreshCw size={15} className={isLoading ? styles.spinning : undefined} aria-hidden="true" />
+            <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
           </button>
         </div>
       </div>

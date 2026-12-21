@@ -109,6 +109,6 @@ For interactive visual changes, developers must complete this checklist:
 
 ## **Related Architecture & Cross-References**
 
-- [Audit Checklist & Test Baselines](playbooks/MASTER_CODEBASE_AUDIT_CHECKLIST.md)
+- [Audit Checklist & Test Baselines](archive/MASTER_CODEBASE_AUDIT_CHECKLIST.md)
 - [Codebase Modernization Rules](18_Codebase_Modernization_and_Refactoring.md)
 - [CI/CD & Deployment Verification](20_Deployment_Strategy.md)

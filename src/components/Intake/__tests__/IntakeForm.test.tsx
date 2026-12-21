@@ -266,8 +266,31 @@ describe('IntakeForm Phase 0 Integration', () => {
       expect(screen.getByText(/STEP 2: 48-HOUR PROBLEM DIAGNOSIS/i)).toBeDefined();
     });
     expect(screen.getByRole('button', { name: /Request 48-hour diagnosis/i })).toBeDefined();
-    expect(screen.getByText(/100% credited/i)).toBeDefined();
+    expect(screen.getAllByText(/100% credited/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/50\/50 Deposit/i)).toBeNull();
+    // Single contact email input on Step 2 only (no duplicate email on Step 1)
+    expect(document.getElementById('diag-contact-email')).toBeNull();
+    expect(document.getElementById('intake-contact-email')).toBeTruthy();
+    // Submitting without explicit diagnosis fee acknowledgment checkbox is blocked
+    fireEvent.change(document.getElementById('intake-contact-email')!, {
+      target: { value: 'ops@acme.io' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Request 48-hour diagnosis/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/acknowledge the diagnosis fee terms/i).length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('allows browsing Step 2 pricing before entering targetAudience in Step 1', () => {
+    render(
+      <IntakeForm
+        resumeData={mockResumeData}
+        defaultAudience="business"
+        initialPreset={{ serviceType: 'full', goalId: 'business_multipage' }}
+      />
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Step 2:/i }));
+    expect(screen.getByText(/STEP 2: CHOOSE YOUR FOUNDATION & ADD-ONS/i)).toBeDefined();
   });
 
   it('displays the allotted target client email rather than the admin email after admin allotment submission', async () => {

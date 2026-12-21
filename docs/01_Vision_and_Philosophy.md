@@ -347,6 +347,6 @@ This separation ensures that product vision, engineering practices, and operatio
 - [Adaptive Portfolio Experience](04_Adaptive_Portfolio_Experience.md)
 - [Adaptive Identity System](06_Adaptive_Identity_System.md)
 - [Content Strategy](07_Content_Strategy.md)
-- [Master Development Roadmap (SSoT)](UNIFIED_MASTER_ROADMAP.md)
+- [Master Development Roadmap (SSoT)](archive/UNIFIED_MASTER_ROADMAP.md)
 - [Architecture Decision Records](99_DECISIONS.md)
 - [Architecture Node: Route /](architecture_nodes/Route_home.md)

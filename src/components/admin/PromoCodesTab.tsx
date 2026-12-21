@@ -9,8 +9,8 @@ import {
   Plus,
   Power,
   RefreshCw,
-  TicketPercent,
 } from 'lucide-react';
+import adminStyles from '@/app/admin/admin.module.css';
 import styles from './PromoCodesTab.module.css';
 
 interface PromoCodeRow {
@@ -289,20 +289,23 @@ export function PromoCodesTab({ getAccessToken }: PromoCodesTabProps) {
 
   return (
     <section className={styles.panel} aria-label="Promo code management">
-      <div className={styles.header}>
-        <div>
-          <h2 className={styles.title}>
-            <TicketPercent size={18} aria-hidden="true" /> Promo Codes
-          </h2>
-          <p className={styles.subtitle}>
-            Create and manage discount codes clients can apply in the scoping cart or the dashboard before
-            payment. A code&apos;s used count only increases after Razorpay confirms a deposit.
-          </p>
+      <div className={adminStyles.actionsBar} style={{ marginBottom: 0 }}>
+        <div className={adminStyles.actionsLeft}>
+          <button
+            type="button"
+            className={adminStyles.secondaryBtn}
+            onClick={() => void load()}
+            disabled={isLoading}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            <span>{isLoading ? 'Refreshing…' : 'Refresh Promo Codes'}</span>
+          </button>
         </div>
-        <button type="button" className={styles.refreshBtn} onClick={() => void load()} disabled={isLoading}>
-          <RefreshCw size={14} aria-hidden="true" /> {isLoading ? 'Refreshing…' : 'Refresh'}
-        </button>
       </div>
+
+      <p className={styles.subtitle}>
+        Create and manage discount codes clients can apply before payment. A code&apos;s used count only increases after Razorpay confirms a deposit.
+      </p>
 
       <div className={styles.stats}>
         <div className={styles.statCard}>

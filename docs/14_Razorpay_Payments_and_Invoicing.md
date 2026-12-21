@@ -242,7 +242,7 @@ Payment, webhook, promo, and polling tests are maintained across:
 - [Client Workspace Invoice Ledger](09_Section_Specifications/13_Client_Workspace_Dashboard.md)
 - [HMAC Signature Verification & Webhooks](16_Security_and_Privacy.md)
 - [RAG SaaS Subscriptions Billing](24_RAG_App_Studio_PRD.md)
-- [Payment Milestones (M64, M67)](UNIFIED_MASTER_ROADMAP.md)
+- [Payment Milestones (M64, M67)](archive/UNIFIED_MASTER_ROADMAP.md)
 - [Architecture Node: Create Order API](architecture_nodes/API_client_create_razorpay_order.md)
 - [Architecture Node: Verify Payment API](architecture_nodes/API_client_verify_razorpay_payment.md)
 - [Architecture Node: Invoices Schema](architecture_nodes/Schema_invoices.md)

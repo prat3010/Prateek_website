@@ -16,7 +16,11 @@ import {
   resolveDefaultCurrency,
   resolveFeatureDependencies,
   findDependentFeatures,
+  estimateScopeTimeline,
+  formatPricePair,
+  normalizePaymentStructure,
   type Currency,
+  type PaymentStructure,
   type PromoDiscountInfo,
 } from '@/lib/pricing';
 import type { ParseIntentResponse } from '@/lib/rag-client';
@@ -31,7 +35,140 @@ import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail, signInWithGoogle } from '@/lib/auth';
 import type { User } from '@supabase/supabase-js';
 
-export const normalizeGoalLabel = (s: string): string =>
+const SCOPING_DRAFT_KEY = 'prateeq_scoping_draft';
+const MAX_COOKIE_ENCODED_LEN = 3500;
+
+function readRegionCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|; )region=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function buildCompactPendingCookie(payload: Record<string, unknown>): string {
+  const fullEncoded = encodeURIComponent(JSON.stringify(payload));
+  if (fullEncoded.length <= MAX_COOKIE_ENCODED_LEN) {
+    return fullEncoded;
+  }
+
+  // Strip bulky fields first (transcript, full discovery prose) while keeping core scope pointers
+  const compact: Record<string, unknown> = {
+    scopeCode: payload.scopeCode,
+    companyName: payload.companyName,
+    contactEmail: payload.contactEmail,
+    projectGoal: payload.projectGoal,
+    baseEngineId: payload.baseEngineId,
+    baseEngineTitle: payload.baseEngineTitle,
+    selectedFeatures: Array.isArray(payload.selectedFeatures)
+      ? payload.selectedFeatures.slice(0, 20)
+      : [],
+    brandAssetOption: payload.brandAssetOption,
+    maintenancePlan: payload.maintenancePlan,
+    paymentStructure: payload.paymentStructure,
+    totalCostINR: payload.totalCostINR,
+    totalCostUSD: payload.totalCostUSD,
+    currency: payload.currency,
+    timeline: payload.timeline,
+  };
+  const compactMeta = payload.metadata as Record<string, unknown> | undefined;
+  if (compactMeta?.engagementMode || compactMeta?.promoCode) {
+    compact.metadata = {
+      ...(compactMeta.engagementMode ? { engagementMode: compactMeta.engagementMode } : {}),
+      ...(compactMeta.promoCode ? { promoCode: compactMeta.promoCode } : {}),
+    };
+  }
+  const compactEncoded = encodeURIComponent(JSON.stringify(compact));
+  if (compactEncoded.length <= MAX_COOKIE_ENCODED_LEN) {
+    return compactEncoded;
+  }
+
+  // Absolute minimal pointer fallback so document.cookie never silently fails past ~4KB
+  return encodeURIComponent(
+    JSON.stringify({
+      scopeCode: payload.scopeCode,
+      companyName: typeof payload.companyName === 'string' ? payload.companyName.slice(0, 80) : '',
+      baseEngineId: payload.baseEngineId,
+      baseEngineTitle: typeof payload.baseEngineTitle === 'string' ? payload.baseEngineTitle.slice(0, 80) : '',
+      paymentStructure: payload.paymentStructure,
+      totalCostINR: payload.totalCostINR,
+      totalCostUSD: payload.totalCostUSD,
+      currency: payload.currency,
+      ...(compactMeta?.engagementMode ? { metadata: { engagementMode: compactMeta.engagementMode } } : {}),
+    })
+  );
+}
+
+function buildEmailBriefSummary(params: {
+  scopeCode: string;
+  mode: 'full' | 'diagnostic' | 'quick';
+  companyName: string;
+  baseEngineTitle: string;
+  features: string[];
+  brandAssetOption?: string;
+  maintenancePlan?: string;
+  totalCostINR: number;
+  totalCostUSD: number;
+  currency: Currency;
+  timeline: string;
+  targetAudience?: string;
+  targetBudget?: string;
+  phase2Notes?: string;
+  additionalNotes?: string;
+  diagnostic?: DiscoveryBrief;
+  pdfAttached: boolean;
+}): string {
+  const lines: string[] = [
+    params.mode === 'quick'
+      ? `[Quick Service Scoping Brief Created — ${params.scopeCode}]`
+      : params.mode === 'diagnostic'
+        ? `[48-Hour Problem Diagnosis Brief — ${params.scopeCode}]`
+        : `[Interactive Scoping Brief Created — ${params.scopeCode}]`,
+    `Project / Company: ${params.companyName}`,
+    `Package / Engine: ${params.baseEngineTitle}`,
+    `Estimate: ${formatPricePair(params.totalCostINR, params.totalCostUSD, params.currency)} (excl. applicable taxes)`,
+    `Timeline: ${params.timeline}`,
+  ];
+  if (params.features.length > 0) {
+    lines.push(`Selected Modules: ${params.features.join(', ')}`);
+  }
+  if (params.brandAssetOption && params.mode === 'full') {
+    lines.push(`Brand Kit: ${params.brandAssetOption}`);
+  }
+  if (params.maintenancePlan && params.mode === 'full') {
+    lines.push(`Care Plan: ${params.maintenancePlan}`);
+  }
+  if (params.targetAudience) {
+    lines.push(`Target Audience: ${params.targetAudience}`);
+  }
+  if (params.targetBudget) {
+    lines.push(`Target Budget: ${params.targetBudget}`);
+  }
+  if (params.phase2Notes) {
+    lines.push(`Phase 2 / Nice-to-Have: ${params.phase2Notes}`);
+  }
+  if (params.diagnostic) {
+    lines.push(`Problem Statement: ${params.diagnostic.problem_statement}`);
+    lines.push(`Current Workflow: ${params.diagnostic.current_workflow}`);
+    if (params.diagnostic.desired_outcome) {
+      lines.push(`Desired Outcome: ${params.diagnostic.desired_outcome}`);
+    }
+    if (params.diagnostic.evidence_links?.length) {
+      lines.push(`Evidence Links: ${params.diagnostic.evidence_links.join(', ')}`);
+    }
+  } else if (params.additionalNotes) {
+    lines.push(`Context & Integrations: ${params.additionalNotes}`);
+  }
+  if (!params.pdfAttached) {
+    lines.push('Note: PDF attachment could not be generated; full scope summary included above.');
+  }
+  const full = lines.join('\n');
+  if (full.length <= 9500) return full;
+  const suffix = params.pdfAttached
+    ? '\n... [Truncated to fit email limit; full brief attached as PDF.]'
+    : '\n... [Truncated to fit email limit; full brief saved in dashboard.]';
+  return full.slice(0, 9500 - suffix.length) + suffix;
+}
+
+const normalizeGoalLabel = (s: string): string =>
   s.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\u{FE00}-\u{FE0F}\u{200D}\s]+/gu, '').trim();
 
 function computePostBundleSubtotal(params: {
@@ -105,7 +242,7 @@ export interface IntakePreset {
   brandId?: string;
   careId?: string;
   currency?: 'INR' | 'USD';
-  paymentStructure?: '50/50' | '40/30/30';
+  paymentStructure?: PaymentStructure;
   promoCode?: string;
 }
 
@@ -125,8 +262,10 @@ export interface IntakeFormData {
   selectedFeatures: string[];
   selectedBrandAssetId: string;
   selectedMaintenanceId: string;
-  paymentStructure: '50/50' | '40/30/30';
+  paymentStructure: PaymentStructure;
   timeline: string;
+  targetBudget: string;
+  phase2Notes: string;
   additionalNotes: string;
   agreedToTerms: boolean;
 }
@@ -176,7 +315,8 @@ export function useIntakeFormState(
   resumeData: ResumeData | null,
   initialPreset: IntakePreset | null,
   user: User | null,
-  isNoir: boolean
+  isNoir: boolean,
+  defaultRegion: string | null = null
 ) {
   const { getAccessToken } = useAuth();
   const intakeConfig = resumeData?.intake;
@@ -248,35 +388,110 @@ export function useIntakeFormState(
     return compulsoryIds;
   }, [initialPreset, features, initialArchetype]);
 
-  const [currentStep, setCurrentStep] = useState(() => (initialPreset?.serviceType === 'care' ? 4 : 1));
-  const [engagementMode, setEngagementMode] = useState<EngagementMode>(() =>
-    initialPreset?.engagementMode === 'fde' ? 'fde' : 'productized'
+  const hasExplicitPreset = Boolean(
+    initialPreset?.engineId ||
+      initialPreset?.featureIds?.length ||
+      initialPreset?.goalId ||
+      initialPreset?.engagementMode ||
+      initialPreset?.quickServiceId ||
+      initialPreset?.brandId ||
+      initialPreset?.careId ||
+      initialPreset?.currency ||
+      initialPreset?.paymentStructure ||
+      initialPreset?.promoCode ||
+      initialPreset?.serviceType
   );
-  const [diagnosticData, setDiagnosticData] = useState<DiagnosticDraftData>({
-    problemStatement: '',
-    currentWorkflow: '',
-    desiredOutcome: '',
-    evidenceLinksText: '',
+
+  const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+  const readStoredDraft = (): Record<string, unknown> | null => {
+    if (typeof window === 'undefined' || hasExplicitPreset) {
+      return null;
+    }
+    try {
+      const raw = localStorage.getItem(SCOPING_DRAFT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const obj = parsed as Record<string, unknown>;
+      if (typeof obj.updatedAt === 'number' && Date.now() - obj.updatedAt > DRAFT_TTL_MS) {
+        localStorage.removeItem(SCOPING_DRAFT_KEY);
+        return null;
+      }
+      return obj;
+    } catch {
+      return null;
+    }
+  };
+
+  const [hasRestoredDraft, setHasRestoredDraft] = useState<boolean>(() => Boolean(readStoredDraft()));
+  const [currentStep, setCurrentStep] = useState(() => {
+    if (initialPreset?.serviceType === 'care') return 4;
+    const draft = readStoredDraft();
+    const savedStep = typeof draft?.currentStep === 'number' ? draft.currentStep : 1;
+    if (draft?.engagementMode === 'fde') return savedStep === 2 ? 2 : 1;
+    return savedStep >= 1 && savedStep <= 4 ? savedStep : 1;
   });
-  const [serviceType, setServiceType] = useState<'full' | 'quick' | 'care' | null>(() =>
-    initialPreset?.engagementMode === 'fde'
-      ? 'full'
-      : initialPreset?.serviceType === 'care'
-        ? 'full'
-        : initialPreset?.serviceType || null
+  const [engagementMode, setEngagementMode] = useState<EngagementMode>(() => {
+    if (initialPreset?.engagementMode === 'fde') return 'fde';
+    const draft = readStoredDraft();
+    return draft?.engagementMode === 'fde' ? 'fde' : 'productized';
+  });
+  const [diagnosticData, setDiagnosticData] = useState<DiagnosticDraftData>(() => {
+    const draft = readStoredDraft();
+    const d = (draft?.diagnosticData || {}) as Partial<DiagnosticDraftData>;
+    return {
+      problemStatement: typeof d.problemStatement === 'string' ? d.problemStatement : '',
+      currentWorkflow: typeof d.currentWorkflow === 'string' ? d.currentWorkflow : '',
+      desiredOutcome: typeof d.desiredOutcome === 'string' ? d.desiredOutcome : '',
+      evidenceLinksText: typeof d.evidenceLinksText === 'string' ? d.evidenceLinksText : '',
+      diagnosticTermsAccepted: Boolean(d.diagnosticTermsAccepted),
+    };
+  });
+  const [serviceType, setServiceType] = useState<'full' | 'quick' | 'care' | null>(() => {
+    if (initialPreset?.engagementMode === 'fde') return 'full';
+    if (initialPreset?.serviceType === 'care') return 'full';
+    if (initialPreset?.serviceType) return initialPreset.serviceType;
+    const draft = readStoredDraft();
+    if (draft?.serviceType === 'full' || draft?.serviceType === 'quick') return draft.serviceType;
+    return null;
+  });
+  const [currency, setCurrencyState] = useState<Currency>(
+    () => initialPreset?.currency || resolveDefaultCurrency(defaultRegion ?? readRegionCookie())
   );
-  const [currency, setCurrencyState] = useState<Currency>(() => initialPreset?.currency || resolveDefaultCurrency(null));
-  const [selectedQuickServices, setSelectedQuickServices] = useState<string[]>(() =>
-    initialPreset?.quickServiceId ? [initialPreset.quickServiceId] : []
-  );
-  const [quickStep, setQuickStep] = useState(initialPreset?.quickServiceId ? 2 : 1);
-  const [quickFormData, setQuickFormData] = useState({
-    companyName: '',
-    contactEmail: user?.email || '',
-    contactPhone: '',
-    siteUrl: '',
-    additionalNotes: '',
-    agreedToTerms: false,
+  const [selectedQuickServices, setSelectedQuickServices] = useState<string[]>(() => {
+    if (initialPreset?.quickServiceId) return [initialPreset.quickServiceId];
+    const draft = readStoredDraft();
+    if (draft?.serviceType === 'quick' && Array.isArray(draft.selectedQuickServices)) {
+      return draft.selectedQuickServices.filter(
+        (id): id is string => typeof id === 'string' && quickServices.some((q) => q.id === id)
+      );
+    }
+    return [];
+  });
+  const [quickStep, setQuickStep] = useState(() => {
+    if (initialPreset?.quickServiceId) return 2;
+    const draft = readStoredDraft();
+    if (draft?.serviceType === 'quick' && draft.quickStep === 2) return 2;
+    return 1;
+  });
+  const [quickFormData, setQuickFormData] = useState(() => {
+    const draft = readStoredDraft();
+    const qf = (draft?.serviceType === 'quick' ? draft.quickFormData : null) as Partial<{
+      companyName: string;
+      contactEmail: string;
+      contactPhone: string;
+      siteUrl: string;
+      additionalNotes: string;
+    }> | null;
+    return {
+      companyName: typeof qf?.companyName === 'string' ? qf.companyName : '',
+      contactEmail:
+        typeof qf?.contactEmail === 'string' && qf.contactEmail ? qf.contactEmail : user?.email || '',
+      contactPhone: typeof qf?.contactPhone === 'string' ? qf.contactPhone : '',
+      siteUrl: typeof qf?.siteUrl === 'string' ? qf.siteUrl : '',
+      additionalNotes: typeof qf?.additionalNotes === 'string' ? qf.additionalNotes : '',
+      agreedToTerms: false,
+    };
   });
   const [selectedGoalCategory, setSelectedGoalCategory] = useState<'all' | 'websites' | 'saas' | 'ai_widgets'>('all');
   const [selectedQuickCategory, setSelectedQuickCategory] = useState<'all' | 'ai' | 'integration' | 'performance'>('all');
@@ -398,11 +613,22 @@ export function useIntakeFormState(
     let restoredFeatures = initialFeatureIds;
     let restoredBrandId = initialPreset?.brandId || brandAssets[0]?.id || 'ready';
     let restoredMaintenanceId = initialPreset?.careId || '';
-    let restoredPaymentStructure: '50/50' | '40/30/30' =
-      initialPreset?.paymentStructure === '40/30/30' ? '40/30/30' : '50/50';
+    let restoredPaymentStructure: PaymentStructure = normalizePaymentStructure(
+      initialPreset?.paymentStructure
+    );
     let restoredCompany = user?.user_metadata?.full_name || '';
     let restoredGoal = normalizeGoalLabel(initialArchetype.label);
     let restoredKpi = normalizeGoalLabel(initialArchetype.primaryOutcome || initialArchetype.description);
+    let restoredTargetAudience = '';
+    let restoredContactEmail = user?.email || '';
+    let restoredContactPhone = '';
+    let restoredTimeline = 'Standard (3–4 weeks)';
+    let restoredTargetBudget = '';
+    let restoredPhase2Notes = '';
+    let restoredAdditionalNotes = '';
+    let restoredStartType: 'greenfield' | 'legacy_rebuild' = 'greenfield';
+    let restoredHosting: 'client_owned' | 'needs_setup' = 'client_owned';
+    let restoredTaxPref: 'standard' | 'corporate_gst' = 'standard';
 
     if (typeof window !== 'undefined' && !initialPreset?.engineId && !initialPreset?.featureIds) {
       try {
@@ -411,8 +637,11 @@ export function useIntakeFormState(
           const parsed = JSON.parse(stored);
           const meta = (parsed.metadata || {}) as Record<string, unknown>;
 
-          if ((parsed.paymentStructure || parsed.payment_structure) === '40/30/30') {
-            restoredPaymentStructure = '40/30/30';
+          const restoredPs = normalizePaymentStructure(
+            parsed.paymentStructure || parsed.payment_structure
+          );
+          if (restoredPs !== '50/50') {
+            restoredPaymentStructure = restoredPs;
           }
 
           // Match engine
@@ -470,29 +699,101 @@ export function useIntakeFormState(
           if (parsed.businessKPI || parsed.business_kpi) {
             restoredKpi = normalizeGoalLabel(String(parsed.businessKPI || parsed.business_kpi));
           }
+          if (typeof parsed.targetAudience === 'string' && parsed.targetAudience) {
+            restoredTargetAudience = parsed.targetAudience;
+          }
+          if (typeof parsed.timeline === 'string' && parsed.timeline) {
+            restoredTimeline = parsed.timeline;
+          }
+          if (typeof parsed.contactPhone === 'string' && parsed.contactPhone) {
+            restoredContactPhone = parsed.contactPhone;
+          }
+          if (!restoredContactEmail && typeof parsed.contactEmail === 'string' && parsed.contactEmail) {
+            restoredContactEmail = parsed.contactEmail;
+          }
+          if (typeof meta.additionalNotes === 'string') {
+            restoredAdditionalNotes = meta.additionalNotes;
+          } else if (typeof parsed.additionalNotes === 'string') {
+            restoredAdditionalNotes = parsed.additionalNotes;
+          }
+          if (typeof meta.targetBudget === 'string') {
+            restoredTargetBudget = meta.targetBudget;
+          }
+          if (typeof meta.phase2Notes === 'string') {
+            restoredPhase2Notes = meta.phase2Notes;
+          }
         }
       } catch {}
     }
 
+    // Apply in-progress auto-saved draft on top when no explicit URL preset is set
+    const draft = readStoredDraft();
+    const df = (draft?.formData || null) as Partial<IntakeFormData> | null;
+    if (df && typeof df === 'object') {
+      if (typeof df.companyName === 'string') restoredCompany = df.companyName;
+      if (typeof df.contactEmail === 'string' && df.contactEmail) restoredContactEmail = df.contactEmail;
+      if (typeof df.contactPhone === 'string') restoredContactPhone = df.contactPhone;
+      if (typeof df.projectGoal === 'string' && df.projectGoal) restoredGoal = normalizeGoalLabel(df.projectGoal);
+      if (typeof df.businessKPI === 'string' && df.businessKPI) restoredKpi = normalizeGoalLabel(df.businessKPI);
+      if (typeof df.targetAudience === 'string') restoredTargetAudience = df.targetAudience;
+      if (typeof df.selectedBaseEngineId === 'string' && engines.some((e: BaseEngineItem) => e.id === df.selectedBaseEngineId)) {
+        restoredBaseEngineId = df.selectedBaseEngineId;
+      }
+      if (Array.isArray(df.selectedFeatures)) {
+        const valid = df.selectedFeatures.filter((fid): fid is string =>
+          typeof fid === 'string' && features.some((f: FeatureItem) => f.id === fid)
+        );
+        restoredFeatures = valid;
+      }
+      if (typeof df.selectedBrandAssetId === 'string' && brandAssets.some((b: BrandAssetOption) => b.id === df.selectedBrandAssetId)) {
+        restoredBrandId = df.selectedBrandAssetId;
+      }
+      if (typeof df.selectedMaintenanceId === 'string' && maintenancePlans.some((m: MaintenancePlanOption) => m.id === df.selectedMaintenanceId)) {
+        restoredMaintenanceId = df.selectedMaintenanceId;
+      }
+      if (
+        df.paymentStructure === '40/30/30' ||
+        df.paymentStructure === '50/50' ||
+        df.paymentStructure === '100%'
+      ) {
+        restoredPaymentStructure = df.paymentStructure;
+      }
+      if (df.projectStartType === 'legacy_rebuild' || df.projectStartType === 'greenfield') {
+        restoredStartType = df.projectStartType;
+      }
+      if (df.hostingOwnership === 'needs_setup' || df.hostingOwnership === 'client_owned') {
+        restoredHosting = df.hostingOwnership;
+      }
+      if (df.taxInvoicingPreference === 'corporate_gst' || df.taxInvoicingPreference === 'standard') {
+        restoredTaxPref = df.taxInvoicingPreference;
+      }
+      if (typeof df.timeline === 'string' && df.timeline) restoredTimeline = df.timeline;
+      if (typeof df.targetBudget === 'string') restoredTargetBudget = df.targetBudget;
+      if (typeof df.phase2Notes === 'string') restoredPhase2Notes = df.phase2Notes;
+      if (typeof df.additionalNotes === 'string') restoredAdditionalNotes = df.additionalNotes;
+    }
+
     return {
       companyName: restoredCompany,
-      contactEmail: user?.email || '',
+      contactEmail: restoredContactEmail,
       targetClientEmail: '',
-      contactPhone: '',
+      contactPhone: restoredContactPhone,
       projectGoal: restoredGoal,
       businessKPI: restoredKpi,
-      projectStartType: 'greenfield',
+      projectStartType: restoredStartType,
       designReadiness: 'figma_ready',
-      hostingOwnership: 'client_owned',
-      taxInvoicingPreference: 'standard',
-      targetAudience: '',
+      hostingOwnership: restoredHosting,
+      taxInvoicingPreference: restoredTaxPref,
+      targetAudience: restoredTargetAudience,
       selectedBaseEngineId: restoredBaseEngineId,
       selectedFeatures: restoredFeatures,
       selectedBrandAssetId: restoredBrandId,
       selectedMaintenanceId: restoredMaintenanceId,
       paymentStructure: restoredPaymentStructure,
-      timeline: 'Standard (3–4 weeks)',
-      additionalNotes: '',
+      timeline: restoredTimeline,
+      targetBudget: restoredTargetBudget,
+      phase2Notes: restoredPhase2Notes,
+      additionalNotes: restoredAdditionalNotes,
       agreedToTerms: false,
     };
   });
@@ -892,6 +1193,22 @@ export function useIntakeFormState(
     setServiceType('full');
   }, [brandAssets]);
 
+  const [diagnosticTermsError, setDiagnosticTermsError] = useState(false);
+
+  const timelineEstimate = useMemo(
+    () =>
+      estimateScopeTimeline(
+        {
+          engineId: selectedEngine.id,
+          featureIds: formData.selectedFeatures,
+          brandAssetId: formData.selectedBrandAssetId,
+          maintenancePlanId: formData.selectedMaintenanceId || autoMaintenancePlanId,
+        },
+        features
+      ),
+    [selectedEngine.id, formData.selectedFeatures, formData.selectedBrandAssetId, formData.selectedMaintenanceId, autoMaintenancePlanId, features]
+  );
+
   const buildQuestionnaireData = useCallback(() => {
     if (engagementMode === 'fde') {
       const discovery = buildDiagnosticDiscovery();
@@ -921,10 +1238,10 @@ export function useIntakeFormState(
         brandAssetOption: 'Not Applicable',
         brandAssetPriceINR: 0,
         brandAssetPriceUSD: 0,
-        maintenancePlan: 'Self-Managed (30-Day Warranty)',
+        maintenancePlan: 'Not Applicable (48-Hour Diagnosis)',
         maintenancePriceINR: 0,
         maintenancePriceUSD: 0,
-        paymentStructure: '100% upfront (after free fit review)',
+        paymentStructure: '100%',
         totalCostINR: feeINR,
         totalCostUSD: feeUSD,
         timeline: '48 hours after fit review',
@@ -977,6 +1294,8 @@ export function useIntakeFormState(
         formData.contactPhone ? `[Contact Phone: ${formData.contactPhone}]` : '',
         formData.targetAudience ? `[Target Audience: ${formData.targetAudience}]` : '',
         formData.businessKPI ? `[Target KPI: ${formData.businessKPI}]` : '',
+        formData.targetBudget ? `[Target Budget: ${formData.targetBudget}]` : '',
+        formData.phase2Notes ? `[Phase 2 / Defer: ${formData.phase2Notes}]` : '',
         formData.projectStartType === 'legacy_rebuild' ? '[Context: Legacy Rebuild]' : '',
         formData.hostingOwnership === 'needs_setup' ? '[Cloud Setup Requested]' : '',
         formData.taxInvoicingPreference === 'corporate_gst' ? '[GST/Corporate Invoicing Required]' : '',
@@ -1078,26 +1397,33 @@ export function useIntakeFormState(
 
   const handleCopyShareableUrl = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const targetGoal = normalizeGoalLabel(formData.projectGoal);
-    const selectedGoalObj = goals.find((g: GoalArchetype) => g.label === formData.projectGoal || g.id === formData.projectGoal || normalizeGoalLabel(g.label) === targetGoal);
-
     const params = new URLSearchParams();
-    params.set('type', serviceType || 'full');
-    if (formData.selectedBaseEngineId) params.set('engine', formData.selectedBaseEngineId);
-    if (selectedGoalObj) params.set('goal', selectedGoalObj.id);
-    if (formData.selectedFeatures.length > 0) params.set('features', formData.selectedFeatures.join(','));
-    if (formData.selectedBrandAssetId) params.set('brand', formData.selectedBrandAssetId);
-    if (formData.selectedMaintenanceId) params.set('care', formData.selectedMaintenanceId);
-    if (formData.paymentStructure === '40/30/30') params.set('split', '40/30/30');
-    if (appliedPromo?.code) params.set('promo', appliedPromo.code);
-    params.set('currency', currency);
+    if (engagementMode === 'fde') {
+      params.set('mode', 'diagnostic');
+      params.set('engine', 'ai_strategy_audit');
+      params.set('goal', 'ai_strategy_consulting');
+      params.set('currency', currency);
+    } else {
+      const targetGoal = normalizeGoalLabel(formData.projectGoal);
+      const selectedGoalObj = goals.find((g: GoalArchetype) => g.label === formData.projectGoal || g.id === formData.projectGoal || normalizeGoalLabel(g.label) === targetGoal);
+
+      params.set('type', serviceType || 'full');
+      if (formData.selectedBaseEngineId) params.set('engine', formData.selectedBaseEngineId);
+      if (selectedGoalObj) params.set('goal', selectedGoalObj.id);
+      if (formData.selectedFeatures.length > 0) params.set('features', formData.selectedFeatures.join(','));
+      if (formData.selectedBrandAssetId) params.set('brand', formData.selectedBrandAssetId);
+      if (formData.selectedMaintenanceId) params.set('care', formData.selectedMaintenanceId);
+      if (formData.paymentStructure === '40/30/30') params.set('split', '40/30/30');
+      if (appliedPromo?.code) params.set('promo', appliedPromo.code);
+      params.set('currency', currency);
+    }
 
     const shareableUrl = `${window.location.origin}/scoping?${params.toString()}`;
     navigator.clipboard.writeText(shareableUrl);
     toast.success('Shareable Custom Quote URL copied!', {
       description: 'Anyone with this link can view and load your exact configuration.',
     });
-  }, [goals, formData, serviceType, currency, appliedPromo]);
+  }, [engagementMode, goals, formData, serviceType, currency, appliedPromo]);
 
   const togglePopover = useCallback((e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -1222,10 +1548,130 @@ export function useIntakeFormState(
       try {
         localStorage.setItem('prateeq_pending_scope', JSON.stringify(payload));
       } catch {}
-      document.cookie = `prateeq_pending_scope=${encodeURIComponent(JSON.stringify(payload))}; path=/; max-age=86400; SameSite=Lax;`;
+      document.cookie = `prateeq_pending_scope=${buildCompactPendingCookie(payload)}; path=/; max-age=86400; SameSite=Lax;`;
     },
     [trimmedAdminTargetEmail]
   );
+
+  const clearDraft = useCallback((options?: { resetFields?: boolean }) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(SCOPING_DRAFT_KEY);
+        if (options?.resetFields) {
+          localStorage.removeItem('prateeq_pending_scope');
+        }
+      } catch {}
+    }
+    setHasRestoredDraft(false);
+    if (options?.resetFields) {
+      setErrorMsg('');
+      setDiagnosticTermsError(false);
+      setFormData({
+        companyName: user?.user_metadata?.full_name || '',
+        contactEmail: user?.email || '',
+        targetClientEmail: '',
+        contactPhone: '',
+        projectGoal: normalizeGoalLabel(initialArchetype.label),
+        businessKPI: normalizeGoalLabel(initialArchetype.primaryOutcome || initialArchetype.description),
+        projectStartType: 'greenfield',
+        designReadiness: 'figma_ready',
+        hostingOwnership: 'client_owned',
+        taxInvoicingPreference: 'standard',
+        targetAudience: '',
+        selectedBaseEngineId: initialEngineObj.id,
+        selectedFeatures: initialFeatureIds,
+        selectedBrandAssetId: brandAssets[0]?.id || 'ready',
+        selectedMaintenanceId: '',
+        paymentStructure: '50/50',
+        timeline: 'Standard (3–4 weeks)',
+        targetBudget: '',
+        phase2Notes: '',
+        additionalNotes: '',
+        agreedToTerms: false,
+      });
+      setDiagnosticData({
+        problemStatement: '',
+        currentWorkflow: '',
+        desiredOutcome: '',
+        evidenceLinksText: '',
+        diagnosticTermsAccepted: false,
+      });
+      setQuickFormData({
+        companyName: '',
+        contactEmail: user?.email || '',
+        contactPhone: '',
+        siteUrl: '',
+        additionalNotes: '',
+        agreedToTerms: false,
+      });
+      setSelectedQuickServices([]);
+      setQuickStep(1);
+    }
+  }, [user, initialArchetype, initialEngineObj.id, initialFeatureIds, brandAssets]);
+
+  // Debounced auto-save of in-progress wizard state so refreshing halfway never loses work
+  // Never overwrite an existing draft when visiting an explicit URL preset or admin target allotment.
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      submitted ||
+      hasExplicitPreset ||
+      trimmedAdminTargetEmail ||
+      serviceType === null
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        const hasSecretInDiag =
+          containsDiscoverySecret(diagnosticData.problemStatement) ||
+          containsDiscoverySecret(diagnosticData.currentWorkflow) ||
+          containsDiscoverySecret(diagnosticData.desiredOutcome) ||
+          containsDiscoverySecret(diagnosticData.evidenceLinksText);
+        const safeDiagnosticData = hasSecretInDiag
+          ? {
+              problemStatement: '',
+              currentWorkflow: '',
+              desiredOutcome: '',
+              evidenceLinksText: '',
+              diagnosticTermsAccepted: false,
+            }
+          : { ...diagnosticData, diagnosticTermsAccepted: false };
+        const safeAdditionalNotes = containsDiscoverySecret(formData.additionalNotes)
+          ? ''
+          : formData.additionalNotes;
+        localStorage.setItem(
+          SCOPING_DRAFT_KEY,
+          JSON.stringify({
+            serviceType,
+            engagementMode,
+            currentStep,
+            formData: { ...formData, additionalNotes: safeAdditionalNotes, agreedToTerms: false },
+            diagnosticData: safeDiagnosticData,
+            selectedQuickServices,
+            quickStep,
+            quickFormData: { ...quickFormData, agreedToTerms: false },
+            updatedAt: Date.now(),
+          })
+        );
+      } catch {
+        // Ignore quota/storage errors
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [
+    submitted,
+    hasExplicitPreset,
+    trimmedAdminTargetEmail,
+    serviceType,
+    engagementMode,
+    currentStep,
+    formData,
+    diagnosticData,
+    selectedQuickServices,
+    quickStep,
+    quickFormData,
+  ]);
 
   const buildScopePayload = useCallback(() => {
     if (engagementMode === 'fde') {
@@ -1244,18 +1690,24 @@ export function useIntakeFormState(
         baseEngineTitle: '48-Hour Problem Diagnosis',
         selectedFeatures: [],
         brandAssetOption: 'Not Applicable',
-        maintenancePlan: 'Self-Managed (30-Day Warranty)',
-        paymentStructure: '50/50',
+        maintenancePlan: 'Not Applicable (48-Hour Diagnosis)',
+        paymentStructure: '100%',
         totalCostINR: feeINR,
         totalCostUSD: feeUSD,
         currency,
         timeline: '48 hours after fit review',
+        additionalNotes: discovery.problem_statement,
         discovery,
         metadata: {
           engagementMode: 'fde',
         },
       };
     }
+    const combinedNotes = [
+      formData.additionalNotes.trim(),
+      formData.targetBudget.trim() ? `[Target Budget: ${formData.targetBudget.trim()}]` : '',
+      formData.phase2Notes.trim() ? `[Phase 2 / Defer: ${formData.phase2Notes.trim()}]` : '',
+    ].filter(Boolean).join(' | ');
     return {
       scopeCode: generatedScopeCode,
       companyName: formData.companyName || 'My Custom Project',
@@ -1281,6 +1733,7 @@ export function useIntakeFormState(
       totalCostUSD: totalCost.totalUSD,
       currency,
       timeline: formData.timeline,
+      additionalNotes: combinedNotes || undefined,
       chatSessionId: chatSessionId || undefined,
       chatTranscript: chatTranscript.length > 0 ? chatTranscript : undefined,
       metadata: {
@@ -1290,6 +1743,9 @@ export function useIntakeFormState(
         bundleDiscountPercent: totalCost.bundleDiscountPercent,
         bundleDiscountAmountINR: totalCost.bundleDiscountAmountINR,
         bundleDiscountAmountUSD: totalCost.bundleDiscountAmountUSD,
+        additionalNotes: formData.additionalNotes.trim() || undefined,
+        targetBudget: formData.targetBudget.trim() || undefined,
+        phase2Notes: formData.phase2Notes.trim() || undefined,
         chatSessionId: chatSessionId || undefined,
         chatTranscript: chatTranscript.length > 0 ? chatTranscript : undefined,
       },
@@ -1491,6 +1947,20 @@ export function useIntakeFormState(
         }
         return;
       }
+      if (!diagnosticData.diagnosticTermsAccepted) {
+        setDiagnosticTermsError(true);
+        setErrorMsg('Please acknowledge the diagnosis fee terms before using Fast-Pass.');
+        toast.error('Please acknowledge the diagnosis fee terms before using Fast-Pass.');
+        if (typeof document !== 'undefined') {
+          requestAnimationFrame(() => {
+            const checkbox = document.getElementById('diag-terms-accepted');
+            checkbox?.focus();
+            checkbox?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          });
+        }
+        return;
+      }
+      setDiagnosticTermsError(false);
     } else if (!formData.targetAudience || formData.targetAudience.trim().length < 2) {
       const msg = 'Please specify a target audience persona or industry in Step 1 before submitting.';
       setErrorMsg(msg);
@@ -1527,7 +1997,7 @@ export function useIntakeFormState(
       console.error('Fast-pass error:', err);
       setSubmitting(false);
     }
-  }, [engagementMode, validateDiagnosticStep1, diagnosticData.problemStatement, formData.agreedToTerms, formData.targetAudience, buildScopePayload, persistPendingScope, getDashboardRedirectUrl]);
+  }, [engagementMode, validateDiagnosticStep1, diagnosticData.problemStatement, diagnosticData.diagnosticTermsAccepted, formData.agreedToTerms, formData.targetAudience, buildScopePayload, persistPendingScope, getDashboardRedirectUrl]);
 
   const validateStep1 = useCallback((): boolean => {
     if (engagementMode === 'fde') {
@@ -1614,6 +2084,20 @@ export function useIntakeFormState(
       return;
     }
 
+    if (engagementMode === 'fde' && !diagnosticData.diagnosticTermsAccepted) {
+      setDiagnosticTermsError(true);
+      setErrorMsg('Please acknowledge the diagnosis fee terms before submitting your brief.');
+      if (typeof document !== 'undefined') {
+        requestAnimationFrame(() => {
+          const checkbox = document.getElementById('diag-terms-accepted');
+          checkbox?.focus();
+          checkbox?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        });
+      }
+      return;
+    }
+    setDiagnosticTermsError(false);
+
     setErrorMsg('');
     setSubmitting(true);
 
@@ -1641,7 +2125,12 @@ export function useIntakeFormState(
         buildQuestionnaireData(),
         isNoir,
         currency
-      ).then((res) => res.base64).catch(() => undefined);
+      )
+        .then((res) => res.base64)
+        .catch((pdfErr) => {
+          console.warn('PDF attachment generation failed; sending text summary fallback:', pdfErr);
+          return undefined;
+        });
 
       let scopeSavedToCloud = false;
       if (user?.email) {
@@ -1687,6 +2176,29 @@ export function useIntakeFormState(
         }
       }
 
+      const emailMessage = buildEmailBriefSummary({
+        scopeCode: generatedScopeCode,
+        mode: engagementMode === 'fde' ? 'diagnostic' : 'full',
+        companyName: scopePayload.companyName,
+        baseEngineTitle: scopePayload.baseEngineTitle,
+        features: scopePayload.selectedFeatures,
+        brandAssetOption: scopePayload.brandAssetOption,
+        maintenancePlan: scopePayload.maintenancePlan,
+        totalCostINR: scopePayload.totalCostINR,
+        totalCostUSD: scopePayload.totalCostUSD,
+        currency,
+        timeline: scopePayload.timeline,
+        targetAudience: engagementMode === 'fde' ? undefined : formData.targetAudience,
+        targetBudget: engagementMode === 'fde' ? undefined : formData.targetBudget.trim() || undefined,
+        phase2Notes: engagementMode === 'fde' ? undefined : formData.phase2Notes.trim() || undefined,
+        additionalNotes: engagementMode === 'fde' ? undefined : formData.additionalNotes.trim() || undefined,
+        diagnostic:
+          engagementMode === 'fde' && 'discovery' in scopePayload
+            ? scopePayload.discovery
+            : undefined,
+        pdfAttached: Boolean(pdfBase64),
+      });
+
       let contactOk = false;
       let contactErrorDetail = '';
       try {
@@ -1696,7 +2208,7 @@ export function useIntakeFormState(
           body: JSON.stringify({
             name: formData.companyName || user?.user_metadata?.full_name || 'Client',
             email: effectiveEmail,
-            message: `[Interactive Scoping Brief Created — ${generatedScopeCode}]`,
+            message: emailMessage,
             recaptchaToken,
             pdfAttachment: pdfBase64
               ? { content: pdfBase64, filename: `${generatedScopeCode}-Scoping-Brief.pdf` }
@@ -1746,6 +2258,7 @@ export function useIntakeFormState(
         }
       );
 
+      clearDraft();
       setSubmittedEmail(trimmedAdminTargetEmail || effectiveEmail);
       setSubmitted(true);
     } catch (err: unknown) {
@@ -1754,7 +2267,7 @@ export function useIntakeFormState(
     } finally {
       setSubmitting(false);
     }
-  }, [engagementMode, validateDiagnosticStep1, diagnosticData.problemStatement, formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload, persistPendingScope, trimmedAdminTargetEmail]);
+  }, [engagementMode, validateDiagnosticStep1, diagnosticData.problemStatement, diagnosticData.diagnosticTermsAccepted, formData, user, generatedScopeCode, currency, executeRecaptcha, resumeData, buildQuestionnaireData, isNoir, getAccessToken, buildScopePayload, persistPendingScope, trimmedAdminTargetEmail, clearDraft]);
 
   const handleQuickSubmit = useCallback(async () => {
     if (selectedQuickServices.length === 0) return;
@@ -1826,7 +2339,12 @@ export function useIntakeFormState(
         buildQuickServiceData(),
         isNoir,
         currency
-      ).then((res) => res.base64).catch(() => undefined);
+      )
+        .then((res) => res.base64)
+        .catch((pdfErr) => {
+          console.warn('Quick PDF attachment generation failed; sending text summary fallback:', pdfErr);
+          return undefined;
+        });
 
       let quickScopeSavedToCloud = false;
       if (user?.email) {
@@ -1872,6 +2390,23 @@ export function useIntakeFormState(
         }
       }
 
+      const quickEmailMessage = buildEmailBriefSummary({
+        scopeCode: generatedScopeCode,
+        mode: 'quick',
+        companyName: quickScopePayload.companyName,
+        baseEngineTitle: quickScopePayload.baseEngineTitle,
+        features: quickScopePayload.selectedFeatures,
+        totalCostINR: quickScopePayload.totalCostINR,
+        totalCostUSD: quickScopePayload.totalCostUSD,
+        currency,
+        timeline: quickScopePayload.timeline,
+        additionalNotes: [
+          quickFormData.siteUrl ? `Site: ${quickFormData.siteUrl}` : '',
+          quickFormData.additionalNotes.trim(),
+        ].filter(Boolean).join(' | ') || undefined,
+        pdfAttached: Boolean(pdfBase64),
+      });
+
       let contactOk = false;
       let contactErrorDetail = '';
       try {
@@ -1881,7 +2416,7 @@ export function useIntakeFormState(
           body: JSON.stringify({
             name: quickFormData.companyName.trim() || user?.user_metadata?.full_name || 'Quick Service Client',
             email: effectiveEmail,
-            message: `[Quick Service Scoping Brief Created — ${generatedScopeCode}]`,
+            message: quickEmailMessage,
             recaptchaToken,
             pdfAttachment: pdfBase64
               ? { content: pdfBase64, filename: `${generatedScopeCode}-Quick-Service-Brief.pdf` }
@@ -1925,6 +2460,7 @@ export function useIntakeFormState(
         description: "I'll review your scope personally and reply within 24 hours.",
       });
 
+      clearDraft();
       setSubmittedEmail(trimmedAdminTargetEmail || effectiveEmail);
       setSubmitted(true);
     } catch (err: unknown) {
@@ -1933,7 +2469,7 @@ export function useIntakeFormState(
     } finally {
       setSubmitting(false);
     }
-  }, [quickFormData, selectedQuickServices.length, currency, generatedScopeCode, user, executeRecaptcha, resumeData, buildQuickServiceData, buildQuickScopePayload, persistPendingScope, isNoir, getAccessToken, trimmedAdminTargetEmail]);
+  }, [quickFormData, selectedQuickServices.length, currency, generatedScopeCode, user, executeRecaptcha, resumeData, buildQuickServiceData, buildQuickScopePayload, persistPendingScope, isNoir, getAccessToken, trimmedAdminTargetEmail, clearDraft]);
 
   return {
     goals,
@@ -2032,5 +2568,10 @@ export function useIntakeFormState(
     setChatSessionId,
     chatTranscript,
     setChatTranscript,
+    timelineEstimate,
+    diagnosticTermsError,
+    setDiagnosticTermsError,
+    hasRestoredDraft,
+    clearDraft,
   };
 }

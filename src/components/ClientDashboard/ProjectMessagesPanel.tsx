@@ -22,6 +22,8 @@ interface ProjectMessagesPanelProps {
   scopes: ClientScope[];
   getAccessToken: () => Promise<string | null>;
   initialScopeCode?: string | null;
+  selectedScopeCode?: string | null;
+  onSelectScopeCode?: (scopeCode: string) => void;
   onThreadRead?: (scopeCode: string) => void;
 }
 
@@ -40,11 +42,18 @@ export function ProjectMessagesPanel({
   scopes,
   getAccessToken,
   initialScopeCode,
+  selectedScopeCode: controlledScopeCode,
+  onSelectScopeCode,
   onThreadRead,
 }: ProjectMessagesPanelProps) {
-  const [selectedScopeCode, setSelectedScopeCode] = useState<string>(
+  const [internalScopeCode, setInternalScopeCode] = useState<string>(
     initialScopeCode || scopes[0]?.scope_code || ''
   );
+  const selectedScopeCode = controlledScopeCode ?? internalScopeCode;
+  const setSelectedScopeCode = (code: string) => {
+    setInternalScopeCode(code);
+    onSelectScopeCode?.(code);
+  };
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -170,7 +179,7 @@ export function ProjectMessagesPanel({
         </div>
         <div className={styles.messagesHeaderActions}>
           {scopes.length > 1 && (
-            <label className={styles.messagesScopePicker}>
+            <label className={styles.scopePicker}>
               <span>Project</span>
               <select
                 value={activeScopeCode}
@@ -186,11 +195,12 @@ export function ProjectMessagesPanel({
           )}
           <button
             type="button"
-            className={styles.messagesRefreshBtn}
+            className={styles.refreshBtn}
             onClick={() => void loadThread(activeScopeCode, { silent: true })}
             disabled={isLoading}
           >
-            <RefreshCw size={15} /> Refresh
+            <RefreshCw size={15} className={isLoading ? styles.spinning : undefined} aria-hidden="true" />
+            <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
           </button>
         </div>
       </div>

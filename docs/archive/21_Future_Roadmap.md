@@ -108,6 +108,6 @@ timeline
 ## **Related Architecture & Cross-References**
 
 - [Unified Master Roadmap (SSoT: M1–M68)](UNIFIED_MASTER_ROADMAP.md)
-- [SOTA Scoping Engine & Commerce PRD](25_SOTA_Scoping_Engine_PRD.md)
-- [RAG SaaS Studio Workspace PRD](24_RAG_App_Studio_PRD.md)
+- [SOTA Scoping Engine & Commerce PRD](../25_SOTA_Scoping_Engine_PRD.md)
+- [RAG SaaS Studio Workspace PRD](../24_RAG_App_Studio_PRD.md)
 - [Client Workspace Specification](CLIENT_DASHBOARD_ROADMAP.md)

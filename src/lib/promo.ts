@@ -26,7 +26,7 @@ export interface PromoCodeRow {
   partner_id: string | null;
 }
 
-export const FALLBACK_PROMO_CODES: Record<
+const FALLBACK_PROMO_CODES: Record<
   string,
   Omit<PromoCodeRow, 'max_uses' | 'used_count' | 'expires_at' | 'partner_id'>
 > = {

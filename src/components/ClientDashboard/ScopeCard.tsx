@@ -21,6 +21,7 @@ import {
   Share2,
   Users,
   RefreshCw,
+  Paperclip,
 } from 'lucide-react';
 
 import {
@@ -40,7 +41,6 @@ import type { MaintenancePlanOption } from '@/data/resume';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import sellerData from '@/data/seller.json';
 import { formatMoney, formatPromoEffectLabel, matchMaintenancePlan, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
-import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import { ProjectOwnershipPanel } from '@/components/ClientDashboard/ProjectOwnershipPanel';
 import { DiscoveryBriefPanel } from '@/components/ClientDashboard/DiscoveryBriefPanel';
 import NumberFlow from '@number-flow/react';
@@ -50,7 +50,6 @@ interface ScopeCardProps {
   scope: ClientScope;
   changeOrders: ScopeChangeOrderEntity[];
   maintenancePlans?: MaintenancePlanOption[];
-  getAccessToken?: () => Promise<string | null>;
   onOpenCustomizer: (scope: ClientScope) => void;
   onOpenSignoff: (scope: ClientScope) => void;
   onOpenProposalSuite: (scope: ClientScope) => void;
@@ -63,7 +62,7 @@ interface ScopeCardProps {
   invoices?: InvoiceEntity[];
   onPayInvoice?: (invoice: InvoiceEntity) => void;
   payingInvoiceId?: string | null;
-  onNavigateTab?: (tab: 'updates' | 'onboarding') => void;
+  onNavigateTab?: (tab: 'updates' | 'onboarding' | 'messages', scopeCode?: string) => void;
   onUpdateScope?: (scope: ClientScope) => Promise<boolean>;
   onOpenCollaborators?: (scope: ClientScope) => void;
   onRequestQuoteRefresh?: (scope: ClientScope) => void;
@@ -115,7 +114,6 @@ export function ScopeCard({
   scope,
   changeOrders,
   maintenancePlans,
-  getAccessToken,
   onOpenCustomizer,
   onOpenSignoff,
   onOpenProposalSuite,
@@ -377,7 +375,9 @@ export function ScopeCard({
                   onUpdateScope({ ...scope, discovery: updatedDiscovery })
               : undefined
           }
-          onNavigateOnboarding={onNavigateTab ? () => onNavigateTab('onboarding') : undefined}
+          onNavigateOnboarding={
+            onNavigateTab ? () => onNavigateTab('onboarding', scope.scope_code) : undefined
+          }
         />
       ) : (
         <div className={styles.milestoneSection}>
@@ -385,7 +385,6 @@ export function ScopeCard({
             <span className={styles.milestoneHeaderLeft}>
               <Activity size={15} /> Delivery Pipeline
             </span>
-            <span className={styles.phaseBadge}>{getStageLabel(deliveryStage)}</span>
           </div>
           <div className={styles.milestonePipeline}>
             <div className={styles.pipelineTrackBackdrop} aria-hidden="true" />
@@ -462,9 +461,17 @@ export function ScopeCard({
         <ProjectOwnershipPanel scope={scope} invoices={invoices} />
       )}
 
-      {/* Client Project Files */}
-      {getAccessToken && scope.id && (
-        <ProjectFilesPanel scopeCode={scope.scope_code} getAccessToken={getAccessToken} />
+      {/* Project files shortcut — full uploader lives in Messages & Onboarding */}
+      {scope.id && onNavigateTab && (
+        <div className={styles.scopeFilesLinkRow}>
+          <button
+            type="button"
+            className={styles.careLogLinkBtn}
+            onClick={() => onNavigateTab('messages', scope.scope_code)}
+          >
+            <Paperclip size={13} aria-hidden="true" /> Open project files &amp; attachments
+          </button>
+        </div>
       )}
 
       {/* Cryptographic Hash & Retriever Tenant Info */}
@@ -575,149 +582,178 @@ export function ScopeCard({
         </div>
       )}
 
-      {/* Maintenance Care Retainer Widget */}
-      <div
-        className={`${styles.retainerContainer} ${
-          isMaintActive ? styles.retainerContainerActive : ''
-        }`}
-      >
-        <div className={styles.retainerHeader}>
-          <div className={styles.retainerTitleGroup}>
-            <ShieldCheck size={18} className={styles.retainerIcon} />
-            <h4 className={styles.retainerHeading}>Monthly Maintenance &amp; SLA Retainer</h4>
-          </div>
-          <div className={styles.retainerHeaderRight}>
-            {warranty.state === 'active' && warranty.daysRemaining !== null && (
-              <span className={styles.warrantyActivePill}>
-                Warranty · {warranty.daysRemaining}d left
-              </span>
-            )}
-            {warranty.state === 'expiring_soon' && warranty.daysRemaining !== null && (
-              <span className={styles.warrantyExpiringPill}>
-                <AlertTriangle size={12} aria-hidden="true" /> Warranty Expiring in {warranty.daysRemaining}d
-              </span>
-            )}
-            {warranty.state === 'expired' && (
-              <span className={styles.warrantyExpiredPill}>
-                <AlertTriangle size={12} aria-hidden="true" /> Warranty Expired
-              </span>
-            )}
-            {isMaintActive ? (
-              <span className={styles.retainerBadgeActive}>
-                <Zap size={12} className={styles.pulsingIcon} /> Retainer Active
-              </span>
-            ) : (
-              <span className={styles.retainerBadgeInactive}>
-                <Clock size={12} />{' '}
-                {scope.maintenance_status === 'cancelled'
-                  ? 'Retainer Cancelled'
-                  : !maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty')
-                  ? 'Warranty Only'
-                  : 'Inactive Retainer'}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className={styles.retainerMetaGrid}>
-          <div className={styles.retainerMetaItem}>
-            <span className={styles.retainerMetaLabel}>Tier &amp; Price</span>
-            <span className={styles.retainerMetaValue}>
-              {maintMeta.name} {maintMeta.hasPrice ? `(${maintMeta.price})` : ''}
+      {/* Maintenance Care Retainer Widget (compact row on unpaid drafts) */}
+      {!isDepositPaid && !isSignedUnpaid && !isMaintActive && warranty.state === 'not_started' ? (
+        <div className={`${styles.retainerContainer} ${styles.retainerCompact}`}>
+          <div className={styles.retainerCompactLeft}>
+            <ShieldCheck size={16} className={styles.retainerIcon} aria-hidden="true" />
+            <span className={styles.retainerCompactText}>
+              <strong>Care Retainer:</strong> {maintMeta.name}
+              {maintMeta.hasPrice ? ` (${maintMeta.price})` : ''}
+            </span>
+            <span className={styles.retainerBadgeInactive}>
+              {scope.maintenance_status === 'cancelled'
+                ? 'Retainer Cancelled'
+                : !maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty')
+                ? 'Warranty Only'
+                : 'Starts Post-Launch'}
             </span>
           </div>
-          <div className={styles.retainerMetaItem}>
-            <span className={styles.retainerMetaLabel}>Response Guarantee</span>
-            <span className={styles.retainerMetaValue}>{maintMeta.sla}</span>
-          </div>
-          <div className={styles.retainerMetaItem}>
-            <span className={styles.retainerMetaLabel}>Monthly Allocation</span>
-            <span className={styles.retainerMetaValue}>{maintMeta.allocation}</span>
-          </div>
-        </div>
-
-        <p className={styles.retainerHighlights}>{maintMeta.highlights}</p>
-
-        <div className={styles.retainerActionBar}>
-          {isMaintActive ? (
-            <span className={styles.retainerRenewalInfo}>
-              <Calendar size={13} aria-hidden="true" />
-              <span>
-                {scope.maintenance_current_period_end
-                  ? `Active cycle renews on ${new Date(scope.maintenance_current_period_end).toLocaleDateString()}`
-                  : 'Subscription active with automated monthly billing'}
-                {scope.maintenance_subscription_id ? ` • #${scope.maintenance_subscription_id}` : ''}
-              </span>
-            </span>
-          ) : (
-            <>
-              <span className={styles.retainerRenewalInfo}>
-                {warranty.state === 'expiring_soon'
-                  ? `Your complimentary warranty ends ${warranty.endsAtFormatted || 'soon'} — lock in automated SLA coverage (${maintMeta.price || 'monthly retainer'}) before expiry.`
-                  : warranty.state === 'expired'
-                  ? 'Complimentary warranty window has closed. Activate a monthly Care Retainer to restore SLA updates and monitoring.'
-                  : maintMeta.hasPrice
-                  ? `Automated recurring monthly retainer (${maintMeta.price})`
-                  : 'Upgrade to a dedicated monthly retainer for guaranteed SLA support.'}
-              </span>
-              {canPay && (
-                <button
-                  type="button"
-                  className={styles.retainerCtaBtn}
-                  onClick={() => onActivateMaintenance?.(scope)}
-                >
-                  <Zap size={14} />
-                  {maintMeta.hasPrice
-                    ? `Activate ${maintMeta.name}`
-                    : 'Subscribe to Care Retainer'}
-                </button>
-              )}
-            </>
+          {canPay && onActivateMaintenance && (
+            <button
+              type="button"
+              className={styles.careLogLinkBtn}
+              onClick={() => onActivateMaintenance(scope)}
+            >
+              <Zap size={13} aria-hidden="true" />
+              {maintMeta.hasPrice ? `Pre-activate ${maintMeta.name}` : 'Explore Care Retainers'}
+            </button>
           )}
         </div>
+      ) : (
+        <div
+          className={`${styles.retainerContainer} ${
+            isMaintActive ? styles.retainerContainerActive : ''
+          }`}
+        >
+          <div className={styles.retainerHeader}>
+            <div className={styles.retainerTitleGroup}>
+              <ShieldCheck size={18} className={styles.retainerIcon} />
+              <h4 className={styles.retainerHeading}>Monthly Maintenance &amp; SLA Retainer</h4>
+            </div>
+            <div className={styles.retainerHeaderRight}>
+              {warranty.state === 'active' && warranty.daysRemaining !== null && (
+                <span className={styles.warrantyActivePill}>
+                  Warranty · {warranty.daysRemaining}d left
+                </span>
+              )}
+              {warranty.state === 'expiring_soon' && warranty.daysRemaining !== null && (
+                <span className={styles.warrantyExpiringPill}>
+                  <AlertTriangle size={12} aria-hidden="true" /> Warranty Expiring in {warranty.daysRemaining}d
+                </span>
+              )}
+              {warranty.state === 'expired' && (
+                <span className={styles.warrantyExpiredPill}>
+                  <AlertTriangle size={12} aria-hidden="true" /> Warranty Expired
+                </span>
+              )}
+              {isMaintActive ? (
+                <span className={styles.retainerBadgeActive}>
+                  <Zap size={12} className={styles.pulsingIcon} /> Retainer Active
+                </span>
+              ) : (
+                <span className={styles.retainerBadgeInactive}>
+                  <Clock size={12} />{' '}
+                  {scope.maintenance_status === 'cancelled'
+                    ? 'Retainer Cancelled'
+                    : !maintMeta.hasPrice || scope.maintenance_plan?.includes('Warranty')
+                    ? 'Warranty Only'
+                    : 'Inactive Retainer'}
+                </span>
+              )}
+            </div>
+          </div>
 
-        {(scope.handover_pack?.care_log_summary || onNavigateTab) && (
-          <div className={styles.careLogSection}>
-            {scope.handover_pack?.care_log_summary && (
-              <div className={styles.careLogGrid}>
-                {scope.handover_pack.care_log_summary.last_backup_check && (
-                  <div className={styles.careLogItem}>
-                    <span className={styles.careLogLabel}>Last backup check</span>
-                    <span className={styles.careLogValue}>
-                      {scope.handover_pack.care_log_summary.last_backup_check}
-                    </span>
-                  </div>
+          <div className={styles.retainerMetaGrid}>
+            <div className={styles.retainerMetaItem}>
+              <span className={styles.retainerMetaLabel}>Tier &amp; Price</span>
+              <span className={styles.retainerMetaValue}>
+                {maintMeta.name} {maintMeta.hasPrice ? `(${maintMeta.price})` : ''}
+              </span>
+            </div>
+            <div className={styles.retainerMetaItem}>
+              <span className={styles.retainerMetaLabel}>Response Guarantee</span>
+              <span className={styles.retainerMetaValue}>{maintMeta.sla}</span>
+            </div>
+            <div className={styles.retainerMetaItem}>
+              <span className={styles.retainerMetaLabel}>Monthly Allocation</span>
+              <span className={styles.retainerMetaValue}>{maintMeta.allocation}</span>
+            </div>
+          </div>
+
+          <p className={styles.retainerHighlights}>{maintMeta.highlights}</p>
+
+          <div className={styles.retainerActionBar}>
+            {isMaintActive ? (
+              <span className={styles.retainerRenewalInfo}>
+                <Calendar size={13} aria-hidden="true" />
+                <span>
+                  {scope.maintenance_current_period_end
+                    ? `Active cycle renews on ${new Date(scope.maintenance_current_period_end).toLocaleDateString()}`
+                    : 'Subscription active with automated monthly billing'}
+                  {scope.maintenance_subscription_id ? ` • #${scope.maintenance_subscription_id}` : ''}
+                </span>
+              </span>
+            ) : (
+              <>
+                <span className={styles.retainerRenewalInfo}>
+                  {warranty.state === 'expiring_soon'
+                    ? `Your complimentary warranty ends ${warranty.endsAtFormatted || 'soon'} — lock in automated SLA coverage (${maintMeta.price || 'monthly retainer'}) before expiry.`
+                    : warranty.state === 'expired'
+                    ? 'Complimentary warranty window has closed. Activate a monthly Care Retainer to restore SLA updates and monitoring.'
+                    : maintMeta.hasPrice
+                    ? `Automated recurring monthly retainer (${maintMeta.price})`
+                    : 'Upgrade to a dedicated monthly retainer for guaranteed SLA support.'}
+                </span>
+                {canPay && (
+                  <button
+                    type="button"
+                    className={styles.retainerCtaBtn}
+                    onClick={() => onActivateMaintenance?.(scope)}
+                  >
+                    <Zap size={14} />
+                    {maintMeta.hasPrice
+                      ? `Activate ${maintMeta.name}`
+                      : 'Subscribe to Care Retainer'}
+                  </button>
                 )}
-                {scope.handover_pack.care_log_summary.last_dependency_audit && (
-                  <div className={styles.careLogItem}>
-                    <span className={styles.careLogLabel}>Last dependency audit</span>
-                    <span className={styles.careLogValue}>
-                      {scope.handover_pack.care_log_summary.last_dependency_audit}
-                    </span>
-                  </div>
-                )}
-                {scope.handover_pack.care_log_summary.uptime_note && (
-                  <div className={styles.careLogItem}>
-                    <span className={styles.careLogLabel}>Uptime note</span>
-                    <span className={styles.careLogValue}>
-                      {scope.handover_pack.care_log_summary.uptime_note}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-            {onNavigateTab && (
-              <button
-                type="button"
-                className={styles.careLogLinkBtn}
-                onClick={() => onNavigateTab('updates')}
-              >
-                <Activity size={13} aria-hidden="true" /> View build log &amp; weekly updates
-              </button>
+              </>
             )}
           </div>
-        )}
-      </div>
+
+          {(scope.handover_pack?.care_log_summary || onNavigateTab) && (
+            <div className={styles.careLogSection}>
+              {scope.handover_pack?.care_log_summary && (
+                <div className={styles.careLogGrid}>
+                  {scope.handover_pack.care_log_summary.last_backup_check && (
+                    <div className={styles.careLogItem}>
+                      <span className={styles.careLogLabel}>Last backup check</span>
+                      <span className={styles.careLogValue}>
+                        {scope.handover_pack.care_log_summary.last_backup_check}
+                      </span>
+                    </div>
+                  )}
+                  {scope.handover_pack.care_log_summary.last_dependency_audit && (
+                    <div className={styles.careLogItem}>
+                      <span className={styles.careLogLabel}>Last dependency audit</span>
+                      <span className={styles.careLogValue}>
+                        {scope.handover_pack.care_log_summary.last_dependency_audit}
+                      </span>
+                    </div>
+                  )}
+                  {scope.handover_pack.care_log_summary.uptime_note && (
+                    <div className={styles.careLogItem}>
+                      <span className={styles.careLogLabel}>Uptime note</span>
+                      <span className={styles.careLogValue}>
+                        {scope.handover_pack.care_log_summary.uptime_note}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+              {onNavigateTab && (
+                <button
+                  type="button"
+                  className={styles.careLogLinkBtn}
+                  onClick={() => onNavigateTab('updates', scope.scope_code)}
+                >
+                  <Activity size={13} aria-hidden="true" /> View build log &amp; weekly updates
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Scope Action Bar */}
       <div className={styles.scopeActionsBar}>

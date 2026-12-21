@@ -670,6 +670,84 @@
       "category": "integration"
     }
   ],
+  "thirdPartyRunningCosts": {
+    "engines": [
+      {
+        "ids": ["landing", "standalone_embed"],
+        "label": "Hosting & Domain",
+        "providers": "Managed web hosting + custom domain",
+        "minINR": 100,
+        "maxINR": 2000,
+        "minUSD": 1,
+        "maxUSD": 25
+      },
+      {
+        "ids": ["multipage"],
+        "label": "Hosting, DB & Domain",
+        "providers": "Managed hosting, database & domain",
+        "minINR": 100,
+        "maxINR": 4000,
+        "minUSD": 1,
+        "maxUSD": 45
+      },
+      {
+        "ids": ["*"],
+        "label": "Cloud Hosting & Database",
+        "providers": "Production cloud hosting & managed database",
+        "minINR": 2000,
+        "maxINR": 6000,
+        "minUSD": 25,
+        "maxUSD": 70
+      }
+    ],
+    "features": [
+      {
+        "ids": ["email"],
+        "label": "Transactional Email",
+        "providers": "Email delivery service (free tier up to ~3k/mo)",
+        "minINR": 0,
+        "maxINR": 1700,
+        "minUSD": 0,
+        "maxUSD": 20
+      },
+      {
+        "ids": ["ai_rag", "ai_agents"],
+        "label": "AI Model & Search Usage",
+        "providers": "AI model APIs (usage-based)",
+        "minINR": 1500,
+        "maxINR": 15000,
+        "minUSD": 18,
+        "maxUSD": 180
+      },
+      {
+        "ids": ["ai_voice_agent"],
+        "label": "Voice AI & Telephony",
+        "providers": "Real-time voice, speech & phone providers",
+        "minINR": 3500,
+        "maxINR": 25000,
+        "minUSD": 40,
+        "maxUSD": 300
+      },
+      {
+        "ids": ["ai_vision_ocr"],
+        "label": "Document OCR / Vision",
+        "providers": "Vision AI APIs (per-document usage)",
+        "minINR": 800,
+        "maxINR": 10000,
+        "minUSD": 10,
+        "maxUSD": 120
+      },
+      {
+        "ids": ["video", "lms"],
+        "label": "Video Hosting & Bandwidth",
+        "providers": "Video streaming CDN (usage-based)",
+        "minINR": 800,
+        "maxINR": 8500,
+        "minUSD": 10,
+        "maxUSD": 100
+      }
+    ]
+  },
   "termsAndConditions": [
     "1. Payment Milestone Structure: 50% Upfront Deposit required to initiate sprint architecture & development. 50% Final Balance due upon completion and prior to production domain cutover and IP handoff.",
     "2. Scope Creep & Change Orders: Any feature, page, or integration requested after signing not listed in the agreed scope will be classified as a formal Change Order and quoted separately.",

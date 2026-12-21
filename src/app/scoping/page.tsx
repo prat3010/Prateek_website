@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cookies, headers } from 'next/headers';
 import ScopingHeader from './ScopingHeader';
 import IntakeForm from '@/components/Intake/IntakeForm';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
@@ -55,8 +56,14 @@ interface ScopingPageProps {
 }
 
 export default async function ScopingPage({ searchParams }: ScopingPageProps) {
-  const params = searchParams ? await searchParams : null;
-  const [profile, catalog] = await Promise.all([getProfile(), getActivePricingCatalog()]);
+  const [params, cookieStore, headerStore, profile, catalog] = await Promise.all([
+    searchParams ? searchParams : Promise.resolve(null),
+    cookies(),
+    headers(),
+    getProfile(),
+    getActivePricingCatalog(),
+  ]);
+  const defaultRegion = cookieStore.get('region')?.value ?? headerStore.get('x-region') ?? null;
   const offerEngines = (catalog.engines || []).filter(
     (e) => !e.hideFromFullProject || e.id === 'ai_strategy_audit'
   );
@@ -179,7 +186,12 @@ export default async function ScopingPage({ searchParams }: ScopingPageProps) {
       <div className={styles.container}>
         <ScopingHeader defaultAudience="business" />
         <SectionErrorBoundary sectionName="Scoping Lab Wizard">
-          <IntakeForm resumeData={profile} initialPreset={preset} defaultAudience="business" />
+          <IntakeForm
+            resumeData={profile}
+            initialPreset={preset}
+            defaultAudience="business"
+            defaultRegion={defaultRegion}
+          />
         </SectionErrorBoundary>
       </div>
     </div>

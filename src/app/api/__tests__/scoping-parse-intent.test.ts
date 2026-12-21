@@ -31,7 +31,8 @@ describe('POST /api/scoping/parse-intent', () => {
     expect(data.featureIds).toContain('ai_rag');
     expect(data.featureIds).toContain('auth');
     expect(data.featureIds).not.toContain('search');
-    expect(data.confidenceScore).toBeGreaterThan(0.9);
+    expect(data.confidenceScore).toBeGreaterThan(0.75);
+    expect(data.confidenceScore).toBeLessThan(0.95);
     expect(data.telemetry).toBeDefined();
     expect(data.telemetry.tenantId).toBeDefined();
     expect(data.telemetry.latencyMs).toBeGreaterThan(0);
@@ -179,8 +180,47 @@ describe('POST /api/scoping/parse-intent', () => {
       expect(data.featureIds).toContain('ai_vision_ocr');
     } finally {
       global.fetch = originalFetch;
-      process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
-      process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+    }
+  });
+
+  it('uses word boundaries so "invoice OCR parser", "photo storage app", and "of course" are not misclassified', async () => {
+    const prevTenant = process.env.RETRIEVER_SCOPING_TENANT_ID;
+    const prevKey = process.env.RETRIEVER_SCOPING_API_KEY;
+    delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+    delete process.env.RETRIEVER_SCOPING_API_KEY;
+
+    try {
+      const reqInvoice = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.2.1' },
+        body: JSON.stringify({ prompt: 'Need an invoice OCR parser for accounting PDFs' }),
+      });
+      const invoiceData = await (await POST(reqInvoice)).json();
+      expect(invoiceData.archetypeId).toBe('vision_ocr_saas');
+      expect(invoiceData.featureIds).toContain('ai_vision_ocr');
+      expect(invoiceData.featureIds).not.toContain('ai_voice_agent');
+
+      const reqStorage = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.2.2' },
+        body: JSON.stringify({ prompt: 'Simple photo storage app for family albums' }),
+      });
+      const storageData = await (await POST(reqStorage)).json();
+      expect(storageData.archetypeId).not.toBe('ai_rag_app');
+      expect(storageData.featureIds).not.toContain('ai_rag');
+
+      const reqCourse = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.2.3' },
+        body: JSON.stringify({ prompt: 'Of course we just need a simple company profile site' }),
+      });
+      const courseData = await (await POST(reqCourse)).json();
+      expect(courseData.archetypeId).toBe('business_multipage');
+    } finally {
+      if (prevTenant !== undefined) process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey !== undefined) process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
 
@@ -206,6 +246,34 @@ describe('POST /api/scoping/parse-intent', () => {
       expect(data.archetypeId).toBe('voice_ai_agent_app');
     } finally {
       global.fetch = originalFetch;
+    }
+  });
+
+  it('does not misclassify real estate agent or multi-space "of  course" as AI agents or LMS', async () => {
+    const prevTenant = process.env.RETRIEVER_SCOPING_TENANT_ID;
+    const prevKey = process.env.RETRIEVER_SCOPING_API_KEY;
+    delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+    delete process.env.RETRIEVER_SCOPING_API_KEY;
+
+    try {
+      const agentReq = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.91' },
+        body: JSON.stringify({ prompt: 'Modern website for a real estate agent' }),
+      });
+      const agentData = await (await POST(agentReq)).json();
+      expect(agentData.archetypeId).toBe('business_multipage');
+
+      const courseReq = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.0.92' },
+        body: JSON.stringify({ prompt: 'Of  course we want a clean company website' }),
+      });
+      const courseData = await (await POST(courseReq)).json();
+      expect(courseData.archetypeId).toBe('business_multipage');
+    } finally {
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
 });

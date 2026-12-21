@@ -91,7 +91,7 @@ NODES = {
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [09_Section_Specifications/13_Client_Workspace_Dashboard](../09_Section_Specifications/13_Client_Workspace_Dashboard.md)
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
@@ -116,8 +116,8 @@ NODES = {
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 - [API: outreach/dispatch](API_outreach_dispatch.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)
@@ -235,7 +235,7 @@ NODES = {
 ## 🔗 Related Architecture & Cross-References
 - [09_Section_Specifications/11_Blog](../09_Section_Specifications/11_Blog.md)
 - [BLOG_DEEP_LINKING_MAP](../playbooks/BLOG_DEEP_LINKING_MAP.md)
-- [AUTOMATED_AI_BLOGGING_ROADMAP](../AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [AUTOMATED_AI_BLOGGING_ROADMAP](../archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 - [UI: BlogEngine](UI_BlogEngine.md)
 - [Lib: markdown.ts](Lib_markdown.md)
 - [Schema: blog_posts](Schema_blog_posts.md)
@@ -346,7 +346,7 @@ NODES = {
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [Route: /dashboard](Route_dashboard.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Lib: sessionVerify.ts](Lib_sessionVerify.md)
@@ -476,7 +476,7 @@ NODES = {
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [UI: ProjectOwnershipPanel](UI_ProjectOwnershipPanel.md)
 - [UI: ArchitectureCartDrawer](UI_ArchitectureCartDrawer.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 """,
 
     "API_client_get_scopes.md": """# API: `GET /api/client/get-scopes`
@@ -594,7 +594,7 @@ status: production
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 """,
@@ -613,7 +613,7 @@ status: production
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)
 - [Route: /admin](Route_admin.md)
 """,
@@ -631,7 +631,7 @@ status: production
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)
 """,
@@ -717,7 +717,7 @@ status: production
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AUTOMATED_AI_BLOGGING_ROADMAP](../AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [AUTOMATED_AI_BLOGGING_ROADMAP](../archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 - [Schema: blog_posts](Schema_blog_posts.md)
 - [Route: /blog](Route_blog.md)
 """,
@@ -1248,13 +1248,13 @@ status: production
 > **Client Command Center (`prateeq.in/dashboard`) with Quick Service Parity, Inline Change Order Settlement & Multi-Scope Copilot.**
 
 - **Capabilities:** Supports Quick Service scope editing & Phase 2 Change Order deltas (`ScopeEditorModal`), inline `Pay Change Order` buttons (`ScopeCard`), settlement polling refresh (`waitForInvoicePayment`), multi-scope `ClientProjectCopilot` selection, external blocker pause banners (`blocker_status` on `ScopeCard`), unsigned quote expiry gating (`isQuoteExpired` badge + `/scoping` refresh link), post-launch `"Refer a Founder / Partner Commission"` card (`delivery_stage === 'live' && is_fully_paid`), Staging QA revision queue (`StagingPreviewModal`), and immediate async Resend alerts across files, build logs, milestone approvals, QA updates, invoices, and daily lifecycle checks.
-- **Onboarding contract:** For productized scopes, `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present), `legal_kyc_details` (for payment scopes), and `taste_references` (optional visual-reference input pre-filled from and mirrored to `inspiration_links`), renders every note as a plain text input, and shows the collaborator-first security rule. For FDE diagnostic scopes (`isFdeDiagnosticScope`), `generateOnboardingChecklist()` suppresses website/brand/kickoff items and emits a locked 100%-upfront `diagnostic_fee` (synced with payment flags), optional `gst_credentials`, and `discovery_access_<slug>` items. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
+- **Onboarding contract:** For productized scopes, `OnboardingChecklistWidget` always collects `dns_access` and `hosting_credentials`, emits `content_copy_source` (with a Week 1 Project Files option when no CMS is present), `legal_kyc_details` (for payment scopes), and `taste_references` (optional visual-reference input pre-filled from and mirrored to `inspiration_links`), renders every note as a plain text input, and shows the collaborator-first security rule. For FDE diagnostic scopes (`isFdeDiagnosticScope`), `generateOnboardingChecklist()` suppresses website/brand/kickoff items and emits a locked 100%-upfront `diagnostic_fee` (synced with payment flags), optional `gst_credentials`, and `discovery_access_<slug>` items for `requested`/`blocked` systems. Raw API keys, passwords, and connection strings are never requested or masked as if they were encrypted.
 - **FDE Diagnostic Lifecycle:** When `discovery.mode === 'fde'`, `ScopeCard` renders `DiscoveryBriefPanel` (5-step `diagnosis → integration → pilot → rollout → handover` stepper, single primary timeline replacing the 4-stage `delivery_stage` bar, co-sign CTA, append-only unknowns/assumptions/out-of-scope, `.md` export).
 
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
 - [Schema: invoices](Schema_invoices.md)
 - [Schema: qa_revisions](Schema_qa_revisions.md)
@@ -1286,7 +1286,7 @@ status: production
 - [UI: ClientWorkspaceDashboard](UI_ClientWorkspaceDashboard.md)
 - [API: client/save-scope](API_client_save_scope.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 """,
 
     "UI_AdminPortal.md": """# UI: `AdminPortal.tsx` (Autonomous Outreach Cockpit)
@@ -1301,7 +1301,7 @@ status: production
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [Route: /admin](Route_admin.md)
 - [API: outreach/dispatch](API_outreach_dispatch.md)
 - [Schema: outreach_leads](Schema_outreach_leads.md)
@@ -1524,7 +1524,7 @@ CREATE INDEX IF NOT EXISTS idx_qa_revisions_scope_created
 ## 🔗 Related Architecture & Cross-References
 - [API: client/qa-revisions](API_client_qa_revisions.md)
 - [Schema: client_scopes](Schema_client_scopes.md)
-- [CLIENT_DASHBOARD_ROADMAP](../CLIENT_DASHBOARD_ROADMAP.md)
+- [CLIENT_DASHBOARD_ROADMAP](../archive/CLIENT_DASHBOARD_ROADMAP.md)
 """,
 
     "Schema_client_change_orders.md": """# Schema: `client_change_orders`
@@ -1708,7 +1708,7 @@ CREATE TABLE IF NOT EXISTS promo_redemptions (
 ## 🔗 Related Architecture & Cross-References
 - [Route: /blog](Route_blog.md)
 - [API: blog/publish](API_blog_publish.md)
-- [AUTOMATED_AI_BLOGGING_ROADMAP](../AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [AUTOMATED_AI_BLOGGING_ROADMAP](../archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 """,
 
     "Schema_outreach_leads.md": """# Schema: `outreach_leads` (Autonomous CRM)
@@ -1722,7 +1722,7 @@ CREATE TABLE IF NOT EXISTS promo_redemptions (
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [AI_OUTREACH_AGENT_ROADMAP](../AI_OUTREACH_AGENT_ROADMAP.md)
+- [AI_OUTREACH_AGENT_ROADMAP](../archive/AI_OUTREACH_AGENT_ROADMAP.md)
 - [UI: AdminPortal](UI_AdminPortal.md)
 - [API: outreach/dispatch](API_outreach_dispatch.md)
 """,

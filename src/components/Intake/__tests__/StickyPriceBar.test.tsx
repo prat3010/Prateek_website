@@ -36,7 +36,7 @@ describe('StickyPriceBar Component', () => {
       />
     );
 
-    expect(screen.getByText(/Live Pure Additive Arithmetic Formula/i)).toBeDefined();
+    expect(screen.getByText(/Live Estimate Breakdown/i)).toBeDefined();
     expect(screen.getByText(/Instant estimate:/i)).toBeDefined();
     expect(screen.getByText(/₹75,000/i)).toBeDefined();
     expect(screen.getByText(/excluding applicable taxes/i)).toBeDefined();

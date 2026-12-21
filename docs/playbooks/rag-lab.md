@@ -606,4 +606,4 @@ The public product showcase at `/rag` is engineered with **Design System 2.0** a
 - [RAG SaaS Studio Workspace PRD](../24_RAG_App_Studio_PRD.md)
 - [Scoping Dogfooding Tenant](../25_SOTA_Scoping_Engine_PRD.md)
 - [Telemetry & Semantic Cache Tracking](../13_Telemetry_and_Analytics.md)
-- [Unified Master Roadmap](../UNIFIED_MASTER_ROADMAP.md)
+- [Unified Master Roadmap](../archive/UNIFIED_MASTER_ROADMAP.md)

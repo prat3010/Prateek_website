@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   X,
   ShoppingCart,
@@ -25,7 +25,6 @@ import {
   type QuoteResult,
   type PromoDiscountInfo,
   estimateScopeTimeline,
-  type TimelineEstimateResult,
 } from '@/lib/pricing';
 import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
 import styles from './ArchitectureCartDrawer.module.css';
@@ -90,43 +89,7 @@ export function ArchitectureCartDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- guarded by primitive featureIdsKey to prevent redundant recomputations on currency toggle
   }, [quote.engine?.id, featureIdsKey, quote.brandAsset?.id, quote.maintenancePlan?.id, allFeatures]);
 
-  const [mlTimeline, setMlTimeline] = useState<TimelineEstimateResult | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-    fetch('/api/scoping/estimate-timeline', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        engineId: quote.engine?.id || 'saas',
-        featureIds: quote.features.map((f) => f.id),
-        brandAssetId: quote.brandAsset?.id,
-        maintenancePlanId: quote.maintenancePlan?.id,
-      }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (isMounted) {
-          if (data && !data.isFallback) {
-            setMlTimeline(data);
-          } else {
-            setMlTimeline(null);
-          }
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setMlTimeline(null);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- guarded by primitive featureIdsKey to prevent redundant network fetches on currency toggle
-  }, [quote.engine?.id, featureIdsKey, quote.brandAsset?.id, quote.maintenancePlan?.id]);
-
-  const activeTimeline = mlTimeline || localTimeline;
+  const activeTimeline = localTimeline;
   const lenis = useLenis();
 
   // Prevent background scrolling while cart drawer is open and isolate scroll from Lenis

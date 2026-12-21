@@ -58,6 +58,18 @@ This document serves as the registry of critical architectural design decisions 
 * [ADR 48: Low-Latency AI Twin Streaming and Scheduled Retriever Warm-Up](#adr-48-low-latency-ai-twin-streaming-and-scheduled-retriever-warm-up)
 * [ADR 49: True Scoping Streaming, Bounded Copilot Budget, and Generation Warm-Up](#adr-49-true-scoping-streaming-bounded-copilot-budget-and-generation-warm-up)
 * [ADR 50: Reliable Warm-Up Scheduling and Server-Side Guest RAG](#adr-50-reliable-warm-up-scheduling-and-server-side-guest-rag)
+* [ADR 51: Account Observability, RLS Isolation, and End-to-End Lifecycle Integrity](#adr-51-account-observability-rls-isolation-and-end-to-end-lifecycle-integrity)
+* [ADR 52: Async-First Client Communication and Webhook-Confirmed Payments](#adr-52-async-first-client-communication-and-webhook-confirmed-payments)
+* [ADR 53: Private Project File Uploads via Signed Storage URLs](#adr-53-private-project-file-uploads-via-signed-storage-urls)
+* [ADR 54: Admin-Managed Promo Codes and Read-Only Account Visibility](#adr-54-admin-managed-promo-codes-and-read-only-account-visibility)
+* [ADR 55: Releasable Webhook Idempotency Claims](#adr-55-releasable-webhook-idempotency-claims)
+* [ADR 56: Async Update Layer — Build Log, Milestone Sign-Off, and Notification Preferences](#adr-56-async-update-layer--build-log-milestone-sign-off-and-notification-preferences)
+* [ADR 57: Hardened Promo Engine, `fixed_price` Override, Zero-Cost Settlement & Atomic Redemption Ledger](#adr-57-hardened-promo-engine-fixed_price-override-zero-cost-settlement--atomic-redemption-ledger)
+* [ADR 58: Quick Service Change Order Parity, Multi-Scope Copilot, Async Email Automation & Copy Consistency](#adr-58-quick-service-change-order-parity-multi-scope-copilot-async-email-automation--copy-consistency)
+* [ADR 59: Truthful RAG Tenant Provisioning, Read-Only GET & AES-256-GCM Key Storage](#adr-59-truthful-rag-tenant-provisioning-read-only-get--aes-256-gcm-key-storage)
+* [ADR 60: Async Delivery, Client Ownership & Zero-Secret Handover](#adr-60-async-delivery-client-ownership--zero-secret-handover)
+* [ADR 61: Pricing Snapshot Immutability & Drift Telemetry](#adr-61-pricing-snapshot-immutability--drift-telemetry)
+* [ADR 62: Tiered Dual-Mode Operation (`Lite` / `Standard` / `Full`) & Truthful Billing Boundary](#adr-62-tiered-dual-mode-operation-lite--standard--full--truthful-billing-boundary)
 * [ADR 63: Problem-First Diagnostic Track (`mode: 'fde'`), Co-Signed Findings & Linked Pilot Scopes](#adr-63-problem-first-diagnostic-track-mode-fde-co-signed-findings--linked-pilot-scopes)
 
 ---
@@ -1016,6 +1028,51 @@ This document serves as the registry of critical architectural design decisions 
 
 ---
 
+# **ADR 60: Async Delivery, Client Ownership & Zero-Secret Handover**
+
+* **Status**: Approved & Implemented (`2026-12-11` – `2026-12-14`, `eca310f` / `70e34f5`)
+* **Context**: Clients needed verifiable Day-1 ownership (domain, repo, database, services, env var inventory, handover runbook) without collecting raw third-party API keys or forcing calls, alongside admin-assisted scope allotment, staging QA rounds, quote expiry enforcement, and a canonical public workspace demo.
+* **Decision**:
+  1. **Zero-secret / collaborator-first onboarding**: `onboardingChecklist.ts` and `ProjectOwnershipPanel.tsx` never collect raw secrets; `handover_pack.env_var_names` stores variable names and rotation notes only, and legacy `project_deliverables.environment_variables` values were scrubbed (`20261213005759`), stripped from `GET /api/client/get-scopes`, and dropped from synchronizer writes.
+  2. **Typed ownership & QA ledger**: `client_scopes` stores `architecture_decisions`, `service_registry`, `handover_pack`, `valid_until`, and `blocker_status`; `qa_revisions` stores client-owned staging QA rounds (`open` / `in_progress` / `fixed` / `verified`) with server-computed `round_number` and `client_note`.
+  3. **Scanner-safe allotment & auth**: `POST /api/admin/allot-scope` rejects signed/paid scopes (`409`), normalizes/rebinds `clients` + `client_scopes.client_id`, and dispatches `/auth/confirm?token_hash=...` where `verifyOtp` runs exclusively on `POST /auth/confirm/verify` (never on GET), sharing `sanitizeAuthNextPath` (`//` and `/\` rejected) alongside Email+Password login (`signInWithPassword`/`updatePassword`).
+  4. **Quote expiry & identity safety**: `isQuoteExpired` enforces `valid_until` only on unsigned, un-deposited scopes (`410 QUOTE_EXPIRED` at checkout; signed-but-unpaid bypasses expiry). Identity emails are lowercased/trimmed, `client_scopes.client_id` uses `ON DELETE SET NULL`, and `clients` rows are never deleted to revoke RAG access.
+  5. **Canonical demo**: `/demo/dashboard` is the single public workspace demo (`/dashboard?demo=true` redirects to `/demo/dashboard`).
+* **Consequences**:
+  * **Pros**: Clients hold a clean-exit handover runbook from Day 1, mail scanners cannot burn one-time invite tokens, and unsigned quotes cannot lock outdated pricing indefinitely.
+  * **Cons**: Requires maintaining the `qa_revisions` RLS policies and `handover_pack` editor parity in `/admin`.
+
+---
+
+# **ADR 61: Pricing Snapshot Immutability & Drift Telemetry**
+
+* **Status**: Approved & Implemented (`2026-12-02` – `2026-12-04`)
+* **Context**: Checkout previously recalculated scope prices from the live JSON catalog even after a client signed the SOW, risking customer-facing mismatches if catalog prices changed between signing and deposit payment, while `resume.json` and runtime Supabase `profile.data` could drift from `intakeQuestionnaireDefaults.json`.
+* **Decision**:
+  1. **Single editable catalog**: `src/data/intakeQuestionnaireDefaults.json` is the sole authoritative pricing catalog, synced to `pricing_catalog_versions` and `resume.json` (`intake.*`) by `seed_supabase.py` and the synchronizer (`scripts/sync_tabs/questionnaire.py`).
+  2. **Snapshot authority on signed scopes**: `save-scope` persists `catalog_version` and `pricing_snapshot`; once `signed_at` or `sow_hash` is set, `create-razorpay-order` charges the signed snapshot total and logs any mismatch with the live catalog to `pricing_drift_events` without altering the signed deal.
+  3. **CI contract & literal gate**: `scripts/audit_contracts.py` validates catalog schema/parity (`intakeQuestionnaireDefaults.json`, `retrieverPricing.json`, `resume.json`, `commissionConfig.json`, `middlemanAgreementDefaults.json`) and blocks unallowlisted hardcoded currency literals (`₹`/`$`) in runtime `src/` files inside CI.
+* **Consequences**:
+  * **Pros**: Signed deals are financially immutable, catalog drift is observable, and CI catches hardcoded price drift before merge.
+  * **Cons**: Adding intentional benchmark/display currency strings in `src/` requires updating `LITERAL_LINE_ALLOWLIST` in `scripts/audit_contracts.py`.
+
+---
+
+# **ADR 62: Tiered Dual-Mode Operation (`Lite` / `Standard` / `Full`) & Truthful Billing Boundary**
+
+* **Status**: Approved & Implemented (`2026-12-09` – `2026-12-11`)
+* **Context**: Deploying `retriever` on a 1 GB Oracle Cloud VM (`rag.prateeq.in`) without Redis, Celery, or RabbitMQ exposed ingestion stalls (`PENDING` uploads), worker RabbitMQ hard dependencies, tenant-only cache leaks, cross-tenant edge SQLite reads, and redundant stub payment routes.
+* **Decision**:
+  1. **Explicit operating modes**: `DEPLOYMENT_MODE=lite|standard|full|auto` + cgroup-aware `InfraCapabilities` (surfaced via `GET /health/capabilities` and `/health/readiness`) govern inline bounded execution vs Celery/Redis workers through one canonical `ingest_file_sync` pipeline and Postgres advisory-locked maintenance, defaulting embeddings to local Ollama (`nomic-embed-text`) everywhere.
+  2. **Isolation & edge deltas**: Authorization comes strictly from the authenticated principal (never `X-User-Role`); semantic cache keys include the full user/role/group/filter fingerprint and purge on mutation; edge SQLite engines are tenant-scoped and sync via monotonic `sync_seq` + tombstones.
+  3. **Website billing SSoT**: `Prateek_website` owns all Razorpay checkout, invoicing, and subscription settlement; Retriever's legacy `/v1/payments/*` routes are deprecated (`410`).
+  4. **Docs-truth CI gate**: `retriever/scripts/check_docs_truth.py` enforces operating-mode documentation and rejects regressions to legacy mandatory RabbitMQ topology claims.
+* **Consequences**:
+  * **Pros**: Identical codebase runs cleanly on a 1 GB `systemd` VPS in Lite mode and scales out in Standard/Full modes with zero silent `PENDING` uploads or billing split-brain.
+  * **Cons**: Lite mode bounds inline ingestion concurrency (`INGEST_INLINE_CONCURRENCY=1`), returning `503` under saturation instead of unbounded queueing.
+
+---
+
 # **ADR 63: Problem-First Diagnostic Track (`mode: 'fde'`), Co-Signed Findings & Linked Pilot Scopes**
 
 * **Status**: Approved & Implemented (`2026-12-21`, migration `20261220193211_fde_discovery_brief`)
@@ -1044,6 +1101,6 @@ This document serves as the registry of critical architectural design decisions 
 - [Adaptive Portfolio Experience](04_Adaptive_Portfolio_Experience.md)
 - [Interaction Design](05_User_Experience_and_Interaction_Design.md)
 - [Identity System](06_Adaptive_Identity_System.md)
-- [Unified Master Roadmap](UNIFIED_MASTER_ROADMAP.md)
+- [Unified Master Roadmap](archive/UNIFIED_MASTER_ROADMAP.md)
 - [ADR 10: Skyline Parallax Decoupling](architecture_nodes/UI_NoirSkyline.md)
 - [ADR 11 & 12: PDF Token Architecture](architecture_nodes/UI_CommercialPDFSuite.md)

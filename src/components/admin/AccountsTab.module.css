@@ -4,52 +4,12 @@
   gap: 18px;
 }
 
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
-  font-size: 20px;
-  color: var(--color-text);
-}
-
 .subtitle {
   margin: 0;
   max-width: 74ch;
   font-size: 13px;
   line-height: 1.55;
   color: var(--color-text-muted);
-}
-
-.refreshBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--surface-glass-border);
-  color: var(--color-text);
-  border-radius: 8px;
-  padding: 9px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.refreshBtn:hover:not(:disabled) {
-  background: var(--surface-card);
-}
-
-.refreshBtn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .stats {
@@ -92,68 +52,6 @@
   border: 1px solid var(--badge-danger-border);
   color: var(--badge-danger-text);
   font-size: 13px;
-}
-
-.searchRow {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.searchField {
-  flex: 1;
-  min-width: 220px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--surface-glass-border);
-  border-radius: 8px;
-  padding: 0 12px;
-  color: var(--color-text-muted);
-}
-
-.filterChips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.filterChip {
-  background: var(--surface-card);
-  border: 1px solid var(--surface-glass-border);
-  color: var(--color-text-muted);
-  border-radius: 999px;
-  padding: 7px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.filterChipActive {
-  background: var(--badge-active-bg);
-  border-color: var(--badge-active-border);
-  color: var(--badge-active-text);
-}
-
-.searchField:focus-within {
-  outline: 2px solid var(--color-primary, #38bdf8);
-  outline-offset: 1px;
-}
-
-.searchInput {
-  width: 100%;
-  background: transparent;
-  border: none;
-  color: var(--color-text);
-  padding: 11px 0;
-  font-size: 13px;
-  font-family: inherit;
-}
-
-.searchInput:focus {
-  outline: none;
 }
 
 .list {

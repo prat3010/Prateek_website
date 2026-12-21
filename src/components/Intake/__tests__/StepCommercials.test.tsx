@@ -84,13 +84,14 @@ describe('StepCommercials Component', () => {
     );
 
     expect(screen.getByText(/VOLUME BUNDLE SAVINGS \(-10%\)/i)).toBeDefined();
-    expect(screen.getByText(/₹6,000/i)).toBeDefined();
+    const savingsRow = screen.getByText(/VOLUME BUNDLE SAVINGS \(-10%\)/i).parentElement;
+    expect(savingsRow?.textContent).toContain('₹6,000');
     expect(screen.getByText(/Estimated build investment/i)).toBeDefined();
     expect(screen.getByText(/Fixed price after review/i)).toBeDefined();
     expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('always renders excluding applicable taxes in USD mode and retains 18% GST detail for corporate_gst', () => {
+  it('renders zero-rated export note in USD mode and 18% GST note in INR mode for corporate_gst', () => {
     const totalCost = {
       totalINR: 165000,
       totalUSD: 2100,
@@ -159,6 +160,37 @@ describe('StepCommercials Component', () => {
     );
 
     expect(screen.getAllByText(/excluding applicable taxes/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/zero-rated exports of services/i)).toBeDefined();
+    expect(screen.queryByText(/Applicable 18% GST/i)).toBeNull();
+
+    render(
+      <StepCommercials
+        selectedEngine={mockEngine}
+        totalCost={totalCost}
+        maintenancePlans={mockMaintenance}
+        formData={{
+          selectedFeatures: ['auth'],
+          selectedMaintenanceId: 'essential',
+          timeline: 'Standard (3–4 weeks)',
+          additionalNotes: '',
+          hostingOwnership: 'client_owned',
+          taxInvoicingPreference: 'corporate_gst',
+          agreedToTerms: false,
+        }}
+        autoMaintenancePlanId="essential"
+        activePopoverId={null}
+        setActivePopoverId={vi.fn()}
+        popoverAnchor={null}
+        setPopoverAnchor={vi.fn()}
+        currency="INR"
+        priceInCurrency={(inr, usd) => `₹${inr.toLocaleString()} / $${usd}`}
+        timelineOptions={['Standard (3–4 weeks)']}
+        termsList={mockTerms}
+        togglePopover={vi.fn()}
+        onChangeField={vi.fn()}
+      />
+    );
+
     expect(screen.getByText(/Applicable 18% GST/i)).toBeDefined();
   });
 

@@ -4,7 +4,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import type { ClientScope, ScopeChangeOrderEntity } from '@/lib/clientOrder';
 import { dbToClientScope } from '@/lib/clientOrder';
-import { recalculateCanonicalScopeQuote, type PricingCatalog, type PromoDiscountInfo } from '@/lib/pricing';
+import {
+  normalizePaymentStructure,
+  recalculateCanonicalScopeQuote,
+  type PricingCatalog,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 
 interface UseDashboardScopesProps {
@@ -47,7 +52,10 @@ const parsePendingScopeFromStorageOrUrl = (catalog?: PricingCatalog): ClientScop
       const code = parsed.scopeCode || parsed.scope_code || `SCOPE-${Math.floor(10000 + Math.random() * 90000)}`;
       const company = (parsed.companyName || parsed.company_name)?.trim() || 'My Custom Project';
       const phone = parsed.contactPhone || parsed.client_phone || '';
-      const engine = parsed.baseEngineTitle || parsed.base_engine || defaultEngineTitle;
+      const matchedEngineById = parsed.baseEngineId
+        ? catalog?.engines?.find((e) => e.id === parsed.baseEngineId)?.title
+        : undefined;
+      const engine = parsed.baseEngineTitle || parsed.base_engine || matchedEngineById || defaultEngineTitle;
       const features = Array.isArray(parsed.selectedFeatures)
         ? parsed.selectedFeatures
         : Array.isArray(parsed.features)
@@ -105,7 +113,7 @@ const parsePendingScopeFromStorageOrUrl = (catalog?: PricingCatalog): ClientScop
         currency: curr,
         timeline,
         business_kpi: businessKpi,
-        payment_structure: (parsed.paymentStructure || parsed.payment_structure) === '40/30/30' ? '40/30/30' : '50/50',
+        payment_structure: normalizePaymentStructure(parsed.paymentStructure || parsed.payment_structure),
         status: 'Draft Proposal',
         delivery_stage: 'architecture',
         deposit_paid: false,

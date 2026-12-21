@@ -380,7 +380,9 @@ export function ProposalExecutiveBriefPDF({
         <View style={styles.totalBar}>
           <Text style={styles.totalLabel}>
             Total Fixed Scope Investment (
-            {normalizePaymentStructure(data?.paymentStructure) === '40/30/30'
+            {normalizePaymentStructure(data?.paymentStructure) === '100%'
+              ? '100% Upfront Diagnosis Fee'
+              : normalizePaymentStructure(data?.paymentStructure) === '40/30/30'
               ? '40/30/30 Milestone Split'
               : '50% Milestone Split'}
             ):

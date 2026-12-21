@@ -1,20 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { m } from 'framer-motion';
 import { useLenis } from 'lenis/react';
+import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { SectionErrorBoundary } from '@/components/ui/ErrorBoundary';
 import {
-  ShieldCheck,
   ShieldAlert,
   Users,
   Send,
   Sparkles,
   RefreshCw,
-  ArrowLeft,
-  CheckCircle2,
   X,
   Lock,
   Zap,
@@ -25,9 +22,6 @@ import {
   Check,
   TicketPercent,
   UserRound,
-  LogOut,
-  Search,
-  ExternalLink,
   CreditCard,
 } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
@@ -38,6 +32,7 @@ import { AccountsTab } from '@/components/admin/AccountsTab';
 import { IntakeLeadsTab } from '@/components/admin/IntakeLeadsTab';
 import { MessagesInboxTab } from '@/components/admin/MessagesInboxTab';
 import { PromoCodesTab } from '@/components/admin/PromoCodesTab';
+import { SubscribersTab } from '@/components/admin/SubscribersTab';
 import { stripEmojis } from '@/lib/text';
 import type { DiscoveryBrief, HandoverPack, QaRevisionEntity } from '@/lib/clientOrder';
 import {
@@ -266,15 +261,58 @@ export default function AdminControlCenter() {
     return new URLSearchParams(window.location.search).get('scope')?.trim() || null;
   });
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [subscriberSearch, setSubscriberSearch] = useState('');
-  const [subscriberFilter, setSubscriberFilter] = useState<'all' | 'paid' | 'trial' | 'expired'>('all');
-  
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const unreadUpdatedByInboxRef = useRef(false);
+
+  const handleUnreadCountChange = useCallback((count: number) => {
+    unreadUpdatedByInboxRef.current = true;
+    setUnreadMessagesCount(count);
+  }, []);
+
+  const updateAdminUrlParams = useCallback((patch: Record<string, string | null>) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null || value === '') {
+          url.searchParams.delete(key);
+        } else {
+          url.searchParams.set(key, value);
+        }
+      }
+      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+    } catch {}
+  }, []);
+
+  const handleSelectAdminTab = useCallback(
+    (tab: 'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads', scope?: string | null) => {
+      setActiveTab(tab);
+      if (scope !== undefined) {
+        setMessageScopeFocus(scope);
+        updateAdminUrlParams({ tab, scope });
+      } else {
+        if (tab !== 'messages') {
+          setMessageScopeFocus(null);
+        }
+        updateAdminUrlParams({ tab, ...(tab !== 'messages' ? { scope: null } : {}) });
+      }
+    },
+    [updateAdminUrlParams]
+  );
+
+  const notifyAdmin = useCallback((msg: { text: string; isError?: boolean }) => {
+    if (msg.isError) {
+      toast.error(msg.text);
+    } else {
+      toast.success(msg.text);
+    }
+  }, []);
+
   // Leads state
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loadingLeads, setLoadingLeads] = useState(false);
   const [editingPitchId, setEditingPitchId] = useState<string | null>(null);
   const [editedPitchText, setEditedPitchText] = useState('');
-  const [actionMessage, setActionMessage] = useState<{ text: string; isError?: boolean } | null>(null);
 
   // Scoping Intake Leads & Chats state
   const [intakeLeads, setIntakeLeads] = useState<IntakeLeadRecord[]>([]);
@@ -305,11 +343,11 @@ export default function AdminControlCenter() {
         }
       } else {
         const err = await res.json().catch(() => ({}));
-        setActionMessage({ text: err.error || 'Failed to load scoping leads.', isError: true });
+        toast.error(err.error || 'Failed to load scoping leads.');
       }
     } catch (err) {
       console.error('Failed to fetch intake leads:', err);
-      setActionMessage({ text: 'Network error loading scoping leads.', isError: true });
+      toast.error('Network error loading scoping leads.');
     } finally {
       setLoadingIntakeLeads(false);
     }
@@ -317,6 +355,7 @@ export default function AdminControlCenter() {
 
   // Clients state
   const [clients, setClients] = useState<ClientRecord[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
   const [allInvoices, setAllInvoices] = useState<AdminInvoiceRecord[]>([]);
   const [stageEdits, setStageEdits] = useState<Record<string, string>>({});
   const [paymentEdits, setPaymentEdits] = useState<
@@ -353,17 +392,18 @@ export default function AdminControlCenter() {
         setSubscribers(data.subscribers || []);
       } else {
         const err = await res.json().catch(() => ({}));
-        setActionMessage({ text: err.error || 'Failed to load subscribers.', isError: true });
+        toast.error(err.error || 'Failed to load subscribers.');
       }
     } catch (err) {
       console.error('Failed to fetch subscribers:', err);
-      setActionMessage({ text: 'Network error loading subscribers.', isError: true });
+      toast.error('Network error loading subscribers.');
     } finally {
       setLoadingSubscribers(false);
     }
   };
 
   const fetchClientScopes = async () => {
+    setLoadingClients(true);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/client/get-scopes?all=true', {
@@ -377,13 +417,44 @@ export default function AdminControlCenter() {
         }
       } else {
         const err = await res.json().catch(() => ({}));
-        setActionMessage({ text: err.error || 'Failed to load client scopes.', isError: true });
+        toast.error(err.error || 'Failed to load client scopes.');
       }
     } catch (err) {
       console.error('Failed to fetch client scopes:', err);
-      setActionMessage({ text: 'Network error loading client scopes.', isError: true });
+      toast.error('Network error loading client scopes.');
+    } finally {
+      setLoadingClients(false);
     }
   };
+
+  const handleDiscardScopeEdits = useCallback((scopeCode: string) => {
+    setStageEdits((prev) => {
+      const next = { ...prev };
+      delete next[scopeCode];
+      return next;
+    });
+    setPaymentEdits((prev) => {
+      const next = { ...prev };
+      delete next[scopeCode];
+      return next;
+    });
+    setMaintenanceEdits((prev) => {
+      const next = { ...prev };
+      delete next[scopeCode];
+      return next;
+    });
+    setDeliverableEdits((prev) => {
+      const next = { ...prev };
+      delete next[scopeCode];
+      return next;
+    });
+    setOwnershipEdits((prev) => {
+      const next = { ...prev };
+      delete next[scopeCode];
+      return next;
+    });
+    toast.info(`Discarded unsaved edits for Scope #${scopeCode}.`);
+  }, []);
 
   const handleSaveScopeAdmin = async (scope: ClientRecord) => {
     setSavingScopeCode(scope.scope_code);
@@ -411,7 +482,7 @@ export default function AdminControlCenter() {
       if (ownershipEdit) {
         const built = buildOwnershipSavePayload(ownershipEdit, scope.handover_pack);
         if (!built.payload) {
-          setActionMessage({ text: built.error || 'Invalid ownership editor JSON.', isError: true });
+          toast.error(built.error || 'Invalid ownership editor JSON.');
           return;
         }
         ownershipPayload = { ...built.payload };
@@ -471,14 +542,14 @@ export default function AdminControlCenter() {
           delete next[scope.scope_code];
           return next;
         });
-        setActionMessage({ text: `Updated milestone, payments & deliverables for Scope #${scope.scope_code}!` });
+        toast.success(`Updated milestone, payments & deliverables for Scope #${scope.scope_code}!`);
         await fetchClientScopes();
       } else {
         const err = await res.json().catch(() => ({}));
-        setActionMessage({ text: err.error || 'Failed to update scope.', isError: true });
+        toast.error(err.error || 'Failed to update scope.');
       }
     } catch {
-      setActionMessage({ text: 'Network error updating client scope.', isError: true });
+      toast.error('Network error updating client scope.');
     } finally {
       setSavingScopeCode(null);
     }
@@ -487,7 +558,7 @@ export default function AdminControlCenter() {
   const handleConvertLeadToScope = async (lead: IntakeLeadRecord) => {
     const email = (lead.contact_email || '').trim().toLowerCase();
     if (!email || !email.includes('@') || email.endsWith('@unauthenticated.client')) {
-      setActionMessage({ text: 'Lead needs a real contact email before converting to a client scope.', isError: true });
+      toast.error('Lead needs a real contact email before converting to a client scope.');
       return;
     }
     try {
@@ -517,13 +588,13 @@ export default function AdminControlCenter() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setActionMessage({ text: json.error || 'Failed to convert lead to scope.', isError: true });
+        toast.error(json.error || 'Failed to convert lead to scope.');
         return;
       }
-      setActionMessage({ text: `Converted lead ${lead.company_name || email} into Scope #${targetScopeCode}.` });
+      toast.success(`Converted lead ${lead.company_name || email} into Scope #${targetScopeCode}.`);
       await Promise.all([fetchIntakeLeads(), fetchClientScopes()]);
     } catch {
-      setActionMessage({ text: 'Network error converting lead to scope.', isError: true });
+      toast.error('Network error converting lead to scope.');
     }
   };
 
@@ -534,7 +605,7 @@ export default function AdminControlCenter() {
     };
     const targetEmail = draft.targetEmail.trim().toLowerCase();
     if (!targetEmail || !targetEmail.includes('@')) {
-      setActionMessage({ text: 'Enter a valid client email address before allotting.', isError: true });
+      toast.error('Enter a valid client email address before allotting.');
       return;
     }
 
@@ -564,20 +635,17 @@ export default function AdminControlCenter() {
           delete next[scope.scope_code];
           return next;
         });
-        setActionMessage({
-          text: data.inviteSent
+        toast.success(
+          data.inviteSent
             ? `Allotted Scope #${scope.scope_code} to ${targetEmail} and sent invite email!`
-            : `Allotted Scope #${scope.scope_code} to ${targetEmail} (email invite skipped/not configured).`,
-        });
+            : `Allotted Scope #${scope.scope_code} to ${targetEmail} (email invite skipped/not configured).`
+        );
         await fetchClientScopes();
       } else {
-        setActionMessage({
-          text: data.error || 'Failed to allot scope to client.',
-          isError: true,
-        });
+        toast.error(data.error || 'Failed to allot scope to client.');
       }
     } catch {
-      setActionMessage({ text: 'Network error allotting scope.', isError: true });
+      toast.error('Network error allotting scope.');
     } finally {
       setAllottingScopeCode(null);
     }
@@ -600,10 +668,10 @@ export default function AdminControlCenter() {
           [scopeCode]: Array.isArray(data.revisions) ? data.revisions : [],
         }));
       } else {
-        setActionMessage({ text: data.error || 'Failed to load QA revisions.', isError: true });
+        toast.error(data.error || 'Failed to load QA revisions.');
       }
     } catch {
-      setActionMessage({ text: 'Network error loading QA revisions.', isError: true });
+      toast.error('Network error loading QA revisions.');
     } finally {
       setQaLoadingScopeCode(null);
     }
@@ -634,14 +702,12 @@ export default function AdminControlCenter() {
             rev.id === id ? data.revision : rev
           ),
         }));
-        setActionMessage({
-          text: `QA revision #${data.revision.round_number} marked ${status.replace('_', ' ')}.`,
-        });
+        toast.success(`QA revision #${data.revision.round_number} marked ${status.replace('_', ' ')}.`);
       } else {
-        setActionMessage({ text: data.error || 'Failed to update QA revision.', isError: true });
+        toast.error(data.error || 'Failed to update QA revision.');
       }
     } catch {
-      setActionMessage({ text: 'Network error updating QA revision.', isError: true });
+      toast.error('Network error updating QA revision.');
     } finally {
       setQaSavingId(null);
     }
@@ -662,13 +728,13 @@ export default function AdminControlCenter() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const actionLabel = action === 'approve' ? 'Approved' : action === 'reject' ? 'Rejected' : 'Settled & Merged';
-        setActionMessage({ text: `Change order #${data.changeOrder?.change_order_number || changeOrderId} ${actionLabel} successfully!` });
+        toast.success(`Change order #${data.changeOrder?.change_order_number || changeOrderId} ${actionLabel} successfully!`);
         await fetchClientScopes();
       } else {
-        setActionMessage({ text: data.error || 'Failed to update change order.', isError: true });
+        toast.error(data.error || 'Failed to update change order.');
       }
     } catch {
-      setActionMessage({ text: 'Network error updating change order.', isError: true });
+      toast.error('Network error updating change order.');
     } finally {
       setActionLoadingCoId(null);
     }
@@ -686,71 +752,98 @@ export default function AdminControlCenter() {
         setLeads(data.leads || []);
       } else {
         const err = await res.json().catch(() => ({}));
-        setActionMessage({ text: err.error || 'Failed to load outreach leads.', isError: true });
+        toast.error(err.error || 'Failed to load outreach leads.');
       }
     } catch (err) {
       console.error('Failed to fetch leads:', err);
-      setActionMessage({ text: 'Network error loading outreach leads.', isError: true });
+      toast.error('Network error loading outreach leads.');
     } finally {
       setLoadingLeads(false);
     }
   };
 
+  const loadedUserIdRef = useRef<string | null>(null);
   useEffect(() => {
     let isMounted = true;
+    const currentUserId = user?.id || user?.email || null;
     if (user && isAdminEmail(user.email)) {
+      if (loadedUserIdRef.current !== currentUserId) {
+        loadedUserIdRef.current = currentUserId;
+        unreadUpdatedByInboxRef.current = false;
+      }
+      const failedSections: string[] = [];
+      const fetchSection = async (url: string, label: string, fallback: Record<string, unknown>) => {
+        const token = await getAccessToken();
+        const r = await fetch(url, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!r.ok) {
+          failedSections.push(label);
+          return fallback;
+        }
+        return r.json();
+      };
       Promise.all([
-        getAccessToken().then(token =>
-          fetch('/api/outreach/get-leads', {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          }).then(r => r.ok ? r.json() : { leads: [] })
-        ),
-        getAccessToken().then(token =>
-          fetch('/api/client/get-scopes?all=true', {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          }).then(r => r.ok ? r.json() : { scopes: [] })
-        ),
-        getAccessToken().then(token =>
-          fetch('/api/rag/admin-subscribers', {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          }).then(r => r.ok ? r.json() : { subscribers: [] })
-        ),
-        getAccessToken().then(token =>
-          fetch('/api/admin/intake-leads', {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          }).then(r => r.ok ? r.json() : { leads: [] })
-        ),
-      ]).then(([leadsData, clientsData, subsData, intakeData]) => {
+        fetchSection('/api/outreach/get-leads', 'Outreach Leads', { leads: [] }),
+        fetchSection('/api/client/get-scopes?all=true', 'Client Scopes', { scopes: [] }),
+        fetchSection('/api/rag/admin-subscribers', 'Subscribers', { subscribers: [] }),
+        fetchSection('/api/admin/intake-leads', 'Scoping Leads', { leads: [] }),
+        fetchSection('/api/messages?all=true', 'Messages', { threads: [] }),
+      ]).then(([leadsData, clientsData, subsData, intakeData, messagesData]) => {
         if (isMounted) {
-          setLeads(leadsData.leads || []);
-          setClients(clientsData.scopes || []);
+          setLeads((leadsData.leads as Lead[]) || []);
+          setClients((clientsData.scopes as ClientRecord[]) || []);
           if (Array.isArray(clientsData.allInvoices)) {
-            setAllInvoices(clientsData.allInvoices);
+            setAllInvoices(clientsData.allInvoices as AdminInvoiceRecord[]);
           }
-          setSubscribers(subsData.subscribers || []);
-          setIntakeLeads(intakeData.leads || []);
+          setSubscribers((subsData.subscribers as SubscriberRecord[]) || []);
+          setIntakeLeads((intakeData.leads as IntakeLeadRecord[]) || []);
           if (Array.isArray(intakeData.traces)) {
-            setScopingTraces(intakeData.traces);
+            setScopingTraces(intakeData.traces as AdminScopingTraceRecord[]);
+          }
+          if (Array.isArray(messagesData.threads) && !unreadUpdatedByInboxRef.current) {
+            setUnreadMessagesCount(
+              messagesData.threads.reduce(
+                (sum: number, t: { unreadCount?: number }) => sum + Number(t.unreadCount || 0),
+                0
+              )
+            );
+          }
+          if (failedSections.length > 0) {
+            toast.error(`Failed to load: ${failedSections.join(', ')}.`);
           }
           setHasLoadedOnce(true);
         }
       }).catch(err => {
         console.error('Failed to load admin data:', err);
         if (isMounted) {
-          setActionMessage({ text: 'Failed to load initial admin workspace data.', isError: true });
+          toast.error('Failed to load initial admin workspace data.');
           setHasLoadedOnce(true);
         }
       });
+    } else {
+      loadedUserIdRef.current = null;
+      unreadUpdatedByInboxRef.current = false;
     }
     return () => { isMounted = false; };
   }, [user, getAccessToken]);
 
+  const hasAnyDirtyClientEdits =
+    Object.keys(stageEdits).length > 0 ||
+    Object.keys(paymentEdits).length > 0 ||
+    Object.keys(maintenanceEdits).length > 0 ||
+    Object.keys(deliverableEdits).length > 0 ||
+    Object.keys(ownershipEdits).length > 0;
+
   useEffect(() => {
-    if (actionMessage) {
-      const timer = setTimeout(() => setActionMessage(null), 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [actionMessage]);
+    if (!hasAnyDirtyClientEdits) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasAnyDirtyClientEdits]);
 
   useEffect(() => {
     if (!selectedLeadForDrawer) return;
@@ -812,11 +905,11 @@ export default function AdminControlCenter() {
       if (res.ok && data.draft) {
         setLeadPitchDraft(data.draft);
       } else {
-        setActionMessage({ text: data.error || 'Failed to generate proposal draft.', isError: true });
+        toast.error(data.error || 'Failed to generate proposal draft.');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setActionMessage({ text: `Proposal generation error: ${msg}`, isError: true });
+      toast.error(`Proposal generation error: ${msg}`);
     } finally {
       setIsGeneratingPitch(false);
     }
@@ -842,15 +935,15 @@ export default function AdminControlCenter() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        setActionMessage({ text: data.message || `Proposal dispatched to ${selectedLeadForDrawer.contact_email}!` });
+        toast.success(data.message || `Proposal dispatched to ${selectedLeadForDrawer.contact_email}!`);
         setSelectedLeadForDrawer((prev) => (prev ? { ...prev, status: 'contacted' } : null));
         fetchIntakeLeads();
       } else {
-        setActionMessage({ text: data.error || 'Failed to send proposal.', isError: true });
+        toast.error(data.error || 'Failed to send proposal.');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setActionMessage({ text: `Proposal dispatch error: ${msg}`, isError: true });
+      toast.error(`Proposal dispatch error: ${msg}`);
     } finally {
       setIsSendingPitch(false);
     }
@@ -863,9 +956,9 @@ export default function AdminControlCenter() {
       await navigator.clipboard.writeText(fullText);
       setHasCopiedProposal(true);
       setTimeout(() => setHasCopiedProposal(false), 2500);
-      setActionMessage({ text: 'Copied executive proposal to clipboard!' });
+      toast.success('Copied executive proposal to clipboard!');
     } catch {
-      setActionMessage({ text: 'Unable to write to clipboard.', isError: true });
+      toast.error('Unable to write to clipboard.');
     }
   };
 
@@ -879,13 +972,13 @@ export default function AdminControlCenter() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setActionMessage({ text: data.message || 'Generated new prospect pitches!' });
+        toast.success(data.message || 'Generated new prospect pitches!');
         fetchLeads();
       } else {
-        setActionMessage({ text: data.error || 'Failed to trigger AI prospector.', isError: true });
+        toast.error(data.error || 'Failed to trigger AI prospector.');
       }
     } catch {
-      setActionMessage({ text: 'Network error triggering AI prospector.', isError: true });
+      toast.error('Network error triggering AI prospector.');
     } finally {
       setLoadingLeads(false);
     }
@@ -909,14 +1002,14 @@ export default function AdminControlCenter() {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setActionMessage({ text: data.message || 'Action processed successfully' });
+        toast.success(data.message || 'Action processed successfully');
         setEditingPitchId(null);
         fetchLeads();
       } else {
-        setActionMessage({ text: data.error || 'Failed to process dispatch action.', isError: true });
+        toast.error(data.error || 'Failed to process dispatch action.');
       }
     } catch {
-      setActionMessage({ text: 'Network error processing dispatch action.', isError: true });
+      toast.error('Network error processing dispatch action.');
     }
   };
 
@@ -990,18 +1083,6 @@ export default function AdminControlCenter() {
   const openInvoicesCount = allInvoices.filter(inv => inv.payment_status !== 'paid').length;
   const paidInvoicesCount = allInvoices.filter(inv => inv.payment_status === 'paid').length;
 
-  const filteredSubscribers = subscribers.filter((sub) => {
-    if (subscriberFilter === 'paid' && (!sub.isPaidSubscription || sub.isExpired)) return false;
-    if (subscriberFilter === 'trial' && (sub.isPaidSubscription || sub.isExpired)) return false;
-    if (subscriberFilter === 'expired' && !sub.isExpired) return false;
-    const q = subscriberSearch.trim().toLowerCase();
-    if (!q) return true;
-    return [sub.workspaceName, sub.ownerEmail, sub.tenantId, sub.planTier]
-      .join(' ')
-      .toLowerCase()
-      .includes(q);
-  });
-
   const ADMIN_TABS: Array<'prospects' | 'clients' | 'accounts' | 'messages' | 'promos' | 'subscribers' | 'leads'> = [
     'prospects',
     'clients',
@@ -1022,7 +1103,7 @@ export default function AdminControlCenter() {
     else if (e.key === 'End') nextTab = ADMIN_TABS[ADMIN_TABS.length - 1];
     if (nextTab) {
       e.preventDefault();
-      setActiveTab(nextTab);
+      handleSelectAdminTab(nextTab);
       document.getElementById(`admin-tab-${nextTab}`)?.focus();
     }
   };
@@ -1030,46 +1111,6 @@ export default function AdminControlCenter() {
   return (
     <div className={styles.wrapper}>
       <div className={styles.container}>
-        {/* Header Navigation */}
-        <div className={styles.header}>
-          <div className={styles.headerLinks}>
-            <Link href="/analytics" className={styles.navPill}>
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span>Public Visitor Analytics</span>
-            </Link>
-            <Link href="/dashboard?preview=client" className={styles.navPill}>
-              <Users size={15} aria-hidden="true" />
-              <span>Preview Client Portal</span>
-            </Link>
-            <a
-              href="https://admin.rag.prateeq.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${styles.navPill} ${styles.retrieverPortalLink}`}
-            >
-              <Zap size={15} aria-hidden="true" />
-              <span>Retriever SaaS Portal (admin.rag.prateeq.in)</span>
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-          </div>
-          <div className={styles.headerMeta}>
-            <div className={styles.badge}>
-              <ShieldCheck size={14} aria-hidden="true" />
-              <span>Admin Verified: {user.email}</span>
-            </div>
-            <button
-              type="button"
-              onClick={logout}
-              className={styles.logoutBtn}
-              aria-label="Sign out of admin console"
-              title="Sign out"
-            >
-              <LogOut size={14} aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-
         {/* Title */}
         <div className={styles.titleSection}>
           <div>
@@ -1080,75 +1121,65 @@ export default function AdminControlCenter() {
           </div>
         </div>
 
-        {/* Executive KPI Command Strip */}
-        <div className={styles.kpiStrip} aria-label="Workspace overview metrics">
-          <button
-            type="button"
-            onClick={() => setActiveTab('prospects')}
-            className={`${styles.kpiCard} ${activeTab === 'prospects' ? styles.kpiCardActive : ''}`}
-          >
+        {/* Executive KPI Command Strip (Read-Only Metrics) */}
+        <section className={styles.kpiStrip} aria-label="Workspace overview metrics">
+          <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <span>Outreach Queue</span>
+              <span>Pending Outreach</span>
               <Sparkles size={14} aria-hidden="true" />
             </div>
             <span className={styles.kpiValue}>{hasLoadedOnce ? pendingLeads.length : '—'}</span>
-            <span className={styles.kpiSub}>{approvedLeads.length} ready for manual apply</span>
-          </button>
+            <span className={styles.kpiSub}>
+              {hasLoadedOnce ? `${approvedLeads.length} ready for manual apply` : '—'}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('clients')}
-            className={`${styles.kpiCard} ${activeTab === 'clients' ? styles.kpiCardActive : ''}`}
-          >
+          <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <span>Client Scopes</span>
+              <span>Active Scopes</span>
               <Users size={14} aria-hidden="true" />
             </div>
             <span className={styles.kpiValue}>{hasLoadedOnce ? clients.length : '—'}</span>
             <span className={styles.kpiSub}>
-              {settledScopesCount} settled · {pendingChangeOrdersCount} pending COs
+              {hasLoadedOnce
+                ? `${settledScopesCount} settled · ${pendingChangeOrdersCount} pending COs`
+                : '—'}
             </span>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('leads')}
-            className={`${styles.kpiCard} ${activeTab === 'leads' ? styles.kpiCardActive : ''}`}
-          >
+          <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
               <span>Scoping Leads</span>
               <Bot size={14} aria-hidden="true" />
             </div>
             <span className={styles.kpiValue}>{hasLoadedOnce ? intakeLeads.length : '—'}</span>
-            <span className={styles.kpiSub}>{chatLeadsCount} with AI chat transcripts</span>
-          </button>
+            <span className={styles.kpiSub}>
+              {hasLoadedOnce ? `${chatLeadsCount} with AI chat transcripts` : '—'}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('subscribers')}
-            className={`${styles.kpiCard} ${activeTab === 'subscribers' ? styles.kpiCardActive : ''}`}
-          >
+          <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <span>Retriever SaaS</span>
+              <span>SaaS Subscribers</span>
               <Zap size={14} aria-hidden="true" />
             </div>
             <span className={styles.kpiValue}>{hasLoadedOnce ? subscribers.length : '—'}</span>
-            <span className={styles.kpiSub}>{paidSubscribersCount} active paid plans</span>
-          </button>
+            <span className={styles.kpiSub}>
+              {hasLoadedOnce ? `${paidSubscribersCount} active paid plans` : '—'}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('clients')}
-            className={styles.kpiCard}
-          >
+          <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <span>Invoice Ledger</span>
+              <span>Open Invoices</span>
               <CreditCard size={14} aria-hidden="true" />
             </div>
             <span className={styles.kpiValue}>{hasLoadedOnce ? openInvoicesCount : '—'}</span>
-            <span className={styles.kpiSub}>{paidInvoicesCount} paid · {allInvoices.length} total</span>
-          </button>
-        </div>
+            <span className={styles.kpiSub}>
+              {hasLoadedOnce ? `${paidInvoicesCount} paid · ${allInvoices.length} total` : '—'}
+            </span>
+          </div>
+        </section>
 
         {/* Workspace Tabs */}
         <nav className={styles.tabContainer} role="tablist" aria-label="Admin sections">
@@ -1159,7 +1190,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'prospects' ? 0 : -1}
             aria-selected={activeTab === 'prospects'}
             aria-controls="admin-panel-prospects"
-            onClick={() => setActiveTab('prospects')}
+            onClick={() => handleSelectAdminTab('prospects')}
             onKeyDown={(e) => handleTabKeyDown(e, 'prospects')}
             className={`${styles.tabBtn} ${activeTab === 'prospects' ? styles.tabActive : ''}`}
           >
@@ -1167,11 +1198,12 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
             <Sparkles size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>Autonomous Outreach ({pendingLeads.length})</span>
+            <span style={{ position: 'relative', zIndex: 1 }}>Outreach</span>
+            <span className={styles.tabCount}>{hasLoadedOnce ? pendingLeads.length : '—'}</span>
           </button>
           <button
             id="admin-tab-clients"
@@ -1180,7 +1212,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'clients' ? 0 : -1}
             aria-selected={activeTab === 'clients'}
             aria-controls="admin-panel-clients"
-            onClick={() => setActiveTab('clients')}
+            onClick={() => handleSelectAdminTab('clients')}
             onKeyDown={(e) => handleTabKeyDown(e, 'clients')}
             className={`${styles.tabBtn} ${activeTab === 'clients' ? styles.tabActive : ''}`}
           >
@@ -1188,11 +1220,12 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
             <Users size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>Client Scopes &amp; Ledgers ({clients.length})</span>
+            <span style={{ position: 'relative', zIndex: 1 }}>Client Scopes</span>
+            <span className={styles.tabCount}>{hasLoadedOnce ? clients.length : '—'}</span>
           </button>
           <button
             id="admin-tab-accounts"
@@ -1201,7 +1234,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'accounts' ? 0 : -1}
             aria-selected={activeTab === 'accounts'}
             aria-controls="admin-panel-accounts"
-            onClick={() => setActiveTab('accounts')}
+            onClick={() => handleSelectAdminTab('accounts')}
             onKeyDown={(e) => handleTabKeyDown(e, 'accounts')}
             className={`${styles.tabBtn} ${activeTab === 'accounts' ? styles.tabActive : ''}`}
           >
@@ -1209,7 +1242,7 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
             <UserRound size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
@@ -1222,7 +1255,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'messages' ? 0 : -1}
             aria-selected={activeTab === 'messages'}
             aria-controls="admin-panel-messages"
-            onClick={() => setActiveTab('messages')}
+            onClick={() => handleSelectAdminTab('messages')}
             onKeyDown={(e) => handleTabKeyDown(e, 'messages')}
             className={`${styles.tabBtn} ${activeTab === 'messages' ? styles.tabActive : ''}`}
           >
@@ -1230,11 +1263,19 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
             <MessageSquare size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>Project Messages</span>
+            <span style={{ position: 'relative', zIndex: 1 }}>Messages</span>
+            {unreadMessagesCount > 0 && (
+              <span
+                className={styles.tabCountUnread}
+                aria-label={`${unreadMessagesCount} unread`}
+              >
+                {unreadMessagesCount}
+              </span>
+            )}
           </button>
           <button
             id="admin-tab-promos"
@@ -1243,7 +1284,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'promos' ? 0 : -1}
             aria-selected={activeTab === 'promos'}
             aria-controls="admin-panel-promos"
-            onClick={() => setActiveTab('promos')}
+            onClick={() => handleSelectAdminTab('promos')}
             onKeyDown={(e) => handleTabKeyDown(e, 'promos')}
             className={`${styles.tabBtn} ${activeTab === 'promos' ? styles.tabActive : ''}`}
           >
@@ -1251,7 +1292,7 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
             <TicketPercent size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
@@ -1264,7 +1305,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'subscribers' ? 0 : -1}
             aria-selected={activeTab === 'subscribers'}
             aria-controls="admin-panel-subscribers"
-            onClick={() => setActiveTab('subscribers')}
+            onClick={() => handleSelectAdminTab('subscribers')}
             onKeyDown={(e) => handleTabKeyDown(e, 'subscribers')}
             className={`${styles.tabBtn} ${activeTab === 'subscribers' ? styles.tabActive : ''}`}
           >
@@ -1272,11 +1313,12 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
             <Zap size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>Retriever Subscribers ({subscribers.length})</span>
+            <span style={{ position: 'relative', zIndex: 1 }}>Subscribers</span>
+            <span className={styles.tabCount}>{hasLoadedOnce ? subscribers.length : '—'}</span>
           </button>
           <button
             id="admin-tab-leads"
@@ -1285,7 +1327,7 @@ export default function AdminControlCenter() {
             tabIndex={activeTab === 'leads' ? 0 : -1}
             aria-selected={activeTab === 'leads'}
             aria-controls="admin-panel-leads"
-            onClick={() => setActiveTab('leads')}
+            onClick={() => handleSelectAdminTab('leads')}
             onKeyDown={(e) => handleTabKeyDown(e, 'leads')}
             className={`${styles.tabBtn} ${activeTab === 'leads' ? styles.tabActive : ''}`}
           >
@@ -1293,81 +1335,75 @@ export default function AdminControlCenter() {
               <m.span
                 layoutId="adminTabPill"
                 className={styles.tabPill}
-                transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
-            <MessageSquare size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
-            <span style={{ position: 'relative', zIndex: 1 }}>Scoping Leads &amp; Chats ({intakeLeads.length})</span>
+            <Bot size={16} aria-hidden="true" style={{ position: 'relative', zIndex: 1 }} />
+            <span style={{ position: 'relative', zIndex: 1 }}>Scoping Leads</span>
+            <span className={styles.tabCount}>{hasLoadedOnce ? intakeLeads.length : '—'}</span>
           </button>
         </nav>
-
-        {actionMessage && (
-          <div
-            className={actionMessage.isError ? styles.errorMessageBanner : styles.messageBanner}
-            role={actionMessage.isError ? 'alert' : 'status'}
-          >
-            <span className={styles.bannerContent}>
-              {actionMessage.isError ? <ShieldAlert size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}
-              <span>{actionMessage.text}</span>
-            </span>
-            <button
-              type="button"
-              className={styles.bannerDismissBtn}
-              onClick={() => setActionMessage(null)}
-              aria-label="Dismiss notification"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          </div>
-        )}
 
         <SectionErrorBoundary sectionName="Admin Control Center">
         {/* Tab 1: Autonomous Prospecting */}
         {activeTab === 'prospects' && (
           <div id="admin-panel-prospects" role="tabpanel" aria-labelledby="admin-tab-prospects">
-            <OutreachQueueTab {...{ handleGenerateProspects, loadingLeads, fetchLeads, pendingLeads, approvedLeads, parsePitchFormats, editingPitchId, setEditingPitchId, editedPitchText, setEditedPitchText, handleDispatch }} />
+            {!hasLoadedOnce ? (
+              <div className={styles.loadingPanel} role="status" aria-live="polite">
+                Loading outreach queue...
+              </div>
+            ) : (
+              <OutreachQueueTab {...{ handleGenerateProspects, loadingLeads, fetchLeads, pendingLeads, approvedLeads, parsePitchFormats, editingPitchId, setEditingPitchId, editedPitchText, setEditedPitchText, handleDispatch }} />
+            )}
           </div>
         )}
 
         {activeTab === 'clients' && (
           <div id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients">
-            <ClientsLedgerTab
-              {...{
-                fetchClientScopes,
-                clients,
-                allInvoices,
-                stageEdits,
-                setStageEdits,
-                paymentEdits,
-                setPaymentEdits,
-                maintenanceEdits,
-                setMaintenanceEdits,
-                deliverableEdits,
-                setDeliverableEdits,
-                ownershipEdits,
-                setOwnershipEdits,
-                allotEdits,
-                setAllotEdits,
-                allottingScopeCode,
-                handleAllotScope,
-                qaRevisions,
-                setQaRevisions,
-                qaLoadingScopeCode,
-                qaSavingId,
-                fetchQaRevisions,
-                handleUpdateQaRevision,
-                savingScopeCode,
-                handleSaveScopeAdmin,
-                actionLoadingCoId,
-                handleChangeOrderAction,
-                getAccessToken,
-                setActionMessage,
-                onOpenMessages: (scopeCode: string) => {
-                  setMessageScopeFocus(scopeCode);
-                  setActiveTab('messages');
-                },
-              }}
-            />
+            {!hasLoadedOnce ? (
+              <div className={styles.loadingPanel} role="status" aria-live="polite">
+                Loading client scopes &amp; invoice ledger...
+              </div>
+            ) : (
+              <ClientsLedgerTab
+                {...{
+                  fetchClientScopes,
+                  loadingClients,
+                  clients,
+                  allInvoices,
+                  stageEdits,
+                  setStageEdits,
+                  paymentEdits,
+                  setPaymentEdits,
+                  maintenanceEdits,
+                  setMaintenanceEdits,
+                  deliverableEdits,
+                  setDeliverableEdits,
+                  ownershipEdits,
+                  setOwnershipEdits,
+                  allotEdits,
+                  setAllotEdits,
+                  allottingScopeCode,
+                  handleAllotScope,
+                  qaRevisions,
+                  setQaRevisions,
+                  qaLoadingScopeCode,
+                  qaSavingId,
+                  fetchQaRevisions,
+                  handleUpdateQaRevision,
+                  savingScopeCode,
+                  handleSaveScopeAdmin,
+                  handleDiscardScopeEdits,
+                  actionLoadingCoId,
+                  handleChangeOrderAction,
+                  getAccessToken,
+                  setActionMessage: notifyAdmin,
+                  onOpenMessages: (scopeCode: string) => {
+                    handleSelectAdminTab('messages', scopeCode);
+                  },
+                }}
+              />
+            )}
           </div>
         )}
 
@@ -1379,7 +1415,11 @@ export default function AdminControlCenter() {
 
         {activeTab === 'messages' && (
           <div id="admin-panel-messages" role="tabpanel" aria-labelledby="admin-tab-messages">
-            <MessagesInboxTab getAccessToken={getAccessToken} initialScopeCode={messageScopeFocus} />
+            <MessagesInboxTab
+              getAccessToken={getAccessToken}
+              initialScopeCode={messageScopeFocus}
+              onUnreadCountChange={handleUnreadCountChange}
+            />
           </div>
         )}
 
@@ -1391,145 +1431,16 @@ export default function AdminControlCenter() {
 
         {activeTab === 'subscribers' && (
           <div id="admin-panel-subscribers" role="tabpanel" aria-labelledby="admin-tab-subscribers">
-            <div className={styles.actionsBar}>
-              <div className={styles.actionsLeft}>
-                <button
-                  type="button"
-                  onClick={fetchSubscribers}
-                  disabled={loadingSubscribers}
-                  className={styles.secondaryBtn}
-                >
-                  <RefreshCw size={16} aria-hidden="true" />
-                  <span>{loadingSubscribers ? 'Refreshing...' : 'Refresh Subscribers'}</span>
-                </button>
-              </div>
-
-              <div className={styles.filterBar}>
-                <label className={styles.searchWrap}>
-                  <Search size={14} aria-hidden="true" />
-                  <input
-                    type="search"
-                    className={styles.searchInput}
-                    value={subscriberSearch}
-                    onChange={(e) => setSubscriberSearch(e.target.value)}
-                    placeholder="Search workspace, email, or tenant ID..."
-                    aria-label="Search Retriever subscribers"
-                  />
-                </label>
-                <div className={styles.filterChips} role="group" aria-label="Filter subscribers by status">
-                  {(['all', 'paid', 'trial', 'expired'] as const).map((statusKey) => (
-                    <button
-                      key={statusKey}
-                      type="button"
-                      onClick={() => setSubscriberFilter(statusKey)}
-                      className={`${styles.filterChip} ${subscriberFilter === statusKey ? styles.filterChipActive : ''}`}
-                    >
-                      {statusKey === 'all' ? 'All' : statusKey === 'paid' ? 'Paid' : statusKey === 'trial' ? 'Trial' : 'Expired'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {filteredSubscribers.length === 0 ? (
-              <div className={styles.emptyState}>
-                <Zap size={48} className={styles.emptyIcon} aria-hidden="true" />
-                <h3 className={styles.emptyTitle}>
-                  {subscribers.length === 0 ? 'No Retriever Subscribers Yet' : 'No Matching Subscribers'}
-                </h3>
-                <p className={styles.emptySubtitle}>
-                  {subscribers.length === 0
-                    ? 'Workspaces and paying subscribers from /rag and /rag/app will automatically appear here.'
-                    : 'Try clearing your search or switching the status filter.'}
-                </p>
+            {!hasLoadedOnce ? (
+              <div className={styles.loadingPanel} role="status" aria-live="polite">
+                Loading Retriever subscribers...
               </div>
             ) : (
-              <div className={styles.cardListStack}>
-                {filteredSubscribers.map((sub) => {
-                  const isPaid = sub.isPaidSubscription;
-                  const isExp = sub.isExpired;
-                  const tierBorderClass =
-                    sub.planTier === 'business'
-                      ? styles.tierBorderBusiness
-                      : sub.planTier === 'pro'
-                      ? styles.tierBorderPro
-                      : styles.tierBorderStarter;
-                  const tierPillClass =
-                    sub.planTier === 'business'
-                      ? styles.pillInfo
-                      : sub.planTier === 'pro'
-                      ? styles.pillSuccess
-                      : styles.pillDraft;
-                  const limit = Math.max(Number(sub.monthlyTokenLimit) || 1, 1);
-                  const used = Math.max(Number(sub.tokensUsedThisMonth) || 0, 0);
-                  const pct = Math.min(100, Math.round((used / limit) * 100));
-
-                  return (
-                    <div
-                      key={sub.id || sub.tenantId}
-                      className={`${styles.clientCard} ${tierBorderClass}`}
-                    >
-                      <div className={styles.cardHeader}>
-                        <div>
-                          <div className={styles.cardTitleRow}>
-                            <span className={styles.cardTitleText}>{sub.workspaceName}</span>
-                            <span className={tierPillClass} style={{ textTransform: 'uppercase' }}>
-                              {sub.planTier}
-                            </span>
-                            <span className={isExp ? styles.pillDanger : isPaid ? styles.pillSuccess : styles.pillDraft}>
-                              {isExp
-                                ? 'Expired / Cancelled'
-                                : isPaid
-                                ? 'Paid Active'
-                                : `${sub.trialDaysRemaining}d Trial Remaining`}
-                            </span>
-                          </div>
-                          <div className={styles.cardSubMeta}>
-                            Owner: <strong>{sub.ownerEmail}</strong> • Tenant: <code>{sub.tenantId}</code>
-                          </div>
-                        </div>
-
-                        <a
-                          href="https://admin.rag.prateeq.in"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`${styles.secondaryBtn} ${styles.compactActionBtn}`}
-                        >
-                          <Zap size={13} aria-hidden="true" />
-                          <span>Open Retriever Admin</span>
-                        </a>
-                      </div>
-
-                      <div className={styles.metricsGrid}>
-                        <div className={styles.metricBox}>
-                          <span className={styles.metricLabel}>MONTHLY TOKENS ({pct}%)</span>
-                          <strong>{used.toLocaleString()}</strong> / {Number(sub.monthlyTokenLimit).toLocaleString()}
-                          <div className={styles.tokenProgressWrap} aria-hidden="true">
-                            <div
-                              className={`${styles.tokenProgressFill} ${pct >= 85 ? styles.tokenProgressFillWarn : ''}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                        <div className={styles.metricBox}>
-                          <span className={styles.metricLabel}>RAZORPAY SUB ID</span>
-                          <span className={styles.monoValue}>{sub.razorpaySubscriptionId || 'None (Free Trial)'}</span>
-                        </div>
-                        <div className={styles.metricBox}>
-                          <span className={styles.metricLabel}>API KEY PROVISIONED</span>
-                          <span className={sub.hasApiKey ? styles.statusTextSuccess : styles.statusTextDraft}>
-                            {sub.hasApiKey ? '✓ Stored (ret_live_...)' : 'Pending Minting'}
-                          </span>
-                        </div>
-                        <div className={styles.metricBox}>
-                          <span className={styles.metricLabel}>JOINED</span>
-                          <span>{sub.createdAt ? new Date(sub.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Unknown'}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <SubscribersTab
+                subscribers={subscribers}
+                loadingSubscribers={loadingSubscribers}
+                fetchSubscribers={fetchSubscribers}
+              />
             )}
           </div>
         )}
@@ -1537,7 +1448,13 @@ export default function AdminControlCenter() {
         {/* Tab 4: Scoping Leads & Copilot Chats */}
         {activeTab === 'leads' && (
           <div id="admin-panel-leads" role="tabpanel" aria-labelledby="admin-tab-leads">
-            <IntakeLeadsTab {...{ fetchIntakeLeads, loadingIntakeLeads, intakeLeads, scopingTraces, setSelectedLeadForDrawer, setLeadPitchDraft, handleConvertLeadToScope }} />
+            {!hasLoadedOnce ? (
+              <div className={styles.loadingPanel} role="status" aria-live="polite">
+                Loading scoping leads &amp; transcripts...
+              </div>
+            ) : (
+              <IntakeLeadsTab {...{ fetchIntakeLeads, loadingIntakeLeads, intakeLeads, scopingTraces, setSelectedLeadForDrawer, setLeadPitchDraft, handleConvertLeadToScope }} />
+            )}
           </div>
         )}
         </SectionErrorBoundary>

@@ -73,8 +73,9 @@ describe('StepTechnicalScope Component', () => {
       />
     );
 
-    expect(screen.getByText(/Base Platform Foundation Engine/i)).toBeDefined();
+    expect(screen.getByText(/Core Build Foundation/i)).toBeDefined();
     expect(screen.getByText(/1-Click Scope Presets:/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /Show Visual System Map/i }).getAttribute('aria-expanded')).toBe('false');
 
     const essentialBtn = screen.getByRole('button', { name: /Essential MVP/i });
     const growthBtn = screen.getByRole('button', { name: /Growth Bundle/i });

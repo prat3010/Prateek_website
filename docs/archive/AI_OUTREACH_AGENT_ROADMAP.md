@@ -12,7 +12,7 @@
 
 The **Autonomous AI Outreach & Content Agent** is an end-to-end cloud-hosted automation platform built directly into the `Prateek_website` Next.js 16 architecture. 
 
-It eliminates the tedious manual labor of lead prospecting, cold outreach drafting, and social media posting. The agent operates on a **Human-in-the-Loop (HITL)** model across a decoupled dual-environment architecture (see [`ADR 20`](99_DECISIONS.md#adr-20-separation-of-concerns-local-streamlit-developer-tooling-vs-cloud-nextjs-mobile-control-center-admin)):
+It eliminates the tedious manual labor of lead prospecting, cold outreach drafting, and social media posting. The agent operates on a **Human-in-the-Loop (HITL)** model across a decoupled dual-environment architecture (see [`ADR 20`](../99_DECISIONS.md#adr-20-separation-of-concerns-local-streamlit-developer-tooling-vs-cloud-nextjs-mobile-control-center-admin)):
 - **Desktop Streamlit Tooling (`scripts/sync_tabs/outreach.py`):** Deep local developer control deck for query configuration, local JSON syncing, and bulk scraping inspection.
 - **Mobile-First Web Control Center (`/admin` on `prateeq.in`):** Cloud-hosted executive cockpit accessible anywhere on smartphone or tablet, featuring a 1-tap review & dispatch queue, direct ATS application links, and real-time telemetry gauges.
 
@@ -194,11 +194,11 @@ scripts/
 ## **Related Architecture & Cross-References**
 
 - [Master Roadmap (Milestones 57–58)](UNIFIED_MASTER_ROADMAP.md)
-- [Gemini 2.5 Flash Integration](12_AI_Integration_Strategy.md)
-- [OAuth2 & Anti-Ban Rate Limiting](16_Security_and_Privacy.md)
-- [Admin Control Center (`/admin`)](09_Section_Specifications/13_Client_Workspace_Dashboard.md)
-- [Cold Outreach Conversion Scripts](commercial/REVENUE_EXECUTION_PLAN.md)
-- [Architecture Node: Route /admin](architecture_nodes/Route_admin.md)
-- [Architecture Node: Admin Portal](architecture_nodes/UI_AdminPortal.md)
-- [Architecture Node: Outreach Dispatch API](architecture_nodes/API_outreach_dispatch.md)
-- [Architecture Node: Outreach Leads Schema](architecture_nodes/Schema_outreach_leads.md)
+- [Gemini 2.5 Flash Integration](../12_AI_Integration_Strategy.md)
+- [OAuth2 & Anti-Ban Rate Limiting](../16_Security_and_Privacy.md)
+- [Admin Control Center (`/admin`)](../09_Section_Specifications/13_Client_Workspace_Dashboard.md)
+- [Cold Outreach Conversion Scripts](../commercial/REVENUE_EXECUTION_PLAN.md)
+- [Architecture Node: Route /admin](../architecture_nodes/Route_admin.md)
+- [Architecture Node: Admin Portal](../architecture_nodes/UI_AdminPortal.md)
+- [Architecture Node: Outreach Dispatch API](../architecture_nodes/API_outreach_dispatch.md)
+- [Architecture Node: Outreach Leads Schema](../architecture_nodes/Schema_outreach_leads.md)

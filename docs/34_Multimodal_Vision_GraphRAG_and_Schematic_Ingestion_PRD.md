@@ -180,7 +180,7 @@ async with client:
 ---
 
 ## 🔗 Related Architecture & Cross-References
-- [UNIFIED_MASTER_ROADMAP.md](UNIFIED_MASTER_ROADMAP.md#milestone-113-multimodal-vision-graphrag--schematic-ingestion-v130-alpha1)
-- [00_DOCUMENTATION_MAP.md](00_DOCUMENTATION_MAP.md)
+- [UNIFIED_MASTER_ROADMAP.md](archive/UNIFIED_MASTER_ROADMAP.md#milestone-113-multimodal-vision-graphrag--schematic-ingestion-v130-alpha1)
+- [00_README.md](00_README.md)
 - [RAG SaaS Studio PRD](24_RAG_App_Studio_PRD.md)
 - [Retriever Deep-Dive: Multimodal Vision GraphRAG](../../retriever/docs/cognitive/multimodal_vision_graphrag.md)

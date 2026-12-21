@@ -112,7 +112,7 @@ Dynamic vulnerability scanning and proof-of-concept (PoC) security validation ar
 
 - [Supabase Service Role & Public RLS](10_Content_Platform_Architecture.md)
 - [Payment Security & Webhook Signatures](14_Razorpay_Payments_and_Invoicing.md)
-- [Supabase Auth PKCE Session Gate](CLIENT_DASHBOARD_ROADMAP.md)
+- [Supabase Auth PKCE Session Gate](archive/CLIENT_DASHBOARD_ROADMAP.md)
 - [SHA-256 SOW Cryptographic Freeze](25_SOTA_Scoping_Engine_PRD.md)
 - [Architecture Node: Session Guard](architecture_nodes/Lib_sessionVerify.md)
 - [Architecture Node: OAuth Handler](architecture_nodes/Route_auth_callback.md)

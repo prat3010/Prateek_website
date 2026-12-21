@@ -91,7 +91,7 @@ export const FDE_PHASE_LABELS: Record<FdePhase, string> = {
   handover: 'Handover',
 };
 
-export const DISCOVERY_SECRET_PATTERN =
+const DISCOVERY_SECRET_PATTERN =
   /(?:^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]+|AIza|postgres(?:ql)?:\/\/|Bearer\s+|ret_live_|SUPABASE_SERVICE_ROLE_KEY/;
 
 export function containsDiscoverySecret(value: string): boolean {
@@ -305,7 +305,7 @@ export function normalizeDiscovery(value: unknown): DiscoveryBrief | undefined {
   };
 }
 
-export function findDiscoverySecrets(raw: unknown, prefix = 'discovery'): string[] {
+function findDiscoverySecrets(raw: unknown, prefix = 'discovery'): string[] {
   const hits: string[] = [];
   if (typeof raw === 'string') {
     if (containsDiscoverySecret(raw)) hits.push(prefix);
@@ -456,7 +456,7 @@ export function checkFdePhaseGuard(discovery: DiscoveryBrief | undefined, nextPh
   return missing;
 }
 
-export function isAiStrategyAuditEngine(baseEngine: string | null | undefined): boolean {
+function isAiStrategyAuditEngine(baseEngine: string | null | undefined): boolean {
   const lower = (baseEngine || '').toLowerCase().trim();
   return (
     lower === 'ai_strategy_audit' ||

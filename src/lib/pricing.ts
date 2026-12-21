@@ -11,7 +11,7 @@ import type {
 export type Currency = 'INR' | 'USD';
 
 /** Canonical default USD to INR currency conversion rate across pricing, quoting, and invoicing. */
-export const USD_TO_INR_RATE = 85;
+const USD_TO_INR_RATE = 85;
 
 /** Settlement FX rate (configurable via USD_TO_INR_RATE env with safety floor >= 85). */
 export function getSettlementFxRate(): number {
@@ -159,7 +159,7 @@ export function computePromoDiscount(
   if (promo.discountType === 'fixed_price') {
     const targetINR =
       promo.promoCurrency === 'USD'
-        ? Math.max(0, Math.round(Math.round(numericValue) * safeFx))
+        ? Math.max(0, Math.round(numericValue * safeFx))
         : Math.max(0, Math.round(numericValue));
     const targetUSD =
       promo.promoCurrency === 'USD'
@@ -193,7 +193,7 @@ export function computePromoDiscount(
   };
 }
 
-export type PaymentStructure = '50/50' | '40/30/30';
+export type PaymentStructure = '50/50' | '40/30/30' | '100%';
 
 export interface MilestoneBreakdown {
   paymentStructure: PaymentStructure;
@@ -209,7 +209,12 @@ export interface MilestoneBreakdown {
 }
 
 export function normalizePaymentStructure(value?: string | null): PaymentStructure {
-  return value === '40/30/30' ? '40/30/30' : '50/50';
+  const raw = (value || '').trim();
+  if (raw === '40/30/30') return '40/30/30';
+  // '100%' is the FDE diagnostic fee. Legacy drafts may carry prose variants such as
+  // '100% upfront (after free fit review)'.
+  if (raw === '100%' || raw.includes('100%')) return '100%';
+  return '50/50';
 }
 
 export function calculateMilestoneBreakdown(
@@ -222,8 +227,9 @@ export function calculateMilestoneBreakdown(
   const safeINR = Math.max(0, Math.round(netTotalINR));
   const safeUSD = Math.max(0, Math.round(netTotalUSD));
 
-  const depositINR = normalized === '40/30/30' ? Math.round(safeINR * 0.4) : Math.round(safeINR * 0.5);
-  const depositUSD = normalized === '40/30/30' ? Math.round(safeUSD * 0.4) : Math.round(safeUSD * 0.5);
+  const depositRate = normalized === '40/30/30' ? 0.4 : normalized === '100%' ? 1 : 0.5;
+  const depositINR = Math.round(safeINR * depositRate);
+  const depositUSD = Math.round(safeUSD * depositRate);
   const betaINR = normalized === '40/30/30' ? Math.round(safeINR * 0.3) : 0;
   const betaUSD = normalized === '40/30/30' ? Math.round(safeUSD * 0.3) : 0;
   const balanceINR = Math.max(0, safeINR - depositINR - betaINR);
@@ -646,6 +652,23 @@ export function estimateScopeTimeline(
   const selectedFeatures = allFeatures.filter((f) => selectedFeatureIds.has(f.id.toLowerCase()));
 
   // Base engine baseline hours
+  if (engineId === 'ai_strategy_audit') {
+    return {
+      hoursP50: 12,
+      hoursP90: 16,
+      calendarDaysMin: 2,
+      calendarDaysMax: 2,
+      complexityIndex: 1.5,
+      recommendedSprintWeeks: '48-Hour Diagnostic',
+      confidenceScore: 0.85,
+      topEffortDrivers: [
+        { featureName: 'Diagnostic Audit & Blueprint', category: 'Discovery & Architecture', addedHoursEstimate: 12, riskLevel: 'low' },
+      ],
+      riskFactors: [],
+      isFallback: true,
+    };
+  }
+
   let baseHours = 24;
   let engineComplexityScore = 2.0;
   if (engineId.includes('landing')) {
@@ -675,19 +698,48 @@ export function estimateScopeTimeline(
     const fid = f.id.toLowerCase();
     const name = f.label || f.id;
 
-    if (fid.includes('voice') || fid.includes('webrtc') || fid.includes('call')) {
+    if (fid.includes('voice') || fid.includes('webrtc') || /(?:^|_)call(?:s|_|$)/.test(fid)) {
       voiceHours += 22;
       drivers.push({ featureName: name, category: 'Real-Time / Voice AI', addedHoursEstimate: 22, riskLevel: 'high' });
-    } else if (fid.includes('vector') || fid.includes('rag') || fid.includes('agent') || fid.includes('vision') || fid.includes('ocr') || fid.includes('ai')) {
+    } else if (
+      fid.includes('vector') ||
+      /(?:^|_)rag(?:_|$)/.test(fid) ||
+      /(?:^|_)agents?(?:_|$)/.test(fid) ||
+      fid.includes('vision') ||
+      /(?:^|_)ocr(?:_|$)/.test(fid) ||
+      /(?:^|_)ai(?:_|$)/.test(fid)
+    ) {
       aiHours += 16;
       drivers.push({ featureName: name, category: 'AI / RAG / Vector', addedHoursEstimate: 16, riskLevel: 'high' });
+    } else if (fid === 'lms' || fid === 'video') {
+      functionalHours += 18;
+      drivers.push({ featureName: name, category: 'Media & Course Platform', addedHoursEstimate: 18, riskLevel: 'medium' });
+    } else if (fid === 'booking') {
+      functionalHours += 12;
+      drivers.push({ featureName: name, category: 'Booking & Scheduling', addedHoursEstimate: 12, riskLevel: 'medium' });
+    } else if (fid === 'credits_ledger' || fid === 'referral_affiliate') {
+      paymentHours += 10;
+      drivers.push({ featureName: name, category: 'Credits & Attribution', addedHoursEstimate: 10, riskLevel: 'medium' });
     } else if (fid.includes('auth') || fid.includes('rbac') || fid.includes('portal') || fid.includes('login')) {
       authHours += 8;
       drivers.push({ featureName: name, category: 'Auth & Security', addedHoursEstimate: 8, riskLevel: 'medium' });
-    } else if (fid.includes('database') || fid.includes('postgres') || fid.includes('storage') || fid.includes('cache')) {
+    } else if (
+      fid.includes('database') ||
+      fid.includes('postgres') ||
+      fid.includes('storage') ||
+      fid.includes('cache') ||
+      fid.includes('migration')
+    ) {
       dbHours += 6.5;
       drivers.push({ featureName: name, category: 'Database & Storage', addedHoursEstimate: 6.5, riskLevel: 'medium' });
-    } else if (fid.includes('pay') || fid.includes('razorpay') || fid.includes('stripe') || fid.includes('billing') || fid.includes('invoice')) {
+    } else if (
+      /(?:^|_)pay(?:ment|ments|_|$)/.test(fid) ||
+      fid.includes('commerce') ||
+      fid.includes('razorpay') ||
+      fid.includes('stripe') ||
+      fid.includes('billing') ||
+      fid.includes('invoice')
+    ) {
       paymentHours += 10;
       drivers.push({ featureName: name, category: 'Payment & Commerce', addedHoursEstimate: 10, riskLevel: 'medium' });
     } else if (fid.includes('admin') || fid.includes('crm') || fid.includes('cms') || fid.includes('blog') || fid.includes('dashboard')) {
@@ -705,12 +757,17 @@ export function estimateScopeTimeline(
   if (dbHours > 0 || paymentHours > 0 || adminHours > 0 || functionalHours > 0) depth += 1;
   if (aiHours > 0 || voiceHours > 0) depth += 1;
 
-  // Brand complexity
+  // Brand complexity — matches actual catalog IDs ('ready', 'copy', 'scratch') plus legacy aliases
   let brandMultiplier = 1.0;
   if (selection.brandAssetId) {
     const bid = selection.brandAssetId.toLowerCase();
-    if (bid.includes('complete') || bid.includes('enterprise')) brandMultiplier = 1.20;
-    else if (bid.includes('essential') || bid.includes('motion')) brandMultiplier = 1.10;
+    if (bid === 'scratch' || bid.includes('complete') || bid.includes('enterprise')) {
+      brandMultiplier = 1.20;
+    } else if (bid === 'copy' || bid.includes('essential') || bid.includes('motion')) {
+      brandMultiplier = 1.08;
+    } else if (bid === 'ready') {
+      brandMultiplier = 1.0;
+    }
   }
 
   const moduleHours = authHours + dbHours + aiHours + voiceHours + paymentHours + adminHours + functionalHours;
@@ -728,7 +785,7 @@ export function estimateScopeTimeline(
   const calendarDaysMin = Math.max(3, Math.ceil(hoursP50 / 5.5));
   const calendarDaysMax = Math.max(calendarDaysMin + 2, Math.ceil(hoursP90 / 4.0));
 
-  // Sprint label
+  // Uncapped sprint label reflecting true scope duration
   let recommendedSprintWeeks = '1 Week Sprint';
   if (calendarDaysMax <= 7) {
     recommendedSprintWeeks = '1 Week Sprint';
@@ -736,8 +793,16 @@ export function estimateScopeTimeline(
     recommendedSprintWeeks = '1 to 2 Weeks Sprint';
   } else if (calendarDaysMax <= 21) {
     recommendedSprintWeeks = '2 to 3 Weeks Sprint';
-  } else {
+  } else if (calendarDaysMax <= 28) {
     recommendedSprintWeeks = '3 to 4 Weeks Sprint';
+  } else if (calendarDaysMax <= 42) {
+    recommendedSprintWeeks = '4 to 6 Weeks Sprint';
+  } else if (calendarDaysMax <= 56) {
+    recommendedSprintWeeks = '6 to 8 Weeks Sprint';
+  } else {
+    const minWeeks = Math.max(1, Math.ceil(calendarDaysMin / 7));
+    const maxWeeks = Math.max(minWeeks + 1, Math.ceil(calendarDaysMax / 7));
+    recommendedSprintWeeks = `${minWeeks} to ${maxWeeks} Weeks Sprint`;
   }
 
   // Risk warnings
@@ -760,11 +825,126 @@ export function estimateScopeTimeline(
     calendarDaysMax,
     complexityIndex: compScore,
     recommendedSprintWeeks,
-    confidenceScore: 0.92,
+    confidenceScore: 0.65,
     topEffortDrivers: drivers.slice(0, 5),
     riskFactors,
     isFallback: true,
   };
+}
+
+export interface MonthlyThirdPartyCostItem {
+  label: string;
+  providers: string;
+  minINR: number;
+  maxINR: number;
+  minUSD: number;
+  maxUSD: number;
+}
+
+export interface MonthlyThirdPartyCostEstimate {
+  items: MonthlyThirdPartyCostItem[];
+  totalMinINR: number;
+  totalMaxINR: number;
+  totalMinUSD: number;
+  totalMaxUSD: number;
+}
+
+interface ThirdPartyCostRule {
+  ids: string[];
+  label: string;
+  providers: string;
+  minINR: number;
+  maxINR: number;
+  minUSD: number;
+  maxUSD: number;
+}
+
+const thirdPartyRunningCostRules = questionnaireDefaults.thirdPartyRunningCosts as {
+  engines: ThirdPartyCostRule[];
+  features: ThirdPartyCostRule[];
+};
+
+function toMonthlyThirdPartyCostItem(rule: ThirdPartyCostRule): MonthlyThirdPartyCostItem {
+  return {
+    label: rule.label,
+    providers: rule.providers,
+    minINR: rule.minINR,
+    maxINR: rule.maxINR,
+    minUSD: rule.minUSD,
+    maxUSD: rule.maxUSD,
+  };
+}
+
+/**
+ * Estimates indicative ongoing monthly third-party infrastructure & API costs
+ * paid directly by the client to upstream vendors (never billed inside build fees).
+ * Rates live in intakeQuestionnaireDefaults.json (`thirdPartyRunningCosts`).
+ */
+export function estimateMonthlyThirdPartyCosts(
+  engineId: string,
+  featureIds: string[]
+): MonthlyThirdPartyCostEstimate {
+  const normalizedEngineId = (engineId || '').toLowerCase();
+  const fset = new Set(featureIds.map((id) => id.toLowerCase()));
+  const items: MonthlyThirdPartyCostItem[] = [];
+
+  if (normalizedEngineId === 'ai_strategy_audit') {
+    return { items: [], totalMinINR: 0, totalMaxINR: 0, totalMinUSD: 0, totalMaxUSD: 0 };
+  }
+
+  const { engines: engineRules, features: featureRules } = thirdPartyRunningCostRules;
+  const engineRule =
+    engineRules.find((rule) => rule.ids.includes(normalizedEngineId)) ??
+    engineRules.find((rule) => rule.ids.includes('*'));
+  if (engineRule) {
+    items.push(toMonthlyThirdPartyCostItem(engineRule));
+  }
+
+  for (const rule of featureRules) {
+    if (rule.ids.some((id) => fset.has(id))) {
+      items.push(toMonthlyThirdPartyCostItem(rule));
+    }
+  }
+
+  return {
+    items,
+    totalMinINR: items.reduce((s, i) => s + i.minINR, 0),
+    totalMaxINR: items.reduce((s, i) => s + i.maxINR, 0),
+    totalMinUSD: items.reduce((s, i) => s + i.minUSD, 0),
+    totalMaxUSD: items.reduce((s, i) => s + i.maxUSD, 0),
+  };
+}
+
+/**
+ * Checks whether the buyer's selected target timeline option is shorter than
+ * the deterministic scope estimate so expectations are aligned before submission.
+ */
+export function checkTimelineFit(
+  selectedTimeline: string,
+  estimate: TimelineEstimateResult
+): { isTight: boolean; selectedMaxDays: number | null; warning: string | null } {
+  if (!selectedTimeline) return { isTight: false, selectedMaxDays: null, warning: null };
+  const rangeMatch = selectedTimeline.match(/(\d+)\s*(?:[–-]|to)\s*(\d+)\s*(?:week|wk)s?/i);
+  const singleMatch = !rangeMatch ? selectedTimeline.match(/(\d+)\s*(?:week|wk)s?/i) : null;
+  const maxWeeks = rangeMatch
+    ? Number.parseInt(rangeMatch[2], 10)
+    : singleMatch
+      ? Number.parseInt(singleMatch[1], 10)
+      : null;
+
+  if (!maxWeeks || !Number.isFinite(maxWeeks)) {
+    return { isTight: false, selectedMaxDays: null, warning: null };
+  }
+
+  const selectedMaxDays = maxWeeks * 7;
+  if (estimate.calendarDaysMin > selectedMaxDays) {
+    return {
+      isTight: true,
+      selectedMaxDays,
+      warning: `This scope is estimated at ${estimate.recommendedSprintWeeks} (${estimate.calendarDaysMin}–${estimate.calendarDaysMax} days), which exceeds "${selectedTimeline}". Consider trimming Phase 1 modules or choosing a longer delivery window.`,
+    };
+  }
+  return { isTight: false, selectedMaxDays, warning: null };
 }
 
 export interface CanonicalScopeQuoteInput {

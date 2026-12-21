@@ -133,7 +133,7 @@ export function getInitialFeatures(
     .map((f) => f.id);
 }
 
-export function getInitialBrand(
+function getInitialBrand(
   scope: ClientScope,
   brandAssets: BrandAssetOption[] = intakeDefaults.brandAssets as BrandAssetOption[]
 ): string {

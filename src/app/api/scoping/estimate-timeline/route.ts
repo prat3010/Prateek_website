@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   const result = estimateScopeTimeline(selection, catalog.features as FeatureItem[]);
   const response = NextResponse.json({
     ...result,
-    isFallback: false,
+    isFallback: true,
     engine: 'deterministic_pricing_v1',
   });
   applyRateLimitHeaders(response, rl);

@@ -13,7 +13,9 @@ interface StepDiagnosticRequestProps {
   isLoggedIn: boolean;
   diagnosticData: DiagnosticDraftData;
   onChangeField: (field: string, value: string) => void;
+  onToggleTermsAccepted?: (accepted: boolean) => void;
   emailError?: boolean;
+  termsError?: boolean;
   stepHeadingRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -26,7 +28,9 @@ export function StepDiagnosticRequest({
   isLoggedIn,
   diagnosticData,
   onChangeField,
+  onToggleTermsAccepted,
   emailError = false,
+  termsError = false,
   stepHeadingRef,
 }: StepDiagnosticRequestProps) {
   const flatFeeFormatted = formatMoney(
@@ -134,7 +138,7 @@ export function StepDiagnosticRequest({
 
       <div
         style={{
-          border: '1px solid var(--border-color)',
+          border: '1px solid var(--border-muted)',
           borderRadius: '10px',
           padding: '0.9rem 1rem',
           background: 'var(--surface-card)',
@@ -153,6 +157,31 @@ export function StepDiagnosticRequest({
           <strong>Current workflow:</strong> {diagnosticData.currentWorkflow.trim().slice(0, 240)}
           {diagnosticData.currentWorkflow.trim().length > 240 ? '…' : ''}
         </p>
+      </div>
+
+      <div className={styles.termsCheckboxBox} style={{ marginTop: '1rem' }}>
+        <div className={styles.checkboxLabel}>
+          <input
+            id="diag-terms-accepted"
+            type="checkbox"
+            className={styles.checkboxInput}
+            checked={Boolean(diagnosticData.diagnosticTermsAccepted)}
+            aria-invalid={termsError}
+            aria-describedby={termsError && !diagnosticData.diagnosticTermsAccepted ? 'diag-terms-error' : undefined}
+            onChange={(e) => onToggleTermsAccepted?.(e.target.checked)}
+          />
+          <label htmlFor="diag-terms-accepted" className={styles.checkboxInlineLabel}>
+            I understand that submitting this brief is free with no card charged today. If we proceed
+            after the free fit review, the {flatFeeFormatted} flat diagnosis fee is 100% upfront,
+            non-refundable once started (all findings remain mine), and 100% credited toward any
+            pilot scope approved within 30 calendar days.
+          </label>
+        </div>
+        {termsError && !diagnosticData.diagnosticTermsAccepted && (
+          <p id="diag-terms-error" className={`${styles.fieldHint} ${styles.formError}`} role="alert">
+            Please acknowledge the diagnosis fee terms before submitting your brief.
+          </p>
+        )}
       </div>
     </div>
   );

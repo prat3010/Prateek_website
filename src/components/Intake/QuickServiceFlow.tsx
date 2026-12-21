@@ -254,6 +254,28 @@ export function QuickServiceFlow({
           </div>
           <p className={styles.fieldHint}>
             Select one or more standalone service packages for your existing site or app.
+            {(selectedQuickCategory === 'all' || selectedQuickCategory === 'ai') && (
+              <>
+                {' '}
+                Need user accounts, admin dashboards, or a custom Voice/RAG SaaS instead of a plug-in widget? Switch to{' '}
+                <button
+                  type="button"
+                  onClick={onResetServiceType}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: 'var(--pop-blue)',
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  Full Project Build
+                </button>
+                .
+              </>
+            )}
           </p>
 
           {/* Quick Service Category Filter Tabs */}

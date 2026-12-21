@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import {
   Building2,
   Check,
@@ -213,7 +214,7 @@ export function StepGoalArchetype({
         </button>
       </div>
 
-      {/* 1-Line Natural Language Intent Bar & RFP Dropzone */}
+      {/* Primary Quick Entry: Natural Language Prompt & Optional Copilot Link */}
       <div className={styles.intentBarContainer}>
         <AiScopingPromptBar
           onApplyBlueprint={onApplyBlueprint || (() => {})}
@@ -224,16 +225,22 @@ export function StepGoalArchetype({
           onScopingPromptFocused={onScopingPromptFocused}
         />
         {onOpenCopilot && (
-          <div className={styles.copilotTriggerRow}>
+          <div style={{ marginTop: '0.45rem', textAlign: 'right', fontSize: '0.82rem' }}>
             <button
               type="button"
-              className={styles.copilotTriggerBtn}
               onClick={onOpenCopilot}
               aria-label="Open Scope Copilot chat drawer"
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'var(--pop-blue)',
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                font: 'inherit',
+              }}
             >
-              <Bot size={15} />
-              <span>Prefer conversational scoping? Chat with Solutions Architect</span>
-              <span className={styles.copilotIndicator} />
+              Prefer a guided Q&amp;A? Chat with the scoping assistant →
             </button>
           </div>
         )}
@@ -375,6 +382,18 @@ export function StepGoalArchetype({
             </button>
           </div>
         )}
+
+        <p className={styles.fieldHint} style={{ marginTop: '0.6rem' }}>
+          Want to see live shipped examples first? Explore{' '}
+          <Link href="/rag" style={{ color: 'var(--pop-blue)', textDecoration: 'underline' }}>
+            Retriever (production AI RAG platform)
+          </Link>{' '}
+          or browse interactive builds in{' '}
+          <Link href="/playground" style={{ color: 'var(--pop-blue)', textDecoration: 'underline' }}>
+            The Playground
+          </Link>
+          .
+        </p>
       </div>
 
       <div className={styles.field}>
@@ -404,12 +423,16 @@ export function StepGoalArchetype({
             Legacy Refactor / Rebuild
           </button>
         </div>
-        {formData.projectStartType === 'legacy_rebuild' && (
-          <p className={styles.chipHelpText}>
-            <Wrench size={12} className={styles.inlineIcon} />
-            Selecting Legacy Refactor auto-includes the Legacy Data Migration module (+{formatPricePair(30000, 400, currency)}).
-          </p>
-        )}
+        {formData.projectStartType === 'legacy_rebuild' && (() => {
+          const migrationMod = features.find((f) => f.id === 'migration');
+          return (
+            <p className={styles.chipHelpText}>
+              <Wrench size={12} className={styles.inlineIcon} />
+              Selecting Legacy Refactor auto-includes the Legacy Data Migration module
+              {migrationMod ? ` (+${formatPricePair(migrationMod.priceINR, migrationMod.priceUSD, currency)})` : ''}.
+            </p>
+          );
+        })()}
       </div>
 
       <div className={styles.fieldGrid}>
@@ -451,6 +474,9 @@ export function StepGoalArchetype({
             value={formData.targetAudience}
             onChange={(e) => onChangeField('targetAudience', e.target.value)}
           />
+          <span className={styles.fieldHint}>
+            Required before sending your brief — feel free to jump to Step 2 to explore pricing first.
+          </span>
         </div>
       </div>
     </div>

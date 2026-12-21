@@ -8,8 +8,8 @@ import {
   Mail,
   RefreshCw,
   Search,
-  UserRound,
 } from 'lucide-react';
+import adminStyles from '@/app/admin/admin.module.css';
 import styles from './AccountsTab.module.css';
 
 interface AccountScope {
@@ -117,21 +117,56 @@ export function AccountsTab({ getAccessToken }: AccountsTabProps) {
 
   return (
     <section className={styles.panel} aria-label="Signed-up accounts">
-      <div className={styles.header}>
-        <div>
-          <h2 className={styles.title}>
-            <UserRound size={18} aria-hidden="true" /> Accounts
-          </h2>
-          <p className={styles.subtitle}>
-            Everyone who has signed in with Google, plus any client profile or project scope tied to their email.
-            Read-only — project stages, payments, and files are managed in the Client Scopes and Project Messages
-            tabs.
-          </p>
+      <div className={adminStyles.actionsBar} style={{ marginBottom: 0 }}>
+        <div className={adminStyles.actionsLeft}>
+          <button
+            type="button"
+            className={adminStyles.secondaryBtn}
+            onClick={() => void load()}
+            disabled={isLoading}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            <span>{isLoading ? 'Refreshing…' : 'Refresh Accounts'}</span>
+          </button>
         </div>
-        <button type="button" className={styles.refreshBtn} onClick={() => void load()} disabled={isLoading}>
-          <RefreshCw size={14} aria-hidden="true" /> {isLoading ? 'Refreshing…' : 'Refresh'}
-        </button>
+
+        <div className={adminStyles.filterBar}>
+          <label className={adminStyles.searchWrap}>
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              className={adminStyles.searchInput}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search email, company, or scope code..."
+              aria-label="Search accounts"
+            />
+          </label>
+          <div className={adminStyles.filterChips} role="group" aria-label="Filter accounts">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'with_projects', label: 'With Projects' },
+                { id: 'no_projects', label: 'No Scope Yet' },
+              ] as const
+            ).map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={accountFilter === chip.id}
+                onClick={() => setAccountFilter(chip.id)}
+                className={`${adminStyles.filterChip} ${accountFilter === chip.id ? adminStyles.filterChipActive : ''}`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
+
+      <p className={styles.subtitle}>
+        Read-only directory of signed-up accounts and any client profile or project scope tied to their email.
+      </p>
 
       <div className={styles.stats}>
         <div className={styles.statCard}>
@@ -153,37 +188,6 @@ export function AccountsTab({ getAccessToken }: AccountsTabProps) {
           <AlertTriangle size={15} aria-hidden="true" /> {error}
         </div>
       )}
-
-      <div className={styles.searchRow}>
-        <label className={styles.searchField}>
-          <Search size={15} aria-hidden="true" />
-          <input
-            className={styles.searchInput}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search email, company, or scope code"
-            aria-label="Search accounts"
-          />
-        </label>
-        <div className={styles.filterChips} role="group" aria-label="Filter accounts">
-          {(
-            [
-              { id: 'all', label: 'All' },
-              { id: 'with_projects', label: 'With Projects' },
-              { id: 'no_projects', label: 'No Scope Yet' },
-            ] as const
-          ).map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => setAccountFilter(chip.id)}
-              className={`${styles.filterChip} ${accountFilter === chip.id ? styles.filterChipActive : ''}`}
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
       <div className={styles.list} aria-live="polite">
         {isLoading && accounts.length === 0 ? (

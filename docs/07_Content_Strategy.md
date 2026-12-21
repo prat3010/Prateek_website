@@ -407,5 +407,5 @@ It should quietly build confidence.
 - [Adaptive Identity System](06_Adaptive_Identity_System.md)
 - [Brand Tone & Copywriting Guidelines](playbooks/BRAND_TONE_GUIDELINES.md)
 - [SEO Project Deep Linking Taxonomy](playbooks/BLOG_DEEP_LINKING_MAP.md)
-- [Automated AI Content Engine](AUTOMATED_AI_BLOGGING_ROADMAP.md)
+- [Automated AI Content Engine](archive/AUTOMATED_AI_BLOGGING_ROADMAP.md)
 - [Architecture Node: Blog Publication Engine](architecture_nodes/Route_blog.md)

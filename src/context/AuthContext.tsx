@@ -296,10 +296,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
   };
 
+  const sessionRef = React.useRef<Session | null>(session);
+  React.useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
   // Resolves a fresh access token at call time, refreshing the session when
   // the stored token is expired or missing so callers never send stale JWTs.
   const getAccessToken = React.useCallback(async (): Promise<string | null> => {
     if (typeof window === 'undefined') return null;
+    const fallbackSession = sessionRef.current;
     try {
       const { data: { session: activeSession } } = await supabaseAuth.auth.getSession();
       if (activeSession?.access_token && !isJwtExpired(activeSession.access_token)) {
@@ -313,18 +319,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return refreshed.session.access_token;
         }
       }
-      if (session?.access_token && !isJwtExpired(session.access_token)) {
-        return session.access_token;
+      if (fallbackSession?.access_token && !isJwtExpired(fallbackSession.access_token)) {
+        return fallbackSession.access_token;
       }
       return null;
     } catch (err) {
       console.warn('Access token resolution failed:', err);
-      if (session?.access_token && !isJwtExpired(session.access_token)) {
-        return session.access_token;
+      if (fallbackSession?.access_token && !isJwtExpired(fallbackSession.access_token)) {
+        return fallbackSession.access_token;
       }
       return null;
     }
-  }, [session]);
+  }, []);
 
   return (
     <AuthContext.Provider

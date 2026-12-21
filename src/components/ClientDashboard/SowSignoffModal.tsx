@@ -6,7 +6,14 @@ import { toast } from 'sonner';
 import Portal from '@/components/ui/Portal';
 import { useLenis } from 'lenis/react';
 import type { ClientScope } from '@/lib/clientOrder';
-import { formatPromoEffectLabel, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
+import { isFdeDiagnosticScope } from '@/lib/clientOrder';
+import {
+  formatPromoEffectLabel,
+  normalizePaymentStructure,
+  type Currency,
+  type PaymentStructure,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
 import styles from '@/app/dashboard/dashboard.module.css';
 
 interface SowSignoffModalProps {
@@ -14,7 +21,7 @@ interface SowSignoffModalProps {
   isOpen: boolean;
   userEmail: string;
   onClose: () => void;
-  onConfirmAndPay: (scope: ClientScope, paymentStructure: '50/50' | '40/30/30') => Promise<void>;
+  onConfirmAndPay: (scope: ClientScope, paymentStructure: PaymentStructure) => Promise<void>;
 }
 
 export function SowSignoffModal({
@@ -25,8 +32,11 @@ export function SowSignoffModal({
   onConfirmAndPay,
 }: SowSignoffModalProps) {
   const [termsAgreed, setTermsAgreed] = useState(false);
-  const [paymentStructure, setPaymentStructure] = useState<'50/50' | '40/30/30'>(
-    scope?.payment_structure === '40/30/30' ? '40/30/30' : '50/50'
+  const isDiagnosticScope = Boolean(scope && isFdeDiagnosticScope(scope));
+  const [paymentStructure, setPaymentStructure] = useState<PaymentStructure>(() =>
+    isDiagnosticScope
+      ? '100%'
+      : normalizePaymentStructure(scope?.payment_structure)
   );
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -110,8 +120,10 @@ export function SowSignoffModal({
     }
   };
 
-  const depositINR = Math.round(scope.total_cost_inr * (paymentStructure === '50/50' ? 0.5 : 0.4));
-  const depositUSD = Math.round(scope.total_cost_usd * (paymentStructure === '50/50' ? 0.5 : 0.4));
+  const depositRate =
+    paymentStructure === '100%' ? 1 : paymentStructure === '40/30/30' ? 0.4 : 0.5;
+  const depositINR = Math.round(scope.total_cost_inr * depositRate);
+  const depositUSD = Math.round(scope.total_cost_usd * depositRate);
 
   return (
     <Portal>
@@ -129,7 +141,11 @@ export function SowSignoffModal({
             <div className={styles.modalHeaderTitle}>
               <Lock size={20} className={styles.modalIcon} />
               <div>
-                <h3 id="sow-signoff-modal-title">Digital SOW Proposal Sign-Off & Escrow Deposit</h3>
+                <h3 id="sow-signoff-modal-title">
+                  {isDiagnosticScope
+                    ? 'Problem Diagnosis Sign-Off & Fee Authorization'
+                    : 'Digital SOW Proposal Sign-Off & Escrow Deposit'}
+                </h3>
                 <p className={styles.modalSubtitle}>Scope #{scope.scope_code}</p>
               </div>
             </div>
@@ -161,7 +177,9 @@ export function SowSignoffModal({
                 <span className={styles.summaryValue}>{scope.base_engine}</span>
               </div>
               <div className={styles.signoffSummaryRow}>
-                <span className={styles.summaryLabel}>Total Commercial Scope:</span>
+                <span className={styles.summaryLabel}>
+                  {isDiagnosticScope ? 'Problem Diagnosis Fee:' : 'Total Commercial Scope:'}
+                </span>
                 <span className={styles.summaryValue}>
                   {scope.currency === 'USD'
                     ? `$${scope.total_cost_usd.toLocaleString('en-US')}`
@@ -186,54 +204,73 @@ export function SowSignoffModal({
             </div>
 
             <div className={styles.paymentStructureSection}>
-              <h4 className={styles.sectionHeading}>Select Payment Structure</h4>
-              <div className={styles.paymentOptionsGrid}>
-                <label
-                  className={`${styles.paymentOptionCard} ${paymentStructure === '50/50' ? styles.paymentOptionCardActive : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="paymentStructure"
-                    value="50/50"
-                    checked={paymentStructure === '50/50'}
-                    onChange={() => setPaymentStructure('50/50')}
-                    className={styles.radioInput}
-                  />
-                  <div className={styles.paymentOptionInfo}>
-                    <span className={styles.paymentOptionTitle}>50% Upfront / 50% on Launch</span>
-                    <span className={styles.paymentOptionDesc}>
-                      Standard structure. 50% deposit to kick off sprint; 50% upon final acceptance
-                      sign-off.
-                    </span>
+              <h4 className={styles.sectionHeading}>
+                {isDiagnosticScope ? 'Diagnosis Fee Terms' : 'Select Payment Structure'}
+              </h4>
+              {isDiagnosticScope ? (
+                <div className={styles.paymentOptionsGrid}>
+                  <div className={`${styles.paymentOptionCard} ${styles.paymentOptionCardActive}`}>
+                    <div className={styles.paymentOptionInfo}>
+                      <span className={styles.paymentOptionTitle}>
+                        100% Upfront After Free Fit Review
+                      </span>
+                      <span className={styles.paymentOptionDesc}>
+                        Flat 48-hour problem diagnosis fee. Charged only after the free fit review
+                        confirms scope, and credited toward the pilot build if you proceed within 30
+                        days. You keep all findings either way.
+                      </span>
+                    </div>
                   </div>
-                </label>
+                </div>
+              ) : (
+                <div className={styles.paymentOptionsGrid}>
+                  <label
+                    className={`${styles.paymentOptionCard} ${paymentStructure === '50/50' ? styles.paymentOptionCardActive : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentStructure"
+                      value="50/50"
+                      checked={paymentStructure === '50/50'}
+                      onChange={() => setPaymentStructure('50/50')}
+                      className={styles.radioInput}
+                    />
+                    <div className={styles.paymentOptionInfo}>
+                      <span className={styles.paymentOptionTitle}>50% Upfront / 50% on Launch</span>
+                      <span className={styles.paymentOptionDesc}>
+                        Standard structure. 50% deposit to kick off sprint; 50% upon final acceptance
+                        sign-off.
+                      </span>
+                    </div>
+                  </label>
 
-                <label
-                  className={`${styles.paymentOptionCard} ${paymentStructure === '40/30/30' ? styles.paymentOptionCardActive : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="paymentStructure"
-                    value="40/30/30"
-                    checked={paymentStructure === '40/30/30'}
-                    onChange={() => setPaymentStructure('40/30/30')}
-                    className={styles.radioInput}
-                  />
-                  <div className={styles.paymentOptionInfo}>
-                    <span className={styles.paymentOptionTitle}>
-                      40% Kickoff / 30% Staging / 30% Live
-                    </span>
-                    <span className={styles.paymentOptionDesc}>
-                      Milestone-based. 40% upfront deposit; 30% on staging delivery QA; 30% on live
-                      production launch.
-                    </span>
-                  </div>
-                </label>
-              </div>
+                  <label
+                    className={`${styles.paymentOptionCard} ${paymentStructure === '40/30/30' ? styles.paymentOptionCardActive : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentStructure"
+                      value="40/30/30"
+                      checked={paymentStructure === '40/30/30'}
+                      onChange={() => setPaymentStructure('40/30/30')}
+                      className={styles.radioInput}
+                    />
+                    <div className={styles.paymentOptionInfo}>
+                      <span className={styles.paymentOptionTitle}>
+                        40% Kickoff / 30% Staging / 30% Live
+                      </span>
+                      <span className={styles.paymentOptionDesc}>
+                        Milestone-based. 40% upfront deposit; 30% on staging delivery QA; 30% on live
+                        production launch.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              )}
             </div>
 
             <div className={styles.dueDepositBox}>
-              <span>Upfront Deposit Due Now:</span>
+              <span>{isDiagnosticScope ? 'Diagnosis Fee Due Now:' : 'Upfront Deposit Due Now:'}</span>
               <span className={styles.dueDepositAmount}>
                 {scope.currency === 'USD'
                   ? `$${depositUSD.toLocaleString('en-US')}`
@@ -250,7 +287,9 @@ export function SowSignoffModal({
                   className={styles.termsCheckbox}
                 />
                 <span className={styles.termsText}>
-                  I confirm acceptance of this Scope of Work (SOW) &amp; Master Services Agreement (MSA) terms (capped liability to fees paid, 30-day warranty, New Delhi jurisdiction, 100% IP transfer on final payment), agree to the payment structure selected above, and authorize the upfront sprint deposit.
+                  {isDiagnosticScope
+                    ? 'I confirm acceptance of the Problem Diagnosis terms (48-hour turnaround after fit review, flat fee 100% upfront, fee credited toward a pilot build within 30 days, and all findings delivered to me regardless of the build decision), and authorize the diagnosis fee.'
+                    : 'I confirm acceptance of this Scope of Work (SOW) & Master Services Agreement (MSA) terms (capped liability to fees paid, 30-day warranty, New Delhi jurisdiction, 100% IP transfer on final payment), agree to the payment structure selected above, and authorize the upfront sprint deposit.'}
                 </span>
               </label>
             </div>
@@ -270,7 +309,8 @@ export function SowSignoffModal({
                 'Processing Checkout...'
               ) : (
                 <>
-                  <CreditCard size={16} /> Confirm & Pay Deposit
+                  <CreditCard size={16} />{' '}
+                  {isDiagnosticScope ? 'Confirm & Pay Diagnosis Fee' : 'Confirm & Pay Deposit'}
                 </>
               )}
             </button>

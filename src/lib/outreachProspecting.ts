@@ -29,7 +29,7 @@ const BLOCKED_EMAIL_DOMAINS = [
   'w3.org',
 ];
 
-export function stripHtml(html: string): string {
+function stripHtml(html: string): string {
   if (!html) return '';
   return html
     .replace(/<p>/gi, '\n')
@@ -114,7 +114,7 @@ export function extractApplicationUrl(text: string): string | null {
   return null;
 }
 
-export function extractCompensation(
+function extractCompensation(
   text: string,
   structuredMin?: number | null,
   structuredMax?: number | null
@@ -176,7 +176,7 @@ export function isIndiaEligibleRemote(text: string): boolean {
   return inclusions.some((inc) => low.includes(inc.toLowerCase()));
 }
 
-export function detectLeadType(title: string, description: string): 'client' | 'job' {
+function detectLeadType(title: string, description: string): 'client' | 'job' {
   const low = `${title} ${description}`.toLowerCase();
   const freelanceSignals = [
     'freelance',

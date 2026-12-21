@@ -51,8 +51,6 @@ RULES OF ENGAGEMENT:
 5. Never use emojis in your responses; keep all headings and bullet points plain, crisp text.`;
 }
 
-export const SCOPING_ARCHITECT_SYSTEM_PROMPT = buildScopingArchitectSystemPrompt();
-
 export function buildFallbackResponseText(
   prompt: string,
   currency: Currency,

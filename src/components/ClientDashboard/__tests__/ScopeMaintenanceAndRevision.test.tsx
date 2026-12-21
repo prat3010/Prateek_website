@@ -483,7 +483,7 @@ describe('ProjectOwnershipPanel & clean-exit handover surface', () => {
     expect(screen.getByText(/No incidents this cycle/i)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /View build log & weekly updates/i }));
-    expect(onNavigateTab).toHaveBeenCalledWith('updates');
+    expect(onNavigateTab).toHaveBeenCalledWith('updates', 'SCOPE-TEST-1');
 
     const runbookBtn = screen.getByRole('button', { name: /Download Handover Runbook/i }) as HTMLButtonElement;
     expect(runbookBtn.disabled).toBe(false);

@@ -7,16 +7,15 @@ export interface DiagnosticDraftData {
   currentWorkflow: string;
   desiredOutcome: string;
   evidenceLinksText: string;
+  diagnosticTermsAccepted?: boolean;
 }
 
 interface StepDiagnosticIntakeProps {
   formData: {
     companyName: string;
-    contactEmail: string;
     contactPhone: string;
   };
   diagnosticData: DiagnosticDraftData;
-  isLoggedIn: boolean;
   onChangeField: (field: string, value: string) => void;
   onChangeDiagnostic: (field: keyof DiagnosticDraftData, value: string) => void;
   onResetServiceType: () => void;
@@ -27,7 +26,6 @@ interface StepDiagnosticIntakeProps {
 export function StepDiagnosticIntake({
   formData,
   diagnosticData,
-  isLoggedIn,
   onChangeField,
   onChangeDiagnostic,
   onResetServiceType,
@@ -75,24 +73,6 @@ export function StepDiagnosticIntake({
             onChange={(e) => onChangeField('companyName', e.target.value)}
           />
         </div>
-
-        {!isLoggedIn && (
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="diag-contact-email">
-              Work Email{' '}
-              <span className={styles.requiredIndicator} aria-hidden="true">*</span>
-            </label>
-            <input
-              id="diag-contact-email"
-              type="email"
-              required
-              className={styles.input}
-              placeholder="founder@company.com"
-              value={formData.contactEmail}
-              onChange={(e) => onChangeField('contactEmail', e.target.value)}
-            />
-          </div>
-        )}
 
         <div className={styles.field}>
           <label className={styles.label} htmlFor="diag-contact-phone">

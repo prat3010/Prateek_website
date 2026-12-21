@@ -3,7 +3,7 @@
 **Deployment URL:** `https://prateeq.in/dashboard` & `https://prateeq.in/rag/app`  
 **Target Audience:** Commercial Services Clients & RAG SaaS Subscribers  
 > 📌 **Master Milestone Status (SSoT):** For platform-wide milestone tracking (M1–M129), see [`docs/UNIFIED_MASTER_ROADMAP.md`](UNIFIED_MASTER_ROADMAP.md). This document serves as the deep technical architecture specification and feature backlog for the Client Workspace.
-> 📌 **Scoping PRD:** For the complete SOTA Scoping Engine & Productized E-Commerce specification, see [`docs/25_SOTA_Scoping_Engine_PRD.md`](25_SOTA_Scoping_Engine_PRD.md).
+> 📌 **Scoping PRD:** For the complete SOTA Scoping Engine & Productized E-Commerce specification, see [`docs/25_SOTA_Scoping_Engine_PRD.md`](../25_SOTA_Scoping_Engine_PRD.md).
 
 ---
 
@@ -73,15 +73,15 @@ The **Client Dashboard Ecosystem** on `prateeq.in` serves as the primary commerc
 ### Portal A: Commercial Services Client Workspace (`/dashboard`)
 * **Google OAuth Session Gate:** Restricted to authenticated clients via `AuthContext.tsx` and `sessionVerify.ts`.
 * **Modular Dashboard Architecture:** High-cohesion subcomponents under `src/components/ClientDashboard/` orchestrating scopes, onboarding, and invoices:
-  * **[`ScopeCard.tsx`](../src/components/ClientDashboard/ScopeCard.tsx):** Dynamic status badges, SOW cryptographic baseline hashes, live price calculations (`@number-flow/react`), Phase 2 change order ledgers, and inline **Pay Change Order** actions linked to payable invoices.
-  * **[`ScopeEditorModal.tsx`](../src/components/ClientDashboard/ScopeEditorModal.tsx):** Interactive CPQ architecture engine customizer supporting both core engines and Quick Service scopes (`quick_service` / `catalog.quickServices`), DAG dependency cascades (`DependencyCascadeModal.tsx`), and Phase 2 change order submissions.
-  * **[`SowSignoffModal.tsx`](../src/components/ClientDashboard/SowSignoffModal.tsx):** Digital proposal agreement with flexible payment structure selection (50/50 vs 40/30/30) and Razorpay deposit checkout (`checkout.js`).
-  * **[`ProposalSuiteModal.tsx`](../src/components/ClientDashboard/ProposalSuiteModal.tsx):** Dual-format commercial PDF exporter (1-Page Executive Pitch Brief vs 3-Page Master SOW Contract).
-  * **[`StagingPreviewModal.tsx`](../src/components/ClientDashboard/StagingPreviewModal.tsx):** Desktop and mobile viewport staging sandbox with live URL sharing.
-  * **[`InvoiceCreatorModal.tsx`](../src/components/ClientDashboard/InvoiceCreatorModal.tsx) & [`InvoiceLedgerTable.tsx`](../src/components/ClientDashboard/InvoiceLedgerTable.tsx):** GST-compliant tax invoicing (`email_notify: 0` on Razorpay with branded Resend invoice emails), itemized line items, PDF generation, and Razorpay checkout actions.
-  * **[`OnboardingChecklistWidget.tsx`](../src/components/ClientDashboard/OnboardingChecklistWidget.tsx):** Categorized technical, financial, and governance prerequisite tracker with real-time readiness scoring. The mandatory kickoff item is now an **Async Kickoff Brief** (Loom or written); phone is optional.
-  * **[`ProjectMessagesPanel.tsx`](../src/components/ClientDashboard/ProjectMessagesPanel.tsx):** Client↔operator message thread per scope with unread indicators, plain-text composer, signed file uploads (`PUT /api/files` with admin/client Resend alerts), and immediate Resend alerts across `visibleToClient` build logs (`/api/events`), milestone approvals (`/api/milestone-approvals`), and daily lifecycle checks (`/api/cron/lifecycle-checks` at `0 10 * * *`).
-  * **[`ClientProjectCopilot.tsx`](../src/components/ClientDashboard/ClientProjectCopilot.tsx):** Persistent floating AI copilot supporting multi-scope selection (`scopeCode`), dynamic `40/30/30` vs `50/50` payment fallbacks, grounded semantic citations, and live SLA status.
+  * **[`ScopeCard.tsx`](../../src/components/ClientDashboard/ScopeCard.tsx):** Dynamic status badges, SOW cryptographic baseline hashes, live price calculations (`@number-flow/react`), Phase 2 change order ledgers, and inline **Pay Change Order** actions linked to payable invoices.
+  * **[`ScopeEditorModal.tsx`](../../src/components/ClientDashboard/ScopeEditorModal.tsx):** Interactive CPQ architecture engine customizer supporting both core engines and Quick Service scopes (`quick_service` / `catalog.quickServices`), DAG dependency cascades (`DependencyCascadeModal.tsx`), and Phase 2 change order submissions.
+  * **[`SowSignoffModal.tsx`](../../src/components/ClientDashboard/SowSignoffModal.tsx):** Digital proposal agreement with flexible payment structure selection (50/50 vs 40/30/30) and Razorpay deposit checkout (`checkout.js`).
+  * **[`ProposalSuiteModal.tsx`](../../src/components/ClientDashboard/ProposalSuiteModal.tsx):** Dual-format commercial PDF exporter (1-Page Executive Pitch Brief vs 3-Page Master SOW Contract).
+  * **[`StagingPreviewModal.tsx`](../../src/components/ClientDashboard/StagingPreviewModal.tsx):** Desktop and mobile viewport staging sandbox with live URL sharing.
+  * **[`InvoiceCreatorModal.tsx`](../../src/components/ClientDashboard/InvoiceCreatorModal.tsx) & [`InvoiceLedgerTable.tsx`](../../src/components/ClientDashboard/InvoiceLedgerTable.tsx):** GST-compliant tax invoicing (`email_notify: 0` on Razorpay with branded Resend invoice emails), itemized line items, PDF generation, and Razorpay checkout actions.
+  * **[`OnboardingChecklistWidget.tsx`](../../src/components/ClientDashboard/OnboardingChecklistWidget.tsx):** Categorized technical, financial, and governance prerequisite tracker with real-time readiness scoring. The mandatory kickoff item is now an **Async Kickoff Brief** (Loom or written); phone is optional.
+  * **[`ProjectMessagesPanel.tsx`](../../src/components/ClientDashboard/ProjectMessagesPanel.tsx):** Client↔operator message thread per scope with unread indicators, plain-text composer, signed file uploads (`PUT /api/files` with admin/client Resend alerts), and immediate Resend alerts across `visibleToClient` build logs (`/api/events`), milestone approvals (`/api/milestone-approvals`), and daily lifecycle checks (`/api/cron/lifecycle-checks` at `0 10 * * *`).
+  * **[`ClientProjectCopilot.tsx`](../../src/components/ClientDashboard/ClientProjectCopilot.tsx):** Persistent floating AI copilot supporting multi-scope selection (`scopeCode`), dynamic `40/30/30` vs `50/50` payment fallbacks, grounded semantic citations, and live SLA status.
 * **4-Stage Progress Tracker:** Visual milestone progression: `architecture` ➔ `engineering` (unlocked on settled 40% or 50% deposit) ➔ `staging` ➔ `live`.
 * **Webhook-Confirmed Payments:** `verify-razorpay-payment` returns `202` and never mutates paid flags. The UI shows a pending state, polls database truth for up to 90s, refreshes invoices, active scopes, and change orders on settlement (`waitForInvoicePayment`), and only then shows success. USD scopes surface a mailto fallback for native USD invoice or Wise/bank transfer.
 * **Runtime Schema Safety:** All client API mutations validated at runtime via Zod schemas (`saveScopeSchema`, `copilotQuerySchema`, `intakeDraftSchema`).
@@ -289,12 +289,12 @@ timeline
 ## **Related Architecture & Cross-References**
 
 - [Unified Master Roadmap (SSoT)](UNIFIED_MASTER_ROADMAP.md)
-- [SOTA Scoping Engine & Commerce PRD](25_SOTA_Scoping_Engine_PRD.md)
-- [RAG SaaS Studio PRD](24_RAG_App_Studio_PRD.md)
-- [Client Workspace Dashboard Spec](09_Section_Specifications/13_Client_Workspace_Dashboard.md)
-- [Payments & Subscriptions](14_Razorpay_Payments_and_Invoicing.md)
-- [Supabase Auth PKCE Session Verification](16_Security_and_Privacy.md)
-- [Architecture Node: Route /dashboard](architecture_nodes/Route_dashboard.md)
-- [Architecture Node: Dashboard UI](architecture_nodes/UI_ClientWorkspaceDashboard.md)
-- [Architecture Node: Copilot API](architecture_nodes/API_client_copilot.md)
-- [Architecture Node: Client Scopes Schema](architecture_nodes/Schema_client_scopes.md)
+- [SOTA Scoping Engine & Commerce PRD](../25_SOTA_Scoping_Engine_PRD.md)
+- [RAG SaaS Studio PRD](../24_RAG_App_Studio_PRD.md)
+- [Client Workspace Dashboard Spec](../09_Section_Specifications/13_Client_Workspace_Dashboard.md)
+- [Payments & Subscriptions](../14_Razorpay_Payments_and_Invoicing.md)
+- [Supabase Auth PKCE Session Verification](../16_Security_and_Privacy.md)
+- [Architecture Node: Route /dashboard](../architecture_nodes/Route_dashboard.md)
+- [Architecture Node: Dashboard UI](../architecture_nodes/UI_ClientWorkspaceDashboard.md)
+- [Architecture Node: Copilot API](../architecture_nodes/API_client_copilot.md)
+- [Architecture Node: Client Scopes Schema](../architecture_nodes/Schema_client_scopes.md)

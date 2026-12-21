@@ -27,7 +27,7 @@ This playbook documents the productized commercial framework embedded across `pr
                  │
                  ▼
  [ Step 2: Client Authentication ]
- • 1-Click Google OAuth PKCE SSO on prateeq.in
+ • 1-Click Google OAuth PKCE SSO / Email+Password on prateeq.in
  • Automatically links or creates client record in `clients`
  • Preserves cart configuration into `client_scopes` (status: 'draft')
                  │
@@ -38,9 +38,9 @@ This playbook documents the productized commercial framework embedded across `pr
                  │
                  ▼
  [ Step 4: Razorpay Escrow Settlement ]
- • POST /api/client/create-razorpay-order (Amount computed server-side)
+ • POST /api/client/create-razorpay-order (Amount computed server-side from catalog / signed snapshot)
  • Standard Web Checkout modal (UPI, Netbanking, International Credit Cards)
- • POST /api/client/verify-razorpay-payment (HMAC-SHA256 signature check)
+ • Webhook HMAC-SHA256 verification (POST /api/webhooks/razorpay)
                  │
                  ▼
  [ Step 5: SOW Snapshotting & Provisioning ]
@@ -63,8 +63,8 @@ This playbook documents the productized commercial framework embedded across `pr
 | **Autonomous AI RAG Engine (`saas` + `ai_rag`)** | Multi-tenant hybrid search, pgvector, GraphRAG, local Ollama embeddings. | ₹3,00,000 | $4,100 | 30–45 Days |
 
 ### Feature Add-On Pricing Rules
-- **Transitive Dependency Resolution:** Adding advanced features automatically includes necessary infrastructure prerequisites (e.g. `commerce` ➔ requires `auth` + `payments`, `booking` ➔ requires `auth` + `email`).
-- **Currency Parity:** Fixed conversion exchange rate of 85 INR per USD enforced across all calculation endpoints to eliminate international credit card checkout friction.
+- **Transitive Dependency Resolution:** Adding advanced features automatically includes necessary infrastructure prerequisites defined in `intakeQuestionnaireDefaults.json` (`dependsOn`, e.g. `booking` / `commerce` / `lms` ➔ `payments` + `auth`; `crm` ➔ `auth`).
+- **Dual-Currency SSoT Pricing:** Independent `priceINR` and `priceUSD` catalog rates are defined per SKU in `intakeQuestionnaireDefaults.json` and formatted via `src/lib/pricing.ts` (`calcQuote()` with 5% discount on 3–5 features and 10% on 6+ features).
 
 ---
 
