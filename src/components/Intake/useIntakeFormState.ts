@@ -1484,6 +1484,78 @@ export function useIntakeFormState(
   }, [goals, currentArchetype, features, brandAssets, labelToId]);
 
   const applyBlueprint = useCallback((blueprint: ParseIntentResponse) => {
+    const appendCustomRequirements = (existing: string, items?: string[]): string => {
+      const cleaned = Array.from(
+        new Set((items || []).map((item) => item.trim()).filter(Boolean))
+      );
+      if (cleaned.length === 0) return existing;
+      const missing = cleaned.filter(
+        (item) => !existing.toLowerCase().includes(item.toLowerCase())
+      );
+      if (missing.length === 0) return existing;
+      const noteLine = `Custom requirements noted: ${missing.join('; ')}`;
+      return existing.trim() ? `${existing.trim()}\n${noteLine}` : noteLine;
+    };
+
+    const inferredAudience = typeof blueprint.targetAudience === 'string'
+      ? blueprint.targetAudience.trim()
+      : '';
+
+    // 1. Quick Service route (only when valid catalog quickServiceIds exist)
+    const validQuickIds = Array.from(
+      new Set(
+        (blueprint.quickServiceIds || []).filter((id) =>
+          quickServices.some((q: QuickServiceItem) => q.id === id)
+        )
+      )
+    );
+    if (blueprint.engagementMode === 'quick' && validQuickIds.length > 0) {
+      setEngagementMode('productized');
+      setServiceType('quick');
+      setSelectedQuickServices(validQuickIds);
+      setQuickStep(1);
+      setQuickFormData((prev) => ({
+        ...prev,
+        additionalNotes: appendCustomRequirements(
+          prev.additionalNotes,
+          blueprint.unrecognizedRequirements
+        ),
+      }));
+      return;
+    }
+
+    // 2. Problem-first / 48-Hour Diagnosis route
+    if (
+      blueprint.engagementMode === 'diagnostic' ||
+      blueprint.baseEngineId === 'ai_strategy_audit' ||
+      blueprint.archetypeId === 'ai_strategy_consulting'
+    ) {
+      setServiceType('full');
+      setEngagementMode('fde');
+      setCurrentStep(1);
+      setDiagnosticData((prev) => {
+        if (prev.problemStatement.trim().length > 0) return prev;
+        const seedParts = [
+          blueprint.summaryRationale?.trim() || '',
+          blueprint.unrecognizedRequirements?.length
+            ? `Additional context: ${blueprint.unrecognizedRequirements.join('; ')}`
+            : '',
+        ].filter(Boolean);
+        return {
+          ...prev,
+          problemStatement: seedParts.join(' '),
+        };
+      });
+      if (inferredAudience) {
+        setFormData((prev: IntakeFormData) => ({
+          ...prev,
+          targetAudience: prev.targetAudience.trim() ? prev.targetAudience : inferredAudience,
+        }));
+      }
+      return;
+    }
+
+    // 3. Full Project Build route
     const targetArchetype = normalizeGoalLabel(blueprint.archetypeId || '');
     const matchedGoal = goals.find((g: GoalArchetype) => g.id === blueprint.archetypeId) ||
                         goals.find((g: GoalArchetype) => g.label === blueprint.archetypeId) ||
@@ -1520,6 +1592,11 @@ export function useIntakeFormState(
       ...prev,
       projectGoal: matchedGoal ? normalizeGoalLabel(matchedGoal.label) : prev.projectGoal,
       businessKPI: autoOutcome || prev.businessKPI,
+      targetAudience: prev.targetAudience.trim() ? prev.targetAudience : inferredAudience,
+      additionalNotes: appendCustomRequirements(
+        prev.additionalNotes,
+        blueprint.unrecognizedRequirements
+      ),
       selectedBaseEngineId: blueprint.baseEngineId || prev.selectedBaseEngineId,
       selectedFeatures: validFeatureIds,
       selectedBrandAssetId: matchedGoal?.skipBrandAssets
@@ -1528,7 +1605,7 @@ export function useIntakeFormState(
       selectedMaintenanceId: blueprint.maintenancePlanId || prev.selectedMaintenanceId,
       timeline: blueprint.suggestedTimeline || prev.timeline,
     }));
-  }, [goals, features, brandAssets, labelToId]);
+  }, [goals, features, brandAssets, quickServices, labelToId]);
 
   const trimmedAdminTargetEmail = useMemo(() => {
     if (!isAdminEmail(user?.email)) return '';

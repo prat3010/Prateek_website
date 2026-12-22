@@ -199,6 +199,104 @@ describe('useIntakeFormState - applyBlueprint', () => {
     expect(result.current.formData.selectedFeatures).toEqual(['auth']);
   });
 
+  it('populates targetAudience only when blank and appends unrecognizedRequirements without duplication', () => {
+    const { result } = renderHook(() =>
+      useIntakeFormState(mockResumeData, null, null, false)
+    );
+
+    const firstBlueprint: ParseIntentResponse = {
+      success: true,
+      engagementMode: 'full',
+      archetypeId: 'ecommerce',
+      baseEngineId: 'multipage',
+      featureIds: ['commerce', 'payments'],
+      brandAssetId: 'ready',
+      maintenancePlanId: 'standard',
+      targetAudience: 'Local bakery customers',
+      suggestedTimeline: '2 to 3 Weeks',
+      confidenceScore: 0.9,
+      summaryRationale: 'Bakery ordering store',
+      retrieverEngineRecommended: false,
+      telemetry: mockTelemetry,
+      unrecognizedRequirements: ['Same-day courier slot dispatch'],
+    };
+
+    act(() => {
+      result.current.applyBlueprint(firstBlueprint);
+    });
+    expect(result.current.formData.targetAudience).toBe('Local bakery customers');
+    expect(result.current.formData.additionalNotes).toContain('Same-day courier slot dispatch');
+
+    // Repeat apply should not overwrite user targetAudience or duplicate custom notes
+    act(() => {
+      result.current.applyBlueprint({
+        ...firstBlueprint,
+        targetAudience: 'Should not overwrite',
+      });
+    });
+    expect(result.current.formData.targetAudience).toBe('Local bakery customers');
+    const occurrences = result.current.formData.additionalNotes.split('Same-day courier slot dispatch').length - 1;
+    expect(occurrences).toBe(1);
+  });
+
+  it('routes engagementMode="quick" to Quick Service and "diagnostic" to Problem Diagnosis without overwriting typed problemStatement', () => {
+    const { result } = renderHook(() =>
+      useIntakeFormState(mockResumeData, null, null, false)
+    );
+
+    act(() => {
+      result.current.applyBlueprint({
+        success: true,
+        engagementMode: 'quick',
+        archetypeId: 'custom',
+        baseEngineId: 'standalone_embed',
+        featureIds: [],
+        quickServiceIds: ['speed_optimization', 'seo_audit', 'invalid_id'],
+        brandAssetId: 'ready',
+        maintenancePlanId: 'self',
+        suggestedTimeline: '3 to 5 Days',
+        confidenceScore: 0.9,
+        summaryRationale: 'Speed and SEO sprint',
+        retrieverEngineRecommended: false,
+        telemetry: mockTelemetry,
+        unrecognizedRequirements: ['Shopify Liquid audit'],
+      });
+    });
+
+    expect(result.current.serviceType).toBe('quick');
+    expect(result.current.engagementMode).toBe('productized');
+    expect(result.current.selectedQuickServices).toEqual(['speed_optimization', 'seo_audit']);
+    expect(result.current.quickFormData.additionalNotes).toContain('Shopify Liquid audit');
+
+    act(() => {
+      result.current.setDiagnosticData((prev) => ({
+        ...prev,
+        problemStatement: 'Already typed custom workflow bottleneck details.',
+      }));
+      result.current.applyBlueprint({
+        success: true,
+        engagementMode: 'diagnostic',
+        archetypeId: 'ai_strategy_consulting',
+        baseEngineId: 'ai_strategy_audit',
+        featureIds: [],
+        brandAssetId: 'ready',
+        maintenancePlanId: 'self',
+        targetAudience: '30-person freight brokerage',
+        suggestedTimeline: '48 Hours',
+        confidenceScore: 0.88,
+        summaryRationale: 'Diagnose spreadsheet sprawl first',
+        retrieverEngineRecommended: false,
+        telemetry: mockTelemetry,
+        unrecognizedRequirements: ['TMS EDI connector'],
+      });
+    });
+
+    expect(result.current.serviceType).toBe('full');
+    expect(result.current.engagementMode).toBe('fde');
+    expect(result.current.diagnosticData.problemStatement).toBe('Already typed custom workflow bottleneck details.');
+    expect(result.current.formData.targetAudience).toBe('30-person freight brokerage');
+  });
+
   it('rehydrates generatedScopeCode from prateeq_pending_scope_code cookie when present', () => {
     Object.defineProperty(document, 'cookie', {
       writable: true,

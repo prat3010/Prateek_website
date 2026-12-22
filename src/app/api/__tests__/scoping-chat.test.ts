@@ -262,7 +262,7 @@ describe('POST /api/scoping/chat', () => {
         ]),
         expect.objectContaining({
           enable_reranking: false,
-          max_tokens: 800,
+          max_tokens: 1024,
           top_k: 3,
           signal: expect.any(AbortSignal),
         })
@@ -552,5 +552,158 @@ describe('POST /api/scoping/chat', () => {
     expect(accumulatedText).toContain('Estimated Production Delivery');
     expect(accumulatedText).toContain('Sprint Delivery Breakdown');
     expect(accumulatedText).toContain('<blueprint_action>');
+  });
+
+  it('honors live LLM <blueprint_action> over keyword heuristics, strips invalid IDs, and avoids prose negation injection', async () => {
+    process.env.RETRIEVER_SCOPING_TENANT_ID = 'test_tenant_live_123';
+    process.env.RETRIEVER_SCOPING_API_KEY = 'test_api_key_live_456';
+
+    const llmPayload = JSON.stringify({
+      engagementMode: 'full',
+      archetypeId: 'ecommerce',
+      baseEngineId: 'multipage',
+      featureIds: ['commerce', 'payments', 'email', 'integrations', 'hacked_module'],
+      quickServiceIds: [],
+      brandAssetId: 'copy',
+      maintenancePlanId: 'standard',
+      targetAudience: 'Local bakery selling custom cakes online',
+      suggestedTimeline: '2–3 Weeks',
+      title: 'Online Bakery Ordering Store',
+      totalINR: 1, // deliberately bogus; server must recompute
+      totalUSD: 1,
+      unrecognizedRequirements: ['Same-day courier slot dispatch'],
+    });
+
+    const streamSpy = vi
+      .spyOn(RetrieverClient.prototype, 'completionsStream')
+      .mockResolvedValue(
+        createRetrieverSseStream([
+          retrieverFrame('For your bakery, I do not recommend ai_agents. Start lean with an online store. '),
+          retrieverFrame('<blueprint_'),
+          retrieverFrame(`action>${llmPayload}</blueprint_action>`),
+          'data: [DONE]\n\n',
+        ])
+      );
+
+    try {
+      const req = new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: 'Bakery shop needing online cake orders and automated WhatsApp follow-ups',
+          currency: 'INR',
+        }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('X-Fallback-Mode')).toBe('false');
+
+      const text = await parseSseStream(res.body!);
+      expect(text).toContain('I do not recommend ai_agents.');
+      expect(text).not.toContain('hacked_module');
+
+      const match = text.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/);
+      expect(match).toBeTruthy();
+      const blueprint = JSON.parse(match![1].trim());
+      expect(blueprint.engagementMode).toBe('full');
+      expect(blueprint.archetypeId).toBe('ecommerce');
+      expect(blueprint.baseEngineId).toBe('multipage');
+      expect(blueprint.featureIds).toContain('commerce');
+      expect(blueprint.featureIds).toContain('auth'); // resolved dependency of commerce
+      expect(blueprint.featureIds).not.toContain('ai_agents');
+      expect(blueprint.featureIds).not.toContain('hacked_module');
+      expect(blueprint.title).toBe('Online Bakery Ordering Store');
+      expect(blueprint.targetAudience).toBe('Local bakery selling custom cakes online');
+      expect(blueprint.unrecognizedRequirements).toEqual(['Same-day courier slot dispatch']);
+      expect(blueprint.totalINR).toBeGreaterThan(10000);
+    } finally {
+      streamSpy.mockRestore();
+      delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+      delete process.env.RETRIEVER_SCOPING_API_KEY;
+    }
+  });
+
+  it('prices live LLM quick-service and diagnostic blueprints deterministically', async () => {
+    process.env.RETRIEVER_SCOPING_TENANT_ID = 'test_tenant_live_123';
+    process.env.RETRIEVER_SCOPING_API_KEY = 'test_api_key_live_456';
+
+    const quickSpy = vi
+      .spyOn(RetrieverClient.prototype, 'completionsStream')
+      .mockResolvedValueOnce(
+        createRetrieverSseStream([
+          retrieverFrame('Targeted fixes are cheaper than a rebuild. '),
+          retrieverFrame(
+            '<blueprint_action>{"engagementMode":"quick","quickServiceIds":["speed_optimization","seo_audit","nonexistent"],"targetAudience":"Existing SaaS marketing team","title":"Speed & SEO Sprint"}</blueprint_action>'
+          ),
+          'data: [DONE]\n\n',
+        ])
+      )
+      .mockResolvedValueOnce(
+        createRetrieverSseStream([
+          retrieverFrame('Let us diagnose the workflow before quoting a build. '),
+          retrieverFrame(
+            '<blueprint_action>{"engagementMode":"diagnostic","targetAudience":"30-person freight brokerage","unrecognizedRequirements":["Custom TMS EDI connector"],"title":"Freight Ops Diagnosis"}</blueprint_action>'
+          ),
+          'data: [DONE]\n\n',
+        ])
+      );
+
+    try {
+      const quickRes = await POST(
+        new NextRequest('http://localhost:3000/api/scoping/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: 'My site is slow and barely ranks on Google', currency: 'INR' }),
+        })
+      );
+      const quickText = await parseSseStream(quickRes.body!);
+      const quickBp = JSON.parse(quickText.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+      expect(quickBp.engagementMode).toBe('quick');
+      expect(quickBp.quickServiceIds).toEqual(['speed_optimization', 'seo_audit']);
+      expect(quickBp.totalINR).toBe(55000); // 25k + 30k from active catalog
+      expect(quickBp.totalUSD).toBe(750);   // 350 + 400 from active catalog
+      expect(quickBp.phasedBreakdown).toBeUndefined();
+
+      const diagRes = await POST(
+        new NextRequest('http://localhost:3000/api/scoping/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: 'Dispatchers copy PDFs across 6 spreadsheets', currency: 'USD' }),
+        })
+      );
+      const diagText = await parseSseStream(diagRes.body!);
+      const diagBp = JSON.parse(diagText.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+      expect(diagBp.engagementMode).toBe('diagnostic');
+      expect(diagBp.baseEngineId).toBe('ai_strategy_audit');
+      expect(diagBp.archetypeId).toBe('ai_strategy_consulting');
+      expect(diagBp.targetAudience).toBe('30-person freight brokerage');
+      expect(diagBp.unrecognizedRequirements).toEqual(['Custom TMS EDI connector']);
+      expect(diagBp.totalUSD).toBe(300);
+    } finally {
+      quickSpy.mockRestore();
+      delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+      delete process.env.RETRIEVER_SCOPING_API_KEY;
+    }
+  });
+
+  it('preserves currentScope when cutting budget on a prompt that mentions "store"', async () => {
+    const req = new NextRequest('http://localhost:3000/api/scoping/chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        message: 'Can we cut $500 from my store scope?',
+        currency: 'USD',
+        currentScope: {
+          currentStep: 2,
+          baseEngineId: 'multipage',
+          selectedFeatures: ['commerce', 'payments', 'auth', 'email'],
+          totalINR: 150000,
+          totalUSD: 2000,
+        },
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const text = await parseSseStream(res.body!);
+    expect(text).toContain('active Step 2 selection');
+    const bp = JSON.parse(text.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(bp.baseEngineId).toBe('multipage');
+    expect(bp.featureIds).toContain('commerce');
   });
 });

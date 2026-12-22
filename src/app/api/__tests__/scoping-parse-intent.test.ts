@@ -276,5 +276,74 @@ describe('POST /api/scoping/parse-intent', () => {
       if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
+
+  it('forwards live catalog_context and currentContext to Retriever and validates quick-service fields', async () => {
+    const originalFetch = global.fetch;
+    const prevTenant = process.env.RETRIEVER_SCOPING_TENANT_ID;
+    const prevKey = process.env.RETRIEVER_SCOPING_API_KEY;
+    process.env.RETRIEVER_SCOPING_TENANT_ID = 'test_scoping';
+    process.env.RETRIEVER_SCOPING_API_KEY = 'test_key';
+
+    let capturedBody: Record<string, unknown> | null = null;
+    global.fetch = async (_url, init) => {
+      capturedBody = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            engagement_mode: 'quick',
+            archetype_id: 'custom',
+            base_engine_id: 'standalone_embed',
+            feature_ids: [],
+            quick_service_ids: ['speed_optimization', 'seo_audit', 'fake_service'],
+            brand_asset_id: 'ready',
+            maintenance_plan_id: 'self',
+            target_audience: 'Boutique D2C jewelry store',
+            suggested_timeline: '3 to 5 Days',
+            confidence_score: 0.92,
+            summary_rationale: 'Targeted speed and SEO sprints for existing site.',
+            retriever_engine_recommended: false,
+            unrecognized_requirements: ['Shopify theme migration'],
+          },
+          model: 'llama-3.3-70b',
+          provider: 'groq',
+          inputTokens: 100,
+          outputTokens: 50,
+          latencyMs: 110,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    try {
+      const req = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.0.95' },
+        body: JSON.stringify({
+          prompt: 'Our existing Shopify site is slow and not ranking on Google',
+          currentContext: { existingEngineId: 'multipage', existingFeatureIds: ['commerce'] },
+        }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const data = await res.json();
+
+      expect(data.engagementMode).toBe('quick');
+      expect(data.quickServiceIds).toEqual(['speed_optimization', 'seo_audit']);
+      expect(data.targetAudience).toBe('Boutique D2C jewelry store');
+      expect(data.unrecognizedRequirements).toEqual(['Shopify theme migration']);
+
+      expect(capturedBody).toBeTruthy();
+      expect(String(capturedBody!.catalog_context)).toContain('credits_ledger');
+      expect(String(capturedBody!.catalog_context)).toContain('ai_strategy_audit');
+      expect(String(capturedBody!.catalog_context)).toContain('speed_optimization');
+      expect(String(capturedBody!.prompt)).toContain('Engine=multipage');
+      expect(String(capturedBody!.prompt)).toContain('commerce');
+    } finally {
+      global.fetch = originalFetch;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+    }
+  });
 });
 

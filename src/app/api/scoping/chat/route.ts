@@ -7,6 +7,8 @@ import { logScopingChatTrace } from '@/lib/scopingObservability';
 import {
   buildCanonicalBlueprintBlock,
   classifyPromptForBlueprint,
+  hasActiveScopeEditIntent,
+  parseLlmBlueprintCandidate,
   type ScopeContext,
 } from '@/lib/scoping/blueprintCatalog';
 import {
@@ -143,32 +145,8 @@ export async function POST(req: NextRequest) {
       promptWithContext = `[Client Step ${currentScope.currentStep || 2} Context: Engine=${currentScope.baseEngineId}, Modules=${activeLabels}, Total=${currency === 'USD' ? `$${currentScope.totalUSD}` : `₹${currentScope.totalINR}`}]\n\nUser Question: ${prompt}`;
     }
 
-    // 2. Compute Blueprint Recommendation Action Payload
-    const isNewBuildVision =
-      pLower.includes('launch') ||
-      pLower.includes('build') ||
-      pLower.includes('create') ||
-      pLower.includes('store') ||
-      pLower.includes('shop') ||
-      pLower.includes('ecommerce') ||
-      pLower.includes('saas') ||
-      pLower.includes('platform') ||
-      pLower.includes('calling bot') ||
-      pLower.includes('voice agent') ||
-      pLower.includes('vault') ||
-      pLower.includes('streamer') ||
-      pLower.includes('podcast');
-
-    const hasExistingScope =
-      Boolean(currentScope?.selectedFeatures?.length) &&
-      !isNewBuildVision &&
-      (pLower.includes('budget') ||
-        pLower.includes('cut') ||
-        pLower.includes('timeline') ||
-        pLower.includes('cheaper') ||
-        pLower.includes('my scope') ||
-        pLower.includes('active scope') ||
-        pLower.includes('these exact'));
+    // 2. Determine whether the user is refining an active scope vs starting fresh
+    const hasExistingScope = hasActiveScopeEditIntent(pLower, currentScope);
 
     const targetEngineId = hasExistingScope && currentScope?.baseEngineId ? currentScope.baseEngineId : blueprintRec.baseEngineId;
     const targetFeatures = hasExistingScope && currentScope?.selectedFeatures?.length
@@ -213,7 +191,7 @@ export async function POST(req: NextRequest) {
         const upstream = await client.completionsStream(messages, {
           enable_reranking: false,
           temperature: 0.4,
-          max_tokens: 800,
+          max_tokens: 1024,
           top_k: 3,
           enable_query_rewriting: false,
           enable_self_query: false,
@@ -263,7 +241,16 @@ export async function POST(req: NextRequest) {
     const logTrace = (
       assistantResponse: string,
       latencyMs: number,
-      trace: { isFallback: boolean; modelUsed: string }
+      trace: {
+        isFallback: boolean;
+        modelUsed: string;
+        agentIntent?: string;
+        agentReasoning?: string;
+        currentEngine?: string;
+        selectedFeatures?: string[];
+        quoteINR?: number;
+        quoteUSD?: number;
+      }
     ) => {
       logScopingChatTrace({
         sessionId: resolvedSessionId,
@@ -271,16 +258,16 @@ export async function POST(req: NextRequest) {
         turnIndex,
         userQuery: prompt,
         assistantResponse,
-        agentIntent: blueprintRec.archetypeId,
-        agentReasoning: `${blueprintRec.title}: ${blueprintRec.summary}`,
+        agentIntent: trace.agentIntent || blueprintRec.archetypeId,
+        agentReasoning: trace.agentReasoning || `${blueprintRec.title}: ${blueprintRec.summary}`,
         modelUsed: trace.modelUsed,
         latencyMs,
         isFallback: trace.isFallback,
         currency,
-        currentEngine: targetEngineId,
-        selectedFeatures: targetFeatures,
-        quoteINR: currentScope?.totalINR || 0,
-        quoteUSD: currentScope?.totalUSD || 0,
+        currentEngine: trace.currentEngine || targetEngineId,
+        selectedFeatures: trace.selectedFeatures || targetFeatures,
+        quoteINR: trace.quoteINR ?? currentScope?.totalINR ?? 0,
+        quoteUSD: trace.quoteUSD ?? currentScope?.totalUSD ?? 0,
         visitorIpHash: ipHash,
         visitorCountry,
         visitorUserAgent: userAgent,
@@ -318,6 +305,63 @@ export async function POST(req: NextRequest) {
     let finalText = '';
     let servedFallback = false;
     let streamClosed = false;
+    let resolvedTraceMeta: {
+      agentIntent?: string;
+      agentReasoning?: string;
+      currentEngine?: string;
+      selectedFeatures?: string[];
+      quoteINR?: number;
+      quoteUSD?: number;
+    } = {};
+
+    const emitCanonicalBlueprint = (prose: string) => {
+      const llmBlueprint = parseLlmBlueprintCandidate(tagFilter.getCaptured(), catalog);
+      const blueprintBlock = buildCanonicalBlueprintBlock(
+        prose,
+        targetEngineId,
+        targetFeatures,
+        blueprintRec,
+        currency,
+        hasExistingScope,
+        catalog,
+        llmBlueprint
+      );
+      if (blueprintBlock) {
+        const match = blueprintBlock.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/i);
+        if (match) {
+          try {
+            const parsed = JSON.parse(match[1].trim()) as {
+              archetypeId?: string;
+              baseEngineId?: string;
+              featureIds?: string[];
+              quickServiceIds?: string[];
+              title?: string;
+              totalINR?: number;
+              totalUSD?: number;
+              engagementMode?: string;
+            };
+            resolvedTraceMeta = {
+              agentIntent: parsed.archetypeId || blueprintRec.archetypeId,
+              agentReasoning: llmBlueprint
+                ? `llm_blueprint (${parsed.engagementMode || 'full'}): ${parsed.title || blueprintRec.title}`
+                : `heuristic_fallback: ${blueprintRec.title}`,
+              currentEngine: parsed.baseEngineId || targetEngineId,
+              selectedFeatures:
+                parsed.engagementMode === 'quick' && parsed.quickServiceIds?.length
+                  ? parsed.quickServiceIds
+                  : Array.isArray(parsed.featureIds)
+                    ? parsed.featureIds
+                    : targetFeatures,
+              quoteINR: Number(parsed.totalINR) || 0,
+              quoteUSD: Number(parsed.totalUSD) || 0,
+            };
+          } catch {
+            // Keep default trace metadata if JSON parse unexpectedly fails
+          }
+        }
+      }
+      return blueprintBlock;
+    };
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -372,15 +416,7 @@ export async function POST(req: NextRequest) {
             emit(tail);
           }
 
-          const blueprintBlock = buildCanonicalBlueprintBlock(
-            proseText,
-            targetEngineId,
-            targetFeatures,
-            blueprintRec,
-            currency,
-            hasExistingScope,
-            catalog
-          );
+          const blueprintBlock = emitCanonicalBlueprint(proseText);
           if (blueprintBlock) emit(blueprintBlock);
           finalText = proseText + blueprintBlock;
 
@@ -400,15 +436,7 @@ export async function POST(req: NextRequest) {
           } else {
             const interruption =
               '\n\nThe architecture stream was interrupted. Please retry.';
-            const blueprintBlock = buildCanonicalBlueprintBlock(
-              proseText,
-              targetEngineId,
-              targetFeatures,
-              blueprintRec,
-              currency,
-              hasExistingScope,
-              catalog
-            );
+            const blueprintBlock = emitCanonicalBlueprint(proseText);
             finalText = proseText + interruption + blueprintBlock;
             emit(interruption);
             if (blueprintBlock) emit(blueprintBlock);
@@ -430,6 +458,7 @@ export async function POST(req: NextRequest) {
           logTrace(finalText || proseText, Math.round(performance.now() - startTime), {
             isFallback: servedFallback,
             modelUsed: servedFallback ? 'heuristic-rule-engine' : 'retriever-vps',
+            ...resolvedTraceMeta,
           });
         }
       },

@@ -253,15 +253,21 @@ export async function submitFeedback(ctx: RagRequestContext, sessionId: string, 
 }
 
 
-export async function classifyIntent(ctx: RagRequestContext, 
+export async function classifyIntent(
+  ctx: RagRequestContext,
   prompt: string,
-  model?: string
+  model?: string,
+  catalogContext?: string
 ): Promise<import("../rag-types").IntentClassificationResponse> {
   return ctx.request<import("../rag-types").IntentClassificationResponse>(
     `/v1/tenants/${ctx.config.tenantId}/intent/classify`,
     {
       method: "POST",
-      body: JSON.stringify({ prompt, ...(model ? { model } : {}) }),
+      body: JSON.stringify({
+        prompt,
+        ...(model ? { model } : {}),
+        ...(catalogContext ? { catalog_context: catalogContext } : {}),
+      }),
     }
   );
 }

@@ -149,14 +149,30 @@ export function createUpstreamSseReader(
   };
 }
 
+const MAX_CAPTURED_BLUEPRINT_CHARS = 8_192;
+
 /**
  * Removes <blueprint_action> blocks from a token stream even when the tag is
  * split across upstream chunks, while retaining a small tail to detect partial
- * opening tags.
+ * opening tags. Captures the last closed block body so callers can validate it
+ * strictly against the active catalog without leaking raw upstream markup.
  */
 export function createBlueprintTagFilter() {
   let buffer = '';
   let insideBlueprint = false;
+  let activeCapture = '';
+  let captureOverflow = false;
+  let lastCaptured: string | null = null;
+
+  function appendCapture(chunk: string) {
+    if (!chunk || captureOverflow) return;
+    if (activeCapture.length + chunk.length > MAX_CAPTURED_BLUEPRINT_CHARS) {
+      captureOverflow = true;
+      activeCapture = '';
+      return;
+    }
+    activeCapture += chunk;
+  }
 
   function drain(final: boolean): string {
     let output = '';
@@ -169,12 +185,24 @@ export function createBlueprintTagFilter() {
         if (closeIndex === -1) {
           if (final) {
             buffer = '';
+            activeCapture = '';
+            captureOverflow = false;
+            insideBlueprint = false;
           } else {
             const keep = BLUEPRINT_CLOSE_TAG.length - 1;
-            if (buffer.length > keep) buffer = buffer.slice(-keep);
+            if (buffer.length > keep) {
+              appendCapture(buffer.slice(0, buffer.length - keep));
+              buffer = buffer.slice(-keep);
+            }
           }
           break;
         }
+        appendCapture(buffer.slice(0, closeIndex));
+        if (!captureOverflow && activeCapture.trim()) {
+          lastCaptured = activeCapture.trim();
+        }
+        activeCapture = '';
+        captureOverflow = false;
         buffer = buffer.slice(closeIndex + BLUEPRINT_CLOSE_TAG.length);
         insideBlueprint = false;
         continue;
@@ -203,6 +231,8 @@ export function createBlueprintTagFilter() {
 
       output += buffer.slice(0, openIndex);
       buffer = buffer.slice(openIndex + BLUEPRINT_OPEN_TAG.length);
+      activeCapture = '';
+      captureOverflow = false;
       insideBlueprint = true;
     }
 
@@ -216,6 +246,9 @@ export function createBlueprintTagFilter() {
     },
     flush(): string {
       return drain(true);
+    },
+    getCaptured(): string | null {
+      return lastCaptured;
     },
   };
 }

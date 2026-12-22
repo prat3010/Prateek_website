@@ -272,6 +272,16 @@ export function AiScopingPromptBar({
 
           <div className={styles.matchGrid}>
             <div className={styles.matchItem}>
+              <span className={styles.matchItemLabel}>Suggested Path</span>
+              <strong className={styles.matchItemValue}>
+                {matchedBlueprint.engagementMode === 'quick'
+                  ? 'Quick Service'
+                  : matchedBlueprint.engagementMode === 'diagnostic'
+                    ? '48-Hour Diagnosis'
+                    : 'Full Project Build'}
+              </strong>
+            </div>
+            <div className={styles.matchItem}>
               <span className={styles.matchItemLabel}>Matched Archetype</span>
               <strong className={styles.matchItemValue}>
                 {formatArchetypeLabel(matchedBlueprint.archetypeId)}
@@ -284,10 +294,13 @@ export function AiScopingPromptBar({
               </strong>
             </div>
             <div className={styles.matchItem}>
-              <span className={styles.matchItemLabel}>Active Add-Ons</span>
+              <span className={styles.matchItemLabel}>
+                {matchedBlueprint.engagementMode === 'quick' ? 'Quick Services' : 'Active Add-Ons'}
+              </span>
               <strong className={styles.matchItemValue}>
-                {(matchedBlueprint.featureIds || []).length}{' '}
-                {(matchedBlueprint.featureIds || []).length === 1 ? 'Module' : 'Modules'} Selected
+                {matchedBlueprint.engagementMode === 'quick'
+                  ? `${(matchedBlueprint.quickServiceIds || []).length} ${(matchedBlueprint.quickServiceIds || []).length === 1 ? 'Service' : 'Services'} Selected`
+                  : `${(matchedBlueprint.featureIds || []).length} ${(matchedBlueprint.featureIds || []).length === 1 ? 'Module' : 'Modules'} Selected`}
               </strong>
             </div>
             <div className={styles.matchItem}>
@@ -297,6 +310,20 @@ export function AiScopingPromptBar({
               </strong>
             </div>
           </div>
+
+          {(matchedBlueprint.targetAudience || (matchedBlueprint.unrecognizedRequirements && matchedBlueprint.unrecognizedRequirements.length > 0)) && (
+            <div style={{ fontSize: '0.8rem', lineHeight: 1.45, marginTop: '0.6rem', opacity: 0.9 }}>
+              {matchedBlueprint.targetAudience && (
+                <div><strong>Inferred Audience:</strong> {matchedBlueprint.targetAudience}</div>
+              )}
+              {matchedBlueprint.unrecognizedRequirements && matchedBlueprint.unrecognizedRequirements.length > 0 && (
+                <div>
+                  <strong>Custom / Outside Catalog:</strong>{' '}
+                  {matchedBlueprint.unrecognizedRequirements.join(', ')}
+                </div>
+              )}
+            </div>
+          )}
 
           {onNavigateStep && (
             <div className={styles.matchCtaRow}>

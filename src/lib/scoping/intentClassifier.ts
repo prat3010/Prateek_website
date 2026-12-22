@@ -1,14 +1,25 @@
+export type EngagementModeChoice = 'full' | 'quick' | 'diagnostic';
+
 export interface IntentClassificationResult {
+  engagementMode?: EngagementModeChoice;
   archetypeId: string;
   baseEngineId: string;
   featureIds: string[];
+  quickServiceIds?: string[];
   brandAssetId: string;
   maintenancePlanId: string;
+  targetAudience?: string;
   suggestedTimeline: string;
   confidenceScore: number;
   summaryRationale: string;
   retrieverEngineRecommended: boolean;
   unrecognizedRequirements: string[];
+}
+
+export function normalizeEngagementMode(raw?: unknown): EngagementModeChoice {
+  const lower = typeof raw === 'string' ? raw.toLowerCase().trim() : '';
+  if (lower === 'quick' || lower === 'diagnostic' || lower === 'full') return lower;
+  return 'full';
 }
 
 export function normalizeBrandAssetId(raw?: string): string {
@@ -326,6 +337,7 @@ export function classifyIntentFallback(
     ])
   ) {
     return {
+      engagementMode: 'full',
       archetypeId: 'landing_page',
       baseEngineId: 'landing',
       featureIds: ['email'],
@@ -341,8 +353,71 @@ export function classifyIntentFallback(
     };
   }
 
+  // 11. Problem-first / Workflow Audit / Diagnostic requests
+  if (
+    matchesAny(p, [
+      /\bworkflow\s+audit\b/,
+      /\bai\s+(?:strategy|readiness|architecture)\s+audit\b/,
+      /\bnot\s+sure\s+what\s+to\s+build\b/,
+      /\bdiagnos(?:e|is|tic)\b/,
+    ])
+  ) {
+    return {
+      engagementMode: 'diagnostic',
+      archetypeId: 'ai_strategy_consulting',
+      baseEngineId: 'ai_strategy_audit',
+      featureIds: [],
+      brandAssetId: 'ready',
+      maintenancePlanId: 'self',
+      suggestedTimeline: '48 Hours',
+      confidenceScore: 0.72,
+      summaryRationale: options?.sourceFilename
+        ? `${labelPrefix} calls for operational discovery before committing to a build. Recommending the 48-Hour Problem Diagnosis.`
+        : 'Recommending a 48-Hour Problem Diagnosis to map workflows, root causes, and ROI before committing to a full build.',
+      retrieverEngineRecommended: false,
+      unrecognizedRequirements: [],
+    };
+  }
+
+  // 12. Standalone Quick Services for existing websites
+  const quickServiceIds: string[] = [];
+  if (matchesAny(p, [/\bseo\s+audit\b/, /\btechnical\s+seo\b/, /\brank(?:s|ing)?\s+on\s+google\b/])) {
+    quickServiceIds.push('seo_audit');
+  }
+  if (matchesAny(p, [/\bcore\s+web\s+vitals\b/, /\bspeed\s+optimi[sz]ation\b/, /\bsite\s+is\s+slow\b/])) {
+    quickServiceIds.push('speed_optimization');
+  }
+  if (matchesAny(p, [/\bwcag\b/, /\baccessibility\s+audit\b/])) {
+    quickServiceIds.push('accessibility_audit');
+  }
+  if (matchesAny(p, [/\bpwa\s+conversion\b/])) {
+    quickServiceIds.push('pwa_conversion');
+  }
+  if (matchesAny(p, [/\bspf\b/, /\bdkim\b/, /\bdmarc\b/, /\btransactional\s+email\s+setup\b/])) {
+    quickServiceIds.push('transactional_email');
+  }
+  if (quickServiceIds.length > 0 && !matchesAny(p, [/\bnew\s+website\b/, /\bfrom\s+scratch\b/, /\bfull\s+build\b/])) {
+    return {
+      engagementMode: 'quick',
+      archetypeId: 'custom',
+      baseEngineId: 'standalone_embed',
+      featureIds: [],
+      quickServiceIds,
+      brandAssetId: 'ready',
+      maintenancePlanId: 'self',
+      suggestedTimeline: '3 to 7 Days',
+      confidenceScore: 0.74,
+      summaryRationale: options?.sourceFilename
+        ? `${labelPrefix} targets focused fixes on an existing site. Routed to Quick Service sprints.`
+        : 'Matched to targeted Quick Service sprints for your existing site without unnecessary full-build overhead.',
+      retrieverEngineRecommended: false,
+      unrecognizedRequirements: [],
+    };
+  }
+
   // Conservative Default Fallback: Multi-page Business Website (never default unrecognized docs to expensive SaaS + scratch brand kit)
   return {
+    engagementMode: 'full',
     archetypeId: 'business_multipage',
     baseEngineId: 'multipage',
     featureIds: ['email', 'cms', 'pwa'],

@@ -1,10 +1,23 @@
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
-import { calcQuote, resolveFeatureDependencies, type Currency, type PricingCatalog } from '@/lib/pricing';
+import {
+  calcQuickServiceQuote,
+  calcQuote,
+  resolveFeatureDependencies,
+  type Currency,
+  type PricingCatalog,
+} from '@/lib/pricing';
+import {
+  normalizeBrandAssetId,
+  normalizeEngagementMode,
+  normalizeMaintenancePlanId,
+  type EngagementModeChoice,
+} from '@/lib/scoping/intentClassifier';
 import type {
   BaseEngineItem,
   FeatureItem,
   BrandAssetOption,
   MaintenancePlanOption,
+  QuickServiceItem,
 } from '@/data/resume';
 
 export const BLUEPRINT_OPEN_TAG = '<blueprint_action>';
@@ -23,15 +36,203 @@ export const brandAssets = rawBrandAssets as BrandAssetOption[];
 export const maintenancePlans = rawMaintenancePlans as MaintenancePlanOption[];
 
 export interface BlueprintRecommendation {
+  engagementMode?: EngagementModeChoice;
   archetypeId: string;
   baseEngineId: string;
   featureIds: string[];
+  quickServiceIds?: string[];
   brandAssetId?: string;
   maintenancePlanId?: string;
+  targetAudience?: string;
   suggestedTimeline: string;
   title: string;
   summary: string;
   techHighlights: string[];
+  unrecognizedRequirements?: string[];
+}
+
+export interface ValidatedLlmBlueprint {
+  engagementMode: EngagementModeChoice;
+  archetypeId?: string;
+  baseEngineId?: string;
+  featureIds: string[];
+  quickServiceIds: string[];
+  brandAssetId?: string;
+  maintenancePlanId?: string;
+  targetAudience?: string;
+  suggestedTimeline?: string;
+  title?: string;
+  unrecognizedRequirements: string[];
+}
+
+const EXPLICIT_START_OVER_RE =
+  /\b(?:instead\s+(?:build|create|launch)|start\s+over|scratch\s+that|completely\s+different|new\s+project)\b/i;
+
+const ACTIVE_SCOPE_EDIT_RE =
+  /\b(?:budget|cheap|cut\s+cost|cut\s+costs|lower\s+price|lean|de-?scope|descope|tight|affordable|cost\s+too\s+high|reduce\s+cost|sculpt|timeline|how\s+long|delivery|duration|how\s+many\s+weeks|when\s+can|depend|prereq|why\s+do\s+i\s+need|why\s+auth|why\s+vector|my\s+scope|current\s+scope|active\s+scope|these\s+exact|phase\s*1|mvp\s+split)\b|\b(?:under|less\s+than|cut|save|trim|reduce)\s*(?:[$₹]|usd|inr)?\s*\d+/i;
+
+/**
+ * Returns true when the caller already has an active scope and is refining it
+ * (budget cuts, timeline, dependencies, MVP split), even if the prompt casually
+ * references words like "store", "shop", or "platform".
+ */
+export function hasActiveScopeEditIntent(
+  promptLower: string,
+  currentScope?: ScopeContext | null
+): boolean {
+  if (!currentScope?.selectedFeatures?.length) return false;
+  if (EXPLICIT_START_OVER_RE.test(promptLower)) return false;
+  return ACTIVE_SCOPE_EDIT_RE.test(promptLower);
+}
+
+/**
+ * Parses and validates an untrusted <blueprint_action> JSON payload produced by
+ * the LLM strictly against the active catalog. Never trusts prices or unknown IDs.
+ */
+export function parseLlmBlueprintCandidate(
+  rawCaptured: string | null,
+  catalog: PricingCatalog
+): ValidatedLlmBlueprint | null {
+  if (!rawCaptured) return null;
+  let cleaned = rawCaptured.trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  }
+  if (!cleaned) return null;
+
+  let parsed: Record<string, unknown>;
+  try {
+    const val = JSON.parse(cleaned);
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return null;
+    parsed = val as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+
+  const validEngineIds = new Set((catalog.engines || []).map((e) => e.id));
+  const validFeatureIds = new Set((catalog.features || []).map((f) => f.id));
+  const validGoalIds = new Set((catalog.goals || []).map((g) => g.id));
+  const validQuickIds = new Set((catalog.quickServices || []).map((q) => q.id));
+  const validBrandIds = new Set((catalog.brandAssets || []).map((b) => b.id));
+  const validPlanIds = new Set((catalog.maintenancePlans || []).map((m) => m.id));
+
+  const engagementMode = normalizeEngagementMode(parsed.engagementMode ?? parsed.engagement_mode);
+
+  const rawEngine = typeof parsed.baseEngineId === 'string'
+    ? parsed.baseEngineId.trim()
+    : typeof parsed.base_engine_id === 'string'
+      ? parsed.base_engine_id.trim()
+      : '';
+  const baseEngineId = validEngineIds.has(rawEngine) ? rawEngine : undefined;
+
+  const rawArchetype = typeof parsed.archetypeId === 'string'
+    ? parsed.archetypeId.trim()
+    : typeof parsed.archetype_id === 'string'
+      ? parsed.archetype_id.trim()
+      : '';
+  const archetypeId = validGoalIds.has(rawArchetype) ? rawArchetype : undefined;
+
+  const rawFeatures = Array.isArray(parsed.featureIds)
+    ? parsed.featureIds
+    : Array.isArray(parsed.feature_ids)
+      ? parsed.feature_ids
+      : [];
+  const featureIds = Array.from(
+    new Set(
+      rawFeatures
+        .filter((id): id is string => typeof id === 'string')
+        .map((id) => id.trim())
+        .filter((id) => validFeatureIds.has(id))
+    )
+  );
+
+  const rawQuick = Array.isArray(parsed.quickServiceIds)
+    ? parsed.quickServiceIds
+    : Array.isArray(parsed.quick_service_ids)
+      ? parsed.quick_service_ids
+      : [];
+  const quickServiceIds = Array.from(
+    new Set(
+      rawQuick
+        .filter((id): id is string => typeof id === 'string')
+        .map((id) => id.trim())
+        .filter((id) => validQuickIds.has(id))
+    )
+  );
+
+  // Reject payloads that carry no valid catalog anchor at all.
+  if (
+    engagementMode === 'full' &&
+    !baseEngineId &&
+    !archetypeId &&
+    featureIds.length === 0
+  ) {
+    return null;
+  }
+  if (engagementMode === 'quick' && quickServiceIds.length === 0 && !baseEngineId && featureIds.length === 0) {
+    return null;
+  }
+
+  const rawBrand = typeof parsed.brandAssetId === 'string'
+    ? parsed.brandAssetId
+    : typeof parsed.brand_asset_id === 'string'
+      ? parsed.brand_asset_id
+      : undefined;
+  const normalizedBrand = rawBrand ? normalizeBrandAssetId(rawBrand) : undefined;
+  const brandAssetId = normalizedBrand && validBrandIds.has(normalizedBrand) ? normalizedBrand : undefined;
+
+  const rawPlan = typeof parsed.maintenancePlanId === 'string'
+    ? parsed.maintenancePlanId
+    : typeof parsed.maintenance_plan_id === 'string'
+      ? parsed.maintenance_plan_id
+      : undefined;
+  const normalizedPlan = rawPlan ? normalizeMaintenancePlanId(rawPlan) : undefined;
+  const maintenancePlanId = normalizedPlan && validPlanIds.has(normalizedPlan) ? normalizedPlan : undefined;
+
+  const rawAudience = typeof parsed.targetAudience === 'string'
+    ? parsed.targetAudience
+    : typeof parsed.target_audience === 'string'
+      ? parsed.target_audience
+      : '';
+  const targetAudience = rawAudience.trim().slice(0, 160) || undefined;
+
+  const rawTimeline = typeof parsed.suggestedTimeline === 'string'
+    ? parsed.suggestedTimeline
+    : typeof parsed.suggested_timeline === 'string'
+      ? parsed.suggested_timeline
+      : '';
+  const suggestedTimeline = rawTimeline.trim().slice(0, 60) || undefined;
+
+  const rawTitle = typeof parsed.title === 'string' ? parsed.title.trim().slice(0, 120) : '';
+  const title = rawTitle || undefined;
+
+  const rawUnrec = Array.isArray(parsed.unrecognizedRequirements)
+    ? parsed.unrecognizedRequirements
+    : Array.isArray(parsed.unrecognized_requirements)
+      ? parsed.unrecognized_requirements
+      : [];
+  const unrecognizedRequirements = Array.from(
+    new Set(
+      rawUnrec
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim().slice(0, 160))
+        .filter(Boolean)
+    )
+  ).slice(0, 8);
+
+  return {
+    engagementMode,
+    archetypeId,
+    baseEngineId,
+    featureIds,
+    quickServiceIds,
+    brandAssetId,
+    maintenancePlanId,
+    targetAudience,
+    suggestedTimeline,
+    title,
+    unrecognizedRequirements,
+  };
 }
 
 export interface ScopeContext {
@@ -68,14 +269,9 @@ export interface PhasedBreakdown {
 export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendation {
   const p = prompt.toLowerCase();
 
-  // 1. Voice AI Bot / Conversational Voice
+  // 1. Voice AI Bot / Conversational Voice (avoid bare "phone" matching ordinary contact mentions)
   if (
-    p.includes('voice') ||
-    p.includes('speech') ||
-    p.includes('elevenlabs') ||
-    p.includes('calling bot') ||
-    p.includes('voice agent') ||
-    p.includes('phone')
+    /\b(?:voice(?:\s+(?:ai|agent|bot))?|speech|elevenlabs|deepgram|webrtc|calling\s+bot|phone\s+(?:ai|bot|agent|assistant))\b/.test(p)
   ) {
     return {
       archetypeId: 'voice_ai_agent_app',
@@ -98,17 +294,9 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 2. Autonomous Agents, Multi-Agent Workflows & Industrial/Operations Automation
   if (
-    p.includes('autonomous') ||
-    p.includes('multi-agent') ||
-    p.includes('tool calling') ||
-    p.includes('agent workflow') ||
-    p.includes('automat') ||
-    p.includes('factory') ||
-    p.includes('warehouse') ||
-    p.includes('operations') ||
-    p.includes('manufacturing') ||
-    p.includes('erp') ||
-    p.includes('internal tool')
+    /\b(?:autonomous|multi-?agent|tool\s+calling|agent\s+workflow|factory|warehouse|manufacturing|erp|internal\s+tools?)\b/.test(p) ||
+    (/\b(?:ai\s+)?automat(?:e|ed|ion|ing)\b/.test(p) &&
+      /\b(?:workflow|operations?|process(?:es)?|pipeline|back-?office|staff|team|task|factory|warehouse|erp)\b/.test(p))
   ) {
     return {
       archetypeId: 'autonomous_agents',
@@ -604,8 +792,9 @@ export function computePhasedBreakdown(
 
 /**
  * Builds the canonical, catalog-strict <blueprint_action> block that is
- * appended to a live Retriever reply. Any upstream blueprint block is stripped
- * before this runs, so the interactive card always matches the real catalog.
+ * appended to a live Retriever reply. When a validated LLM blueprint is
+ * supplied, its choices take precedence over keyword heuristics; totals are
+ * always computed deterministically from the active catalog.
  */
 export function buildCanonicalBlueprintBlock(
   prose: string,
@@ -614,7 +803,8 @@ export function buildCanonicalBlueprintBlock(
   blueprintRec: BlueprintRecommendation,
   currency: Currency,
   hasExistingScope: boolean,
-  catalog?: PricingCatalog
+  catalog?: PricingCatalog,
+  llmBlueprint?: ValidatedLlmBlueprint | null
 ): string {
   if (prose.toLowerCase().includes('escrow queue')) return '';
 
@@ -622,12 +812,85 @@ export function buildCanonicalBlueprintBlock(
   const activeFeatures = catalog?.features?.length ? catalog.features : featureCatalog;
   const activeBrands = catalog?.brandAssets?.length ? catalog.brandAssets : brandAssets;
   const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
+  const activeQuickServices = (catalog?.quickServices || []) as QuickServiceItem[];
 
-  const effectiveFeatureIds = [...targetFeatures];
-  for (const feat of activeFeatures) {
-    const featRegex = new RegExp(`\\b${feat.id}\\b`, 'i');
-    if (featRegex.test(prose) && !effectiveFeatureIds.includes(feat.id)) {
-      effectiveFeatureIds.push(feat.id);
+  const engagementMode: EngagementModeChoice = hasExistingScope
+    ? 'full'
+    : llmBlueprint?.engagementMode || blueprintRec.engagementMode || 'full';
+
+  // Quick Service path: price deterministically from quickServices catalog
+  if (engagementMode === 'quick' && llmBlueprint?.quickServiceIds.length) {
+    const quickQuote = calcQuickServiceQuote(
+      activeQuickServices,
+      llmBlueprint.quickServiceIds,
+      currency
+    );
+    const canonicalQuickObj = {
+      engagementMode: 'quick' as const,
+      archetypeId: llmBlueprint.archetypeId || 'custom',
+      baseEngineId: 'standalone_embed',
+      featureIds: [] as string[],
+      quickServiceIds: llmBlueprint.quickServiceIds,
+      brandAssetId: 'ready',
+      maintenancePlanId: 'self',
+      targetAudience: llmBlueprint.targetAudience,
+      suggestedTimeline: llmBlueprint.suggestedTimeline || '3–7 Days',
+      title: llmBlueprint.title || 'Recommended Quick Service Sprint',
+      totalINR: quickQuote.netTotalINR,
+      totalUSD: quickQuote.netTotalUSD,
+      unrecognizedRequirements: llmBlueprint.unrecognizedRequirements,
+    };
+    return `\n\n${BLUEPRINT_OPEN_TAG}\n${JSON.stringify(canonicalQuickObj, null, 2)}\n${BLUEPRINT_CLOSE_TAG}`;
+  }
+
+  // Diagnostic path: flat-fee 48-Hour Problem Diagnosis
+  if (engagementMode === 'diagnostic') {
+    const auditEngine = activeEngines.find((e) => e.id === 'ai_strategy_audit');
+    const canonicalDiagObj = {
+      engagementMode: 'diagnostic' as const,
+      archetypeId: 'ai_strategy_consulting',
+      baseEngineId: 'ai_strategy_audit',
+      featureIds: [] as string[],
+      quickServiceIds: [] as string[],
+      brandAssetId: 'ready',
+      maintenancePlanId: 'self',
+      targetAudience: llmBlueprint?.targetAudience,
+      suggestedTimeline: llmBlueprint?.suggestedTimeline || '48 Hours',
+      title: llmBlueprint?.title || '48-Hour Problem Diagnosis',
+      totalINR: auditEngine?.priceINR ?? 20000,
+      totalUSD: auditEngine?.priceUSD ?? 300,
+      unrecognizedRequirements: llmBlueprint?.unrecognizedRequirements || [],
+    };
+    return `\n\n${BLUEPRINT_OPEN_TAG}\n${JSON.stringify(canonicalDiagObj, null, 2)}\n${BLUEPRINT_CLOSE_TAG}`;
+  }
+
+  const matchedGoal = llmBlueprint?.archetypeId
+    ? catalog?.goals?.find((g) => g.id === llmBlueprint.archetypeId)
+    : undefined;
+
+  const resolvedEngineId = hasExistingScope
+    ? targetEngineId
+    : llmBlueprint?.baseEngineId || matchedGoal?.recommendedEngineId || targetEngineId;
+
+  const safeEngineId = activeEngines.some((e) => e.id === resolvedEngineId)
+    ? resolvedEngineId
+    : activeEngines.some((e) => e.id === 'multipage')
+      ? 'multipage'
+      : activeEngines[0]?.id || 'saas';
+
+  const effectiveFeatureIds = llmBlueprint
+    ? hasExistingScope && llmBlueprint.featureIds.length === 0
+      ? [...targetFeatures]
+      : [...llmBlueprint.featureIds]
+    : [...targetFeatures];
+
+  // Only scrape raw feature IDs from prose when the LLM gave no structured block.
+  if (!llmBlueprint) {
+    for (const feat of activeFeatures) {
+      const featRegex = new RegExp(`\\b${feat.id}\\b`, 'i');
+      if (featRegex.test(prose) && !effectiveFeatureIds.includes(feat.id)) {
+        effectiveFeatureIds.push(feat.id);
+      }
     }
   }
 
@@ -635,36 +898,48 @@ export function buildCanonicalBlueprintBlock(
   const allFeatureIds = Array.from(new Set([...effectiveFeatureIds, ...extraDeps]));
   const validFeatureIds = allFeatureIds.filter((id) => activeFeatures.some((f) => f.id === id));
 
+  const resolvedBrandId = llmBlueprint?.brandAssetId || blueprintRec.brandAssetId || 'ready';
+  const resolvedPlanId = llmBlueprint?.maintenancePlanId || blueprintRec.maintenancePlanId || 'standard';
+  const resolvedArchetypeId = llmBlueprint?.archetypeId || blueprintRec.archetypeId;
+
   const quote = calcQuote(
     activeEngines,
     activeFeatures,
     activeBrands,
     activePlans,
     {
-      engineId: targetEngineId,
+      engineId: safeEngineId,
       featureIds: validFeatureIds,
-      brandAssetId: blueprintRec.brandAssetId || 'ready',
-      maintenancePlanId: blueprintRec.maintenancePlanId || 'standard',
+      brandAssetId: resolvedBrandId,
+      maintenancePlanId: resolvedPlanId,
     },
     currency
   );
 
   const canonicalBlueprintObj = {
-    archetypeId: blueprintRec.archetypeId,
-    baseEngineId: targetEngineId,
+    engagementMode: 'full' as const,
+    archetypeId: resolvedArchetypeId,
+    baseEngineId: safeEngineId,
     featureIds: validFeatureIds,
-    brandAssetId: blueprintRec.brandAssetId || 'ready',
-    maintenancePlanId: blueprintRec.maintenancePlanId || 'standard',
-    suggestedTimeline: blueprintRec.suggestedTimeline,
-    title: hasExistingScope ? `Refined ${targetEngineId.toUpperCase()} Scope` : blueprintRec.title,
+    quickServiceIds: [] as string[],
+    brandAssetId: resolvedBrandId,
+    maintenancePlanId: resolvedPlanId,
+    ...(llmBlueprint?.targetAudience ? { targetAudience: llmBlueprint.targetAudience } : {}),
+    suggestedTimeline: llmBlueprint?.suggestedTimeline || blueprintRec.suggestedTimeline,
+    title: hasExistingScope
+      ? `Refined ${safeEngineId.toUpperCase()} Scope`
+      : llmBlueprint?.title || blueprintRec.title,
     totalINR: quote.netTotalINR,
     totalUSD: quote.netTotalUSD,
+    ...(llmBlueprint?.unrecognizedRequirements?.length
+      ? { unrecognizedRequirements: llmBlueprint.unrecognizedRequirements }
+      : {}),
     phasedBreakdown: computePhasedBreakdown(
-      targetEngineId,
+      safeEngineId,
       validFeatureIds,
       currency,
-      blueprintRec.brandAssetId || 'ready',
-      blueprintRec.maintenancePlanId || 'standard',
+      resolvedBrandId,
+      resolvedPlanId,
       catalog
     ),
   };

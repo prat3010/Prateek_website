@@ -190,11 +190,14 @@ export interface EmbeddingProjectionResponse {
 }
 
 export interface ScopingIntentData {
+  engagement_mode?: 'full' | 'quick' | 'diagnostic';
   archetype_id: string;
   base_engine_id: string;
   feature_ids: string[];
+  quick_service_ids?: string[];
   brand_asset_id: string;
   maintenance_plan_id: string;
+  target_audience?: string;
   suggested_timeline: string;
   confidence_score: number;
   summary_rationale: string;
@@ -353,11 +356,14 @@ export interface ScopingTelemetry {
 
 export interface ParseIntentResponse {
   success: boolean;
+  engagementMode?: 'full' | 'quick' | 'diagnostic';
   archetypeId: string;
   baseEngineId: string;
   featureIds: string[];
+  quickServiceIds?: string[];
   brandAssetId: string;
   maintenancePlanId: string;
+  targetAudience?: string;
   suggestedTimeline: string;
   confidenceScore: number;
   summaryRationale: string;

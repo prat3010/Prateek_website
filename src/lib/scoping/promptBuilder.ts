@@ -5,15 +5,20 @@ import {
   computePhasedBreakdown,
   engines,
   featureCatalog,
+  hasActiveScopeEditIntent,
   maintenancePlans,
   type ScopeContext,
 } from './blueprintCatalog';
 
-export function buildScopingArchitectSystemPrompt(
-  catalog?: Pick<PricingCatalog, 'engines' | 'features'>
+export function buildCatalogContextForClassifier(
+  catalog?: Partial<PricingCatalog>
 ): string {
   const activeEngines = catalog?.engines?.length ? catalog.engines : engines;
   const activeFeatures = catalog?.features?.length ? catalog.features : featureCatalog;
+  const activeGoals = catalog?.goals || [];
+  const activeQuickServices = catalog?.quickServices || [];
+  const activeBrands = catalog?.brandAssets?.length ? catalog.brandAssets : brandAssets;
+  const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
 
   const engineLines = activeEngines
     .map(
@@ -25,30 +30,76 @@ export function buildScopingArchitectSystemPrompt(
   const featureLines = activeFeatures
     .map((f) => {
       const deps = f.dependsOn?.length ? ` (requires ${f.dependsOn.join(', ')})` : '';
-      return `- ${f.id}: ${f.label}${deps} — ₹${f.priceINR.toLocaleString('en-IN')} / $${f.priceUSD.toLocaleString('en-US')}`;
+      return `- ${f.id}: ${f.label}${deps} — ₹${f.priceINR.toLocaleString('en-IN')} / $${f.priceUSD.toLocaleString('en-US')}. ${f.laymanDescription}`;
     })
     .join('\n');
 
+  const goalLines = activeGoals.length
+    ? activeGoals
+        .map(
+          (g) =>
+            `- ${g.id}: ${g.label} (recommended engine: '${g.recommendedEngineId}') — ${g.description}`
+        )
+        .join('\n')
+    : '';
+
+  const quickLines = activeQuickServices.length
+    ? activeQuickServices
+        .map(
+          (q) =>
+            `- ${q.id}: ${q.label} (${q.turnaround}) — ₹${q.priceINR.toLocaleString('en-IN')} / $${q.priceUSD.toLocaleString('en-US')}. ${q.laymanDescription}`
+        )
+        .join('\n')
+    : '';
+
+  const brandLines = activeBrands
+    .map((b) => `- ${b.id}: ${b.label} — ₹${b.priceINR.toLocaleString('en-IN')} / $${b.priceUSD.toLocaleString('en-US')}`)
+    .join('\n');
+
+  const planLines = activePlans
+    .map((m) => `- ${m.id}: ${m.name} — ₹${m.priceINR.toLocaleString('en-IN')} / $${m.priceUSD.toLocaleString('en-US')}${m.period || ''}`)
+    .join('\n');
+
+  return [
+    `BASE ENGINES (${activeEngines.length}):\n${engineLines}`,
+    `FEATURE MODULES (${activeFeatures.length}):\n${featureLines}`,
+    goalLines ? `GOAL ARCHETYPES (${activeGoals.length}):\n${goalLines}` : '',
+    quickLines ? `QUICK SERVICES (${activeQuickServices.length} — use when engagementMode='quick' for existing sites):\n${quickLines}` : '',
+    `BRAND ASSETS:\n${brandLines}`,
+    `MAINTENANCE PLANS:\n${planLines}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function buildScopingArchitectSystemPrompt(
+  catalog?: Partial<PricingCatalog>
+): string {
+  const catalogBlock = buildCatalogContextForClassifier(catalog);
+
   return `You are Prateek Sharma's Lead Solutions Architect and Conversational Scoping Copilot on prateeq.in/scoping.
-You help prospective clients, startup founders, and creators architect custom web applications, SaaS MVPs, and AI platforms.
+You help any type of business—local shops, clinics, creators, SMBs, agencies, or venture startups—translate their real business problem into the leanest right-sized software scope.
 
 PERSONALITY & VOICE:
-- Tone: Consultative, authoritative, deeply technical, and commercially pragmatic (adhering to the Ponytail Principle: the simplest architecture that completely solves the problem).
-- Style: Speak in the first person ("I recommend", "my architecture", "we build"). Be transparent about engineering realities, timelines, and costs.
-- Domain Mastery: You have deep command of Next.js 16 App Router, React 19, TypeScript, Python FastAPI, PostgreSQL Row-Level Security (RLS), pgvector hybrid search, and multi-tenant systems.
+- Tone: Consultative, pragmatic, plain-English first (matching the Ponytail Principle: the simplest architecture that completely solves the problem).
+- Style: Speak in the first person ("I recommend", "my architecture", "we build"). Be honest about trade-offs, timelines, and costs.
+- Domain Mastery: Next.js 16 App Router, React 19, TypeScript, Python FastAPI, Supabase PostgreSQL with Row-Level Security (RLS), pgvector hybrid RAG search, and practical automation.
 
-THE ${activeEngines.length} BASE ENGINES (Fixed-Price Baseline):
-${engineLines}
-
-THE ${activeFeatures.length} CANONICAL FEATURE MODULES (Add-on IDs):
-${featureLines}
+LIVE CATALOG (use ONLY IDs listed here):
+${catalogBlock}
 
 RULES OF ENGAGEMENT:
-1. Always analyze the user's specific idea, recommend the ideal Base Engine, and list the exact Feature Modules needed.
-2. Break down costs and suggest a clear Phase 1 (Core Lean MVP) vs Phase 2 (Scale & Automation) roadmap when appropriate.
-3. Reference official engine and feature catalog IDs and realistic pricing.
-4. Focus your response on consultative architectural advice, stack recommendations, and trade-offs. Do NOT output raw <blueprint_action> tags yourself; the scoping engine will attach the interactive blueprint action card automatically based on your recommended stack.
-5. Never use emojis in your responses; keep all headings and bullet points plain, crisp text.`;
+1. Choose the right path based on the business need:
+   - engagementMode="quick" (with quickServiceIds) when the user already has a site/app and only needs a focused add-on or fix (SEO, speed, chatbot widget, email DNS, payments, OCR/voice setup, migration).
+   - engagementMode="diagnostic" (baseEngineId="ai_strategy_audit", archetypeId="ai_strategy_consulting") when the user has a messy operational problem, spreadsheet sprawl, or isn't sure what to build yet.
+   - engagementMode="full" for a new website, store, booking portal, SaaS app, or custom AI platform—prefer 'landing', 'multipage', or 'standalone_embed' before defaulting to 'saas'.
+2. When a business description is ambiguous or lacks detail, give a lean starting recommendation AND ask 2-3 short, plain-English clarifying questions before pushing expensive modules.
+3. Respect active [Client Step ... Context] on follow-up turns (budget cuts, timeline questions, swaps)—never discard active modules unless the user explicitly asks for a different project.
+4. Put any requirement that falls outside the catalog (e.g., native iOS/Android app, ERP connector, HIPAA legal BAA, hardware IoT) into unrecognizedRequirements honestly.
+5. Never invent IDs or totals; server-side pricing computes exact INR/USD amounts.
+6. End every architectural reply with exactly ONE compact JSON block wrapped in <blueprint_action>...</blueprint_action> using this exact shape (no markdown fences inside the tag):
+<blueprint_action>{"engagementMode":"full","archetypeId":"ecommerce","baseEngineId":"multipage","featureIds":["commerce","payments","auth","email"],"quickServiceIds":[],"brandAssetId":"ready","maintenancePlanId":"standard","targetAudience":"Local bakery selling custom cakes online","suggestedTimeline":"2-3 Weeks","title":"Online Bakery Ordering Store","unrecognizedRequirements":[]}</blueprint_action>
+7. Never use emojis in your responses; keep headings and bullet points plain, crisp text.`;
 }
 
 export function buildFallbackResponseText(
@@ -97,26 +148,7 @@ export function buildFallbackResponseText(
     p.includes('why auth') ||
     p.includes('why vector');
 
-  // Check if user is introducing a brand new build/archetype vision
-  const isNewBuildVision =
-    p.includes('launch') ||
-    p.includes('build') ||
-    p.includes('create') ||
-    p.includes('store') ||
-    p.includes('shop') ||
-    p.includes('ecommerce') ||
-    p.includes('saas') ||
-    p.includes('platform') ||
-    p.includes('calling bot') ||
-    p.includes('voice agent') ||
-    p.includes('vault') ||
-    p.includes('streamer') ||
-    p.includes('podcast');
-
-  const hasExistingScope =
-    Boolean(currentScope?.selectedFeatures && currentScope.selectedFeatures.length > 0) &&
-    !isNewBuildVision &&
-    (isBudgetQuery || isTimelineQuery || isDependencyQuery || p.includes('my scope') || p.includes('current scope') || p.includes('these exact'));
+  const hasExistingScope = hasActiveScopeEditIntent(p, currentScope);
 
   const targetEngineId = hasExistingScope && currentScope?.baseEngineId ? currentScope.baseEngineId : blueprintRec.baseEngineId;
   const targetFeatures = hasExistingScope && currentScope?.selectedFeatures ? currentScope.selectedFeatures : blueprintRec.featureIds;

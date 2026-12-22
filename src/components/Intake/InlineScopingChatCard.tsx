@@ -71,16 +71,20 @@ export interface PhasedBreakdown {
 }
 
 export interface ParsedBlueprint {
+  engagementMode?: 'full' | 'quick' | 'diagnostic';
   archetypeId: string;
   baseEngineId: string;
   featureIds: string[];
+  quickServiceIds?: string[];
   brandAssetId?: string;
   maintenancePlanId?: string;
+  targetAudience?: string;
   suggestedTimeline?: string;
   title: string;
   totalINR: number;
   totalUSD: number;
   phasedBreakdown?: PhasedBreakdown;
+  unrecognizedRequirements?: string[];
 }
 
 export interface CurrentScopeContext {
@@ -222,19 +226,37 @@ function extractBlueprint(content: string, currency: Currency = 'INR'): { cleanT
         };
       }
 
+      const rawMode = typeof parsed.engagementMode === 'string' ? parsed.engagementMode.toLowerCase().trim() : '';
+      const engagementMode: 'full' | 'quick' | 'diagnostic' =
+        rawMode === 'quick' || rawMode === 'diagnostic' ? rawMode : 'full';
+      const quickServiceIds = Array.isArray(parsed.quickServiceIds)
+        ? parsed.quickServiceIds.filter((id: unknown): id is string => typeof id === 'string')
+        : [];
+      const unrecognizedRequirements = Array.isArray(parsed.unrecognizedRequirements)
+        ? parsed.unrecognizedRequirements.filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+        : [];
+      const targetAudience =
+        typeof parsed.targetAudience === 'string' && parsed.targetAudience.trim()
+          ? parsed.targetAudience.trim()
+          : undefined;
+
       return {
         cleanText,
         blueprint: {
-          archetypeId: parsed.archetypeId || 'saas_app',
-          baseEngineId: parsed.baseEngineId || 'saas',
+          engagementMode,
+          archetypeId: parsed.archetypeId || 'business_multipage',
+          baseEngineId: parsed.baseEngineId || 'multipage',
           featureIds: Array.isArray(parsed.featureIds) ? parsed.featureIds : [],
+          quickServiceIds,
           brandAssetId: parsed.brandAssetId || 'ready',
           maintenancePlanId: parsed.maintenancePlanId || 'standard',
+          targetAudience,
           suggestedTimeline: parsed.suggestedTimeline || '3–4 Weeks',
           title: parsed.title || 'Recommended Architecture Blueprint',
           totalINR: Number(parsed.totalINR || 0),
           totalUSD: Number(parsed.totalUSD || 0),
           phasedBreakdown,
+          unrecognizedRequirements,
         },
       };
     } catch {
@@ -328,6 +350,7 @@ export function InlineScopingChatCard({
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [isRfpModalOpen, setIsRfpModalOpen] = useState(false);
   const [appliedIndices, setAppliedIndices] = useState<Record<number, boolean>>({});
+  const [fallbackIndices, setFallbackIndices] = useState<Record<number, boolean>>({});
   const messagesViewportRef = useRef<HTMLDivElement>(null);
 
   // Soft Freemium Conversational Turn Management
@@ -435,7 +458,10 @@ export function InlineScopingChatCard({
         throw new Error(errorData.error || `HTTP error ${res.status}`);
       }
 
-      if (res.headers.get('x-fallback-mode') === 'true') {
+      const assistantMsgIndex = updatedMessages.length;
+      const isFallbackResponse = res.headers.get('x-fallback-mode') === 'true';
+      setFallbackIndices((prev) => ({ ...prev, [assistantMsgIndex]: isFallbackResponse }));
+      if (isFallbackResponse) {
         toast.info('Scoping engine busy', {
           description: 'This blueprint was generated locally while the cognitive engine warms up.',
         });
@@ -590,31 +616,43 @@ export function InlineScopingChatCard({
   ) => {
     const featureIdsToApply = customFeatureIds || blueprint.featureIds;
     const titleToApply = customTitle || blueprint.title;
+    const isFallbackMessage = Boolean(fallbackIndices[messageIndex]);
+    const pathMode = blueprint.engagementMode || 'full';
 
     const payload: ParseIntentResponse = {
       success: true,
+      engagementMode: pathMode,
       archetypeId: blueprint.archetypeId,
       baseEngineId: blueprint.baseEngineId,
       featureIds: featureIdsToApply,
+      quickServiceIds: blueprint.quickServiceIds || [],
       brandAssetId: blueprint.brandAssetId || 'ready',
       maintenancePlanId: blueprint.maintenancePlanId || 'standard',
+      ...(blueprint.targetAudience ? { targetAudience: blueprint.targetAudience } : {}),
       suggestedTimeline: blueprint.suggestedTimeline || '3–4 Weeks',
-      confidenceScore: 0.96,
+      confidenceScore: isFallbackMessage ? 0.65 : 0.9,
       summaryRationale: titleToApply,
-      retrieverEngineRecommended: true,
+      retrieverEngineRecommended: featureIdsToApply.includes('ai_rag') || blueprint.archetypeId === 'ai_rag_app',
       telemetry: {
-        latencyMs: 85,
+        latencyMs: 0,
         semanticCacheHit: false,
-        tenantId: '1f85286c-9d9a-4ebc-9c62-a99360a5ece4',
-        modelUsed: 'gemini-3.8-flash',
-        fallbackMode: false,
+        tenantId: 'scoping',
+        modelUsed: isFallbackMessage ? 'heuristic-rule-engine' : 'retriever-vps',
+        fallbackMode: isFallbackMessage,
       },
+      unrecognizedRequirements: blueprint.unrecognizedRequirements || [],
     };
 
     onApplyBlueprint(payload);
     setAppliedIndices((prev) => ({ ...prev, [messageIndex]: true }));
+    const toastDescription =
+      pathMode === 'quick'
+        ? `Switched to Quick Service (${(blueprint.quickServiceIds || []).length} selected).`
+        : pathMode === 'diagnostic'
+          ? 'Switched to 48-Hour Problem Diagnosis brief.'
+          : `Configured ${blueprint.baseEngineId.toUpperCase()} engine with ${featureIdsToApply.length} features.`;
     toast.success(`Applied "${titleToApply}" to your scope!`, {
-      description: `Configured ${blueprint.baseEngineId.toUpperCase()} engine with ${featureIdsToApply.length} features.`,
+      description: toastDescription,
     });
   };
 
@@ -854,17 +892,43 @@ export function InlineScopingChatCard({
                     </div>
 
                     <div className={styles.blueprintBadges}>
+                      {blueprint.engagementMode === 'quick' && (
+                        <span className={styles.blueprintBadge}>
+                          Path: Quick Service
+                        </span>
+                      )}
+                      {blueprint.engagementMode === 'diagnostic' && (
+                        <span className={styles.blueprintBadge}>
+                          Path: 48-Hour Diagnosis
+                        </span>
+                      )}
                       <span className={styles.blueprintBadge}>
                         Engine: {blueprint.baseEngineId.toUpperCase()}
                       </span>
                       <span className={styles.blueprintBadge}>
-                        {blueprint.featureIds.length} Feature Modules
+                        {blueprint.engagementMode === 'quick'
+                          ? `${blueprint.quickServiceIds?.length || 0} Quick Services`
+                          : `${blueprint.featureIds.length} Feature Modules`}
                       </span>
                       <span className={styles.blueprintBadge} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                         <Clock size={11} aria-hidden="true" />
                         <span>{blueprint.suggestedTimeline}</span>
                       </span>
                     </div>
+
+                    {(blueprint.targetAudience || (blueprint.unrecognizedRequirements && blueprint.unrecognizedRequirements.length > 0)) && (
+                      <div style={{ fontSize: '0.78rem', lineHeight: 1.45, marginTop: '0.45rem', opacity: 0.9 }}>
+                        {blueprint.targetAudience && (
+                          <div><strong>Audience:</strong> {stripEmojis(blueprint.targetAudience)}</div>
+                        )}
+                        {blueprint.unrecognizedRequirements && blueprint.unrecognizedRequirements.length > 0 && (
+                          <div>
+                            <strong>Custom / Outside Catalog:</strong>{' '}
+                            {blueprint.unrecognizedRequirements.map(stripEmojis).join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {blueprint.phasedBreakdown && (
                       <div className={styles.phasedGrid}>
@@ -991,7 +1055,13 @@ export function InlineScopingChatCard({
                           onClick={() => handleApplyBlueprintClick(blueprint, idx)}
                         >
                           <Zap size={14} aria-hidden="true" />
-                          <span>Apply Blueprint to Quote</span>
+                          <span>
+                            {blueprint.engagementMode === 'quick'
+                              ? 'Apply Quick Service'
+                              : blueprint.engagementMode === 'diagnostic'
+                                ? 'Start Diagnosis Brief'
+                                : 'Apply Blueprint to Quote'}
+                          </span>
                         </button>
                       ) : null}
 
