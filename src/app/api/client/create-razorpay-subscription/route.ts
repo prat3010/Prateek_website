@@ -33,7 +33,9 @@ export async function POST(req: Request) {
       );
     }
 
-    let targetTenantId = (payload.tenantId as string) || '';
+    // The tenant is always derived from the verified session's membership rows.
+    // A client-supplied tenantId must never be trusted or forwarded to Razorpay notes.
+    let targetTenantId = '';
     if (!isCarePlan && clientEmail && supabase) {
       const { data: member } = await supabase
         .from('rag_tenant_members')

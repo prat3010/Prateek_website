@@ -846,6 +846,38 @@ export async function POST(req: Request) {
       }
 
       if (subId) {
+        // A tenant ID carried in subscription notes is only honoured when the
+        // verified subscriber email is an existing member of that tenant (or the
+        // subscription is already bound to it). This blocks a non-member from
+        // attaching to another client's workspace and being upserted as owner.
+        if (targetTenantId) {
+          const normalizedEmail = (clientEmail || '').trim().toLowerCase();
+          let memberEmails: Array<{ email?: string | null }> = [];
+          if (normalizedEmail) {
+            const { data: memberRows } = await supabase
+              .from('rag_tenant_members')
+              .select('email')
+              .eq('tenant_id', targetTenantId);
+            memberEmails = Array.isArray(memberRows) ? memberRows : memberRows ? [memberRows] : [];
+          }
+          const isExistingMember = memberEmails.some(
+            (row) => (row?.email || '').trim().toLowerCase() === normalizedEmail
+          );
+          let isBoundSubscription = false;
+          if (!isExistingMember) {
+            const { data: boundSub } = await supabase
+              .from('rag_subscriptions')
+              .select('tenant_id')
+              .eq('razorpay_subscription_id', subId)
+              .maybeSingle();
+            isBoundSubscription = Boolean(boundSub?.tenant_id && boundSub.tenant_id === targetTenantId);
+          }
+          if (!isExistingMember && !isBoundSubscription) {
+            console.warn('Razorpay webhook refused tenant mutation: subscriber is not a member of the target tenant.');
+            return NextResponse.json({ status: 'ok', ignored: 'tenant_membership_mismatch' });
+          }
+        }
+
         const tokenLimit =
           planTier === 'business' ? 10_000_000 : planTier === 'pro' ? 1_500_000 : 250_000;
         let clientId: string | null = null;
