@@ -319,13 +319,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 3. Enterprise AI Knowledge Base & RAG Copilot
   if (
-    p.includes('rag') ||
-    p.includes('knowledge base') ||
-    p.includes('vector') ||
-    p.includes('citation') ||
-    p.includes('semantic search') ||
-    p.includes('chat with docs') ||
-    p.includes('document search')
+    /\b(?:rag|knowledge\s+base|vector|citations?|semantic\s+search|chat\s+with\s+docs?|document\s+search)\b/.test(p)
   ) {
     return {
       archetypeId: 'ai_rag_app',
@@ -348,11 +342,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 3. Multimodal Vision & Document OCR
   if (
-    p.includes('ocr') ||
-    p.includes('vision') ||
-    p.includes('invoice') ||
-    p.includes('scan') ||
-    p.includes('extract')
+    /\b(?:ocr|vision\s+(?:ai|ocr|api|model|pipeline)|ai\s+vision|invoice\s+(?:parser|extraction|scan)|document\s+scan(?:ner|ning)?|receipt\s+scan(?:ner|ning)?)\b/.test(p)
   ) {
     return {
       archetypeId: 'vision_ocr_saas',
@@ -372,15 +362,9 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // 4. Gaming / Creator / Video VIP Vault
+  // 4. Gaming / Creator / Video VIP Vault (avoid "merch" matching "merchant")
   if (
-    p.includes('youtube') ||
-    p.includes('streamer') ||
-    p.includes('merch') ||
-    p.includes('vip') ||
-    p.includes('vault') ||
-    p.includes('behind-the-scenes') ||
-    p.includes('creator')
+    /\b(?:youtube|youtuber|streamer|merch(?:andise)?|vip|vault|behind-the-scenes|creator)\b/.test(p)
   ) {
     return {
       archetypeId: 'saas_app',
@@ -402,9 +386,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 5. Podcaster / Audio Transcripts & Search
   if (
-    p.includes('podcast') ||
-    p.includes('transcript') ||
-    p.includes('episode')
+    /\b(?:podcast(?:er|s)?|transcripts?|episodes?)\b/.test(p)
   ) {
     return {
       archetypeId: 'saas_app',
@@ -424,13 +406,9 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // 3. Real Estate / Property Documents AI
+  // 3. Real Estate / Property Documents AI (avoid "broker" matching "freight brokerage", "lease" matching "release", "tour" matching "tournament")
   if (
-    p.includes('real estate') ||
-    p.includes('property') ||
-    p.includes('broker') ||
-    p.includes('tour') ||
-    p.includes('lease')
+    /\b(?:real\s+estate|property(?:\s+(?:portal|docs?|documents?|listings?|tour))?|realtor|real\s+estate\s+broker|home\s+tour|property\s+lease)\b/.test(p)
   ) {
     return {
       archetypeId: 'saas_app',
@@ -452,12 +430,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 4. B2B SaaS MVP with Billing
   if (
-    p.includes('saas') ||
-    p.includes('mvp') ||
-    p.includes('b2b') ||
-    p.includes('subscription') ||
-    p.includes('billing') ||
-    p.includes('organization')
+    /\b(?:saas|mvp|b2b|subscriptions?|billing|organization)\b/.test(p)
   ) {
     return {
       archetypeId: 'saas_app',
@@ -479,11 +452,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 7. E-Commerce & Online Store
   if (
-    p.includes('ecommerce') ||
-    p.includes('e-commerce') ||
-    p.includes('store') ||
-    p.includes('shop') ||
-    p.includes('checkout')
+    /\b(?:e-?commerce|storefront|store|shop|checkout)\b/.test(p)
   ) {
     return {
       archetypeId: 'ecommerce',
@@ -505,11 +474,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 9. Booking & Appointments
   if (
-    p.includes('booking') ||
-    p.includes('appointment') ||
-    p.includes('calendar') ||
-    p.includes('clinic') ||
-    p.includes('reservation')
+    /\b(?:bookings?|appointments?|calendar|clinics?|reservations?)\b/.test(p)
   ) {
     return {
       archetypeId: 'booking_appointments',
@@ -529,13 +494,9 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // 10. LMS & Online Course Portal
+  // 10. LMS & Online Course Portal (ignore conversational "of course")
   if (
-    p.includes('course') ||
-    p.includes('lms') ||
-    p.includes('student') ||
-    p.includes('lesson') ||
-    p.includes('academy')
+    /\b(?:courses?|lms|students?|lessons?|academy)\b/.test(p.replace(/\bof\s+course\b/g, ' '))
   ) {
     return {
       archetypeId: 'lms_portal',
@@ -557,10 +518,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 11. AI Strategy / Consulting / Audit
   if (
-    p.includes('audit') ||
-    p.includes('consulting') ||
-    p.includes('strategy') ||
-    p.includes('advisory')
+    /\b(?:audit|consulting|strategy|advisory)\b/.test(p)
   ) {
     return {
       archetypeId: 'ai_strategy_consulting',
@@ -582,20 +540,16 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 12. AI Monetization / Credit Ledger / Referral SaaS
   if (
-    p.includes('credit') ||
-    p.includes('token wallet') ||
-    p.includes('usage meter') ||
-    p.includes('referral') ||
-    p.includes('affiliate')
+    /\b(?:credits?|token\s+wallet|usage\s+meter(?:ing)?|referrals?|affiliates?)\b/.test(p)
   ) {
     const featureIds = ['auth', 'payments', 'admin', 'email'];
-    if (p.includes('credit') || p.includes('token') || p.includes('meter')) {
+    if (/\b(?:credits?|tokens?|meter(?:ing)?)\b/.test(p)) {
       featureIds.push('credits_ledger');
     }
-    if (p.includes('referral') || p.includes('affiliate')) {
+    if (/\b(?:referrals?|affiliates?)\b/.test(p)) {
       featureIds.push('referral_affiliate');
     }
-    if (p.includes('ai') || p.includes('rag') || p.includes('saas')) {
+    if (/\b(?:ai|rag|saas)\b/.test(p)) {
       featureIds.push('ai_rag');
     }
     return {
@@ -618,7 +572,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
   }
 
   // 13. Landing Page
-  if (p.includes('landing') || p.includes('one-page') || p.includes('waitlist')) {
+  if (/\b(?:landing|one-page|waitlist)\b/.test(p)) {
     return {
       archetypeId: 'landing_page',
       baseEngineId: 'landing',
@@ -639,13 +593,7 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
 
   // 13. Fine Artists, Visual Painters, Sculptors & Artisans
   if (
-    p.includes('paint') ||
-    p.includes('artist') ||
-    p.includes('sculpt') ||
-    p.includes('photo') ||
-    p.includes('gallery') ||
-    p.includes('canvas') ||
-    p.includes('craft')
+    /\b(?:paint(?:er|ing|ings)?|artist(?:s)?|sculpt(?:or|ure|ures)?|photo(?:grapher|graphy|s)?|gallery|canvas(?:es)?|artisan(?:s)?)\b/.test(p)
   ) {
     return {
       archetypeId: 'saas_app',
@@ -665,21 +613,24 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // Default Custom SaaS / Full-Stack Application
+  // Conservative Default Fallback: Multi-Page Business Website (never jump unknown businesses to expensive SaaS)
   return {
-    archetypeId: 'saas_app',
-    baseEngineId: 'saas',
-    featureIds: ['auth', 'admin', 'email', 'integrations'],
-    suggestedTimeline: '3–4 Weeks',
-    title: 'Custom Engineering Architecture Blueprint',
+    engagementMode: 'full',
+    archetypeId: 'business_multipage',
+    baseEngineId: 'multipage',
+    featureIds: ['email', 'cms', 'pwa'],
+    brandAssetId: 'copy',
+    maintenancePlanId: 'standard',
+    suggestedTimeline: '2–3 Weeks',
+    title: 'Multi-Page Business Website Baseline',
     summary:
-      'A modular, high-scale application architecture configured with modern authentication, administrative controls, transactional email alerts, and secure database persistence.',
+      'Starting with a conservative Multi-Page Business Website baseline with CMS, installable PWA shell, and lead capture — refine modules freely in Step 2.',
     techHighlights: [
-      'Next.js 16 App Router with React 19 Server Components',
-      'PostgreSQL with strict Row-Level Security (RLS)',
-      'Secure session-based token authentication',
-      'Role-based administration center and metric tracking',
-      'Production Docker deployment topology and CI/CD pipelines',
+      'Next.js 16 App Router with multi-page SEO-ready routing',
+      'Headless Markdown/Supabase CMS for updating services and content',
+      'Installable Progressive Web App (PWA) shell and fast caching',
+      'Automated transactional email lead capture via Resend',
+      'Easily upgradeable to commerce, booking, CRM, or AI modules later',
     ],
   };
 }

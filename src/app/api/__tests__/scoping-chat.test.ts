@@ -706,4 +706,35 @@ describe('POST /api/scoping/chat', () => {
     expect(bp.baseEngineId).toBe('multipage');
     expect(bp.featureIds).toContain('commerce');
   });
+
+  it('does not misclassify "freight brokerage" as RAG or unrecognized bakery as expensive SaaS on fallback', async () => {
+    const freightRes = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: 'We run a 30-person freight brokerage copying data across 6 spreadsheets',
+          currency: 'USD',
+        }),
+      })
+    );
+    const freightText = await parseSseStream(freightRes.body!);
+    const freightBp = JSON.parse(freightText.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(freightBp.archetypeId).not.toBe('ai_rag_app');
+    expect(freightBp.featureIds).not.toContain('ai_rag');
+    expect(freightBp.baseEngineId).toBe('multipage');
+
+    const bakeryRes = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: 'Neighborhood bakery wanting online cake orders, delivery slots, and WhatsApp order reminders',
+          currency: 'USD',
+        }),
+      })
+    );
+    const bakeryText = await parseSseStream(bakeryRes.body!);
+    const bakeryBp = JSON.parse(bakeryText.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(bakeryBp.baseEngineId).toBe('multipage');
+    expect(bakeryBp.archetypeId).toBe('business_multipage');
+  });
 });

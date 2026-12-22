@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
         const intentResp = await Promise.race([
           client.classifyIntent(classifierPrompt, undefined, catalogContext),
           new Promise<never>((_, reject) => {
-            timeoutId = setTimeout(() => reject(new Error('Intent classification timed out')), 10_000);
+            timeoutId = setTimeout(() => reject(new Error('Intent classification timed out')), 18_000);
           }),
         ]);
         if (intentResp?.success && intentResp?.data) {
