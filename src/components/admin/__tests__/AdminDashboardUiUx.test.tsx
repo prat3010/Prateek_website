@@ -1183,7 +1183,6 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
     const slowScopesGate = new Promise<void>((r) => {
       resolveSlowScopes = r;
     });
-    let parentMessagesCall = 0;
 
     global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.startsWith('/api/client/get-scopes')) {
@@ -1191,7 +1190,6 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
         return { ok: true, json: async () => ({ scopes: [], allInvoices: [] }) };
       }
       if (url === '/api/messages?all=true') {
-        parentMessagesCall += 1;
         return {
           ok: true,
           json: async () => ({
@@ -1202,7 +1200,7 @@ describe('Admin Dashboard UI/UX audit regressions', () => {
                 clientEmail: 'm@co.com',
                 lastMessage: 'Hi',
                 lastMessageAt: '2026-12-01T00:00:00Z',
-                unreadCount: parentMessagesCall === 1 ? 2 : 2,
+                unreadCount: 2,
               },
             ],
           }),

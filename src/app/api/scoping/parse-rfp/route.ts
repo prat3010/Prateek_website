@@ -92,6 +92,7 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string {
     } else {
       // Not a valid FlateDecode stream — treat as uncompressed PDF text stream
       streamText = rawStream.slice(0, perStreamLimit);
+      totalInflatedBytes += streamText.length;
     }
 
     // Match hex character codes <456e7465...>

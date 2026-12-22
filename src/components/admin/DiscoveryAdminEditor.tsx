@@ -465,7 +465,7 @@ export function DiscoveryAdminEditor({
           {showConvert && (
             <div
               style={{
-                border: '1px dashed var(--border-color)',
+                border: '1px dashed var(--border-muted)',
                 borderRadius: '8px',
                 padding: '0.65rem',
                 background: 'var(--surface-card)',

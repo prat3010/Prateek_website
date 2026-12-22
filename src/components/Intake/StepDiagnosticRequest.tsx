@@ -51,7 +51,7 @@ export function StepDiagnosticRequest({
 
       <div
         style={{
-          border: '1px solid var(--border-color)',
+          border: '1px solid var(--border-muted)',
           borderRadius: '12px',
           padding: '1.1rem 1.25rem',
           background: 'var(--surface-elevated)',

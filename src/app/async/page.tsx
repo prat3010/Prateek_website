@@ -187,7 +187,7 @@ export default function AsyncPage() {
               marginTop: '1rem',
               padding: '0.85rem 1rem',
               borderRadius: '10px',
-              border: '1px solid var(--border-color)',
+              border: '1px solid var(--border-muted)',
               background: 'var(--surface-card)',
               fontSize: '0.9rem',
               lineHeight: 1.5,
