@@ -507,4 +507,31 @@ Users need to log in and pay with Razorpay.
     });
     expect((await POST(badExtReq)).status).toBe(415);
   });
+
+  it('extracts uncompressed PDF streams, skips PDF FlateDecode bombs, handles self-closing <w:del/> and single-pass entities', () => {
+    const uncompressedPdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj\n<< /Length 42 >>\nstream\nBT (Uncompressed Booking Spec) Tj ET\nendstream\nendobj\n%%EOF',
+      'latin1'
+    );
+    expect(extractTextFromPdfBuffer(uncompressedPdf)).toContain('Uncompressed Booking Spec');
+
+    const bombCompressed = pako.deflate(Buffer.from('(' + 'B'.repeat(3 * 1024 * 1024) + ')', 'latin1'));
+    const bombPdf = Buffer.concat([
+      Buffer.from('%PDF-1.4\n1 0 obj\nstream\n', 'latin1'),
+      Buffer.from(bombCompressed),
+      Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1'),
+    ]);
+    expect(extractTextFromPdfBuffer(bombPdf)).not.toContain('BBBBBBBBBB');
+
+    const docxSelfClosing = buildMinimalZip([
+      {
+        name: 'word/document.xml',
+        content:
+          '<w:document><w:body><w:p><w:del id="1"/><w:r><w:t>Keep &amp;lt;tag&amp;gt; text</w:t></w:r></w:p></w:body></w:document>',
+        deflate: true,
+      },
+    ]);
+    const extracted = extractTextFromDocxBuffer(docxSelfClosing);
+    expect(extracted).toContain('Keep &lt;tag&gt; text');
+  });
 });

@@ -113,11 +113,16 @@ function xmlToPlainText(xml: string): string {
     .trim();
 }
 
+export interface InflateResult {
+  data: Uint8Array | null;
+  exceeded: boolean;
+}
+
 export function inflateWithLimit(
   rawSlice: Uint8Array,
   maxBytes: number,
   options?: { raw?: boolean }
-): Uint8Array | null {
+): InflateResult {
   const inflator = new pako.Inflate(options?.raw ? { raw: true } : undefined);
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
@@ -133,11 +138,11 @@ export function inflateWithLimit(
   try {
     inflator.push(rawSlice, true);
   } catch (err) {
-    if (err === INFLATE_LIMIT_SENTINEL) return null;
-    throw err;
+    if (err === INFLATE_LIMIT_SENTINEL) return { data: null, exceeded: true };
+    return { data: null, exceeded: false };
   }
 
-  if (inflator.err) return null;
+  if (inflator.err) return { data: null, exceeded: false };
 
   const out = new Uint8Array(totalBytes);
   let offset = 0;
@@ -145,7 +150,7 @@ export function inflateWithLimit(
     out.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return out;
+  return { data: out, exceeded: false };
 }
 
 /**
@@ -258,7 +263,9 @@ export function extractTextFromDocxBuffer(buffer: Buffer): string | null {
         if (rawSlice.byteLength > entryMaxBytes) continue;
         xmlBytes = rawSlice;
       } else if (compressionMethod === 8) {
-        xmlBytes = inflateWithLimit(rawSlice, entryMaxBytes, { raw: true });
+        const res = inflateWithLimit(rawSlice, entryMaxBytes, { raw: true });
+        if (res.exceeded || !res.data) continue;
+        xmlBytes = res.data;
       } else {
         continue;
       }

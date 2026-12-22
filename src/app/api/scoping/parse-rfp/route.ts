@@ -81,16 +81,16 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string {
     const perStreamLimit = Math.min(MAX_PDF_STREAM_BYTES, remaining);
     if (perStreamLimit <= 0) break;
 
-    try {
-      const streamBytes = Buffer.from(rawStream, 'latin1');
-      const inflated = inflateWithLimit(streamBytes, perStreamLimit, { raw: false });
-      if (inflated) {
-        totalInflatedBytes += inflated.byteLength;
-        streamText = Buffer.from(inflated.buffer, inflated.byteOffset, inflated.byteLength).toString('latin1');
-      } else {
-        continue;
-      }
-    } catch {
+    const streamBytes = Buffer.from(rawStream, 'latin1');
+    const inflated = inflateWithLimit(streamBytes, perStreamLimit, { raw: false });
+    if (inflated.exceeded) {
+      continue;
+    }
+    if (inflated.data) {
+      totalInflatedBytes += inflated.data.byteLength;
+      streamText = Buffer.from(inflated.data.buffer, inflated.data.byteOffset, inflated.data.byteLength).toString('latin1');
+    } else {
+      // Not a valid FlateDecode stream — treat as uncompressed PDF text stream
       streamText = rawStream.slice(0, perStreamLimit);
     }
 

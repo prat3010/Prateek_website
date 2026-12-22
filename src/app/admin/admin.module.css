@@ -197,7 +197,7 @@
 }
 
 .tabActive .tabCountUnread {
-  background: var(--badge-danger-bg);
+  background: var(--surface-card);
   border-color: var(--badge-danger-border);
   color: var(--badge-danger-text);
 }
