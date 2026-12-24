@@ -379,16 +379,22 @@ export async function POST(req: Request) {
         rawObj.totalCostINR !== undefined || rawObj.total_cost_inr !== undefined;
       const hasIncomingUSD =
         rawObj.totalCostUSD !== undefined || rawObj.total_cost_usd !== undefined;
-      const fallbackINR = hasIncomingINR
-        ? Number(payload.totalCostINR) || 0
-        : isAdmin && existingScope
-          ? Number(existingScope.total_cost_inr) || 0
-          : 0;
-      const fallbackUSD = hasIncomingUSD
-        ? Number(payload.totalCostUSD) || 0
-        : isAdmin && existingScope
-          ? Number(existingScope.total_cost_usd) || 0
-          : 0;
+      // Client-submitted totals are untrusted; only admins may set an explicit
+      // credited/pilot override. Non-admin totals come solely from the catalog.
+      const fallbackINR = isAdmin
+        ? hasIncomingINR
+          ? Number(payload.totalCostINR) || 0
+          : existingScope
+            ? Number(existingScope.total_cost_inr) || 0
+            : 0
+        : 0;
+      const fallbackUSD = isAdmin
+        ? hasIncomingUSD
+          ? Number(payload.totalCostUSD) || 0
+          : existingScope
+            ? Number(existingScope.total_cost_usd) || 0
+            : 0
+        : 0;
 
       // First compute post-bundle subtotal without promo so client cannot forge discount amounts
       const grossCanonical = recalculateCanonicalScopeQuote(
@@ -403,6 +409,17 @@ export async function POST(req: Request) {
         },
         catalog
       );
+
+      if (!grossCanonical.matched && !isAdmin) {
+        return NextResponse.json(
+          {
+            error:
+              'Unrecognized base engine. Please select a valid engine from the current pricing catalog.',
+            code: 'PRICING_CATALOG_MISMATCH',
+          },
+          { status: 400 }
+        );
+      }
 
       if (incomingPromoCode) {
         const postBundleSubtotal =

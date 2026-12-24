@@ -123,6 +123,7 @@ describe('POST /api/client/save-scope', () => {
   const baseBody = {
     scopeCode: 'SCOPE-10001',
     companyName: 'Acme Test Corp',
+    baseEngineTitle: 'Landing Page Core Engine',
     selectedFeatures: ['Authentication'],
   };
 
@@ -226,6 +227,7 @@ describe('POST /api/client/save-scope', () => {
     const bodyWithSignature = {
       scopeCode: 'SCOPE-SIGNED-1',
       companyName: 'Signed Corp',
+      baseEngineTitle: 'Landing Page Core Engine',
       signedAt: signedTimestamp,
       signedByEmail: signerEmail,
       selectedFeatures: [],
@@ -454,6 +456,7 @@ describe('POST /api/client/save-scope', () => {
     const ownershipPayload = {
       scopeCode: 'SCOPE-10001',
       companyName: 'Acme Test Corp',
+      baseEngineTitle: 'Landing Page Core Engine',
       architectureDecisions: [
         {
           layer: 'Frontend & Hosting',
@@ -601,6 +604,7 @@ describe('POST /api/client/save-scope first-save wiring', () => {
       body: JSON.stringify({
         scopeCode: 'SCOPE-NONADMIN-NEW',
         companyName: 'Spoof Co',
+        baseEngineTitle: 'Landing Page Core Engine',
         targetClientEmail: 'victim@target.io',
       }),
     });
@@ -647,6 +651,7 @@ describe('POST /api/client/save-scope first-save wiring', () => {
       body: JSON.stringify({
         scopeCode: 'SCOPE-10001',
         companyName: 'Acme Test Corp',
+        baseEngineTitle: 'Landing Page Core Engine',
         inspirationLinks: '',
         onboardingChecklist: {
           inspiration_links: 'https://stale.example.com',

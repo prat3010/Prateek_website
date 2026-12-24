@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => {
     client_id: 'client-uuid-1',
     client_email: 'client@example.com',
     company_name: 'Acme Test Corp',
+    base_engine: 'Full-Stack SaaS MVP Core Engine',
+    features: [],
     total_cost_inr: 175000,
     total_cost_usd: 2500,
     currency: 'INR',
@@ -542,8 +544,8 @@ describe('POST /api/webhooks/razorpay', () => {
       mocks.state.catalogRow = null;
       delete mocks.mockScopeRow.signed_at;
       delete mocks.mockScopeRow.sow_hash;
-      delete mocks.mockScopeRow.base_engine;
-      delete mocks.mockScopeRow.features;
+      mocks.mockScopeRow.base_engine = 'Full-Stack SaaS MVP Core Engine';
+      mocks.mockScopeRow.features = [];
       mocks.mockScopeRow.total_cost_inr = 175000;
       mocks.mockScopeRow.total_cost_usd = 2500;
       vi.unstubAllGlobals();

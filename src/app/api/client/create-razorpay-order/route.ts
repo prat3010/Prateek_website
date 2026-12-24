@@ -311,7 +311,34 @@ export async function POST(req: Request) {
     const isUSD = originalCurrency === 'USD';
     const fxRate = getSettlementFxRate();
     const isLockedScope = isScopeCommerciallyLocked(scope);
+    const isLinkedPilotScope = Boolean(scope.parent_scope_id);
     const catalog = await getActivePricingCatalog();
+
+    // Resolve canonical catalog totals first. Non-linked scopes whose engine does
+    // not exist in the active catalog must never fall back to stored/client totals.
+    const canonicalBase = recalculateCanonicalScopeQuote(
+      {
+        baseEngineTitle: scope.base_engine,
+        selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
+        brandAssetOption: scope.brand_asset,
+        maintenancePlan: scope.maintenance_plan,
+        promoCode: null,
+        fallbackINR: Number(scope.total_cost_inr || 0),
+        fallbackUSD: Number(scope.total_cost_usd || 0),
+      },
+      catalog
+    );
+
+    if (!canonicalBase.matched && !isLinkedPilotScope) {
+      return NextResponse.json(
+        {
+          error:
+            'This scope uses an unrecognized engine and cannot be checked out. Please request a refreshed quote.',
+          code: 'PRICING_CATALOG_MISMATCH',
+        },
+        { status: 400 }
+      );
+    }
 
     const storedPromo =
       (scope.metadata?.promoCode as PromoDiscountInfo | undefined) ??
@@ -321,21 +348,9 @@ export async function POST(req: Request) {
     // Re-validate stored promo against live promo_codes before issuing unpaid scope payment orders
     let verifiedPromo: PromoDiscountInfo | null = storedPromo;
     if (!scope.deposit_paid && storedPromo?.code) {
-      const grossCanonical = recalculateCanonicalScopeQuote(
-        {
-          baseEngineTitle: scope.base_engine,
-          selectedFeatures: Array.isArray(scope.features) ? scope.features : [],
-          brandAssetOption: scope.brand_asset,
-          maintenancePlan: scope.maintenance_plan,
-          promoCode: null,
-          fallbackINR: Number(scope.total_cost_inr || 0),
-          fallbackUSD: Number(scope.total_cost_usd || 0),
-        },
-        catalog
-      );
       const postBundleSubtotal = isUSD
-        ? (grossCanonical.grossTotalUSD ?? grossCanonical.totalUSD)
-        : (grossCanonical.grossTotalINR ?? grossCanonical.totalINR);
+        ? (canonicalBase.grossTotalUSD ?? canonicalBase.totalUSD)
+        : (canonicalBase.grossTotalINR ?? canonicalBase.totalINR);
 
       const livePromoCheck = await validatePromoCodeServer({
         code: storedPromo.code,
@@ -375,8 +390,6 @@ export async function POST(req: Request) {
 
     let verifiedInr: number;
     let verifiedUsd: number;
-
-    const isLinkedPilotScope = Boolean(scope.parent_scope_id);
 
     if ((isLockedScope || isLinkedPilotScope) && hasStoredTotal) {
       verifiedInr = Number(scope.total_cost_inr || 0);
