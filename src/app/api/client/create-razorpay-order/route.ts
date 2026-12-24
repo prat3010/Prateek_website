@@ -296,6 +296,22 @@ export async function POST(req: Request) {
       }
     }
 
+    const hasServerRecordedSignature = Boolean(
+      typeof scope.signed_at === 'string' &&
+        scope.signed_at.trim() &&
+        typeof scope.sow_hash === 'string' &&
+        scope.sow_hash.trim()
+    );
+    if (!hasServerRecordedSignature) {
+      return NextResponse.json(
+        {
+          error: 'Please accept and sign the Statement of Work before initiating payment.',
+          code: 'SOW_SIGNATURE_REQUIRED',
+        },
+        { status: 400 }
+      );
+    }
+
     const originalCurrency = scope.currency || 'INR';
     const isUSD = originalCurrency === 'USD';
     const fxRate = getSettlementFxRate();
@@ -468,17 +484,8 @@ export async function POST(req: Request) {
     }
 
     // Authenticated Zero-Cost Settlement (100% / zero-balance promo or zero residual final balance)
+    // Signature was already enforced above from server-recorded signed_at + sow_hash.
     if (depositAmount <= 0 && verifiedPromo) {
-      const isSigned = Boolean(
-        scope.signed_at || scope.sow_hash || scope.onboarding_checklist?.sow_accepted
-      );
-      if (!isSigned) {
-        return NextResponse.json(
-          { error: 'Please accept and sign the Statement of Work before confirming your scope.' },
-          { status: 400 }
-        );
-      }
-
       const nowIso = new Date().toISOString();
       const zeroSnapshot = canonical.quote
         ? buildPricingSnapshot(canonical.quote, {

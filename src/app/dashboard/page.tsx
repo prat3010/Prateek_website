@@ -1921,21 +1921,10 @@ export default function ClientDashboardPage() {
         onClose={() => setSigningScope(null)}
         onConfirmAndPay={async (s, structure) => {
           try {
-            const nowIso = new Date().toISOString();
-            const signerEmail = user.email || '';
-            const signedScope: ClientScope = {
+            const signedScope: ClientScope & { signSow?: boolean } = {
               ...s,
               payment_structure: structure,
-              signed_at: nowIso,
-              signed_by_email: signerEmail,
-              signedAt: nowIso,
-              signedByEmail: signerEmail,
-              onboarding_checklist: {
-                ...(s.onboarding_checklist || {}),
-                sow_accepted: true,
-                signed_at: nowIso,
-                signed_by_email: signerEmail,
-              },
+              signSow: true,
             };
             const saved = await updateScope(signedScope);
             if (!saved) {

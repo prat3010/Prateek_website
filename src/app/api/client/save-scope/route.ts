@@ -89,32 +89,26 @@ export async function POST(req: Request) {
           ? existingScope.client_email
           : sessionEmail;
 
+    const existingStoredChecklistForSign =
+      existingScope?.onboarding_checklist &&
+      typeof existingScope.onboarding_checklist === 'object' &&
+      !Array.isArray(existingScope.onboarding_checklist)
+        ? (existingScope.onboarding_checklist as Record<string, unknown>)
+        : {};
+    const rawIncomingChecklistForSign =
+      (rawObj.onboardingChecklist && typeof rawObj.onboardingChecklist === 'object'
+        ? (rawObj.onboardingChecklist as Record<string, unknown>)
+        : null) ||
+      (rawObj.onboarding_checklist && typeof rawObj.onboarding_checklist === 'object'
+        ? (rawObj.onboarding_checklist as Record<string, unknown>)
+        : null);
+    const incomingSowAccepted = rawIncomingChecklistForSign?.sow_accepted === true;
+    // Explicit SOW acceptance (or legacy checklist acceptance) is the sign-off
+    // action; signed_at, signed_by_email and sow_hash are always derived server-side.
+    const signOffRequested = Boolean(payload.signSow || incomingSowAccepted);
+
     if (existingScope && !isAdmin && isQuoteExpired(existingScope)) {
-      const existingStoredChecklistObj =
-        existingScope.onboarding_checklist &&
-        typeof existingScope.onboarding_checklist === 'object' &&
-        !Array.isArray(existingScope.onboarding_checklist)
-          ? (existingScope.onboarding_checklist as Record<string, unknown>)
-          : {};
-      const incomingChecklistRaw =
-        (rawObj.onboardingChecklist && typeof rawObj.onboardingChecklist === 'object'
-          ? (rawObj.onboardingChecklist as Record<string, unknown>)
-          : null) ||
-        (rawObj.onboarding_checklist && typeof rawObj.onboarding_checklist === 'object'
-          ? (rawObj.onboarding_checklist as Record<string, unknown>)
-          : null);
-      const attemptingChecklistSign = Boolean(
-        incomingChecklistRaw?.sow_accepted === true &&
-        existingStoredChecklistObj.sow_accepted !== true
-      );
-      const attemptingFirstTimeSign = Boolean(
-        payload.signedAt ||
-        payload.sowHash ||
-        rawObj.signed_at ||
-        rawObj.sow_hash ||
-        attemptingChecklistSign
-      );
-      if (attemptingFirstTimeSign) {
+      if (signOffRequested) {
         return NextResponse.json(
           {
             error: 'This quote has expired. Contact Prateeq to extend or reissue the scope before signing.',
@@ -212,11 +206,7 @@ export async function POST(req: Request) {
       rawObj[camel] !== undefined || rawObj[snake] !== undefined;
 
     const existingStoredChecklist =
-      existingScope?.onboarding_checklist &&
-      typeof existingScope.onboarding_checklist === 'object' &&
-      !Array.isArray(existingScope.onboarding_checklist)
-        ? (existingScope.onboarding_checklist as Record<string, unknown>)
-        : {};
+      existingStoredChecklistForSign;
     const existingChecklist = hasField('onboardingChecklist', 'onboarding_checklist')
       ? ((payload.onboardingChecklist || {}) as Record<string, unknown>)
       : existingScope
@@ -255,9 +245,10 @@ export async function POST(req: Request) {
     const hasPaidMilestones = Boolean(
       existingScope?.deposit_paid || existingScope?.beta_paid || existingScope?.balance_paid
     );
-    const isSignedOnly = Boolean(
-      existingScope && !hasPaidMilestones && (existingScope.signed_at || existingScope.sow_hash)
+    const existingHasAnySignature = Boolean(
+      existingScope && (existingScope.signed_at || existingScope.sow_hash)
     );
+    const isSignedOnly = Boolean(existingScope && !hasPaidMilestones && existingHasAnySignature);
     const shouldResetSignature = Boolean(payload.resetSignature && isSignedOnly);
     const lockedExisting = existingScope
       ? hasPaidMilestones || (isSignedOnly && !shouldResetSignature)
@@ -270,15 +261,21 @@ export async function POST(req: Request) {
       delete checklistMutable.signed_by_email;
     }
 
+    // Only an authenticated owner's explicit acceptance signs an unsigned scope;
+    // admins can opt in explicitly with signSow, and re-signing requires resetSignature.
+    const shouldSignNow = Boolean(
+      signOffRequested &&
+        !hasPaidMilestones &&
+        (shouldResetSignature || !existingHasAnySignature) &&
+        (!isAdmin || payload.signSow === true)
+    );
+
     let verifiedCostINR = 0;
     let verifiedCostUSD = 0;
     let resolvedCatalogVersion: number | undefined;
     let pricingSnapshot: PricingSnapshot | null = null;
     let validatedPromo: PromoDiscountInfo | null = null;
     let promoWarning: string | null = null;
-    let computedSowHash: string | undefined = shouldResetSignature
-      ? undefined
-      : payload.sowHash || existingScope?.sow_hash || undefined;
 
     const normalizeList = (arr: unknown): string[] =>
       Array.isArray(arr) ? arr.map((x) => String(x).trim().toLowerCase()).sort() : [];
@@ -482,26 +479,6 @@ export async function POST(req: Request) {
         });
       }
 
-      if (payload.signedAt && !computedSowHash && !shouldResetSignature) {
-        computedSowHash = crypto
-          .createHash('sha256')
-          .update(
-            JSON.stringify({
-              scopeCode,
-              base_engine: payload.baseEngineTitle || 'Full-Stack Web Engine',
-              features: payload.selectedFeatures || [],
-              brand_asset: payload.brandAssetOption || 'Standard',
-              maintenance_plan: payload.maintenancePlan || 'Self-Managed (30-Day Warranty)',
-              total_cost_inr: verifiedCostINR,
-              total_cost_usd: verifiedCostUSD,
-              currency,
-              payment_structure: payload.paymentStructure || '50/50',
-              signed_at: payload.signedAt,
-              pricing_snapshot: pricingSnapshot,
-            })
-          )
-          .digest('hex');
-      }
     }
 
     const sanitizedMetadata: Record<string, unknown> = {
@@ -866,6 +843,110 @@ export async function POST(req: Request) {
     }
 
     // 3. Target normalized `client_scopes` table
+    const persistedBaseEngine =
+      lockedExisting && existingScope?.base_engine
+        ? existingScope.base_engine
+        : payload.baseEngineTitle ||
+          (existingScope?.base_engine && !hasField('baseEngineTitle', 'base_engine')
+            ? existingScope.base_engine
+            : 'Full-Stack Web Engine');
+    const persistedFeatures =
+      lockedExisting && Array.isArray(existingScope?.features)
+        ? existingScope.features
+        : !hasField('selectedFeatures', 'features') && Array.isArray(existingScope?.features)
+          ? existingScope.features
+          : payload.selectedFeatures || [];
+    const persistedBrandAsset =
+      lockedExisting && existingScope?.brand_asset
+        ? existingScope.brand_asset
+        : payload.brandAssetOption ||
+          (existingScope?.brand_asset && !hasField('brandAssetOption', 'brand_asset')
+            ? existingScope.brand_asset
+            : undefined) ||
+          'Standard';
+    const persistedMaintenancePlan =
+      lockedExisting && existingScope?.maintenance_plan
+        ? existingScope.maintenance_plan
+        : payload.maintenancePlan ||
+          (existingScope?.maintenance_plan && !hasField('maintenancePlan', 'maintenance_plan')
+            ? existingScope.maintenance_plan
+            : undefined) ||
+          'Self-Managed (30-Day Warranty)';
+    const persistedCurrency =
+      lockedExisting && existingScope?.currency
+        ? existingScope.currency
+        : payload.currency || existingScope?.currency || 'INR';
+    const persistedPaymentStructure =
+      lockedExisting && existingScope?.payment_structure && !isAdmin
+        ? normalizePaymentStructure(existingScope.payment_structure)
+        : hasField('paymentStructure', 'payment_structure')
+          ? normalizePaymentStructure(payload.paymentStructure)
+          : normalizePaymentStructure(existingScope?.payment_structure || payload.paymentStructure);
+
+    // Signature state is derived exclusively server-side from a verified sign-off
+    // action; client-supplied signedAt/signedByEmail/sowHash are never persisted.
+    let persistedSignedAt: string | null | undefined;
+    let persistedSignedByEmail: string | undefined;
+    let computedSowHash: string | undefined;
+    if (shouldSignNow) {
+      const signingTimestamp = new Date().toISOString();
+      persistedSignedAt = signingTimestamp;
+      persistedSignedByEmail = sessionEmail;
+      computedSowHash = crypto
+        .createHash('sha256')
+        .update(
+          JSON.stringify({
+            scope_code: scopeCode,
+            client_email: clientEmail,
+            base_engine: persistedBaseEngine,
+            features: persistedFeatures,
+            brand_asset: persistedBrandAsset,
+            maintenance_plan: persistedMaintenancePlan,
+            total_cost_inr: verifiedCostINR,
+            total_cost_usd: verifiedCostUSD,
+            currency: persistedCurrency,
+            payment_structure: persistedPaymentStructure,
+            signed_at: signingTimestamp,
+            pricing_snapshot: pricingSnapshot,
+          })
+        )
+        .digest('hex');
+      onboardingChecklistMerged.sow_accepted = true;
+      onboardingChecklistMerged.signed_at = signingTimestamp;
+      onboardingChecklistMerged.signed_by_email = sessionEmail;
+    } else if (shouldResetSignature) {
+      persistedSignedAt = null;
+      persistedSignedByEmail = '';
+      computedSowHash = '';
+      onboardingChecklistMerged.sow_accepted = false;
+      delete onboardingChecklistMerged.signed_at;
+      delete onboardingChecklistMerged.signed_by_email;
+    } else if (existingScope?.signed_at) {
+      persistedSignedAt = existingScope.signed_at;
+      persistedSignedByEmail = existingScope.signed_by_email || undefined;
+      computedSowHash = existingScope.sow_hash || undefined;
+      if (onboardingChecklistMerged.sow_accepted === true || existingStoredChecklistForSign.sow_accepted === true) {
+        onboardingChecklistMerged.sow_accepted = true;
+        if ('signed_at' in onboardingChecklistMerged) {
+          onboardingChecklistMerged.signed_at = persistedSignedAt;
+        }
+        if ('signed_by_email' in onboardingChecklistMerged) {
+          onboardingChecklistMerged.signed_by_email = persistedSignedByEmail || '';
+        }
+      }
+      // Preserve stored checklist shape on legacy signed scopes without SOW markers.
+    } else {
+      persistedSignedAt = undefined;
+      persistedSignedByEmail = undefined;
+      computedSowHash = undefined;
+      // Unsigned scopes cannot self-assert SOW acceptance via checklist fields.
+      if (onboardingChecklistMerged.sow_accepted === true) {
+        onboardingChecklistMerged.sow_accepted = false;
+      }
+      delete onboardingChecklistMerged.signed_at;
+      delete onboardingChecklistMerged.signed_by_email;
+    }
+
     const scopeData: Record<string, unknown> = {
       scope_code: scopeCode,
       client_id: clientId,
@@ -878,28 +959,13 @@ export async function POST(req: Request) {
         !hasField('contactPhone', 'client_phone') && existingScope && typeof existingScope.client_phone === 'string'
           ? existingScope.client_phone
           : payload.contactPhone || '',
-      base_engine: lockedExisting && existingScope?.base_engine
-        ? existingScope.base_engine
-        : payload.baseEngineTitle ||
-          (existingScope?.base_engine && !hasField('baseEngineTitle', 'base_engine')
-            ? existingScope.base_engine
-            : 'Full-Stack Web Engine'),
-      features: lockedExisting && Array.isArray(existingScope?.features)
-        ? existingScope.features
-        : !hasField('selectedFeatures', 'features') && Array.isArray(existingScope?.features)
-          ? existingScope.features
-          : payload.selectedFeatures || [],
-      brand_asset: lockedExisting && existingScope?.brand_asset
-        ? existingScope.brand_asset
-        : payload.brandAssetOption || (existingScope?.brand_asset && !hasField('brandAssetOption', 'brand_asset') ? existingScope.brand_asset : undefined) || 'Standard',
-      maintenance_plan: lockedExisting && existingScope?.maintenance_plan
-        ? existingScope.maintenance_plan
-        : payload.maintenancePlan || (existingScope?.maintenance_plan && !hasField('maintenancePlan', 'maintenance_plan') ? existingScope.maintenance_plan : undefined) || 'Self-Managed (30-Day Warranty)',
+      base_engine: persistedBaseEngine,
+      features: persistedFeatures,
+      brand_asset: persistedBrandAsset,
+      maintenance_plan: persistedMaintenancePlan,
       total_cost_inr: verifiedCostINR,
       total_cost_usd: verifiedCostUSD,
-      currency: lockedExisting && existingScope?.currency
-        ? existingScope.currency
-        : payload.currency || existingScope?.currency || 'INR',
+      currency: persistedCurrency,
       timeline:
         !hasField('timeline', 'timeline') && existingScope?.timeline
           ? existingScope.timeline
@@ -908,20 +974,11 @@ export async function POST(req: Request) {
         !hasField('businessKPI', 'business_kpi') && existingScope && typeof existingScope.business_kpi === 'string'
           ? existingScope.business_kpi
           : payload.businessKPI || '',
-      payment_structure:
-        lockedExisting && existingScope?.payment_structure && !isAdmin
-          ? normalizePaymentStructure(existingScope.payment_structure)
-          : hasField('paymentStructure', 'payment_structure')
-            ? normalizePaymentStructure(payload.paymentStructure)
-            : normalizePaymentStructure(existingScope?.payment_structure || payload.paymentStructure),
-      signed_at: shouldResetSignature
-        ? null
-        : existingScope?.signed_at || payload.signedAt || undefined,
-      signed_by_email: shouldResetSignature
-        ? ''
-        : existingScope?.signed_by_email || payload.signedByEmail || undefined,
+      payment_structure: persistedPaymentStructure,
+      signed_at: persistedSignedAt,
+      signed_by_email: persistedSignedByEmail,
       onboarding_checklist: onboardingChecklistMerged,
-      sow_hash: shouldResetSignature ? '' : computedSowHash,
+      sow_hash: computedSowHash,
       ...(resolvedCatalogVersion !== undefined ? { catalog_version: resolvedCatalogVersion } : {}),
       ...(pricingSnapshot ? { pricing_snapshot: pricingSnapshot } : {}),
       ...(nextDiscovery ? { discovery: nextDiscovery } : {}),

@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => {
     total_cost_usd: 2500,
     currency: 'INR',
     payment_structure: '50/50',
+    signed_at: '2026-12-01T10:00:00.000Z',
+    sow_hash: 'server-sow-hash-v1',
     deposit_paid: false,
     beta_paid: false,
     balance_paid: false,
@@ -197,7 +199,7 @@ describe('POST /api/client/create-razorpay-order', () => {
     vi.unstubAllGlobals();
   });
 
-  it('enforces canonical catalog pricing for 0-feature engine-only unsigned drafts', async () => {
+  it('rejects unsigned 0-feature draft orders before Razorpay order creation (H9)', async () => {
     const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
       const payload = JSON.parse(String(init?.body || '{}'));
       return new Response(
@@ -214,9 +216,13 @@ describe('POST /api/client/create-razorpay-order', () => {
     const originalFeatures = mocks.mockScopeRow.features;
     const originalEngine = mocks.mockScopeRow.base_engine;
     const originalTotalInr = mocks.mockScopeRow.total_cost_inr;
+    const originalSignedAt = mocks.mockScopeRow.signed_at;
+    const originalSowHash = mocks.mockScopeRow.sow_hash;
     mocks.mockScopeRow.features = [];
     mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
     mocks.mockScopeRow.total_cost_inr = 12345; // Tampered / stale non-canonical total
+    mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.sow_hash = null;
 
     try {
       const req = new Request('http://localhost/api/client/create-razorpay-order', {
@@ -226,15 +232,16 @@ describe('POST /api/client/create-razorpay-order', () => {
       });
 
       const res = await createOrderPOST(req);
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(400);
       const json = await res.json();
-      // Landing Page base INR is 30,000 => 50% deposit = 15,000 INR = 1,500,000 paise
-      expect(json.amount).toBe(1500000);
-      expect(fetchSpy).toHaveBeenCalled();
+      expect(json.code).toBe('SOW_SIGNATURE_REQUIRED');
+      expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       mocks.mockScopeRow.features = originalFeatures;
       mocks.mockScopeRow.base_engine = originalEngine;
       mocks.mockScopeRow.total_cost_inr = originalTotalInr;
+      mocks.mockScopeRow.signed_at = originalSignedAt;
+      mocks.mockScopeRow.sow_hash = originalSowHash;
       vi.unstubAllGlobals();
     }
   });
@@ -502,6 +509,8 @@ describe('POST /api/webhooks/razorpay', () => {
     mocks.mockScopeRow.total_cost_usd = 750;
     mocks.mockScopeRow.payment_structure = '50/50';
     mocks.mockScopeRow.deposit_paid = false;
+    const prevSignedAt = mocks.mockScopeRow.signed_at;
+    const prevSowHash = mocks.mockScopeRow.sow_hash;
     mocks.mockScopeRow.signed_at = '2026-10-20T10:30:00.000Z';
     mocks.mockScopeRow.sow_hash = 'signed-hash-v1';
 
@@ -542,8 +551,8 @@ describe('POST /api/webhooks/razorpay', () => {
       );
     } finally {
       mocks.state.catalogRow = null;
-      delete mocks.mockScopeRow.signed_at;
-      delete mocks.mockScopeRow.sow_hash;
+      mocks.mockScopeRow.signed_at = prevSignedAt;
+      mocks.mockScopeRow.sow_hash = prevSowHash;
       mocks.mockScopeRow.base_engine = 'Full-Stack SaaS MVP Core Engine';
       mocks.mockScopeRow.features = [];
       mocks.mockScopeRow.total_cost_inr = 175000;
@@ -820,6 +829,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
     const prevTotalInr = mocks.mockScopeRow.total_cost_inr;
     const prevMetadata = mocks.mockScopeRow.metadata;
     const prevSignedAt = mocks.mockScopeRow.signed_at;
+    const prevSowHash = mocks.mockScopeRow.sow_hash;
 
     mocks.mockScopeRow.features = [];
     mocks.mockScopeRow.base_engine = 'Landing Page Core Engine';
@@ -827,6 +837,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
     mocks.mockScopeRow.maintenance_plan = 'Self-Managed (Complimentary 30-Day Warranty)';
     mocks.mockScopeRow.total_cost_inr = 0;
     mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.sow_hash = null;
     mocks.mockScopeRow.metadata = {
       promoCode: {
         code: 'FREE100',
@@ -860,6 +871,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
 
       // Signed SOW settles cleanly at ₹0 without opening Razorpay checkout
       mocks.mockScopeRow.signed_at = '2026-12-08T12:00:00.000Z';
+      mocks.mockScopeRow.sow_hash = 'signed-sow-hash-v1';
       const signedReq = new Request('http://localhost/api/client/create-razorpay-order', {
         method: 'POST',
         headers: authorizedHeaders,
@@ -893,11 +905,13 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
       mocks.mockScopeRow.total_cost_inr = prevTotalInr;
       mocks.mockScopeRow.metadata = prevMetadata;
       mocks.mockScopeRow.signed_at = prevSignedAt;
+      mocks.mockScopeRow.sow_hash = prevSowHash;
     }
   });
 
   it('rejects expired unsigned deposit orders with 410 QUOTE_EXPIRED while allowing signed-but-unpaid scopes', async () => {
     const prevSignedAt = mocks.mockScopeRow.signed_at;
+    const prevSowHash = mocks.mockScopeRow.sow_hash;
     const prevValidUntil = (mocks.mockScopeRow as Record<string, unknown>).valid_until;
     const prevDepositPaid = mocks.mockScopeRow.deposit_paid;
 
@@ -915,6 +929,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
 
     (mocks.mockScopeRow as Record<string, unknown>).valid_until = '2020-01-01T00:00:00.000Z';
     mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.sow_hash = null;
     mocks.mockScopeRow.deposit_paid = false;
 
     try {
@@ -930,6 +945,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
 
       // Signed scope ignores expiry and proceeds to Razorpay order creation
       mocks.mockScopeRow.signed_at = '2026-12-08T12:00:00.000Z';
+      mocks.mockScopeRow.sow_hash = 'signed-sow-hash-v1';
       const signedReq = new Request('http://localhost/api/client/create-razorpay-order', {
         method: 'POST',
         headers: authorizedHeaders,
@@ -939,6 +955,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
       expect(signedRes.status).toBe(200);
     } finally {
       mocks.mockScopeRow.signed_at = prevSignedAt;
+      mocks.mockScopeRow.sow_hash = prevSowHash;
       mocks.mockScopeRow.deposit_paid = prevDepositPaid;
       if (prevValidUntil === undefined) {
         delete (mocks.mockScopeRow as Record<string, unknown>).valid_until;
@@ -1027,7 +1044,7 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
     }
   });
 
-  it('charges credited stored total (not catalog price) for unsigned/unpaid linked pilot scopes with parent_scope_id', async () => {
+  it('charges credited stored total (not catalog price) for signed linked pilot scopes with parent_scope_id', async () => {
     const prevEngine = mocks.mockScopeRow.base_engine;
     const prevInr = mocks.mockScopeRow.total_cost_inr;
     const prevUsd = mocks.mockScopeRow.total_cost_usd;
@@ -1044,9 +1061,9 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
     mocks.mockScopeRow.total_cost_usd = 2100;
     mocks.mockScopeRow.features = [];
     mocks.mockScopeRow.deposit_paid = false;
-    mocks.mockScopeRow.signed_at = null;
+    mocks.mockScopeRow.signed_at = '2026-12-01T10:00:00.000Z';
     mocks.mockScopeRow.payment_structure = '50/50';
-    (mocks.mockScopeRow as Record<string, unknown>).sow_hash = null;
+    (mocks.mockScopeRow as Record<string, unknown>).sow_hash = 'server-sow-hash-linked-pilot';
     (mocks.mockScopeRow as Record<string, unknown>).parent_scope_id = 'parent-audit-uuid';
     (mocks.mockScopeRow as Record<string, unknown>).discovery = {
       mode: 'fde',

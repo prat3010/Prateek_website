@@ -204,7 +204,9 @@ export function useDashboardScopes({
   };
 
   const saveScopeToDatabase = useCallback(
-    async (updatedScope: ClientScope & { resetSignature?: boolean }): Promise<boolean> => {
+    async (
+      updatedScope: ClientScope & { resetSignature?: boolean; signSow?: boolean }
+    ): Promise<boolean> => {
       if (!userEmail) return false;
       const accessToken = await getAccessToken();
       if (!accessToken) {
@@ -232,11 +234,9 @@ export function useDashboardScopes({
             timeline: updatedScope.timeline,
             businessKPI: updatedScope.business_kpi || '',
             paymentStructure: updatedScope.payment_structure || '50/50',
-            signedAt: updatedScope.signedAt || updatedScope.signed_at,
-            signedByEmail: updatedScope.signedByEmail || updatedScope.signed_by_email,
+            signSow: Boolean(updatedScope.signSow),
             resetSignature: Boolean(updatedScope.resetSignature),
             onboardingChecklist: updatedScope.onboarding_checklist || {},
-            sowHash: updatedScope.sow_hash,
             retrieverTenantId: updatedScope.retriever_tenant_id,
             metadata: updatedScope.metadata || {},
             inspirationLinks: updatedScope.inspiration_links,
@@ -486,7 +486,7 @@ export function useDashboardScopes({
   };
 
   const updateScope = async (
-    updatedScope: ClientScope & { resetSignature?: boolean }
+    updatedScope: ClientScope & { resetSignature?: boolean; signSow?: boolean }
   ): Promise<boolean> => {
     let previousScopes: ClientScope[] = [];
     setScopes((prev) => {

@@ -985,6 +985,7 @@ export interface SaveScopePayload {
   timeline?: string;
   businessKPI?: string;
   paymentStructure?: '50/50' | '40/30/30' | string;
+  signSow?: boolean;
   signedAt?: string;
   signedByEmail?: string;
   resetSignature?: boolean;
@@ -1202,6 +1203,7 @@ export const saveScopeSchema = {
         timeline: typeof obj.timeline === 'string' ? obj.timeline : undefined,
         businessKPI: typeof obj.businessKPI === 'string' ? obj.businessKPI : typeof obj.business_kpi === 'string' ? obj.business_kpi : undefined,
         paymentStructure: typeof obj.paymentStructure === 'string' ? obj.paymentStructure : typeof obj.payment_structure === 'string' ? obj.payment_structure : '50/50',
+        signSow: obj.signSow === true || obj.sign_sow === true,
         signedAt: typeof obj.signedAt === 'string' ? obj.signedAt : typeof obj.signed_at === 'string' ? obj.signed_at : undefined,
         signedByEmail: typeof obj.signedByEmail === 'string' ? obj.signedByEmail : typeof obj.signed_by_email === 'string' ? obj.signed_by_email : undefined,
         resetSignature: Boolean(obj.resetSignature),

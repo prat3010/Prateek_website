@@ -220,16 +220,17 @@ describe('POST /api/client/save-scope', () => {
     expect(scopeInsert.metadata.promoCode.code).toBe('PRATEEQ10');
   });
 
-  it('populates dedicated signed_at and signed_by_email columns when signedAt and signedByEmail are passed', async () => {
+  it('ignores client-supplied signedAt, signedByEmail, and sowHash on save-scope (H9)', async () => {
     mocks.state.existingOrder = false;
     const signedTimestamp = '2026-10-20T10:30:00.000Z';
-    const signerEmail = 'client@example.com';
+    const signerEmail = 'forged-signer@example.com';
     const bodyWithSignature = {
       scopeCode: 'SCOPE-SIGNED-1',
       companyName: 'Signed Corp',
       baseEngineTitle: 'Landing Page Core Engine',
       signedAt: signedTimestamp,
       signedByEmail: signerEmail,
+      sowHash: 'client-forged-sow-hash',
       selectedFeatures: [],
     };
 
@@ -244,9 +245,9 @@ describe('POST /api/client/save-scope', () => {
     const insertedCalls = mocks.insertFn.mock.calls;
     const scopeInsert = insertedCalls.find((call) => call[0]?.scope_code === 'SCOPE-SIGNED-1')?.[0];
     expect(scopeInsert).toBeDefined();
-    expect(scopeInsert.signed_at).toBe(signedTimestamp);
-    expect(scopeInsert.signed_by_email).toBe(signerEmail);
-    expect(scopeInsert.sow_hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(scopeInsert.signed_at).toBeUndefined();
+    expect(scopeInsert.signed_by_email).toBeUndefined();
+    expect(scopeInsert.sow_hash).toBeUndefined();
   });
 
   it('ignores forged client promoCode discountValue and re-validates server-side', async () => {
