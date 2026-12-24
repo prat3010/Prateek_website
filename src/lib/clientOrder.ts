@@ -669,7 +669,9 @@ export interface InvoiceEntity {
   line_items?: InvoiceLineItem[];
   tax_breakup?: TaxBreakup;
   milestone_name: string;
+  milestone_type?: 'deposit' | 'beta' | 'balance' | 'full' | 'change_order' | 'custom' | string;
   amount: number;
+  amount_paid?: number;
   currency: 'INR' | 'USD' | 'EUR' | 'GBP' | string;
   payment_status: 'draft' | 'pending' | 'issued' | 'paid' | 'cancelled' | 'refunded' | 'expired';
   razorpay_order_id?: string;

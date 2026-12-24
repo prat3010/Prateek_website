@@ -107,6 +107,7 @@ export async function POST(req: Request) {
           notes: {
             scope_code: payload.scope_code || '',
             place_of_supply: payload.place_of_supply || '',
+            milestone_type: 'custom',
           },
           sms_notify: 0,
           email_notify: 0,
@@ -157,6 +158,7 @@ export async function POST(req: Request) {
       line_items: invoiceCalc.line_items,
       tax_breakup: invoiceCalc.tax_breakup,
       milestone_name: payload.milestone_name || 'Project Service Invoice',
+      milestone_type: 'custom',
       amount: invoiceCalc.grand_total,
       currency: invoiceCalc.currency,
       payment_status: 'issued',

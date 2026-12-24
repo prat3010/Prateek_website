@@ -3,7 +3,12 @@ import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
 import { resolvePlanSpecAsync as resolvePlanSpec } from '@/lib/subscriptionPlans';
 import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
-import { mergeChangeOrderIntoScope, type PricingSnapshot, type PromoDiscountInfo } from '@/lib/pricing';
+import {
+  getSettlementFxRate,
+  mergeChangeOrderIntoScope,
+  type PricingSnapshot,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
 import { recordPromoRedemptionServer } from '@/lib/promo';
 import {
@@ -28,8 +33,39 @@ import {
 } from '@/lib/playgroundCommerce';
 import { getPlaygroundItemBySlug, type PlaygroundItem } from '@/data/playgroundItems';
 
+
+const KNOWN_MILESTONE_TYPES = new Set(['deposit', 'beta', 'balance', 'full', 'change_order', 'custom']);
+
+function normalizeMilestoneType(raw: unknown): string {
+  const value = String(raw ?? '').trim().toLowerCase();
+  return KNOWN_MILESTONE_TYPES.has(value) ? value : '';
+}
+
+function normalizePaidAmountToInvoiceCurrency(
+  amountPaise: number,
+  paymentCurrency: string,
+  invoiceCurrency: string,
+  fxRate: number
+): number | null {
+  if (!Number.isFinite(amountPaise) || amountPaise < 0) return null;
+  const paid = amountPaise / 100;
+  const payCurr = paymentCurrency.trim().toUpperCase();
+  const invCurr = invoiceCurrency.trim().toUpperCase();
+  if (payCurr === invCurr) return paid;
+  if (payCurr === 'USD' && invCurr === 'INR') return paid * fxRate;
+  if (payCurr === 'INR' && invCurr === 'USD') return paid / fxRate;
+  return null;
+}
+
+function assertWriteOk(error: unknown, message: string): void {
+  if (error) {
+    throw new Error(`${message}: ${(error as { message?: string }).message || 'write failed'}`);
+  }
+}
+
 export async function POST(req: Request) {
   let releaseEventClaim: (() => Promise<void>) | null = null;
+  let revertInvoiceClaim: (() => Promise<void>) | null = null;
   try {
     const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '';
     const rawBody = await req.text();
@@ -63,8 +99,10 @@ export async function POST(req: Request) {
 
     const payload = JSON.parse(rawBody);
     const event = payload.event;
+    const headerEventId = req.headers.get('x-razorpay-event-id')?.trim();
     const eventId =
       payload.event_id ||
+      headerEventId ||
       payload.payload?.payment?.entity?.id ||
       payload.payload?.order?.entity?.id ||
       payload.payload?.invoice?.entity?.id;
@@ -136,94 +174,113 @@ export async function POST(req: Request) {
 
       // Check for digital goods playground order settlement
       if (razorpayOrderId) {
-        try {
-          const { data: pgOrder } = await supabase
-            .from('playground_orders')
-            .select('*')
-            .eq('razorpay_order_id', razorpayOrderId)
-            .maybeSingle();
+        const { data: pgOrder, error: pgLookupErr } = await supabase
+          .from('playground_orders')
+          .select('*')
+          .eq('razorpay_order_id', razorpayOrderId)
+          .maybeSingle();
+        assertWriteOk(pgLookupErr, 'Could not load playground order');
 
-          if (pgOrder) {
-            const { wonSettlementRace, order } = await claimAndSettlePlaygroundOrder(
-              supabase,
-              pgOrder.id,
-              razorpayPaymentId || pgOrder.razorpay_payment_id || '',
-              signature
-            );
+        if (pgOrder) {
+          const { wonSettlementRace, order } = await claimAndSettlePlaygroundOrder(
+            supabase,
+            pgOrder.id,
+            razorpayPaymentId || pgOrder.razorpay_payment_id || '',
+            signature
+          );
 
-            if (wonSettlementRace && order) {
-              let product = getPlaygroundItemBySlug(order.product_slug);
-              try {
-                const { data: dbProduct } = await supabase
-                  .from('playground_products')
-                  .select('*')
-                  .eq('slug', order.product_slug)
-                  .maybeSingle();
-                if (dbProduct) {
-                  product = { ...product, ...dbProduct } as unknown as PlaygroundItem;
-                }
-              } catch {}
-
-              const tierResolution = product
-                ? resolvePlaygroundTierPackage(product, order.tier_id)
-                : { packageKey: `${order.product_slug}/package.zip`, licenseType: 'commercial_single' };
-
-              let licenseKey = generatePlaygroundLicenseKey();
-              const { error: licErr } = await supabase.from('playground_licenses').insert({
-                license_key: licenseKey,
-                order_id: order.id,
-                customer_email: order.customer_email,
-                product_slug: order.product_slug,
-                license_type: tierResolution.licenseType,
-                is_active: true,
-              });
-              if (licErr) {
-                const { data: existingLic } = await supabase
-                  .from('playground_licenses')
-                  .select('license_key')
-                  .eq('order_id', order.id)
-                  .maybeSingle();
-                if (existingLic?.license_key) {
-                  licenseKey = existingLic.license_key;
-                }
+          if (wonSettlementRace && order) {
+            let product = getPlaygroundItemBySlug(order.product_slug);
+            try {
+              const { data: dbProduct, error: dbProductErr } = await supabase
+                .from('playground_products')
+                .select('*')
+                .eq('slug', order.product_slug)
+                .maybeSingle();
+              if (dbProduct && !dbProductErr) {
+                product = { ...product, ...dbProduct } as unknown as PlaygroundItem;
               }
+            } catch {}
 
-              const downloadGatewayUrl = `/api/playground/download?token=${encodeURIComponent(order.download_token)}&order=${encodeURIComponent(order.order_number)}`;
+            const tierResolution = product
+              ? resolvePlaygroundTierPackage(product, order.tier_id)
+              : { packageKey: `${order.product_slug}/package.zip`, licenseType: 'commercial_single' };
 
-              sendPlaygroundFulfillmentEmail({
-                customerName: order.customer_name || 'Valued Customer',
-                customerEmail: order.customer_email,
-                orderNumber: order.order_number,
-                productTitle: order.product_title,
-                productSlug: order.product_slug,
-                amount: Number(order.amount),
-                currency: order.currency,
-                licenseKey,
-                downloadSignedUrl: downloadGatewayUrl,
-                downloadToken: order.download_token,
-                githubUsername: order.github_username || undefined,
-                githubRepoSource: product?.githubRepoSource,
-              }).catch((e) => console.warn('Webhook email error:', e));
-
-              if (order.github_username && product?.githubRepoSource) {
-                inviteCustomerToGitHubRepo(product.githubRepoSource, order.github_username).catch(() => {});
-              }
-
-              if (order.referral_code) {
-                recordPlaygroundAffiliateCommission(supabase, order).catch(() => {});
+            let licenseKey = generatePlaygroundLicenseKey();
+            const { error: licErr } = await supabase.from('playground_licenses').insert({
+              license_key: licenseKey,
+              order_id: order.id,
+              customer_email: order.customer_email,
+              product_slug: order.product_slug,
+              license_type: tierResolution.licenseType,
+              is_active: true,
+            });
+            if (licErr) {
+              const { data: existingLic, error: existingLicErr } = await supabase
+                .from('playground_licenses')
+                .select('license_key')
+                .eq('order_id', order.id)
+                .maybeSingle();
+              if (existingLic?.license_key && !existingLicErr) {
+                licenseKey = existingLic.license_key;
+              } else {
+                throw new Error(
+                  `Could not persist playground license: ${(licErr as { message?: string }).message || 'insert failed'}`
+                );
               }
             }
 
-            return NextResponse.json({
-              status: 'ok',
-              playground_order: pgOrder.order_number,
-              settled: wonSettlementRace,
-              idempotent: !wonSettlementRace,
-            });
+            const downloadGatewayUrl = `/api/playground/download?token=${encodeURIComponent(order.download_token)}&order=${encodeURIComponent(order.order_number)}`;
+
+            sendPlaygroundFulfillmentEmail({
+              customerName: order.customer_name || 'Valued Customer',
+              customerEmail: order.customer_email,
+              orderNumber: order.order_number,
+              productTitle: order.product_title,
+              productSlug: order.product_slug,
+              amount: Number(order.amount),
+              currency: order.currency,
+              licenseKey,
+              downloadSignedUrl: downloadGatewayUrl,
+              downloadToken: order.download_token,
+              githubUsername: order.github_username || undefined,
+              githubRepoSource: product?.githubRepoSource,
+            }).catch((e) => console.warn('Webhook email error:', e));
+
+            if (order.github_username && product?.githubRepoSource) {
+              inviteCustomerToGitHubRepo(product.githubRepoSource, order.github_username).catch(() => {});
+            }
+
+            if (order.referral_code) {
+              recordPlaygroundAffiliateCommission(supabase, order).catch(() => {});
+            }
           }
-        } catch (pgErr) {
-          console.warn('Webhook playground order check error:', pgErr);
+
+          return NextResponse.json({
+            status: 'ok',
+            playground_order: pgOrder.order_number,
+            settled: wonSettlementRace,
+            idempotent: !wonSettlementRace,
+          });
         }
+      }
+
+      const capturedAmountPaise = Number(
+        paymentEntity?.amount ??
+          orderEntity?.amount_paid ??
+          orderEntity?.amount ??
+          invoiceEntity?.amount_paid ??
+          invoiceEntity?.amount
+      );
+      const capturedCurrency = String(
+        paymentEntity?.currency || orderEntity?.currency || invoiceEntity?.currency || ''
+      ).trim().toUpperCase();
+      if (!Number.isFinite(capturedAmountPaise) || capturedAmountPaise <= 0 || !capturedCurrency) {
+        await releaseEventClaim?.();
+        return NextResponse.json(
+          { error: 'Webhook payment amount and currency are required.' },
+          { status: 400 }
+        );
       }
 
       // Resolve the internal invoice: try razorpay_order_id, razorpay_invoice_id, or notes
@@ -238,17 +295,18 @@ export async function POST(req: Request) {
         customer_email: string;
         customer_name: string;
         milestone_name: string;
+        milestone_type?: string | null;
+        amount_paid?: number | null;
       } | null = null;
 
       if (razorpayOrderId) {
         const { data, error: invoiceError } = await supabase
           .from('invoices')
-          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name')
+          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid')
           .eq('razorpay_order_id', razorpayOrderId)
           .maybeSingle();
-        if (invoiceError) {
-          console.error('Webhook invoice lookup by order failure:', invoiceError);
-        } else if (data) {
+        assertWriteOk(invoiceError, 'Could not load payment invoice');
+        if (data) {
           invoice = data;
         }
       }
@@ -256,12 +314,11 @@ export async function POST(req: Request) {
       if (!invoice && razorpayInvoiceId) {
         const { data, error: invoiceError } = await supabase
           .from('invoices')
-          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name')
+          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid')
           .eq('razorpay_invoice_id', razorpayInvoiceId)
           .maybeSingle();
-        if (invoiceError) {
-          console.error('Webhook invoice lookup by invoice_id failure:', invoiceError);
-        } else if (data) {
+        assertWriteOk(invoiceError, 'Could not load payment invoice');
+        if (data) {
           invoice = data;
         }
       }
@@ -272,10 +329,11 @@ export async function POST(req: Request) {
       if (!invoice && (noteInvId || noteInvNum)) {
         let altQuery = supabase
           .from('invoices')
-          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name');
+          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid');
         if (noteInvId) altQuery = altQuery.eq('id', noteInvId);
         else if (noteInvNum) altQuery = altQuery.eq('invoice_number', noteInvNum);
-        const { data } = await altQuery.maybeSingle();
+        const { data, error: altError } = await altQuery.maybeSingle();
+        assertWriteOk(altError, 'Could not load payment invoice');
         if (data) invoice = data;
       }
 
@@ -283,23 +341,109 @@ export async function POST(req: Request) {
         return NextResponse.json({ status: 'ok', ignored: 'unknown_order_or_invoice' });
       }
 
-      if (invoice.payment_status !== 'paid') {
-        const { error: updateInvoiceError } = await supabase
-          .from('invoices')
-          .update({
-            payment_status: 'paid',
-            paid_at: nowIso,
-            razorpay_payment_id: razorpayPaymentId || invoice.razorpay_payment_id || '',
-            updated_at: nowIso,
-          })
-          .eq('id', invoice.id);
-
-        if (updateInvoiceError) {
-          console.error('Webhook invoice update failure:', updateInvoiceError);
-          await releaseEventClaim?.();
-          return NextResponse.json({ error: 'Could not update payment invoice.' }, { status: 500 });
-        }
+      // Already settled: any duplicate distinct event (e.g. order.paid after
+      // payment.captured) must not re-run milestone mutations or notifications.
+      if (invoice.payment_status === 'paid') {
+        return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
       }
+      if (invoice.payment_status !== 'pending' && invoice.payment_status !== 'issued') {
+        return NextResponse.json({ status: 'ok', ignored: 'invoice_not_payable' });
+      }
+
+      // H3: milestone type must be explicit on the invoice (or system order notes).
+      // Never infer final balance/live from deposit_paid or milestone_name text.
+      const invoiceMilestoneType = normalizeMilestoneType(invoice.milestone_type);
+      const noteMilestoneType = normalizeMilestoneType(
+        paymentEntity?.notes?.milestone_type ||
+          orderEntity?.notes?.milestone_type ||
+          invoiceEntity?.notes?.milestone_type
+      );
+      const milestoneType = invoiceMilestoneType || noteMilestoneType;
+
+      // H2: validate captured amount and currency (FX-normalized) against the invoice.
+      const invoiceAmount = Number(invoice.amount);
+      const invoiceCurrency = String(invoice.currency || 'INR').trim().toUpperCase();
+      if (!Number.isFinite(invoiceAmount) || invoiceAmount <= 0 || !invoiceCurrency) {
+        throw new Error('Stored invoice amount is invalid.');
+      }
+      const fxRate = getSettlementFxRate();
+      const paidInInvoiceCurrency = normalizePaidAmountToInvoiceCurrency(
+        capturedAmountPaise,
+        capturedCurrency,
+        invoiceCurrency,
+        fxRate
+      );
+      if (paidInInvoiceCurrency === null) {
+        console.warn('Razorpay webhook ignored payment with unsupported currency:', {
+          invoiceId: invoice.id,
+          invoiceCurrency,
+          paymentCurrency: capturedCurrency,
+        });
+        return NextResponse.json({ status: 'ok', settled: false, ignored: 'currency_mismatch' });
+      }
+      const priorAmountPaid = Number(invoice.amount_paid || 0);
+      if (paidInInvoiceCurrency + 0.01 < invoiceAmount) {
+        const nextAmountPaid = Math.round((priorAmountPaid + paidInInvoiceCurrency) * 100) / 100;
+        const { error: partialError } = await supabase
+          .from('invoices')
+          .update({ amount_paid: nextAmountPaid, updated_at: nowIso })
+          .eq('id', invoice.id);
+        assertWriteOk(partialError, 'Could not record partial invoice payment');
+        return NextResponse.json({
+          status: 'ok',
+          settled: false,
+          partial: true,
+          amount_paid: nextAmountPaid,
+          amount_due: Math.max(0, Math.round((invoiceAmount - nextAmountPaid) * 100) / 100),
+        });
+      }
+
+      // C3: atomically claim the invoice transition (pending/issued -> paid).
+      // Only the winning event may mutate the scope milestone, merge change
+      // orders, redeem promos or send settlement notifications.
+      const settledAmountPaid = Math.round(Math.max(priorAmountPaid + paidInInvoiceCurrency, invoiceAmount) * 100) / 100;
+      const { data: claimedInvoiceRows, error: invoiceUpdateError } = await supabase
+        .from('invoices')
+        .update({
+          payment_status: 'paid',
+          paid_at: nowIso,
+          razorpay_payment_id: razorpayPaymentId || invoice.razorpay_payment_id || '',
+          amount_paid: settledAmountPaid,
+          updated_at: nowIso,
+        })
+        .eq('id', invoice.id)
+        .in('payment_status', ['pending', 'issued'])
+        .select('id');
+      assertWriteOk(invoiceUpdateError, 'Could not update payment invoice');
+      const wonInvoiceTransition = Array.isArray(claimedInvoiceRows)
+        ? claimedInvoiceRows.length > 0
+        : Boolean(claimedInvoiceRows);
+      if (!wonInvoiceTransition) {
+        return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
+      }
+
+      const priorPaymentStatus = invoice.payment_status;
+      revertInvoiceClaim = async () => {
+        try {
+          const { error: revertError } = await db
+            .from('invoices')
+            .update({
+              payment_status: priorPaymentStatus,
+              paid_at: null,
+              razorpay_payment_id: invoice.razorpay_payment_id ?? null,
+              amount_paid: priorAmountPaid,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', invoice.id)
+            .eq('payment_status', 'paid')
+            .select('id');
+          if (revertError) {
+            console.error('Webhook invoice claim revert failure:', revertError);
+          }
+        } catch (revertErr) {
+          console.error('Webhook invoice claim revert error:', revertErr);
+        }
+      };
 
       let targetScopeRow: {
         id?: string;
@@ -325,105 +469,82 @@ export async function POST(req: Request) {
       let isBetaMilestone = false;
       let isBalanceMilestone = false;
       let isFullMilestone = false;
-      let isChangeOrder = false;
+      let isDepositMilestone = false;
+      let isChangeOrder = milestoneType === 'change_order';
 
       if (invoice.scope_id) {
         let sowHash = '';
-        try {
-          const { data: targetScope } = await supabase
-            .from('client_scopes')
-            .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata')
-            .eq('id', invoice.scope_id)
-            .maybeSingle();
+        const { data: targetScope, error: targetScopeErr } = await supabase
+          .from('client_scopes')
+          .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata')
+          .eq('id', invoice.scope_id)
+          .maybeSingle();
+        assertWriteOk(targetScopeErr, 'Could not load payment scope');
 
-          if (targetScope) {
-            targetScopeRow = targetScope;
-            const existingSowHash = (targetScope as { sow_hash?: string | null }).sow_hash;
-            if (existingSowHash) {
-              sowHash = existingSowHash;
-            } else {
-              const snapshot = {
-                ...targetScope,
-                deposit_paid_at: nowIso,
-                razorpay_order_id: razorpayOrderId,
-                razorpay_invoice_id: razorpayInvoiceId,
-                razorpay_payment_id: razorpayPaymentId,
-              };
-              sowHash = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-            }
+        if (targetScope) {
+          targetScopeRow = targetScope;
+          const existingSowHash = (targetScope as { sow_hash?: string | null }).sow_hash;
+          if (existingSowHash) {
+            sowHash = existingSowHash;
+          } else {
+            const snapshot = {
+              ...targetScope,
+              deposit_paid_at: nowIso,
+              razorpay_order_id: razorpayOrderId,
+              razorpay_invoice_id: razorpayInvoiceId,
+              razorpay_payment_id: razorpayPaymentId,
+            };
+            sowHash = crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
           }
-        } catch (hashErr) {
-          console.warn('Could not generate SOW hash on payment capture:', hashErr);
         }
 
         // Check if this invoice settles a Change Order
-        try {
-          const { data: coRow } = await supabase
+        const { data: coRow, error: coLookupError } = await supabase
+          .from('scope_change_orders')
+          .select('id, added_features, removed_features, price_delta_inr, price_delta_usd')
+          .eq('invoice_id', invoice.id)
+          .maybeSingle();
+        assertWriteOk(coLookupError, 'Could not load linked change order');
+
+        if (coRow && coRow.id) {
+          isChangeOrder = true;
+          const { error: coUpdateError } = await supabase
             .from('scope_change_orders')
-            .select('id, added_features, removed_features, price_delta_inr, price_delta_usd')
-            .eq('invoice_id', invoice.id)
-            .maybeSingle();
+            .update({ status: 'paid', updated_at: nowIso })
+            .eq('id', coRow.id);
+          assertWriteOk(coUpdateError, 'Could not mark change order paid');
 
-          if (coRow && coRow.id) {
-            isChangeOrder = true;
-            await supabase
-              .from('scope_change_orders')
-              .update({ status: 'paid', updated_at: nowIso })
-              .eq('id', coRow.id);
-
-            if (targetScopeRow) {
-              const catalog = await getActivePricingCatalog();
-              const merged = mergeChangeOrderIntoScope({
-                scope: targetScopeRow,
-                addedFeatures: Array.isArray(coRow.added_features) ? coRow.added_features : [],
-                removedFeatures: Array.isArray(coRow.removed_features) ? coRow.removed_features : [],
-                priceDeltaINR: Number(coRow.price_delta_inr) || 0,
-                priceDeltaUSD: Number(coRow.price_delta_usd) || 0,
-                catalog,
-              });
-              await supabase
-                .from('client_scopes')
-                .update({
-                  features: merged.mergedFeatures,
-                  total_cost_inr: merged.nextTotalINR,
-                  total_cost_usd: merged.nextTotalUSD,
-                  ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
-                  ...(merged.nextMetadata ? { metadata: merged.nextMetadata } : {}),
-                  updated_at: nowIso,
-                })
-                .eq('id', invoice.scope_id);
-            }
+          if (targetScopeRow) {
+            const catalog = await getActivePricingCatalog();
+            const merged = mergeChangeOrderIntoScope({
+              scope: targetScopeRow,
+              addedFeatures: Array.isArray(coRow.added_features) ? coRow.added_features : [],
+              removedFeatures: Array.isArray(coRow.removed_features) ? coRow.removed_features : [],
+              priceDeltaINR: Number(coRow.price_delta_inr) || 0,
+              priceDeltaUSD: Number(coRow.price_delta_usd) || 0,
+              catalog,
+            });
+            const { error: mergeError } = await supabase
+              .from('client_scopes')
+              .update({
+                features: merged.mergedFeatures,
+                total_cost_inr: merged.nextTotalINR,
+                total_cost_usd: merged.nextTotalUSD,
+                ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
+                ...(merged.nextMetadata ? { metadata: merged.nextMetadata } : {}),
+                updated_at: nowIso,
+              })
+              .eq('id', invoice.scope_id);
+            assertWriteOk(mergeError, 'Could not merge change order into scope');
           }
-        } catch {}
+        }
 
-        const milestoneLower = (invoice.milestone_name || '').toLowerCase();
-        const isThreePartScope = targetScopeRow?.payment_structure === '40/30/30';
-        const noteMilestoneType = String(paymentEntity?.notes?.milestone_type || invoiceEntity?.notes?.milestone_type || '').toLowerCase();
+        isBetaMilestone = !isChangeOrder && milestoneType === 'beta';
+        isBalanceMilestone = !isChangeOrder && milestoneType === 'balance';
+        isFullMilestone = !isChangeOrder && milestoneType === 'full';
+        isDepositMilestone = !isChangeOrder && milestoneType === 'deposit';
 
-        isBetaMilestone =
-          !isChangeOrder &&
-          (noteMilestoneType === 'beta' ||
-            milestoneLower.includes('beta') ||
-            milestoneLower.includes('staging milestone') ||
-            (isThreePartScope &&
-              Boolean(targetScopeRow?.deposit_paid) &&
-              !Boolean(targetScopeRow?.beta_paid) &&
-              !milestoneLower.includes('balance') &&
-              !milestoneLower.includes('final')));
-
-        isBalanceMilestone =
-          !isChangeOrder &&
-          !isBetaMilestone &&
-          (noteMilestoneType === 'balance' ||
-            milestoneLower.includes('balance') ||
-            milestoneLower.includes('final') ||
-            (Boolean(targetScopeRow?.deposit_paid) && (!isThreePartScope || Boolean(targetScopeRow?.beta_paid))));
-
-        isFullMilestone =
-          milestoneLower.includes('100%') ||
-          milestoneLower.includes('full project');
-
-        if (isBetaMilestone && !isChangeOrder) {
+        if (isBetaMilestone) {
           const { error: updateScopeBetaError } = await supabase
             .from('client_scopes')
             .update({
@@ -437,13 +558,8 @@ export async function POST(req: Request) {
               updated_at: nowIso,
             })
             .eq('id', invoice.scope_id);
-
-          if (updateScopeBetaError) {
-            console.error('Webhook scope beta update failure:', updateScopeBetaError);
-            await releaseEventClaim?.();
-            return NextResponse.json({ error: 'Could not update beta milestone.' }, { status: 500 });
-          }
-        } else if (isBalanceMilestone && !isChangeOrder) {
+          assertWriteOk(updateScopeBetaError, 'Could not update beta milestone');
+        } else if (isBalanceMilestone) {
           const { error: updateScopeError } = await supabase
             .from('client_scopes')
             .update({
@@ -458,29 +574,29 @@ export async function POST(req: Request) {
               updated_at: nowIso,
             })
             .eq('id', invoice.scope_id);
-
-          if (updateScopeError) {
-            console.error('Webhook scope balance update failure:', updateScopeError);
-            await releaseEventClaim?.();
-            return NextResponse.json({ error: 'Could not update scope balance.' }, { status: 500 });
-          }
-        } else if (!targetScopeRow?.deposit_paid && !isChangeOrder) {
+          assertWriteOk(updateScopeError, 'Could not update scope balance');
+        } else if ((isDepositMilestone || isFullMilestone) && !targetScopeRow?.deposit_paid) {
           let provisionedTenantId: string | null = targetScopeRow?.retriever_tenant_id || null;
           let provisionedApiKey: string | null = null;
+          let tenantResult: Awaited<ReturnType<typeof ensureRetrieverEngineTenant>> | null = null;
           try {
-            const tenantResult = await ensureRetrieverEngineTenant({
+            tenantResult = await ensureRetrieverEngineTenant({
               existingTenantId: targetScopeRow?.retriever_tenant_id,
               workspaceName: `${targetScopeRow?.company_name || 'Client'} Workspace`,
               planTier: 'standard',
             });
-            if (tenantResult?.tenantId) {
-              provisionedTenantId = tenantResult.tenantId;
-              if (tenantResult.apiKey) {
-                provisionedApiKey = tenantResult.apiKey;
-              }
+          } catch (tenantErr) {
+            console.warn('Could not auto-provision Retriever tenant on deposit capture:', tenantErr);
+          }
 
-              // Index client SOW markdown into provisioned tenant
-              const sowMarkdown = `# Statement of Work (SOW): ${targetScopeRow?.company_name || 'Client Project'}
+          if (tenantResult?.tenantId) {
+            provisionedTenantId = tenantResult.tenantId;
+            if (tenantResult.apiKey) {
+              provisionedApiKey = tenantResult.apiKey;
+            }
+
+            // Index client SOW markdown into provisioned tenant
+            const sowMarkdown = `# Statement of Work (SOW): ${targetScopeRow?.company_name || 'Client Project'}
 - Scope Code: ${targetScopeRow?.scope_code || ''}
 - Company: ${targetScopeRow?.company_name || ''}
 - Base Engine: ${targetScopeRow?.base_engine || ''}
@@ -491,50 +607,45 @@ export async function POST(req: Request) {
 - Cryptographic SOW Hash: ${sowHash || 'Pending'}
 - Deposit Paid At: ${nowIso}
 `;
-              const retrieverApiUrl = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
-              const formData = new FormData();
-              const blob = new Blob([sowMarkdown], { type: 'text/markdown' });
-              formData.append('file', blob, `sow_${targetScopeRow?.scope_code || 'client'}.md`);
-              const docHeaders: Record<string, string> = {
-                Authorization: `Bearer ${tenantResult.apiKey}`,
-                'X-Tenant-ID': tenantResult.tenantId,
-                'X-User-ID': '00000000-0000-4000-a000-000000000001',
-              };
-              await fetch(`${retrieverApiUrl}/v1/tenants/${tenantResult.tenantId}/documents`, {
-                method: 'POST',
-                headers: docHeaders,
-                body: formData,
-              }).catch((docErr) => {
-                console.warn('Failed to index SOW markdown into Retriever tenant:', docErr);
-              });
+            const retrieverApiUrl = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
+            const formData = new FormData();
+            const blob = new Blob([sowMarkdown], { type: 'text/markdown' });
+            formData.append('file', blob, `sow_${targetScopeRow?.scope_code || 'client'}.md`);
+            const docHeaders: Record<string, string> = {
+              Authorization: `Bearer ${tenantResult.apiKey}`,
+              'X-Tenant-ID': tenantResult.tenantId,
+              'X-User-ID': '00000000-0000-4000-a000-000000000001',
+            };
+            await fetch(`${retrieverApiUrl}/v1/tenants/${tenantResult.tenantId}/documents`, {
+              method: 'POST',
+              headers: docHeaders,
+              body: formData,
+            }).catch((docErr) => {
+              console.warn('Failed to index SOW markdown into Retriever tenant:', docErr);
+            });
 
-              // Ensure client is linked as owner in rag_tenant_members (RSK-03)
-              const clientEmail = (invoice.customer_email || targetScopeRow?.client_email || '').toLowerCase().trim();
-              if (clientEmail && provisionedTenantId) {
-                try {
-                  const { data: existingMember } = await supabase
-                    .from('rag_tenant_members')
-                    .select('id')
-                    .eq('tenant_id', provisionedTenantId)
-                    .eq('email', clientEmail)
-                    .maybeSingle();
+            // Ensure client is linked as owner in rag_tenant_members (RSK-03)
+            const clientEmail = (invoice.customer_email || targetScopeRow?.client_email || '').toLowerCase().trim();
+            if (clientEmail && provisionedTenantId) {
+              const { data: existingMember, error: existingMemberError } = await supabase
+                .from('rag_tenant_members')
+                .select('id')
+                .eq('tenant_id', provisionedTenantId)
+                .eq('email', clientEmail)
+                .maybeSingle();
+              assertWriteOk(existingMemberError, 'Could not load tenant membership');
 
-                  if (!existingMember) {
-                    await supabase.from('rag_tenant_members').insert({
-                      tenant_id: provisionedTenantId,
-                      email: clientEmail,
-                      role: 'owner',
-                      created_at: nowIso,
-                      updated_at: nowIso,
-                    });
-                  }
-                } catch (memberLinkErr) {
-                  console.warn('Failed to link client membership to SOW tenant:', memberLinkErr);
-                }
+              if (!existingMember) {
+                const { error: memberInsertError } = await supabase.from('rag_tenant_members').insert({
+                  tenant_id: provisionedTenantId,
+                  email: clientEmail,
+                  role: 'owner',
+                  created_at: nowIso,
+                  updated_at: nowIso,
+                });
+                assertWriteOk(memberInsertError, 'Could not persist tenant membership');
               }
             }
-          } catch (tenantErr) {
-            console.warn('Could not auto-provision Retriever tenant on deposit capture:', tenantErr);
           }
 
           if (provisionedTenantId && provisionedApiKey) {
@@ -545,11 +656,7 @@ export async function POST(req: Request) {
               nowIso,
             });
             if (!persisted) {
-              await releaseEventClaim?.();
-              return NextResponse.json(
-                { error: 'Could not persist the Retriever workspace key.' },
-                { status: 500 }
-              );
+              throw new Error('Could not persist the Retriever workspace key.');
             }
           }
 
@@ -591,11 +698,11 @@ export async function POST(req: Request) {
             const simpleRes = await (baseScopeUpdate as unknown as Promise<{ error: { message?: string } | null }>);
             updateScopeError = simpleRes?.error ?? null;
           }
+          assertWriteOk(updateScopeError, 'Could not activate payment scope');
 
-          if (updateScopeError) {
-            console.error('Webhook scope deposit update failure:', updateScopeError);
-            await releaseEventClaim?.();
-            return NextResponse.json({ error: 'Could not activate payment scope.' }, { status: 500 });
+          if (!wonDepositTransition) {
+            revertInvoiceClaim = null;
+            return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
           }
 
           // Atomically record promo redemption + audit ledger on winning deposit transition
@@ -603,7 +710,7 @@ export async function POST(req: Request) {
             ((targetScopeRow?.metadata?.promoCode || targetScopeRow?.metadata?.appliedPromoCode) as
               | Partial<PromoDiscountInfo>
               | undefined) || null;
-          if (wonDepositTransition && promoObj?.code) {
+          if (promoObj?.code) {
             await recordPromoRedemptionServer({
               supabaseClient: supabase,
               code: promoObj.code,
@@ -619,51 +726,53 @@ export async function POST(req: Request) {
         }
       }
 
-        const notifyEmail = invoice.customer_email || targetScopeRow?.client_email || '';
-        if (notifyEmail) {
-          sendPaymentConfirmationNotifications({
-            clientEmail: notifyEmail,
-            clientName: invoice.customer_name || targetScopeRow?.company_name,
-            scopeCode: targetScopeRow?.scope_code,
-            projectName: targetScopeRow?.company_name || invoice.customer_name,
-            invoiceNumber: invoice.invoice_number,
-            milestoneName: invoice.milestone_name,
-            amount: Number(invoice.amount) || 0,
-            currency: invoice.currency || targetScopeRow?.currency || 'INR',
-            paymentId: razorpayPaymentId,
-          }).catch((err) => console.warn('Webhook payment notification warning:', err));
+      const notifyEmail = invoice.customer_email || targetScopeRow?.client_email || '';
+      if (notifyEmail) {
+        sendPaymentConfirmationNotifications({
+          clientEmail: notifyEmail,
+          clientName: invoice.customer_name || targetScopeRow?.company_name,
+          scopeCode: targetScopeRow?.scope_code,
+          projectName: targetScopeRow?.company_name || invoice.customer_name,
+          invoiceNumber: invoice.invoice_number,
+          milestoneName: invoice.milestone_name,
+          amount: Number(invoice.amount) || 0,
+          currency: invoice.currency || targetScopeRow?.currency || 'INR',
+          paymentId: razorpayPaymentId,
+        }).catch((err) => console.warn('Webhook payment notification warning:', err));
 
-          if (targetScopeRow && (isBalanceMilestone || isFullMilestone) && !isChangeOrder) {
-            (async () => {
-              let delivRow: { production_url?: string; github_repo?: string; figma_url?: string } | null = null;
-              if (invoice.scope_id) {
-                try {
-                  const { data } = await supabase
-                    .from('project_deliverables')
-                    .select('production_url, github_repo, figma_url')
-                    .eq('scope_id', invoice.scope_id)
-                    .maybeSingle();
-                  delivRow = data;
-                } catch {}
-              }
+        if (targetScopeRow && (isBalanceMilestone || isFullMilestone) && !isChangeOrder) {
+          (async () => {
+            let delivRow: { production_url?: string; github_repo?: string; figma_url?: string } | null = null;
+            if (invoice.scope_id) {
+              try {
+                const { data } = await supabase
+                  .from('project_deliverables')
+                  .select('production_url, github_repo, figma_url')
+                  .eq('scope_id', invoice.scope_id)
+                  .maybeSingle();
+                delivRow = data;
+              } catch {}
+            }
 
-              await sendFinalBalanceSettlementNotifications({
-                clientEmail: notifyEmail,
-                clientName: invoice.customer_name || targetScopeRow.company_name,
-                companyName: targetScopeRow.company_name || 'Your Project',
-                scopeCode: targetScopeRow.scope_code || '',
-                invoiceNumber: invoice.invoice_number,
-                amount: Number(invoice.amount) || 0,
-                currency: invoice.currency || targetScopeRow.currency || 'INR',
-                paymentId: razorpayPaymentId,
-                productionUrl: delivRow?.production_url || undefined,
-                githubRepo: delivRow?.github_repo || undefined,
-                figmaUrl: delivRow?.figma_url || undefined,
-                maintenancePlan: targetScopeRow.maintenance_plan,
-              });
-            })().catch((err) => console.warn('Webhook final balance settlement notification warning:', err));
-          }
+            await sendFinalBalanceSettlementNotifications({
+              clientEmail: notifyEmail,
+              clientName: invoice.customer_name || targetScopeRow.company_name,
+              companyName: targetScopeRow.company_name || 'Your Project',
+              scopeCode: targetScopeRow.scope_code || '',
+              invoiceNumber: invoice.invoice_number,
+              amount: Number(invoice.amount) || 0,
+              currency: invoice.currency || targetScopeRow.currency || 'INR',
+              paymentId: razorpayPaymentId,
+              productionUrl: delivRow?.production_url || undefined,
+              githubRepo: delivRow?.github_repo || undefined,
+              figmaUrl: delivRow?.figma_url || undefined,
+              maintenancePlan: targetScopeRow.maintenance_plan,
+            });
+          })().catch((err) => console.warn('Webhook final balance settlement notification warning:', err));
         }
+      }
+
+      revertInvoiceClaim = null;
     } else if (
       event === 'subscription.charged' ||
       event === 'subscription.authenticated' ||
@@ -710,11 +819,12 @@ export async function POST(req: Request) {
         Boolean(rawPlanIdentifier.startsWith('care_'));
 
       if (!isCarePlan && !notes?.subscription_type && !targetTenantId && subId) {
-        const { data: matchedBySub } = await supabase
+        const { data: matchedBySub, error: matchedBySubErr } = await supabase
           .from('client_scopes')
           .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency, maintenance_subscription_id')
           .eq('maintenance_subscription_id', subId)
           .maybeSingle();
+        assertWriteOk(matchedBySubErr, 'Could not resolve care-plan scope');
         if (matchedBySub && matchedBySub.maintenance_subscription_id === subId) {
           prematchedCareScope = matchedBySub;
           isCarePlan = true;
@@ -736,31 +846,34 @@ export async function POST(req: Request) {
         let targetScope = prematchedCareScope;
 
         if (!targetScope && scopeCode) {
-          const { data } = await supabase
+          const { data, error: scopeLookupErr } = await supabase
             .from('client_scopes')
             .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
             .eq('scope_code', scopeCode)
             .maybeSingle();
+          assertWriteOk(scopeLookupErr, 'Could not resolve care-plan scope');
           targetScope = data;
         }
 
         if (!targetScope && subId) {
-          const { data } = await supabase
+          const { data, error: scopeLookupErr } = await supabase
             .from('client_scopes')
             .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
             .eq('maintenance_subscription_id', subId)
             .maybeSingle();
+          assertWriteOk(scopeLookupErr, 'Could not resolve care-plan scope');
           targetScope = data;
         }
 
         if (!targetScope && clientEmail) {
-          const { data } = await supabase
+          const { data, error: scopeLookupErr } = await supabase
             .from('client_scopes')
             .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
             .eq('client_email', clientEmail)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();
+          assertWriteOk(scopeLookupErr, 'Could not resolve care-plan scope');
           targetScope = data;
         }
 
@@ -780,7 +893,7 @@ export async function POST(req: Request) {
             planSpec.canonicalName ||
             targetScope.maintenance_plan ||
             planSpec.name;
-          await supabase
+          const { error: careScopeUpdateErr } = await supabase
             .from('client_scopes')
             .update({
               maintenance_subscription_id: subId,
@@ -790,6 +903,7 @@ export async function POST(req: Request) {
               updated_at: nowIso,
             })
             .eq('id', targetScope.id);
+          assertWriteOk(careScopeUpdateErr, 'Could not update care-plan subscription state');
         }
 
         if (newStatus === 'active' && (event === 'subscription.charged' || event === 'subscription.activated')) {
@@ -797,42 +911,40 @@ export async function POST(req: Request) {
           const invoiceNumber = `CARE-${String(invoiceRef).replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase()}`;
           const amountMajor = Math.round(planSpec.amount / 100);
 
-          try {
-            await supabase.from('invoices').upsert(
-              {
-                invoice_number: invoiceNumber,
-                client_id: targetScope?.client_id || null,
-                scope_id: targetScope?.id || null,
-                customer_name: targetScope?.company_name || (clientEmail ? clientEmail.split('@')[0] : 'Client'),
-                customer_email: clientEmail || targetScope?.client_email || '',
-                milestone_name: `Maintenance Retainer (${planSpec.name})`,
-                amount: amountMajor,
-                currency: planSpec.currency,
-                payment_status: 'paid',
-                razorpay_order_id: subId,
-                razorpay_payment_id: payId || subId,
-                paid_at: nowIso,
-                updated_at: nowIso,
-              },
-              { onConflict: 'invoice_number' }
-            );
+          const { error: careInvoiceErr } = await supabase.from('invoices').upsert(
+            {
+              invoice_number: invoiceNumber,
+              client_id: targetScope?.client_id || null,
+              scope_id: targetScope?.id || null,
+              customer_name: targetScope?.company_name || (clientEmail ? clientEmail.split('@')[0] : 'Client'),
+              customer_email: clientEmail || targetScope?.client_email || '',
+              milestone_name: `Maintenance Retainer (${planSpec.name})`,
+              milestone_type: 'custom',
+              amount: amountMajor,
+              currency: planSpec.currency,
+              payment_status: 'paid',
+              razorpay_order_id: subId,
+              razorpay_payment_id: payId || subId,
+              paid_at: nowIso,
+              updated_at: nowIso,
+            },
+            { onConflict: 'invoice_number' }
+          );
+          assertWriteOk(careInvoiceErr, 'Could not record care-plan retainer invoice');
 
-            const notifyEmail = clientEmail || targetScope?.client_email;
-            if (notifyEmail) {
-              sendPaymentConfirmationNotifications({
-                clientEmail: notifyEmail,
-                clientName: targetScope?.company_name || notifyEmail.split('@')[0],
-                scopeCode: targetScope?.scope_code || scopeCode || 'RETAINER',
-                projectName: targetScope?.company_name || 'Project Care Plan',
-                invoiceNumber,
-                milestoneName: `Monthly Maintenance Retainer (${planSpec.name})`,
-                amount: amountMajor,
-                currency: planSpec.currency,
-                paymentId: payId || subId,
-              }).catch((err) => console.warn('Webhook care retainer notification warning:', err));
-            }
-          } catch (invErr) {
-            console.warn('Webhook care retainer invoice upsert warning:', invErr);
+          const notifyEmail = clientEmail || targetScope?.client_email;
+          if (notifyEmail) {
+            sendPaymentConfirmationNotifications({
+              clientEmail: notifyEmail,
+              clientName: targetScope?.company_name || notifyEmail.split('@')[0],
+              scopeCode: targetScope?.scope_code || scopeCode || 'RETAINER',
+              projectName: targetScope?.company_name || 'Project Care Plan',
+              invoiceNumber,
+              milestoneName: `Monthly Maintenance Retainer (${planSpec.name})`,
+              amount: amountMajor,
+              currency: planSpec.currency,
+              paymentId: payId || subId,
+            }).catch((err) => console.warn('Webhook care retainer notification warning:', err));
           }
         }
 
@@ -854,10 +966,11 @@ export async function POST(req: Request) {
           const normalizedEmail = (clientEmail || '').trim().toLowerCase();
           let memberEmails: Array<{ email?: string | null }> = [];
           if (normalizedEmail) {
-            const { data: memberRows } = await supabase
+            const { data: memberRows, error: memberRowsErr } = await supabase
               .from('rag_tenant_members')
               .select('email')
               .eq('tenant_id', targetTenantId);
+            assertWriteOk(memberRowsErr, 'Could not load RAG tenant membership');
             memberEmails = Array.isArray(memberRows) ? memberRows : memberRows ? [memberRows] : [];
           }
           const isExistingMember = memberEmails.some(
@@ -865,11 +978,12 @@ export async function POST(req: Request) {
           );
           let isBoundSubscription = false;
           if (!isExistingMember) {
-            const { data: boundSub } = await supabase
+            const { data: boundSub, error: boundSubErr } = await supabase
               .from('rag_subscriptions')
               .select('tenant_id')
               .eq('razorpay_subscription_id', subId)
               .maybeSingle();
+            assertWriteOk(boundSubErr, 'Could not verify bound RAG subscription');
             isBoundSubscription = Boolean(boundSub?.tenant_id && boundSub.tenant_id === targetTenantId);
           }
           if (!isExistingMember && !isBoundSubscription) {
@@ -882,37 +996,35 @@ export async function POST(req: Request) {
           planTier === 'business' ? 10_000_000 : planTier === 'pro' ? 1_500_000 : 250_000;
         let clientId: string | null = null;
         if (clientEmail) {
-          try {
-            const displayName = clientEmail.split('@')[0];
-            const { data: clientData } = await supabase
-              .from('clients')
-              .upsert(
-                {
-                  email: clientEmail,
-                  full_name: displayName,
-                  company_name: `${displayName}'s Workspace`,
-                  notes: `[Retriever SaaS: ${planTier.toUpperCase()}]`,
-                  updated_at: nowIso,
-                },
-                { onConflict: 'email' }
-              )
-              .select('id')
-              .maybeSingle();
-            if (clientData?.id) {
-              clientId = clientData.id;
-            }
-          } catch (clientErr) {
-            console.warn('Webhook subscription client upsert warning:', clientErr);
+          const displayName = clientEmail.split('@')[0];
+          const { data: clientData, error: clientUpsertErr } = await supabase
+            .from('clients')
+            .upsert(
+              {
+                email: clientEmail,
+                full_name: displayName,
+                company_name: `${displayName}'s Workspace`,
+                notes: `[Retriever SaaS: ${planTier.toUpperCase()}]`,
+                updated_at: nowIso,
+              },
+              { onConflict: 'email' }
+            )
+            .select('id')
+            .maybeSingle();
+          assertWriteOk(clientUpsertErr, 'Could not persist subscription client');
+          if (clientData?.id) {
+            clientId = clientData.id;
           }
         }
 
         // Resolve tenant ID if not provided in payment notes
         if (!targetTenantId) {
-          const { data: existingSub } = await supabase
+          const { data: existingSub, error: existingSubErr } = await supabase
             .from('rag_subscriptions')
             .select('tenant_id')
             .eq('razorpay_subscription_id', subId)
             .maybeSingle();
+          assertWriteOk(existingSubErr, 'Could not resolve existing RAG subscription');
 
           if (existingSub?.tenant_id) {
             targetTenantId = existingSub.tenant_id;
@@ -920,12 +1032,13 @@ export async function POST(req: Request) {
         }
 
         if (!targetTenantId && clientEmail) {
-          const { data: existingMember } = await supabase
+          const { data: existingMember, error: existingMemberErr } = await supabase
             .from('rag_tenant_members')
             .select('tenant_id')
             .eq('email', clientEmail)
             .limit(1)
             .maybeSingle();
+          assertWriteOk(existingMemberErr, 'Could not resolve existing RAG tenant membership');
 
           if (existingMember?.tenant_id) {
             targetTenantId = existingMember.tenant_id;
@@ -954,7 +1067,7 @@ export async function POST(req: Request) {
         // If still no tenant existed prior to webhook, insert the newly provisioned workspace
         if (!targetTenantId && clientEmail) {
           targetTenantId = provisioned.tenantId;
-          await supabase.from('rag_tenants').insert({
+          const { error: tenantInsertErr } = await supabase.from('rag_tenants').insert({
             tenant_id: targetTenantId,
             client_id: clientId,
             name: workspaceName,
@@ -966,20 +1079,22 @@ export async function POST(req: Request) {
             created_at: nowIso,
             updated_at: nowIso,
           });
+          assertWriteOk(tenantInsertErr, 'Could not persist RAG tenant');
 
-          await supabase.from('rag_tenant_members').insert({
+          const { error: memberInsertErr } = await supabase.from('rag_tenant_members').insert({
             tenant_id: targetTenantId,
             email: clientEmail,
             role: 'owner',
             created_at: nowIso,
             updated_at: nowIso,
           });
+          assertWriteOk(memberInsertErr, 'Could not persist RAG tenant membership');
         } else if (targetTenantId) {
           targetTenantId = provisioned.tenantId;
         }
 
         if (targetTenantId) {
-          await supabase.from('rag_subscriptions').upsert(
+          const { error: subscriptionUpsertErr } = await supabase.from('rag_subscriptions').upsert(
             {
               client_id: clientId,
               tenant_id: targetTenantId,
@@ -995,8 +1110,9 @@ export async function POST(req: Request) {
             },
             { onConflict: 'tenant_id' }
           );
+          assertWriteOk(subscriptionUpsertErr, 'Could not persist RAG subscription');
 
-          await supabase.from('rag_tenants').upsert(
+          const { error: tenantUpsertErr } = await supabase.from('rag_tenants').upsert(
             {
               tenant_id: targetTenantId,
               client_id: clientId,
@@ -1009,8 +1125,9 @@ export async function POST(req: Request) {
             },
             { onConflict: 'tenant_id' }
           );
+          assertWriteOk(tenantUpsertErr, 'Could not persist RAG tenant state');
 
-          await supabase.from('rag_tenant_credentials').upsert(
+          const { error: credentialsUpsertErr } = await supabase.from('rag_tenant_credentials').upsert(
             {
               tenant_id: targetTenantId,
               api_key: '',
@@ -1020,69 +1137,66 @@ export async function POST(req: Request) {
             },
             { onConflict: 'tenant_id' }
           );
+          assertWriteOk(credentialsUpsertErr, 'Could not persist RAG tenant credentials');
 
           if (clientEmail) {
-            try {
-              await supabase.from('rag_tenant_members').upsert(
-                {
-                  tenant_id: targetTenantId,
-                  email: clientEmail,
-                  role: 'owner',
-                  updated_at: nowIso,
-                },
-                { onConflict: 'tenant_id,email' }
-              );
-            } catch (memberErr) {
-              console.warn('Could not sync rag_tenant_members in webhook:', memberErr);
-            }
+            const { error: memberUpsertErr } = await supabase.from('rag_tenant_members').upsert(
+              {
+                tenant_id: targetTenantId,
+                email: clientEmail,
+                role: 'owner',
+                updated_at: nowIso,
+              },
+              { onConflict: 'tenant_id,email' }
+            );
+            assertWriteOk(memberUpsertErr, 'Could not persist RAG tenant membership');
           }
 
           // For charged/activated events, ensure an invoice ledger entry exists and notify if not already sent
           if (isActive && (event === 'subscription.charged' || event === 'subscription.activated') && clientEmail) {
-            try {
-              const invoiceRef = payId || subId;
-              const invoiceNumber = `RET-${String(invoiceRef).replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase()}`;
-              const { data: existingInv } = await supabase
-                .from('invoices')
-                .select('id, payment_status')
-                .eq('invoice_number', invoiceNumber)
-                .maybeSingle();
+            const invoiceRef = payId || subId;
+            const invoiceNumber = `RET-${String(invoiceRef).replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase()}`;
+            const { data: existingInv, error: existingInvErr } = await supabase
+              .from('invoices')
+              .select('id, payment_status')
+              .eq('invoice_number', invoiceNumber)
+              .maybeSingle();
+            assertWriteOk(existingInvErr, 'Could not load subscription invoice');
 
-              const wasAlreadyPaid = existingInv?.payment_status === 'paid';
-              const amountMajor = Math.round(planSpec.amount / 100);
+            const wasAlreadyPaid = existingInv?.payment_status === 'paid';
+            const amountMajor = Math.round(planSpec.amount / 100);
 
-              await supabase.from('invoices').upsert(
-                {
-                  invoice_number: invoiceNumber,
-                  client_id: clientId,
-                  customer_name: displayName,
-                  customer_email: clientEmail,
-                  milestone_name: `Retriever ${planTier.toUpperCase()} Monthly Subscription`,
-                  amount: amountMajor,
-                  currency: planSpec.currency,
-                  payment_status: 'paid',
-                  razorpay_order_id: subId,
-                  razorpay_payment_id: payId || subId,
-                  paid_at: nowIso,
-                  updated_at: nowIso,
-                },
-                { onConflict: 'invoice_number' }
-              );
+            const { error: subInvoiceErr } = await supabase.from('invoices').upsert(
+              {
+                invoice_number: invoiceNumber,
+                client_id: clientId,
+                customer_name: displayName,
+                customer_email: clientEmail,
+                milestone_name: `Retriever ${planTier.toUpperCase()} Monthly Subscription`,
+                milestone_type: 'custom',
+                amount: amountMajor,
+                currency: planSpec.currency,
+                payment_status: 'paid',
+                razorpay_order_id: subId,
+                razorpay_payment_id: payId || subId,
+                paid_at: nowIso,
+                updated_at: nowIso,
+              },
+              { onConflict: 'invoice_number' }
+            );
+            assertWriteOk(subInvoiceErr, 'Could not record subscription invoice');
 
-              if (!wasAlreadyPaid) {
-                await sendRetrieverSubscriptionNotifications({
-                  subscriberEmail: clientEmail,
-                  subscriberName: displayName,
-                  planTier,
-                  amountFormatted: planSpec.formattedPrice,
-                  subscriptionId: subId,
-                  paymentId: payId,
-                  tenantId: targetTenantId,
-                  monthlyTokenLimit: tokenLimit,
-                }).catch((err) => console.warn('Webhook Retriever notification warning:', err));
-              }
-            } catch (invErr) {
-              console.warn('Webhook subscription invoice ledger warning:', invErr);
+            if (!wasAlreadyPaid) {
+              await sendRetrieverSubscriptionNotifications({
+                subscriberEmail: clientEmail,
+                subscriberName: displayName,
+                planTier,
+                amountFormatted: planSpec.formattedPrice,
+                subscriptionId: subId,
+                paymentId: payId,
+                tenantId: targetTenantId,
+                monthlyTokenLimit: tokenLimit,
+              }).catch((err) => console.warn('Webhook Retriever notification warning:', err));
             }
           }
         }
@@ -1092,6 +1206,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: 'ok', event });
   } catch (err: unknown) {
     console.error('Razorpay webhook error:', err);
+    await revertInvoiceClaim?.();
     await releaseEventClaim?.();
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal Server Error' },

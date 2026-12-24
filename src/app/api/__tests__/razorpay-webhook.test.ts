@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => {
     customer_email: 'client@example.com',
     customer_name: 'Acme Test Corp',
     milestone_name: 'Deposit (50%)',
+    milestone_type: 'deposit',
+    amount_paid: 0,
   };
 
   const scopeRow = {
@@ -95,18 +97,13 @@ const mocks = vi.hoisted(() => {
           error: null,
         };
       };
-      return {
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            select: vi.fn(() => makeResult()),
-            then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-              makeResult().then(resolve, reject),
-          })),
-          select: vi.fn(() => makeResult()),
-          then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-            makeResult().then(resolve, reject),
-        })),
-      };
+      const chainable: Record<string, unknown> = {};
+      chainable.select = vi.fn(() => makeResult());
+      chainable.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+        makeResult().then(resolve, reject);
+      chainable.in = vi.fn(() => chainable);
+      chainable.eq = vi.fn(() => chainable);
+      return chainable;
     }),
     upsert: vi.fn(async () => ({ data: null, error: null })),
     delete: vi.fn(() => ({
@@ -135,6 +132,7 @@ vi.mock('@/lib/clientOrder', () => ({
 }));
 
 vi.mock('@/lib/pricing', () => ({
+  getSettlementFxRate: () => 85,
   mergeChangeOrderIntoScope: vi.fn(),
 }));
 
@@ -178,6 +176,8 @@ function capturedPaymentRequest(eventId: string) {
         entity: {
           id: 'pay_test_1',
           order_id: 'order_test_1',
+          amount: 4500000,
+          currency: 'INR',
           notes: {},
         },
       },

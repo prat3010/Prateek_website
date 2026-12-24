@@ -129,6 +129,7 @@ export async function POST(req: Request) {
               customer_email: clientEmail,
               customer_name: invoice.customer_name || 'Client',
               original_currency: originalCurrency,
+              milestone_type: invoice.milestone_type || 'custom',
             },
           }),
         });
@@ -460,6 +461,15 @@ export async function POST(req: Request) {
     let milestoneName: string;
     let itemDescription: string;
     let depositAmount: number;
+    const milestoneType = isDiagnosticScope
+      ? 'full'
+      : isBetaPayment
+        ? 'beta'
+        : isBalancePayment
+          ? 'balance'
+          : targetPaymentStructure === '100%'
+            ? 'full'
+            : 'deposit';
 
     if (isDiagnosticScope) {
       depositAmount = isUSD ? verifiedUsd : verifiedInr;
@@ -588,7 +598,9 @@ export async function POST(req: Request) {
             ],
             tax_breakup: { cgst: 0, sgst: 0, igst: 0, total_tax: 0 },
             milestone_name: milestoneName,
+            milestone_type: milestoneType,
             amount: 0,
+            amount_paid: 0,
             currency: originalCurrency,
             payment_status: 'paid',
             razorpay_payment_id: 'PROMO_ZERO_COST',
@@ -693,6 +705,7 @@ export async function POST(req: Request) {
               line_items: invoiceCalc.line_items,
               tax_breakup: invoiceCalc.tax_breakup,
               milestone_name: milestoneName,
+              milestone_type: milestoneType,
               amount: invoiceCalc.grand_total,
               currency: originalCurrency,
               razorpay_order_id: orderId,
@@ -714,6 +727,7 @@ export async function POST(req: Request) {
           line_items: invoiceCalc.line_items,
           tax_breakup: invoiceCalc.tax_breakup,
           milestone_name: milestoneName,
+          milestone_type: milestoneType,
           amount: invoiceCalc.grand_total,
           currency: originalCurrency,
           payment_status: 'pending',
@@ -753,7 +767,7 @@ export async function POST(req: Request) {
             company_name: scope.company_name || 'My Custom Project',
             original_currency: originalCurrency,
             original_amount: depositAmount,
-            milestone_type: isBetaPayment ? 'beta' : isBalancePayment ? 'balance' : 'deposit',
+            milestone_type: milestoneType,
           },
         }),
       });

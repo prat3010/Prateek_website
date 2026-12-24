@@ -39,6 +39,8 @@ const mocks = vi.hoisted(() => {
     amount: 52500,
     currency: 'INR',
     milestone_name: '50% Scope Deposit & Development Lock',
+    milestone_type: 'deposit',
+    amount_paid: 0,
   };
 
   const makeSelectQuery = (data: unknown, error: unknown = null) => {
@@ -59,11 +61,13 @@ const mocks = vi.hoisted(() => {
   };
 
   const makeUpdateQuery = () => {
-    const query = {
+    const query: Record<string, ReturnType<typeof vi.fn>> = {
       eq: vi.fn(),
+      in: vi.fn(),
       select: vi.fn().mockResolvedValue({ data: [{ id: 'updated-record' }], error: null }),
     };
     query.eq.mockReturnValue(query);
+    query.in.mockReturnValue(query);
     return query;
   };
 
@@ -322,6 +326,8 @@ describe('POST /api/webhooks/razorpay', () => {
           entity: {
             id: 'pay_test_99999',
             order_id: 'order_test_123456789',
+            amount: 5250000,
+            currency: 'INR',
             notes: { scope_code: 'SCOPE-10001' },
           },
         },
@@ -353,6 +359,8 @@ describe('POST /api/webhooks/razorpay', () => {
           entity: {
             id: 'pay_test_deposit_50',
             order_id: 'order_test_123456789',
+            amount: 5250000,
+            currency: 'INR',
             notes: { scope_code: 'SCOPE-10001' },
           },
         },
@@ -416,6 +424,7 @@ describe('POST /api/webhooks/razorpay', () => {
     mocks.mockScopeRow.beta_paid = false;
     mocks.mockScopeRow.balance_paid = false;
     mocks.mockInvoiceRow.milestone_name = '30% Staging Beta Milestone';
+    mocks.mockInvoiceRow.milestone_type = 'beta';
 
     try {
       process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
@@ -454,6 +463,8 @@ describe('POST /api/webhooks/razorpay', () => {
             entity: {
               id: 'pay_beta_30_999',
               order_id: 'order_beta_30_123',
+              amount: 5250000,
+              currency: 'INR',
               notes: { scope_code: 'SCOPE-10001', milestone_type: 'beta' },
             },
           },
@@ -485,6 +496,7 @@ describe('POST /api/webhooks/razorpay', () => {
       mocks.mockScopeRow.beta_paid = false;
       mocks.mockScopeRow.balance_paid = false;
       mocks.mockInvoiceRow.milestone_name = '50% Scope Deposit & Development Lock';
+      mocks.mockInvoiceRow.milestone_type = 'deposit';
       vi.unstubAllGlobals();
     }
   });

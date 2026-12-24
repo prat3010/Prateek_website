@@ -238,6 +238,7 @@ export async function POST(req: Request) {
           customer_name: scope.company_name,
           customer_email: scope.client_email || clientEmail,
           milestone_name: `Phase 2 Change Order: ${coNumber}`,
+          milestone_type: 'change_order',
           amount,
           currency,
           payment_status: 'pending',

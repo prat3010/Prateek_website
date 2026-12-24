@@ -91,7 +91,8 @@ export async function persistTenantApiKey(params: {
     { onConflict: 'tenant_id' }
   );
   if (credErr) {
-    console.warn('RAG tenant credential persistence warning:', credErr.message);
+    console.error('RAG tenant credential persistence failed:', credErr.message);
+    return false;
   }
 
   return true;

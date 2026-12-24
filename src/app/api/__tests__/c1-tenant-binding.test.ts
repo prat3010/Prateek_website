@@ -11,9 +11,15 @@ const mocks = vi.hoisted(() => {
     state.calls.push({ table: 'insert', op: 'insert', payload });
     return { data: null, error: null };
   });
-  const upsertFn = vi.fn(async (payload: Record<string, unknown>) => {
+  const upsertFn = vi.fn((payload: Record<string, unknown>) => {
     state.calls.push({ table: 'upsert', op: 'upsert', payload });
-    return { data: null, error: null };
+    const query = {
+      select: vi.fn(() => query),
+      maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+      then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+        Promise.resolve({ data: null, error: null }).then(resolve, reject),
+    };
+    return query;
   });
 
   const fromFn = vi.fn((table: string) => {
@@ -117,6 +123,7 @@ vi.mock('@/lib/playgroundCommerce', () => ({
 }));
 
 vi.mock('@/lib/pricing', () => ({
+  getSettlementFxRate: () => 85,
   mergeChangeOrderIntoScope: vi.fn(),
 }));
 
