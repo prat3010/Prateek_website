@@ -25,6 +25,7 @@ import {
 import { isOnboardingChecklistComplete } from '@/lib/onboardingChecklist';
 import {
   buildPricingSnapshot,
+  normalizePaymentStructure,
   recalculateCanonicalScopeQuote,
   type PricingSnapshot,
   type PromoDiscountInfo,
@@ -296,6 +297,9 @@ export async function POST(req: Request) {
       .trim()
       .toUpperCase();
 
+    const existingPaymentStructure = String(existingScope?.payment_structure || '');
+    const incomingPaymentStructure = String(payload.paymentStructure || existingScope?.payment_structure || '');
+
     const commercialSelectionChanged = Boolean(
       existingScope &&
         ((hasField('baseEngineTitle', 'base_engine') && existingEngine && incomingEngine !== existingEngine) ||
@@ -305,6 +309,9 @@ export async function POST(req: Request) {
           (hasField('brandAssetOption', 'brand_asset') && existingBrand && incomingBrand !== existingBrand) ||
           (hasField('maintenancePlan', 'maintenance_plan') && existingMaint && incomingMaint !== existingMaint) ||
           (hasField('currency', 'currency') && existingScope.currency && incomingCurrency !== existingCurrency) ||
+          (hasField('paymentStructure', 'payment_structure') &&
+            existingPaymentStructure &&
+            normalizePaymentStructure(existingPaymentStructure) !== normalizePaymentStructure(incomingPaymentStructure)) ||
           (hasField('metadata', 'metadata') && incomingPromoCode !== existingPromoCode))
     );
 
@@ -313,6 +320,7 @@ export async function POST(req: Request) {
       hasField('selectedFeatures', 'features') ||
       hasField('brandAssetOption', 'brand_asset') ||
       hasField('maintenancePlan', 'maintenance_plan') ||
+      hasField('paymentStructure', 'payment_structure') ||
       hasField('totalCostINR', 'total_cost_inr') ||
       hasField('totalCostUSD', 'total_cost_usd') ||
       hasField('metadata', 'metadata');
@@ -901,9 +909,11 @@ export async function POST(req: Request) {
           ? existingScope.business_kpi
           : payload.businessKPI || '',
       payment_structure:
-        lockedExisting && existingScope?.deposit_paid && existingScope?.payment_structure
-          ? existingScope.payment_structure
-          : payload.paymentStructure || existingScope?.payment_structure || '50/50',
+        lockedExisting && existingScope?.payment_structure && !isAdmin
+          ? normalizePaymentStructure(existingScope.payment_structure)
+          : hasField('paymentStructure', 'payment_structure')
+            ? normalizePaymentStructure(payload.paymentStructure)
+            : normalizePaymentStructure(existingScope?.payment_structure || payload.paymentStructure),
       signed_at: shouldResetSignature
         ? null
         : existingScope?.signed_at || payload.signedAt || undefined,

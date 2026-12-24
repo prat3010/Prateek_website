@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parseResult.error.message }, { status: 400 });
     }
 
-    const { scopeCode, invoiceId, invoiceNumber, paymentStructure } = parseResult.data;
+    const { scopeCode, invoiceId, invoiceNumber } = parseResult.data;
 
     const verifiedEmail = await getVerifiedSessionEmail(req);
     if (!verifiedEmail) {
@@ -232,7 +232,7 @@ export async function POST(req: Request) {
       (parseResult.data.isBalancePayment ? 'balance' : 'deposit');
     const isBetaPayment = reqMilestoneType === 'beta';
     const isBalancePayment = reqMilestoneType === 'balance';
-    const targetPaymentStructure = normalizePaymentStructure(paymentStructure || scope.payment_structure);
+    const targetPaymentStructure = normalizePaymentStructure(scope.payment_structure);
 
     if (isBetaPayment) {
       if (targetPaymentStructure !== '40/30/30') {
@@ -293,17 +293,6 @@ export async function POST(req: Request) {
           },
           { status: 410 }
         );
-      }
-    }
-
-    if (paymentStructure && targetPaymentStructure !== scope.payment_structure && scope.id) {
-      try {
-        await supabase
-          .from('client_scopes')
-          .update({ payment_structure: targetPaymentStructure })
-          .eq('id', scope.id);
-      } catch (updateErr) {
-        console.warn('Failed to update scope payment structure:', updateErr);
       }
     }
 
