@@ -168,6 +168,7 @@ describe('Playground Commerce & Settlement Engine', () => {
       const mockOrder = {
         id: 'order_123',
         status: 'paid',
+        razorpay_order_id: 'order_rzp_123',
         razorpay_payment_id: 'pay_abc',
         amount: 2499,
       };
@@ -175,7 +176,8 @@ describe('Playground Commerce & Settlement Engine', () => {
       const mockSingle = vi.fn().mockResolvedValue({ data: mockOrder, error: null });
       const mockSelect = vi.fn().mockReturnValue({ single: mockSingle });
       const mockEqStatus = vi.fn().mockReturnValue({ select: mockSelect });
-      const mockEqId = vi.fn().mockReturnValue({ eq: mockEqStatus });
+      const mockEqOrder = vi.fn().mockReturnValue({ eq: mockEqStatus });
+      const mockEqId = vi.fn().mockReturnValue({ eq: mockEqOrder });
       const mockUpdate = vi.fn().mockReturnValue({ eq: mockEqId });
 
       const mockSupabaseAdmin = {
@@ -187,19 +189,39 @@ describe('Playground Commerce & Settlement Engine', () => {
       const res = await claimAndSettlePlaygroundOrder(
         mockSupabaseAdmin,
         'order_123',
+        'order_rzp_123',
         'pay_abc',
         'sig_xyz'
       );
 
       expect(res.wonSettlementRace).toBe(true);
       expect(res.order).toEqual(mockOrder);
+      expect(mockEqId).toHaveBeenCalledWith('id', 'order_123');
+      expect(mockEqOrder).toHaveBeenCalledWith('razorpay_order_id', 'order_rzp_123');
       expect(mockEqStatus).toHaveBeenCalledWith('status', 'pending');
+    });
+
+    it('rejects missing order binding identifiers without querying', async () => {
+      const mockFrom = vi.fn();
+      const mockSupabaseAdmin = { from: mockFrom } as unknown as SupabaseClient;
+
+      const res = await claimAndSettlePlaygroundOrder(
+        mockSupabaseAdmin,
+        'order_123',
+        '',
+        'pay_abc',
+        'sig_xyz'
+      );
+
+      expect(mockFrom).not.toHaveBeenCalled();
+      expect(res).toEqual({ wonSettlementRace: false, order: null });
     });
 
     it('loses the settlement race when order was already paid and returns idempotently', async () => {
       const mockExistingOrder = {
         id: 'order_123',
         status: 'paid',
+        razorpay_order_id: 'order_rzp_123',
         razorpay_payment_id: 'pay_previous',
         amount: 2499,
       };
@@ -208,13 +230,15 @@ describe('Playground Commerce & Settlement Engine', () => {
       const mockUpdateSingle = vi.fn().mockResolvedValue({ data: null, error: { message: 'Row not found' } });
       const mockUpdateSelect = vi.fn().mockReturnValue({ single: mockUpdateSingle });
       const mockEqStatus = vi.fn().mockReturnValue({ select: mockUpdateSelect });
-      const mockEqId = vi.fn().mockReturnValue({ eq: mockEqStatus });
+      const mockEqOrder = vi.fn().mockReturnValue({ eq: mockEqStatus });
+      const mockEqId = vi.fn().mockReturnValue({ eq: mockEqOrder });
       const mockUpdate = vi.fn().mockReturnValue({ eq: mockEqId });
 
-      // select fallback returns existing order
+      // select fallback returns existing order, filtered by the same verified Razorpay order
       const mockGetSingle = vi.fn().mockResolvedValue({ data: mockExistingOrder, error: null });
-      const mockGetEq = vi.fn().mockReturnValue({ single: mockGetSingle });
-      const mockGetSelect = vi.fn().mockReturnValue({ eq: mockGetEq });
+      const mockGetEqOrder = vi.fn().mockReturnValue({ single: mockGetSingle });
+      const mockGetEqId = vi.fn().mockReturnValue({ eq: mockGetEqOrder });
+      const mockGetSelect = vi.fn().mockReturnValue({ eq: mockGetEqId });
 
       const mockSupabaseAdmin = {
         from: vi.fn().mockImplementation(() => {
@@ -228,12 +252,15 @@ describe('Playground Commerce & Settlement Engine', () => {
       const res = await claimAndSettlePlaygroundOrder(
         mockSupabaseAdmin,
         'order_123',
+        'order_rzp_123',
         'pay_concurrent',
         'sig_xyz'
       );
 
       expect(res.wonSettlementRace).toBe(false);
       expect(res.order).toEqual(mockExistingOrder);
+      expect(mockGetEqId).toHaveBeenCalledWith('id', 'order_123');
+      expect(mockGetEqOrder).toHaveBeenCalledWith('razorpay_order_id', 'order_rzp_123');
     });
   });
 

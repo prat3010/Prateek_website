@@ -91,19 +91,136 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Database persistence unavailable.' }, { status: 503 });
     }
 
-    // 2. Concurrency-safe atomic order settlement lock
+    // 2. Bind the verified Razorpay signature to the stored order before any settlement.
+    const { data: storedOrder, error: orderLookupError } = await supabase
+      .from('playground_orders')
+      .select('*')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (orderLookupError) {
+      console.error('Playground order lookup error:', orderLookupError);
+      return NextResponse.json({ error: 'Could not load order for settlement' }, { status: 500 });
+    }
+
+    if (!storedOrder) {
+      return NextResponse.json({ error: 'Order not found for settlement' }, { status: 404 });
+    }
+
+    if (
+      typeof storedOrder.razorpay_order_id !== 'string' ||
+      !storedOrder.razorpay_order_id ||
+      storedOrder.razorpay_order_id !== razorpayOrderId
+    ) {
+      return NextResponse.json(
+        { error: 'Payment signature does not belong to this order' },
+        { status: 403 }
+      );
+    }
+
+    if (storedOrder.status !== 'pending' && storedOrder.status !== 'paid') {
+      return NextResponse.json(
+        { error: 'Order cannot be settled in its current state' },
+        { status: 409 }
+      );
+    }
+
+    if (
+      storedOrder.status === 'paid' &&
+      storedOrder.razorpay_payment_id &&
+      storedOrder.razorpay_payment_id !== razorpayPaymentId
+    ) {
+      return NextResponse.json(
+        { error: 'Order has already been settled by a different payment' },
+        { status: 409 }
+      );
+    }
+
+    const orderAmount = Number(storedOrder.amount);
+    const orderCurrency = String(storedOrder.currency || '').trim().toUpperCase();
+    if (!Number.isFinite(orderAmount) || orderAmount <= 0 || !['INR', 'USD', 'EUR', 'GBP'].includes(orderCurrency)) {
+      return NextResponse.json(
+        { error: 'Order has invalid payment amount or currency' },
+        { status: 409 }
+      );
+    }
+
+    // Authoritatively confirm captured amount, currency, and order binding with Razorpay
+    // when API credentials are configured. The HMAC alone does not cover payment amount.
+    const KEY_ID = (
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
+      process.env.RAZORPAY_KEY_ID ||
+      ''
+    ).trim();
+    if (KEY_ID) {
+      const authHeader = 'Basic ' + Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64');
+      let paymentRes: Response;
+      try {
+        paymentRes = await fetch(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`,
+          {
+            method: 'GET',
+            headers: { Authorization: authHeader },
+          }
+        );
+      } catch (fetchErr) {
+        console.error('Razorpay payment lookup error:', fetchErr);
+        return NextResponse.json(
+          { error: 'Unable to verify payment with Razorpay' },
+          { status: 502 }
+        );
+      }
+
+      if (!paymentRes.ok) {
+        return NextResponse.json(
+          { error: 'Unable to verify payment with Razorpay' },
+          { status: 400 }
+        );
+      }
+
+      const paymentEntity = await paymentRes.json().catch(() => null);
+      const paymentOrderId =
+        typeof paymentEntity?.order_id === 'string' ? paymentEntity.order_id : '';
+      const paymentCurrency =
+        typeof paymentEntity?.currency === 'string'
+          ? paymentEntity.currency.trim().toUpperCase()
+          : '';
+      const paymentAmount = Number(paymentEntity?.amount);
+      const paymentStatus =
+        typeof paymentEntity?.status === 'string' ? paymentEntity.status.toLowerCase() : '';
+      const expectedAmountPaise = Math.round(orderAmount * 100);
+
+      if (
+        paymentOrderId !== razorpayOrderId ||
+        paymentCurrency !== orderCurrency ||
+        paymentAmount !== expectedAmountPaise ||
+        (paymentStatus !== 'captured' && paymentStatus !== 'authorized')
+      ) {
+        return NextResponse.json(
+          { error: 'Payment amount or currency does not match this order' },
+          { status: 400 }
+        );
+      }
+    }
+
+    // 3. Concurrency-safe atomic order settlement lock, scoped to the verified Razorpay order
     const { wonSettlementRace, order } = await claimAndSettlePlaygroundOrder(
       supabase,
       orderId,
+      razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature
     );
 
-    if (!order) {
+    if (
+      !order ||
+      order.id !== orderId ||
+      order.razorpay_order_id !== razorpayOrderId
+    ) {
       return NextResponse.json({ error: 'Order not found for settlement' }, { status: 404 });
     }
 
-    // 3. Resolve product details for package key and github repo source
+    // 4. Resolve product details for package key and github repo source
     let product = getPlaygroundItemBySlug(order.product_slug);
     try {
       const { data: dbProduct } = await supabase
@@ -128,10 +245,10 @@ export async function POST(req: Request) {
       ? resolvePlaygroundTierPackage(product, order.tier_id)
       : { packageKey: `${order.product_slug}/package.zip`, licenseType: 'commercial_single' };
 
-    // 4. Resolve canonical download gateway URL to strictly enforce atomic quota incrementing and 300s TTL
+    // 5. Resolve canonical download gateway URL to strictly enforce atomic quota incrementing and 300s TTL
     const downloadGatewayUrl = `/api/playground/download?token=${encodeURIComponent(order.download_token)}&order=${encodeURIComponent(order.order_number)}`;
 
-    // 5. If this thread won the settlement race, issue license and dispatch fulfillment
+    // 6. If this thread won the settlement race, issue license and dispatch fulfillment
     if (wonSettlementRace) {
       let licenseKey = generatePlaygroundLicenseKey();
 
@@ -197,7 +314,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // 6. If another process won the race (e.g. webhook settled first), poll for existing license
+    // 7. If another process won the race (e.g. webhook settled first), poll for existing license
     let existingLicenseKey: string | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const { data: existingLicense } = await supabase

@@ -185,6 +185,7 @@ export async function POST(req: Request) {
           const { wonSettlementRace, order } = await claimAndSettlePlaygroundOrder(
             supabase,
             pgOrder.id,
+            razorpayOrderId,
             razorpayPaymentId || pgOrder.razorpay_payment_id || '',
             signature
           );

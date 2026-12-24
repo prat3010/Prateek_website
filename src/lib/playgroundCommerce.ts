@@ -87,9 +87,14 @@ export interface PlaygroundOrderRow {
 export async function claimAndSettlePlaygroundOrder(
   supabaseAdmin: SupabaseClient,
   orderId: string,
+  razorpayOrderId: string,
   paymentId: string,
   signature: string
 ): Promise<{ wonSettlementRace: boolean; order: PlaygroundOrderRow | null }> {
+  if (!orderId || !razorpayOrderId) {
+    return { wonSettlementRace: false, order: null };
+  }
+
   const { data, error } = await supabaseAdmin
     .from('playground_orders')
     .update({
@@ -99,16 +104,18 @@ export async function claimAndSettlePlaygroundOrder(
       paid_at: new Date().toISOString(),
     })
     .eq('id', orderId)
+    .eq('razorpay_order_id', razorpayOrderId)
     .eq('status', 'pending')
     .select('*')
     .single();
 
   if (error || !data) {
-    // Status was already 'paid' or order not found; read existing record
+    // Status was already 'paid' or order not found; read the same verified Razorpay order only.
     const { data: existing } = await supabaseAdmin
       .from('playground_orders')
       .select('*')
       .eq('id', orderId)
+      .eq('razorpay_order_id', razorpayOrderId)
       .single();
     return { wonSettlementRace: false, order: existing };
   }
