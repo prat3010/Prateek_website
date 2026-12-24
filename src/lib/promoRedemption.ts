@@ -53,19 +53,23 @@ export async function recordPromoRedemptionServer(
       p_source: input.source,
     });
 
-    if (!res?.error && res?.data && typeof res.data === 'object') {
-      const dataObj = res.data as Record<string, unknown>;
-      const redeemed = Boolean(dataObj.redeemed);
-      const alreadyRecorded = Boolean(dataObj.already_recorded);
-      const reason = typeof dataObj.reason === 'string' ? dataObj.reason : 'ok';
-      if (!redeemed) {
-        console.warn('[Promo Redemption] Did not increment (exhausted/inactive/expired):', {
-          code: cleanCode,
-          scopeCode: input.scopeCode,
-          reason,
-        });
+    if (!res?.error && res?.data) {
+      const rawData = res.data;
+      const dataCandidate = Array.isArray(rawData) ? rawData[0] : rawData;
+      if (dataCandidate && typeof dataCandidate === 'object') {
+        const dataObj = dataCandidate as Record<string, unknown>;
+        const redeemed = Boolean(dataObj.redeemed);
+        const alreadyRecorded = Boolean(dataObj.already_recorded);
+        const reason = typeof dataObj.reason === 'string' ? dataObj.reason : 'ok';
+        if (!redeemed) {
+          console.warn('[Promo Redemption] Did not increment (exhausted/inactive/expired):', {
+            code: cleanCode,
+            scopeCode: input.scopeCode,
+            reason,
+          });
+        }
+        return { redeemed, alreadyRecorded, reason };
       }
-      return { redeemed, alreadyRecorded, reason };
     }
 
     const legacyRes = await rpcFn('increment_promo_code_usage', { p_code: cleanCode });

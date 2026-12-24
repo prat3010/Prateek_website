@@ -230,6 +230,31 @@ export async function recordPlaygroundAffiliateCommission(
 
     const existingMeta =
       order.metadata && typeof order.metadata === 'object' ? order.metadata : {};
+    if (promo?.code) {
+      const promoMeta = existingMeta.promoCode as
+        | { discountAmountINR?: number; discountAmountUSD?: number }
+        | undefined;
+      const redemption = await recordPromoRedemptionServer({
+        supabaseClient: supabaseAdmin,
+        code: promo.code,
+        playgroundOrderId: order.id,
+        clientEmail: order.customer_email,
+        currency: order.currency,
+        discountAmountINR: Number(promoMeta?.discountAmountINR) || 0,
+        discountAmountUSD: Number(promoMeta?.discountAmountUSD) || 0,
+        commissionAmount,
+        source: 'playground',
+      });
+      if (!redemption.redeemed) {
+        console.warn('[Playground Affiliate Warning] Promo redemption was not recorded:', {
+          code: promo.code,
+          orderId: order.id,
+          reason: redemption.reason,
+        });
+        return null;
+      }
+    }
+
     await supabaseAdmin
       .from('playground_orders')
       .update({
@@ -241,23 +266,6 @@ export async function recordPlaygroundAffiliateCommission(
         },
       })
       .eq('id', order.id);
-
-    if (promo?.code) {
-      const promoMeta = existingMeta.promoCode as
-        | { discountAmountINR?: number; discountAmountUSD?: number }
-        | undefined;
-      await recordPromoRedemptionServer({
-        supabaseClient: supabaseAdmin,
-        code: promo.code,
-        playgroundOrderId: order.id,
-        clientEmail: order.customer_email,
-        currency: order.currency,
-        discountAmountINR: Number(promoMeta?.discountAmountINR) || 0,
-        discountAmountUSD: Number(promoMeta?.discountAmountUSD) || 0,
-        commissionAmount,
-        source: 'playground',
-      });
-    }
 
     return { partnerId, commissionAmount };
   } catch (err) {

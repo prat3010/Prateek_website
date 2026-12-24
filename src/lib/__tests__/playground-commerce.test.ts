@@ -503,6 +503,7 @@ describe('Playground Commerce & Settlement Engine', () => {
       const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
       let promoRow: Record<string, unknown> | null = null;
       const insertedOrders: Array<Record<string, unknown>> = [];
+      const updatedOrders: Array<Record<string, unknown>> = [];
 
       const makeChain = (table: string) => {
         const chain: Record<string, ReturnType<typeof vi.fn>> = {
@@ -517,7 +518,10 @@ describe('Playground Commerce & Settlement Engine', () => {
             if (table === 'playground_orders') insertedOrders.push(payload);
             return chain;
           }),
-          update: vi.fn(() => chain),
+          update: vi.fn((payload: Record<string, unknown>) => {
+            if (table === 'playground_orders') updatedOrders.push(payload);
+            return chain;
+          }),
         };
         chain.select.mockReturnValue(chain);
         chain.eq.mockReturnValue(chain);
@@ -648,9 +652,18 @@ describe('Playground Commerce & Settlement Engine', () => {
         expect(freeJson.zeroCostSettled).toBe(true);
         expect(freeJson.amount).toBe(0);
         expect(freeJson.licenseKey).toMatch(/^PRTK-PLAY-/);
-        expect(insertedOrders.some((o) => o.amount === 0 && o.status === 'paid')).toBe(true);
-        expect(rpcCalls).toHaveLength(1);
-        expect(rpcCalls[0]).toEqual({
+        expect(insertedOrders.some((o) => o.amount === 0 && o.status === 'pending')).toBe(true);
+        expect(updatedOrders).toContainEqual(
+          expect.objectContaining({ status: 'paid', razorpay_payment_id: 'PROMO_ZERO_COST' })
+        );
+        const testFiveRpc = rpcCalls.filter((c) => c.args.p_code === 'TESTFIVE');
+        expect(testFiveRpc).toHaveLength(1);
+        expect(testFiveRpc[0].args).toEqual(
+          expect.objectContaining({ p_source: 'playground', p_playground_order_id: 'pg-order-uuid-1' })
+        );
+        const freeRpc = rpcCalls.filter((c) => c.args.p_code === 'PGFREE100');
+        expect(freeRpc).toHaveLength(1);
+        expect(freeRpc[0]).toEqual({
           fn: 'redeem_promo_code',
           args: expect.objectContaining({
             p_code: 'PGFREE100',

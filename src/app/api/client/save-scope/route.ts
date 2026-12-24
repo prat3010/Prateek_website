@@ -1056,8 +1056,39 @@ export async function POST(req: Request) {
     }
 
     let savedScopeId: string | undefined = existingScope?.id;
+    const shouldRedeemPromoOnAdminDeposit = Boolean(
+      isAdmin &&
+        rawObj.depositPaid === true &&
+        !existingScope?.deposit_paid &&
+        validatedPromo?.code
+    );
 
     if (existingScope) {
+      // H10: claim the promo redemption before mutating the scope so a failed
+      // redemption aborts with 409 and leaves the scope unpaid/untouched.
+      if (shouldRedeemPromoOnAdminDeposit && validatedPromo && existingScope.id) {
+        const redemption = await recordPromoRedemptionServer({
+          supabaseClient: supabase,
+          code: validatedPromo.code,
+          scopeId: existingScope.id,
+          scopeCode,
+          clientEmail,
+          currency: String(scopeData.currency || 'INR'),
+          discountAmountINR: validatedPromo.discountAmountINR,
+          discountAmountUSD: validatedPromo.discountAmountUSD,
+          source: 'admin',
+        });
+        if (!redemption.redeemed) {
+          return NextResponse.json(
+            {
+              error: 'Promo code is no longer available for redemption.',
+              code: 'PROMO_NO_LONGER_VALID',
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const { error: updateErr } = await supabase
         .from('client_scopes')
         .update(scopeData)
@@ -1091,6 +1122,40 @@ export async function POST(req: Request) {
       if (insertedScope?.id) {
         savedScopeId = String(insertedScope.id);
       }
+
+      if (shouldRedeemPromoOnAdminDeposit && validatedPromo && savedScopeId) {
+        const redemption = await recordPromoRedemptionServer({
+          supabaseClient: supabase,
+          code: validatedPromo.code,
+          scopeId: savedScopeId,
+          scopeCode,
+          clientEmail,
+          currency: String(scopeData.currency || 'INR'),
+          discountAmountINR: validatedPromo.discountAmountINR,
+          discountAmountUSD: validatedPromo.discountAmountUSD,
+          source: 'admin',
+        });
+        if (!redemption.redeemed) {
+          try {
+            const delTable = supabase.from('client_scopes') as unknown as {
+              delete?: () => { eq?: (col: string, val: unknown) => Promise<unknown> };
+            };
+            const delQuery = typeof delTable.delete === 'function' ? delTable.delete() : null;
+            if (delQuery && typeof delQuery.eq === 'function') {
+              await delQuery.eq('id', savedScopeId);
+            }
+          } catch {
+            // Best-effort rollback of the uncommitted draft scope
+          }
+          return NextResponse.json(
+            {
+              error: 'Promo code is no longer available for redemption.',
+              code: 'PROMO_NO_LONGER_VALID',
+            },
+            { status: 409 }
+          );
+        }
+      }
     }
 
     // Mark matching intake_leads draft/new row(s) as converted only on scope creation or explicit sourceLeadId, after scope write succeeds
@@ -1113,20 +1178,6 @@ export async function POST(req: Request) {
           }
         }
       } catch {}
-    }
-
-    if (isAdmin && rawObj.depositPaid === true && !existingScope?.deposit_paid && validatedPromo?.code && savedScopeId) {
-      await recordPromoRedemptionServer({
-        supabaseClient: supabase,
-        code: validatedPromo.code,
-        scopeId: savedScopeId,
-        scopeCode,
-        clientEmail,
-        currency: String(scopeData.currency || 'INR'),
-        discountAmountINR: validatedPromo.discountAmountINR,
-        discountAmountUSD: validatedPromo.discountAmountUSD,
-        source: 'admin',
-      });
     }
 
     // If admin provided deliverables in payload, upsert into project_deliverables

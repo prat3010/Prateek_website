@@ -400,28 +400,6 @@ export async function POST(req: Request) {
     if ((isLockedScope || isLinkedPilotScope) && hasStoredTotal) {
       verifiedInr = Number(scope.total_cost_inr || 0);
       verifiedUsd = Number(scope.total_cost_usd || 0);
-
-      // Non-blocking drift telemetry if live catalog prices diverged after contract sign-off
-      if (
-        isLockedScope &&
-        canonical.matched &&
-        (canonical.totalINR !== verifiedInr || canonical.totalUSD !== verifiedUsd)
-      ) {
-        try {
-          await supabase.from('pricing_drift_events').insert({
-            scope_id: scope.id || null,
-            scope_code: scopeCode,
-            signed_total_inr: verifiedInr,
-            signed_total_usd: verifiedUsd,
-            catalog_total_inr: canonical.totalINR,
-            catalog_total_usd: canonical.totalUSD,
-            catalog_version: catalog.version ?? null,
-            context: reqMilestoneType,
-          });
-        } catch {
-          // Non-blocking audit log
-        }
-      }
     } else if (canonical.matched) {
       verifiedInr = canonical.totalINR;
       verifiedUsd = canonical.totalUSD;
@@ -491,6 +469,57 @@ export async function POST(req: Request) {
       percentageText = isThreePart ? '40%' : '50%';
       milestoneName = `${percentageText} Scope Deposit & Development Lock`;
       itemDescription = `${percentageText} deposit lock for project scope ${scopeCode}`;
+    }
+
+    // H10: Atomically claim the promo redemption slot before any order writes or
+    // Razorpay order creation. Concurrent last-use checkouts must not all settle
+    // discounted/zero-cost while only one redemption can be recorded.
+    if (verifiedPromo?.code && !scope.deposit_paid) {
+      const promoRedemption = await recordPromoRedemptionServer({
+        supabaseClient: supabase,
+        code: verifiedPromo.code,
+        scopeId: scope.id || null,
+        scopeCode,
+        clientEmail,
+        currency: originalCurrency,
+        discountAmountINR: verifiedPromo.discountAmountINR,
+        discountAmountUSD: verifiedPromo.discountAmountUSD,
+        source: depositAmount <= 0 ? 'zero_cost' : 'webhook',
+      });
+      if (!promoRedemption.redeemed) {
+        return NextResponse.json(
+          {
+            error: 'Promo code is no longer available for redemption.',
+            code: 'PROMO_NO_LONGER_VALID',
+            promoCode: verifiedPromo.code,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Non-blocking drift telemetry if live catalog prices diverged after contract sign-off
+    if (
+      (isLockedScope || isLinkedPilotScope) &&
+      hasStoredTotal &&
+      isLockedScope &&
+      canonical.matched &&
+      (canonical.totalINR !== verifiedInr || canonical.totalUSD !== verifiedUsd)
+    ) {
+      try {
+        await supabase.from('pricing_drift_events').insert({
+          scope_id: scope.id || null,
+          scope_code: scopeCode,
+          signed_total_inr: verifiedInr,
+          signed_total_usd: verifiedUsd,
+          catalog_total_inr: canonical.totalINR,
+          catalog_total_usd: canonical.totalUSD,
+          catalog_version: catalog.version ?? null,
+          context: reqMilestoneType,
+        });
+      } catch {
+        // Non-blocking audit log
+      }
     }
 
     // Authenticated Zero-Cost Settlement (100% / zero-balance promo or zero residual final balance)
@@ -611,20 +640,6 @@ export async function POST(req: Request) {
           });
         } catch (invErr) {
           console.warn('Zero-cost invoice ledger insert warning:', invErr);
-        }
-
-        if (!isBetaPayment && !isBalancePayment && verifiedPromo.code) {
-          await recordPromoRedemptionServer({
-            supabaseClient: supabase,
-            code: verifiedPromo.code,
-            scopeId: scope?.id || null,
-            scopeCode,
-            clientEmail,
-            currency: originalCurrency,
-            discountAmountINR: verifiedPromo.discountAmountINR,
-            discountAmountUSD: verifiedPromo.discountAmountUSD,
-            source: 'zero_cost',
-          });
         }
       }
 

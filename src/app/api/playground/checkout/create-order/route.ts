@@ -181,6 +181,7 @@ export async function POST(req: Request) {
         );
       }
       const nowIso = new Date().toISOString();
+      const cleanEmail = customerEmail.toLowerCase().trim();
       const { data: orderData, error: zeroDbErr } = await supabase
         .from('playground_orders')
         .insert({
@@ -189,13 +190,11 @@ export async function POST(req: Request) {
           product_slug: product.slug,
           product_title: product.title,
           customer_name: customerName.trim(),
-          customer_email: customerEmail.toLowerCase().trim(),
+          customer_email: cleanEmail,
           tier_id: canonicalTierId,
           amount: 0,
           currency,
-          status: 'paid',
-          razorpay_payment_id: 'PROMO_ZERO_COST',
-          paid_at: nowIso,
+          status: 'pending',
           download_token: downloadToken,
           github_username: githubUsername?.trim() || null,
           referral_code: cleanReferral || null,
@@ -208,12 +207,55 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Could not record zero-cost playground order' }, { status: 500 });
       }
 
+      // H10: claim the atomic promo redemption slot before marking the order
+      // paid or issuing any license/fulfillment side effects.
+      const redemption = await recordPromoRedemptionServer({
+        supabaseClient: supabase,
+        code: validatedPromo.code,
+        playgroundOrderId: orderData.id,
+        clientEmail: cleanEmail,
+        currency,
+        discountAmountINR: validatedPromo.discountAmountINR,
+        discountAmountUSD: validatedPromo.discountAmountUSD,
+        source: 'playground',
+      });
+      if (!redemption.redeemed) {
+        await supabase
+          .from('playground_orders')
+          .update({ status: 'failed', updated_at: new Date().toISOString() })
+          .eq('id', orderData.id);
+        return NextResponse.json(
+          {
+            error: 'Promo code is no longer available for redemption.',
+            code: 'PROMO_NO_LONGER_VALID',
+          },
+          { status: 409 }
+        );
+      }
+
+      const { error: paidUpdateErr } = await supabase
+        .from('playground_orders')
+        .update({
+          status: 'paid',
+          razorpay_payment_id: 'PROMO_ZERO_COST',
+          paid_at: nowIso,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', orderData.id);
+      if (paidUpdateErr) {
+        console.error('Failed to confirm zero-cost playground order settlement:', paidUpdateErr);
+        return NextResponse.json(
+          { error: 'Could not confirm zero-cost playground order' },
+          { status: 500 }
+        );
+      }
+
       const tierResolution = resolvePlaygroundTierPackage(product, canonicalTierId);
       const licenseKey = generatePlaygroundLicenseKey();
       await supabase.from('playground_licenses').insert({
         license_key: licenseKey,
         order_id: orderData.id,
-        customer_email: customerEmail.toLowerCase().trim(),
+        customer_email: cleanEmail,
         product_slug: product.slug,
         license_type: tierResolution.licenseType,
         is_active: true,
@@ -222,7 +264,7 @@ export async function POST(req: Request) {
       const downloadGatewayUrl = `/api/playground/download?token=${encodeURIComponent(downloadToken)}&order=${encodeURIComponent(orderNumber)}`;
       sendPlaygroundFulfillmentEmail({
         customerName: customerName.trim() || 'Valued Customer',
-        customerEmail: customerEmail.toLowerCase().trim(),
+        customerEmail: cleanEmail,
         orderNumber,
         productTitle: product.title,
         productSlug: product.slug,
@@ -238,17 +280,6 @@ export async function POST(req: Request) {
       if (githubUsername?.trim() && product?.githubRepoSource) {
         inviteCustomerToGitHubRepo(product.githubRepoSource, githubUsername.trim()).catch(() => {});
       }
-
-      await recordPromoRedemptionServer({
-        supabaseClient: supabase,
-        code: validatedPromo.code,
-        playgroundOrderId: orderData.id,
-        clientEmail: customerEmail.toLowerCase().trim(),
-        currency,
-        discountAmountINR: validatedPromo.discountAmountINR,
-        discountAmountUSD: validatedPromo.discountAmountUSD,
-        source: 'playground',
-      });
 
       return NextResponse.json({
         zeroCostSettled: true,
@@ -307,6 +338,34 @@ export async function POST(req: Request) {
 
       if (orderData?.id) {
         orderRowId = orderData.id;
+      }
+
+      // H10: reserve the promo redemption slot before creating a discounted
+      // Razorpay order. Exhausted/last-use races abort before gateway checkout.
+      if (validatedPromo?.code) {
+        const redemption = await recordPromoRedemptionServer({
+          supabaseClient: supabase,
+          code: validatedPromo.code,
+          playgroundOrderId: orderRowId,
+          clientEmail: customerEmail.toLowerCase().trim(),
+          currency,
+          discountAmountINR: validatedPromo.discountAmountINR,
+          discountAmountUSD: validatedPromo.discountAmountUSD,
+          source: 'playground',
+        });
+        if (!redemption.redeemed) {
+          await supabase
+            .from('playground_orders')
+            .update({ status: 'failed', updated_at: new Date().toISOString() })
+            .eq('id', orderRowId);
+          return NextResponse.json(
+            {
+              error: 'Promo code is no longer available for redemption.',
+              code: 'PROMO_NO_LONGER_VALID',
+            },
+            { status: 409 }
+          );
+        }
       }
     }
 

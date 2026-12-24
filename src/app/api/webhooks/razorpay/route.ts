@@ -466,6 +466,10 @@ export async function POST(req: Request) {
         pricing_snapshot?: PricingSnapshot | null;
         retriever_tenant_id?: string;
         metadata?: Record<string, unknown>;
+        status?: string;
+        delivery_stage?: string;
+        is_fully_paid?: boolean;
+        sow_hash?: string | null;
       } | null = null;
       let isBetaMilestone = false;
       let isBalanceMilestone = false;
@@ -477,7 +481,7 @@ export async function POST(req: Request) {
         let sowHash = '';
         const { data: targetScope, error: targetScopeErr } = await supabase
           .from('client_scopes')
-          .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata')
+          .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata, status, delivery_stage, is_fully_paid')
           .eq('id', invoice.scope_id)
           .maybeSingle();
         assertWriteOk(targetScopeErr, 'Could not load payment scope');
@@ -706,13 +710,15 @@ export async function POST(req: Request) {
             return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
           }
 
-          // Atomically record promo redemption + audit ledger on winning deposit transition
+          // Atomically record promo redemption + audit ledger on winning deposit transition.
+          // If redemption cannot be claimed (exhausted/expired), roll back the scope
+          // transition and fail the event so the invoice claim reverts for retry.
           const promoObj =
             ((targetScopeRow?.metadata?.promoCode || targetScopeRow?.metadata?.appliedPromoCode) as
               | Partial<PromoDiscountInfo>
               | undefined) || null;
           if (promoObj?.code) {
-            await recordPromoRedemptionServer({
+            const redemption = await recordPromoRedemptionServer({
               supabaseClient: supabase,
               code: promoObj.code,
               scopeId: invoice.scope_id,
@@ -723,6 +729,27 @@ export async function POST(req: Request) {
               discountAmountUSD: Number(promoObj.discountAmountUSD) || 0,
               source: 'webhook',
             });
+            if (!redemption.redeemed) {
+              const { error: revertScopeError } = await supabase
+                .from('client_scopes')
+                .update({
+                  deposit_paid: false,
+                  balance_paid: Boolean(targetScopeRow?.balance_paid),
+                  is_fully_paid: Boolean(targetScopeRow?.is_fully_paid),
+                  delivery_stage: targetScopeRow?.delivery_stage || 'architecture',
+                  status: targetScopeRow?.status || 'Draft Proposal',
+                  sow_hash: targetScopeRow?.sow_hash || '',
+                  retriever_tenant_id: targetScopeRow?.retriever_tenant_id ?? null,
+                  metadata: targetScopeRow?.metadata || {},
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', invoice.scope_id)
+                .eq('deposit_paid', true);
+              if (revertScopeError) {
+                console.error('Webhook scope revert after promo failure failed:', revertScopeError);
+              }
+              throw new Error('Promo redemption could not be recorded for captured payment.');
+            }
           }
         }
       }
