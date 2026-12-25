@@ -162,7 +162,15 @@ const mocks = vi.hoisted(() => {
     select: vi.fn(() => makeSelect(table)),
     insert: vi.fn(async (row: Json) => {
       if (state.failInsert.has(table)) return failure();
-      if (table === 'processed_webhooks') state.ledgerInserts.push(row);
+      if (table === 'processed_webhooks') {
+        if (state.ledgerInserts.some((entry) => entry.event_id === row.event_id)) {
+          return {
+            data: null,
+            error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+          };
+        }
+        state.ledgerInserts.push(row);
+      }
       return { data: null, error: null };
     }),
     upsert: vi.fn(() => makeUpsert(table)),
@@ -700,4 +708,65 @@ describe('H7: required write failures release the event claim', () => {
       expect(mocks.state.ledgerDeletes).toEqual([eventId]);
     }
   );
+});
+
+describe('H16: subscription lifecycle event id resolution and dedupe', () => {
+  function lifecycleSubscriptionPayload(extra: Json = {}): Json {
+    return {
+      event: 'subscription.cancelled',
+      payload: {
+        subscription: {
+          entity: {
+            id: 'sub_h16_det',
+            status: 'cancelled',
+            current_end: 1893456000,
+            notes: {
+              tenant_id: 'tenant-h16-det',
+              subscription_type: 'rag_saas',
+              plan_id: 'pro_inr',
+              client_email: 'client@example.com',
+            },
+          },
+        },
+      },
+      ...extra,
+    };
+  }
+
+  it('uses x-razorpay-event-id ahead of payload.event_id and deduplicates retries', async () => {
+    mocks.state.members = [{ email: 'client@example.com', tenant_id: 'tenant-h16-det' }];
+    const body = lifecycleSubscriptionPayload({ event_id: 'evt_payload_should_not_win' });
+    const headers = { 'x-razorpay-event-id': 'evt_header_h16' };
+
+    const first = await webhookPOST(signedRequest(body, headers));
+    expect(first.status).toBe(200);
+    const firstJson = await first.json();
+    expect(firstJson).toMatchObject({ status: 'ok', is_active: false, tenant_id: 'tenant-h16-det' });
+    expect(mocks.state.ledgerInserts).toHaveLength(1);
+    expect(mocks.state.ledgerInserts[0].event_id).toBe('evt_header_h16');
+
+    const retry = await webhookPOST(signedRequest(body, headers));
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ status: 'ok', duplicate: true });
+    expect(mocks.state.ledgerInserts).toHaveLength(1);
+  });
+
+  it('processes subscription.cancelled without event_id using the deterministic fallback and dedupes retries', async () => {
+    mocks.state.members = [{ email: 'client@example.com', tenant_id: 'tenant-h16-det' }];
+    const body = lifecycleSubscriptionPayload();
+
+    const first = await webhookPOST(signedRequest(body));
+    expect(first.status).toBe(200);
+    const firstJson = await first.json();
+    expect(firstJson).toMatchObject({ status: 'ok', is_active: false, tenant_id: 'tenant-h16-det' });
+    expect(mocks.state.ledgerInserts).toHaveLength(1);
+    expect(mocks.state.ledgerInserts[0].event_id).toBe(
+      'subscription.cancelled:sub_h16_det:cancelled:1893456000'
+    );
+
+    const retry = await webhookPOST(signedRequest(body));
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ status: 'ok', duplicate: true });
+    expect(mocks.state.ledgerInserts).toHaveLength(1);
+  });
 });

@@ -104,9 +104,29 @@ export async function POST(req: Request) {
     const payload = JSON.parse(rawBody);
     const event = payload.event;
     const headerEventId = req.headers.get('x-razorpay-event-id')?.trim();
+    const payloadEventId =
+      typeof payload.event_id === 'string' ? payload.event_id.trim() : '';
+    const subEntity = payload.payload?.subscription?.entity;
+    const subscriptionFallbackId =
+      typeof event === 'string' &&
+      event.startsWith('subscription.') &&
+      typeof subEntity?.id === 'string' &&
+      subEntity.id.trim()
+        ? `${event}:${subEntity.id.trim()}:${
+            typeof subEntity.status === 'string' ? subEntity.status.trim() : ''
+          }:${
+            typeof subEntity.current_end === 'number' || typeof subEntity.current_end === 'string'
+              ? subEntity.current_end
+              : ''
+          }`
+        : '';
+    // H16: header first, then payload.event_id, then a deterministic
+    // subscription fallback so lifecycle events without event_id still process
+    // and retries dedupe on the same ledger key.
     const eventId =
-      payload.event_id ||
       headerEventId ||
+      payloadEventId ||
+      subscriptionFallbackId ||
       payload.payload?.payment?.entity?.id ||
       payload.payload?.order?.entity?.id ||
       payload.payload?.invoice?.entity?.id;
