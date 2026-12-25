@@ -25,8 +25,6 @@ export async function POST(req: Request) {
       razorpayPaymentId,
       razorpaySignature,
       planId = 'pro_inr',
-      scopeCode = '',
-      subscriptionType = '',
     } = payload;
 
     if (!razorpaySubscriptionId) {
@@ -78,10 +76,13 @@ export async function POST(req: Request) {
       );
     }
 
-    // Authoritatively bind verified subscription plan from Razorpay when credentials are configured
+    // Authoritatively bind verified subscription plan from Razorpay when credentials are configured.
+    // Client-supplied scopeCode/subscriptionType hints are ignored for binding decisions.
     let verifiedPlanIdentifier = String(planId || 'pro_inr');
-    let verifiedScopeCode = String(scopeCode || '');
-    let verifiedSubType = String(subscriptionType || '');
+    let verifiedScopeCode = '';
+    let verifiedSubType = '';
+    let verifiedNotesEmail = '';
+    let notesExplicitPlanHint = '';
 
     if (KEY_ID && KEY_SECRET) {
       const authHeader = `Basic ${Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64')}`;
@@ -104,6 +105,10 @@ export async function POST(req: Request) {
         const subData = await subRes.json().catch(() => null);
         if (subData && typeof subData === 'object') {
           const notes = (subData.notes && typeof subData.notes === 'object' ? subData.notes : {}) as Record<string, string>;
+          verifiedNotesEmail = typeof notes.client_email === 'string'
+            ? notes.client_email.trim().toLowerCase()
+            : '';
+          notesExplicitPlanHint = String(notes.plan_id || notes.tier || '').trim();
           if (
             notes.client_email &&
             notes.client_email !== 'guest@prateeq.in' &&
@@ -190,61 +195,83 @@ export async function POST(req: Request) {
       const nowIso = new Date().toISOString();
       const currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-      let targetScope: {
-        id: string;
-        scope_code: string;
-        client_id: string | null;
-        client_email?: string | null;
-        company_name: string;
-        maintenance_plan?: string | null;
-        currency?: string | null;
-      } | null = null;
-
-      if (verifiedScopeCode) {
-        const { data } = await supabase
-          .from('client_scopes')
-          .select('id, scope_code, client_id, client_email, company_name, maintenance_plan, currency')
-          .eq('scope_code', verifiedScopeCode)
-          .maybeSingle();
-        if (data && (!data.client_email || data.client_email.toLowerCase() !== sessionUser.email.toLowerCase())) {
-          return NextResponse.json(
-            { error: 'Forbidden: scope belongs to another account.' },
-            { status: 403 }
-          );
-        }
-        targetScope = data;
-      } else {
-        const { data } = await supabase
-          .from('client_scopes')
-          .select('id, scope_code, client_id, company_name, maintenance_plan, currency')
-          .eq('client_email', sessionUser.email.toLowerCase())
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        targetScope = data;
+      // H4: care plans are only valid when bound to a real project scope in the
+      // Razorpay subscription notes; never guess by email for multi-project clients.
+      if (!verifiedScopeCode) {
+        return NextResponse.json(
+          { error: 'Care-plan subscription is not bound to a project scope.' },
+          { status: 400 }
+        );
       }
 
-      if (!planSpec.isCarePlan) {
-        const curr: 'INR' | 'USD' = targetScope?.currency === 'USD' ? 'USD' : 'INR';
-        const fallbackCareKey = resolveMaintenancePlanKey(targetScope?.maintenance_plan || '', curr);
+      const { data: targetScope, error: scopeErr } = await supabase
+        .from('client_scopes')
+        .select('id, scope_code, client_id, client_email, company_name, maintenance_plan, currency')
+        .eq('scope_code', verifiedScopeCode)
+        .maybeSingle();
+      if (scopeErr) {
+        return NextResponse.json(
+          { error: 'Could not load the bound project scope.' },
+          { status: 500 }
+        );
+      }
+      if (!targetScope) {
+        return NextResponse.json(
+          { error: 'Bound project scope was not found.' },
+          { status: 404 }
+        );
+      }
+
+      const scopeEmail = String(targetScope.client_email || '').trim().toLowerCase();
+      const sessionEmail = String(sessionUser.email || '').trim().toLowerCase();
+      if (!scopeEmail || scopeEmail !== sessionEmail) {
+        return NextResponse.json(
+          { error: 'Forbidden: scope belongs to another account.' },
+          { status: 403 }
+        );
+      }
+      if (!verifiedNotesEmail || verifiedNotesEmail !== scopeEmail) {
+        return NextResponse.json(
+          { error: 'Forbidden: subscription notes email does not match the scope owner.' },
+          { status: 403 }
+        );
+      }
+
+      // H4: bind the care plan exactly to the scope's maintenance plan/currency.
+      const scopeCurrency: 'INR' | 'USD' = targetScope.currency === 'USD' ? 'USD' : 'INR';
+      if (planSpec.isCarePlan) {
+        const expectedCareKey = resolveMaintenancePlanKey(targetScope.maintenance_plan || '', scopeCurrency);
+        if (planSpec.planKey !== expectedCareKey || planSpec.currency !== scopeCurrency) {
+          return NextResponse.json(
+            { error: 'Care-plan subscription does not match the scope maintenance plan and currency.' },
+            { status: 400 }
+          );
+        }
+      } else {
+        // A non-care plan with a scopeCode must never be promoted to the scope's care plan.
+        if (notesExplicitPlanHint) {
+          return NextResponse.json(
+            { error: 'Care-plan subscription does not match the scope maintenance plan and currency.' },
+            { status: 400 }
+          );
+        }
+        const fallbackCareKey = resolveMaintenancePlanKey(targetScope.maintenance_plan || '', scopeCurrency);
         planSpec = await resolvePlanSpec(fallbackCareKey);
         planTier = planSpec.tier;
       }
 
-      if (targetScope) {
-        const canonicalMaintPlan =
-          planSpec.canonicalName || targetScope.maintenance_plan || planSpec.name;
-        await supabase
-          .from('client_scopes')
-          .update({
-            maintenance_subscription_id: razorpaySubscriptionId,
-            maintenance_status: 'active',
-            maintenance_current_period_end: currentPeriodEnd,
-            maintenance_plan: canonicalMaintPlan,
-            updated_at: nowIso,
-          })
-          .eq('id', targetScope.id);
-      }
+      const canonicalMaintPlan =
+        planSpec.canonicalName || targetScope.maintenance_plan || planSpec.name;
+      await supabase
+        .from('client_scopes')
+        .update({
+          maintenance_subscription_id: razorpaySubscriptionId,
+          maintenance_status: 'active',
+          maintenance_current_period_end: currentPeriodEnd,
+          maintenance_plan: canonicalMaintPlan,
+          updated_at: nowIso,
+        })
+        .eq('id', targetScope.id);
 
       const invoiceRef = razorpayPaymentId || razorpaySubscriptionId;
       const invoiceNumber = `CARE-${invoiceRef.replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase()}`;

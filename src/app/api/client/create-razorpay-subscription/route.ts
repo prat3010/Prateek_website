@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail, getVerifiedSessionUser } from '@/lib/sessionVerify';
+import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
 import {
   resolveOrCreateRazorpayPlanId,
   resolvePlanSpec,
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
     const scopeCode = (payload.scopeCode as string) || '';
     const totalCount = Number(payload.totalCount) || 12;
     const planSpec = await resolvePlanSpecAsync(rawPlanId);
-    const isCarePlan = Boolean(planSpec.isCarePlan || scopeCode || rawPlanId.startsWith('care_'));
+    const isCarePlan = Boolean(planSpec.isCarePlan || rawPlanId.startsWith('care_'));
 
     const sessionUser = await getVerifiedSessionUser(req);
     const clientEmail = sessionUser?.email || (await getVerifiedSessionEmail(req));
@@ -31,6 +32,64 @@ export async function POST(req: Request) {
         { error: 'Unauthorized: You must be signed in to start or upgrade a subscription.' },
         { status: 401 }
       );
+    }
+
+    // H4: Care-plan subscriptions must be bound to a scope owned by the
+    // verified session user, and the purchased plan/currency must match that
+    // scope. Non-care plans may never attach to a scope via scopeCode.
+    if (isCarePlan || scopeCode) {
+      if (!isCarePlan) {
+        return NextResponse.json(
+          { error: 'scopeCode is only valid for care-plan subscriptions.' },
+          { status: 400 }
+        );
+      }
+      if (!scopeCode) {
+        return NextResponse.json(
+          { error: 'Care-plan subscriptions require a scopeCode.' },
+          { status: 400 }
+        );
+      }
+      if (!clientEmail) {
+        return NextResponse.json(
+          { error: 'Unauthorized: a verified client session is required for care-plan subscriptions.' },
+          { status: 401 }
+        );
+      }
+      if (!supabase) {
+        return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
+      }
+
+      const { data: ownedScope, error: scopeErr } = await supabase
+        .from('client_scopes')
+        .select('id, scope_code, client_email, maintenance_plan, currency')
+        .eq('scope_code', scopeCode)
+        .maybeSingle();
+      if (scopeErr) {
+        console.error('Could not load scope for care-plan ownership check:', scopeErr);
+        return NextResponse.json({ error: 'Could not verify scope ownership.' }, { status: 500 });
+      }
+      if (!ownedScope) {
+        return NextResponse.json({ error: 'Scope was not found.' }, { status: 404 });
+      }
+
+      const scopeEmail = String(ownedScope.client_email || '').trim().toLowerCase();
+      const callerEmail = String(clientEmail || '').trim().toLowerCase();
+      if (!scopeEmail || scopeEmail !== callerEmail) {
+        return NextResponse.json(
+          { error: 'Forbidden: scope belongs to another account.' },
+          { status: 403 }
+        );
+      }
+
+      const scopeCurrency: 'INR' | 'USD' = ownedScope.currency === 'USD' ? 'USD' : 'INR';
+      const expectedPlanKey = resolveMaintenancePlanKey(ownedScope.maintenance_plan || '', scopeCurrency);
+      if (planSpec.planKey !== expectedPlanKey || planSpec.currency !== scopeCurrency) {
+        return NextResponse.json(
+          { error: 'Care-plan subscription must match the scope maintenance plan and currency.' },
+          { status: 400 }
+        );
+      }
     }
 
     // The tenant is always derived from the verified session's membership rows.

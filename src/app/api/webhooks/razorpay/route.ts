@@ -858,7 +858,6 @@ export async function POST(req: Request) {
 
       let isCarePlan =
         notes?.subscription_type === 'care_plan' ||
-        Boolean(scopeCode) ||
         Boolean(planSpec.isCarePlan) ||
         Boolean(notes?.plan_id?.startsWith('care_')) ||
         Boolean(rawPlanIdentifier.startsWith('care_'));
@@ -888,7 +887,16 @@ export async function POST(req: Request) {
           ? new Date(subEntity.current_end * 1000).toISOString()
           : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-        let targetScope = prematchedCareScope;
+        type CareScopeRef = {
+          id: string;
+          scope_code: string;
+          client_id: string | null;
+          company_name: string;
+          client_email?: string | null;
+          maintenance_plan?: string | null;
+          currency?: string | null;
+        };
+        let targetScope: CareScopeRef | null = prematchedCareScope;
 
         if (!targetScope && scopeCode) {
           const { data, error: scopeLookupErr } = await supabase
@@ -897,6 +905,9 @@ export async function POST(req: Request) {
             .eq('scope_code', scopeCode)
             .maybeSingle();
           assertWriteOk(scopeLookupErr, 'Could not resolve care-plan scope');
+          if (!data) {
+            return NextResponse.json({ status: 'ok', ignored: 'care_plan_scope_not_found' });
+          }
           targetScope = data;
         }
 
@@ -910,63 +921,75 @@ export async function POST(req: Request) {
           targetScope = data;
         }
 
-        if (!targetScope && clientEmail) {
-          const { data, error: scopeLookupErr } = await supabase
-            .from('client_scopes')
-            .select('id, scope_code, client_id, company_name, client_email, maintenance_plan, currency')
-            .eq('client_email', clientEmail)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          assertWriteOk(scopeLookupErr, 'Could not resolve care-plan scope');
-          targetScope = data;
+        // H4: never guess the newest scope by email; care-plan mutations
+        // require an explicit scope_code or an already-bound subscription id.
+        if (!targetScope) {
+          return NextResponse.json({ status: 'ok', ignored: 'care_plan_scope_unbound' });
         }
 
-        // Fall back cleanly to scope's maintenance_plan when notes.plan_id is absent or unresolved
+        // H4: notes.scope_code must belong to the same client email.
+        if (scopeCode) {
+          const notesEmail = String(clientEmail || '').trim().toLowerCase();
+          const scopeEmail = String(targetScope.client_email || '').trim().toLowerCase();
+          if (!notesEmail || !scopeEmail || notesEmail !== scopeEmail) {
+            return NextResponse.json({ status: 'ok', ignored: 'care_plan_scope_email_mismatch' });
+          }
+        }
+
+        const scopeCurrency: 'INR' | 'USD' = targetScope.currency === 'USD' ? 'USD' : 'INR';
+        // A non-care plan must never be promoted to the scope's care plan.
+        if (explicitPlanHint && !planSpec.isCarePlan) {
+          return NextResponse.json({ status: 'ok', ignored: 'care_plan_plan_mismatch' });
+        }
         if (!planSpec.isCarePlan) {
-          const curr: 'INR' | 'USD' = targetScope?.currency === 'USD' ? 'USD' : 'INR';
-          const fallbackCareKey = resolveMaintenancePlanKey(targetScope?.maintenance_plan || '', curr);
+          const fallbackCareKey = resolveMaintenancePlanKey(targetScope.maintenance_plan || '', scopeCurrency);
           planSpec = await resolvePlanSpec(fallbackCareKey);
           planTier = planSpec.tier;
         }
-
-        if (targetScope) {
-          const canonicalMaintPlan =
-            (explicitPlanHint && planSpec.isCarePlan
-              ? planSpec.canonicalName
-              : targetScope.maintenance_plan) ||
-            planSpec.canonicalName ||
-            targetScope.maintenance_plan ||
-            planSpec.name;
-          const { error: careScopeUpdateErr } = await supabase
-            .from('client_scopes')
-            .update({
-              maintenance_subscription_id: subId,
-              maintenance_status: newStatus,
-              maintenance_current_period_end: currentPeriodEnd,
-              maintenance_plan: canonicalMaintPlan,
-              updated_at: nowIso,
-            })
-            .eq('id', targetScope.id);
-          assertWriteOk(careScopeUpdateErr, 'Could not update care-plan subscription state');
+        const expectedCareKey = resolveMaintenancePlanKey(targetScope.maintenance_plan || '', scopeCurrency);
+        if (planSpec.planKey !== expectedCareKey || planSpec.currency !== scopeCurrency) {
+          return NextResponse.json({ status: 'ok', ignored: 'care_plan_plan_mismatch' });
         }
+
+        const canonicalMaintPlan =
+          planSpec.canonicalName || targetScope.maintenance_plan || planSpec.name;
+        const { error: careScopeUpdateErr } = await supabase
+          .from('client_scopes')
+          .update({
+            maintenance_subscription_id: subId,
+            maintenance_status: newStatus,
+            maintenance_current_period_end: currentPeriodEnd,
+            maintenance_plan: canonicalMaintPlan,
+            updated_at: nowIso,
+          })
+          .eq('id', targetScope.id);
+        assertWriteOk(careScopeUpdateErr, 'Could not update care-plan subscription state');
 
         if (newStatus === 'active' && (event === 'subscription.charged' || event === 'subscription.activated')) {
           const invoiceRef = payId || subId;
           const invoiceNumber = `CARE-${String(invoiceRef).replace(/[^A-Za-z0-9]/g, '').slice(-8).toUpperCase()}`;
-          const amountMajor = Math.round(planSpec.amount / 100);
+          const verifiedPaidAmount = Number(payEntity?.amount);
+          const verifiedPaidCurrency = String(payEntity?.currency || '').trim().toUpperCase();
+          const invoiceCurrency =
+            verifiedPaidCurrency === 'INR' || verifiedPaidCurrency === 'USD'
+              ? verifiedPaidCurrency
+              : planSpec.currency;
+          const amountMajor =
+            Number.isFinite(verifiedPaidAmount) && verifiedPaidAmount > 0
+              ? Math.round(verifiedPaidAmount / 100)
+              : Math.round(planSpec.amount / 100);
 
           const { error: careInvoiceErr } = await supabase.from('invoices').upsert(
             {
               invoice_number: invoiceNumber,
-              client_id: targetScope?.client_id || null,
-              scope_id: targetScope?.id || null,
-              customer_name: targetScope?.company_name || (clientEmail ? clientEmail.split('@')[0] : 'Client'),
-              customer_email: clientEmail || targetScope?.client_email || '',
+              client_id: targetScope.client_id || null,
+              scope_id: targetScope.id,
+              customer_name: targetScope.company_name || (clientEmail ? clientEmail.split('@')[0] : 'Client'),
+              customer_email: clientEmail || targetScope.client_email || '',
               milestone_name: `Maintenance Retainer (${planSpec.name})`,
               milestone_type: 'custom',
               amount: amountMajor,
-              currency: planSpec.currency,
+              currency: invoiceCurrency,
               payment_status: 'paid',
               razorpay_order_id: subId,
               razorpay_payment_id: payId || subId,
@@ -977,17 +1000,17 @@ export async function POST(req: Request) {
           );
           assertWriteOk(careInvoiceErr, 'Could not record care-plan retainer invoice');
 
-          const notifyEmail = clientEmail || targetScope?.client_email;
+          const notifyEmail = clientEmail || targetScope.client_email;
           if (notifyEmail) {
             sendPaymentConfirmationNotifications({
               clientEmail: notifyEmail,
-              clientName: targetScope?.company_name || notifyEmail.split('@')[0],
-              scopeCode: targetScope?.scope_code || scopeCode || 'RETAINER',
-              projectName: targetScope?.company_name || 'Project Care Plan',
+              clientName: targetScope.company_name || notifyEmail.split('@')[0],
+              scopeCode: targetScope.scope_code || scopeCode || 'RETAINER',
+              projectName: targetScope.company_name || 'Project Care Plan',
               invoiceNumber,
               milestoneName: `Monthly Maintenance Retainer (${planSpec.name})`,
               amount: amountMajor,
-              currency: planSpec.currency,
+              currency: invoiceCurrency,
               paymentId: payId || subId,
             }).catch((err) => console.warn('Webhook care retainer notification warning:', err));
           }
@@ -997,7 +1020,7 @@ export async function POST(req: Request) {
           status: 'ok',
           subscription_type: 'care_plan',
           event,
-          scope_code: targetScope?.scope_code || scopeCode,
+          scope_code: targetScope.scope_code || scopeCode,
           maintenance_status: newStatus,
         });
       }

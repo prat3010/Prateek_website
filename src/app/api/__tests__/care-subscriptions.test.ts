@@ -204,6 +204,67 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       vi.unstubAllEnvs();
     });
 
+    it('rejects a non-owner passing another client scopeCode (403) without calling Razorpay', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_123');
+      vi.stubEnv('RAZORPAY_KEY_ID', 'rzp_test_123');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+      const originalEmail = mocks.mockScopeRow.client_email;
+      mocks.mockScopeRow.client_email = 'victim@example.com';
+      try {
+        const req = new Request('http://localhost/api/client/create-razorpay-subscription', {
+          method: 'POST',
+          headers: authorizedHeaders,
+          body: JSON.stringify({
+            planId: 'care_standard_inr',
+            scopeCode: 'SCOPE-10001',
+          }),
+        });
+
+        const res = await createSubPOST(req);
+        expect(res.status).toBe(403);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        mocks.mockScopeRow.client_email = originalEmail;
+        fetchSpy.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('rejects a non-care plan with scopeCode and a care plan that mismatches the scope plan/currency', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_123');
+      vi.stubEnv('RAZORPAY_KEY_ID', 'rzp_test_123');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+      try {
+        const nonCareReq = new Request('http://localhost/api/client/create-razorpay-subscription', {
+          method: 'POST',
+          headers: authorizedHeaders,
+          body: JSON.stringify({
+            planId: 'starter_inr',
+            scopeCode: 'SCOPE-10001',
+          }),
+        });
+        const nonCareRes = await createSubPOST(nonCareReq);
+        expect(nonCareRes.status).toBe(400);
+
+        const mismatchReq = new Request('http://localhost/api/client/create-razorpay-subscription', {
+          method: 'POST',
+          headers: authorizedHeaders,
+          body: JSON.stringify({
+            planId: 'care_basic_inr',
+            scopeCode: 'SCOPE-10001',
+          }),
+        });
+        const mismatchRes = await createSubPOST(mismatchReq);
+        expect(mismatchRes.status).toBe(400);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('rejects unauthenticated requests in production mode', async () => {
       vi.stubEnv('NODE_ENV', 'production');
       mocks.state.invalidToken = true;
@@ -301,7 +362,7 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
     it('binds planTier to verified Razorpay subscription notes instead of tampered client payload.planId', async () => {
       vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
       vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
-      const fetchSpy = stubRazorpaySubscriptionFetch({ plan_id: 'care_basic_inr' });
+      const fetchSpy = stubRazorpaySubscriptionFetch({ plan_id: 'care_standard_inr' });
       const validSig = crypto
         .createHmac('sha256', 'test_secret_mock_key')
         .update('pay_care_456|sub_care_123')
@@ -323,15 +384,97 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       const res = await verifySubPOST(req);
       const json = await res.json();
       expect(res.status).toBe(200);
-      expect(json.planTier).toBe('basic');
+      expect(json.planTier).toBe('standard');
       expect(mocks.mockUpdateFn).toHaveBeenCalledWith(
         expect.objectContaining({
-          maintenance_plan: 'Basic Care Plan',
+          maintenance_plan: 'Standard Care Plan',
         })
       );
 
       fetchSpy.mockRestore();
       vi.unstubAllEnvs();
+    });
+
+    it('rejects care-plan verification when verified notes name a non-care plan or a mismatched care plan', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const validSig = crypto
+        .createHmac('sha256', 'test_secret_mock_key')
+        .update('pay_care_456|sub_care_123')
+        .digest('hex');
+
+      const attempt = async (planId: string) => {
+        const fetchSpy = stubRazorpaySubscriptionFetch({ plan_id: planId });
+        try {
+          mocks.mockUpdateFn.mockClear();
+          mocks.upsertFn.mockClear();
+          const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+            method: 'POST',
+            headers: authorizedHeaders,
+            body: JSON.stringify({
+              razorpaySubscriptionId: 'sub_care_123',
+              razorpayPaymentId: 'pay_care_456',
+              razorpaySignature: validSig,
+              scopeCode: 'SCOPE-10001',
+              subscriptionType: 'care_plan',
+            }),
+          });
+          const res = await verifySubPOST(req);
+          expect(res.status).toBe(400);
+          expect(mocks.mockUpdateFn).not.toHaveBeenCalled();
+          expect(mocks.upsertFn).not.toHaveBeenCalled();
+        } finally {
+          fetchSpy.mockRestore();
+        }
+      };
+
+      await attempt('starter_inr');
+      await attempt('care_basic_inr');
+      vi.unstubAllEnvs();
+    });
+
+    it('rejects care-plan verification when the subscription is not bound to a scope', async () => {
+      vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
+      vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: 'sub_care_unbound',
+            notes: {
+              subscription_type: 'care_plan',
+              plan_id: 'care_standard_inr',
+              client_email: 'client@example.com',
+            },
+          }),
+          { status: 200 }
+        )
+      );
+      try {
+        mocks.mockUpdateFn.mockClear();
+        mocks.upsertFn.mockClear();
+        const validSig = crypto
+          .createHmac('sha256', 'test_secret_mock_key')
+          .update('pay_care_unbound|sub_care_unbound')
+          .digest('hex');
+        const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
+          method: 'POST',
+          headers: authorizedHeaders,
+          body: JSON.stringify({
+            razorpaySubscriptionId: 'sub_care_unbound',
+            razorpayPaymentId: 'pay_care_unbound',
+            razorpaySignature: validSig,
+            scopeCode: 'SCOPE-10001',
+            subscriptionType: 'care_plan',
+          }),
+        });
+        const res = await verifySubPOST(req);
+        expect(res.status).toBe(400);
+        expect(mocks.mockUpdateFn).not.toHaveBeenCalled();
+        expect(mocks.upsertFn).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+        vi.unstubAllEnvs();
+      }
     });
 
     it('rejects verification when Razorpay GET /v1/subscriptions fails', async () => {
@@ -653,6 +796,121 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       expect(res.status).toBe(200);
       expect(json.subscription_type).toBe('care_plan');
       expect(json.maintenance_status).toBe('paused');
+    });
+
+    it('ignores care-plan mutation when notes.client_email does not match the scope owner', async () => {
+      const originalEmail = mocks.mockScopeRow.client_email;
+      mocks.mockScopeRow.client_email = 'victim@example.com';
+      mocks.mockUpdateFn.mockClear();
+      mocks.upsertFn.mockClear();
+      try {
+        const webhookPayload = {
+          event: 'subscription.charged',
+          event_id: 'evt_care_email_mismatch_1',
+          payload: {
+            subscription: {
+              entity: {
+                id: 'sub_attacker_999',
+                current_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+                notes: {
+                  subscription_type: 'care_plan',
+                  scope_code: 'SCOPE-10001',
+                  client_email: 'client@example.com',
+                  plan_id: 'care_standard_inr',
+                },
+              },
+            },
+            payment: {
+              entity: { id: 'pay_attacker_mismatch', amount: 1000000, currency: 'INR' },
+            },
+          },
+        };
+
+        const res = await webhookPOST(generateWebhookRequest('subscription.charged', webhookPayload));
+        const json = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(json.ignored).toBe('care_plan_scope_email_mismatch');
+        expect(mocks.mockUpdateFn).not.toHaveBeenCalled();
+        expect(mocks.upsertFn).not.toHaveBeenCalled();
+        expect(sendPaymentConfirmationNotifications).not.toHaveBeenCalled();
+      } finally {
+        mocks.mockScopeRow.client_email = originalEmail;
+      }
+    });
+
+    it('ignores a non-care plan carrying scopeCode instead of inflating to the scope care plan', async () => {
+      mocks.mockUpdateFn.mockClear();
+      mocks.upsertFn.mockClear();
+      const webhookPayload = {
+        event: 'subscription.charged',
+        event_id: 'evt_care_noncare_inflation_1',
+        payload: {
+          subscription: {
+            entity: {
+              id: 'sub_cheap_999',
+              current_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+              notes: {
+                subscription_type: 'care_plan',
+                scope_code: 'SCOPE-10001',
+                client_email: 'client@example.com',
+                plan_id: 'starter_inr',
+              },
+            },
+          },
+          payment: {
+            entity: { id: 'pay_cheap_starter', amount: 99900, currency: 'INR' },
+          },
+        },
+      };
+
+      const res = await webhookPOST(generateWebhookRequest('subscription.charged', webhookPayload));
+      const json = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(json.ignored).toBe('care_plan_plan_mismatch');
+      expect(mocks.mockUpdateFn).not.toHaveBeenCalled();
+      expect(mocks.upsertFn).not.toHaveBeenCalled();
+    });
+
+    it('records the charge amount and currency from the verified Razorpay payment entity', async () => {
+      mocks.upsertFn.mockClear();
+      const webhookPayload = {
+        event: 'subscription.charged',
+        event_id: 'evt_care_verified_amount_1',
+        payload: {
+          subscription: {
+            entity: {
+              id: 'sub_care_amount_999',
+              current_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+              notes: {
+                subscription_type: 'care_plan',
+                scope_code: 'SCOPE-10001',
+                client_email: 'client@example.com',
+                plan_id: 'care_standard_inr',
+              },
+            },
+          },
+          payment: {
+            entity: { id: 'pay_care_amount_888', amount: 1200000, currency: 'INR' },
+          },
+        },
+      };
+
+      const res = await webhookPOST(generateWebhookRequest('subscription.charged', webhookPayload));
+      expect(res.status).toBe(200);
+      expect(mocks.upsertFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 12000,
+          currency: 'INR',
+          payment_status: 'paid',
+          scope_id: 'scope-uuid-1',
+        }),
+        expect.anything()
+      );
+      expect(sendPaymentConfirmationNotifications).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 12000, currency: 'INR' })
+      );
     });
 
     it('falls back cleanly to existing scope maintenance_plan when webhook notes.plan_id is absent', async () => {
