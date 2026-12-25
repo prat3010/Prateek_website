@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
@@ -685,59 +686,56 @@ export async function POST(req: Request) {
       ],
     });
 
-    const createInvoiceRecord = async (orderId: string) => {
-      if (!supabase) return;
+    if (!KEY_ID || !KEY_SECRET) {
+      return NextResponse.json({ error: 'Razorpay API credentials not configured on server.' }, { status: 500 });
+    }
+
+    // H14: Prepare/update the invoice ledger row BEFORE creating the Razorpay
+    // order so its id and number can be embedded in immutable order notes.
+    // Even if a second checkout tab overwrites invoices.razorpay_order_id,
+    // webhooks can still resolve the captured payment via notes.invoice_id.
+    const milestonePattern = isDiagnosticScope
+      ? '%diagnosis%'
+      : isBetaPayment
+        ? '%beta%'
+        : isBalancePayment
+          ? '%balance%'
+          : '%deposit%';
+    const existingPendingInvoice = async (): Promise<{
+      id: string;
+      invoice_number?: string | null;
+    } | null> => {
+      if (!supabase || !scope?.id) return null;
       try {
-        const milestonePattern = isDiagnosticScope
-          ? '%diagnosis%'
-          : isBetaPayment
-            ? '%beta%'
-            : isBalancePayment
-              ? '%balance%'
-              : '%deposit%';
-        // Reuse any existing unpaid invoice for this milestone to avoid duplicate pending rows on modal dismiss
-        let existingPendingId: string | null = null;
-        if (scope?.id) {
-          try {
-            const { data: existingInv } = await supabase
-              .from('invoices')
-              .select('id, payment_status, milestone_name')
-              .eq('scope_id', scope.id)
-              .eq('payment_status', 'pending')
-              .ilike('milestone_name', milestonePattern)
-              .maybeSingle();
-            if (existingInv?.id && existingInv.payment_status === 'pending') {
-              existingPendingId = existingInv.id;
-            }
-          } catch {}
+        const { data: existingInv } = await supabase
+          .from('invoices')
+          .select('id, payment_status, milestone_name, invoice_number')
+          .eq('scope_id', scope.id)
+          .eq('payment_status', 'pending')
+          .ilike('milestone_name', milestonePattern)
+          .maybeSingle();
+        if (existingInv?.id && existingInv.payment_status === 'pending') {
+          return {
+            id: existingInv.id,
+            invoice_number:
+              typeof existingInv.invoice_number === 'string' ? existingInv.invoice_number : null,
+          };
         }
+      } catch {}
+      return null;
+    };
 
-        if (existingPendingId) {
-          await supabase
-            .from('invoices')
-            .update({
-              is_gst: invoiceCalc.is_gst,
-              line_items: invoiceCalc.line_items,
-              tax_breakup: invoiceCalc.tax_breakup,
-              milestone_name: milestoneName,
-              milestone_type: milestoneType,
-              amount: invoiceCalc.grand_total,
-              currency: originalCurrency,
-              razorpay_order_id: orderId,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', existingPendingId);
-          return;
-        }
-
-        const invSuffix = isDiagnosticScope ? '100' : isBetaPayment ? 'BETA' : isBalancePayment ? 'BAL' : (isThreePart ? '40' : '50');
-        await supabase.from('invoices').insert({
-          invoice_number: `INV-${scopeCode}-${invSuffix}-${orderId.slice(-4).toUpperCase()}`,
-          scope_id: scope?.id || null,
-          client_id: scope?.client_id || null,
-          customer_name: scope?.company_name || 'Valued Client',
-          customer_email: clientEmail,
-          place_of_supply: 'Delhi',
+    const invSuffix = isDiagnosticScope ? '100' : isBetaPayment ? 'BETA' : isBalancePayment ? 'BAL' : (isThreePart ? '40' : '50');
+    let scopeInvoiceRef: { id: string; invoice_number: string } | null = null;
+    const pendingInvoice = await existingPendingInvoice();
+    if (pendingInvoice) {
+      const invoiceNumber =
+        pendingInvoice.invoice_number?.trim() ||
+        `INV-${scopeCode}-${invSuffix}-${String(pendingInvoice.id).replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase()}`;
+      const { error: invoiceUpdateError } = await supabase
+        .from('invoices')
+        .update({
+          invoice_number: invoiceNumber,
           is_gst: invoiceCalc.is_gst,
           line_items: invoiceCalc.line_items,
           tax_breakup: invoiceCalc.tax_breakup,
@@ -745,21 +743,46 @@ export async function POST(req: Request) {
           milestone_type: milestoneType,
           amount: invoiceCalc.grand_total,
           currency: originalCurrency,
-          payment_status: 'pending',
-          razorpay_order_id: orderId,
-          issue_date: new Date().toISOString(),
-          due_date: new Date(Date.now() + 7 * 86400 * 1000).toISOString(),
-          expiry_date: new Date(Date.now() + 7 * 86400 * 1000).toISOString(),
-          created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-        });
-      } catch (invErr) {
-        console.warn('Invoice ledger insert warning:', invErr);
+        })
+        .eq('id', pendingInvoice.id);
+      if (invoiceUpdateError) {
+        console.error('Invoice ledger update error:', invoiceUpdateError);
+        return NextResponse.json({ error: 'Could not prepare invoice ledger.' }, { status: 500 });
       }
-    };
-
-    if (!KEY_ID || !KEY_SECRET) {
-      return NextResponse.json({ error: 'Razorpay API credentials not configured on server.' }, { status: 500 });
+      scopeInvoiceRef = { id: pendingInvoice.id, invoice_number: invoiceNumber };
+    } else {
+      const newInvoiceId = crypto.randomUUID();
+      const newInvoiceNumber = `INV-${scopeCode}-${invSuffix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      const { error: invoiceInsertError } = await supabase.from('invoices').insert({
+        id: newInvoiceId,
+        invoice_number: newInvoiceNumber,
+        scope_id: scope?.id || null,
+        client_id: scope?.client_id || null,
+        customer_name: scope?.company_name || 'Valued Client',
+        customer_email: clientEmail,
+        place_of_supply: 'Delhi',
+        is_gst: invoiceCalc.is_gst,
+        line_items: invoiceCalc.line_items,
+        tax_breakup: invoiceCalc.tax_breakup,
+        milestone_name: milestoneName,
+        milestone_type: milestoneType,
+        amount: invoiceCalc.grand_total,
+        currency: originalCurrency,
+        payment_status: 'pending',
+        razorpay_order_id: '',
+        issue_date: nowIso,
+        due_date: new Date(Date.now() + 7 * 86400 * 1000).toISOString(),
+        expiry_date: new Date(Date.now() + 7 * 86400 * 1000).toISOString(),
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+      if (invoiceInsertError) {
+        console.error('Invoice ledger insert error:', invoiceInsertError);
+        return NextResponse.json({ error: 'Could not prepare invoice ledger.' }, { status: 500 });
+      }
+      scopeInvoiceRef = { id: newInvoiceId, invoice_number: newInvoiceNumber };
     }
 
     // Call Razorpay Order API
@@ -777,6 +800,8 @@ export async function POST(req: Request) {
           receipt: scopeCode,
           payment_capture: 1,
           notes: {
+            invoice_id: scopeInvoiceRef!.id,
+            invoice_number: scopeInvoiceRef!.invoice_number,
             scope_code: scopeCode,
             client_email: clientEmail,
             company_name: scope.company_name || 'My Custom Project',
@@ -812,7 +837,15 @@ export async function POST(req: Request) {
     }
 
     const orderData = await razorpayRes.json();
-    await createInvoiceRecord(orderData.id);
+    const { error: invoiceLinkError } = await supabase
+      .from('invoices')
+      .update({ razorpay_order_id: orderData.id, updated_at: new Date().toISOString() })
+      .eq('id', scopeInvoiceRef.id);
+    if (invoiceLinkError) {
+      // Notes carry invoice_id/invoice_number, so settlement can still resolve
+      // this invoice even if attaching the latest order id fails.
+      console.warn('Could not attach Razorpay order id to invoice:', invoiceLinkError);
+    }
 
     return NextResponse.json({
       orderId: orderData.id,

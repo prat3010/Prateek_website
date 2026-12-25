@@ -284,7 +284,9 @@ export async function POST(req: Request) {
         );
       }
 
-      // Resolve the internal invoice: try razorpay_order_id, razorpay_invoice_id, or notes
+      // Resolve the internal invoice: notes identifiers first (immutable
+      // order-creation binding), then razorpay_invoice_id, then legacy
+      // razorpay_order_id lookup.
       let invoice: {
         id: string;
         invoice_number: string;
@@ -299,23 +301,40 @@ export async function POST(req: Request) {
         milestone_type?: string | null;
         amount_paid?: number | null;
       } | null = null;
+      const invoiceSelect =
+        'id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid';
+      const noteInvId =
+        paymentEntity?.notes?.invoice_id ||
+        orderEntity?.notes?.invoice_id ||
+        invoiceEntity?.notes?.invoice_id;
+      const noteInvNum =
+        paymentEntity?.notes?.invoice_number ||
+        orderEntity?.notes?.invoice_number ||
+        invoiceEntity?.notes?.invoice_number;
 
-      if (razorpayOrderId) {
-        const { data, error: invoiceError } = await supabase
+      if (noteInvId) {
+        const { data, error: noteIdErr } = await supabase
           .from('invoices')
-          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid')
-          .eq('razorpay_order_id', razorpayOrderId)
+          .select(invoiceSelect)
+          .eq('id', noteInvId)
           .maybeSingle();
-        assertWriteOk(invoiceError, 'Could not load payment invoice');
-        if (data) {
-          invoice = data;
-        }
+        assertWriteOk(noteIdErr, 'Could not load payment invoice');
+        if (data) invoice = data;
+      }
+      if (!invoice && noteInvNum) {
+        const { data, error: noteNumErr } = await supabase
+          .from('invoices')
+          .select(invoiceSelect)
+          .eq('invoice_number', noteInvNum)
+          .maybeSingle();
+        assertWriteOk(noteNumErr, 'Could not load payment invoice');
+        if (data) invoice = data;
       }
 
       if (!invoice && razorpayInvoiceId) {
         const { data, error: invoiceError } = await supabase
           .from('invoices')
-          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid')
+          .select(invoiceSelect)
           .eq('razorpay_invoice_id', razorpayInvoiceId)
           .maybeSingle();
         assertWriteOk(invoiceError, 'Could not load payment invoice');
@@ -324,18 +343,16 @@ export async function POST(req: Request) {
         }
       }
 
-      // Fallback: check notes for invoice_id or invoice_number
-      const noteInvId = paymentEntity?.notes?.invoice_id || invoiceEntity?.notes?.invoice_id;
-      const noteInvNum = paymentEntity?.notes?.invoice_number || invoiceEntity?.notes?.invoice_number;
-      if (!invoice && (noteInvId || noteInvNum)) {
-        let altQuery = supabase
+      if (!invoice && razorpayOrderId) {
+        const { data, error: invoiceError } = await supabase
           .from('invoices')
-          .select('id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid');
-        if (noteInvId) altQuery = altQuery.eq('id', noteInvId);
-        else if (noteInvNum) altQuery = altQuery.eq('invoice_number', noteInvNum);
-        const { data, error: altError } = await altQuery.maybeSingle();
-        assertWriteOk(altError, 'Could not load payment invoice');
-        if (data) invoice = data;
+          .select(invoiceSelect)
+          .eq('razorpay_order_id', razorpayOrderId)
+          .maybeSingle();
+        assertWriteOk(invoiceError, 'Could not load payment invoice');
+        if (data) {
+          invoice = data;
+        }
       }
 
       if (!invoice) {
