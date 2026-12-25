@@ -9,6 +9,7 @@ export async function POST(req: NextRequest) {
       scope: 'scoping_validate_promo',
       limit: 20,
       windowSeconds: 60,
+      requireSharedStore: true,
     });
     if (!rl.success) {
       return rateLimitResponse(rl);

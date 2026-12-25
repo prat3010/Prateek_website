@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     scope: 'scoping_intent',
     limit: 10,
     windowSeconds: 60,
+    requireSharedStore: true,
   });
 
   if (!rateLimit.success) {

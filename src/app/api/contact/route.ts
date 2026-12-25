@@ -11,6 +11,7 @@ export async function POST(request: Request) {
       scope: 'contact',
       limit: 5,
       windowSeconds: 60,
+      requireSharedStore: true,
     });
 
     if (!rateLimit.success) {

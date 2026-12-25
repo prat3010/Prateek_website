@@ -139,6 +139,7 @@ export async function POST(req: NextRequest) {
     scope: 'scoping_rfp',
     limit: 5,
     windowSeconds: 60,
+    requireSharedStore: true,
   });
 
   if (!rateLimit.success) {

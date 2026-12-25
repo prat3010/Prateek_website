@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
       limit: 20,
       windowSeconds: 60,
       identifier: clientEmail,
+      requireSharedStore: true,
     });
 
     if (!rateLimit.success) {

@@ -70,6 +70,36 @@ describe('POST /api/scoping/chat', () => {
     expect(data.error).toContain('Message is required');
   });
 
+  it('rejects an oversized chat message with 400', async () => {
+    const req = new NextRequest('http://localhost:3000/api/scoping/chat', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.11' },
+      body: JSON.stringify({ message: 'x'.repeat(20_001) }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toContain('Message must be');
+  });
+
+  it('rejects oversized chat history with 400', async () => {
+    const req = new NextRequest('http://localhost:3000/api/scoping/chat', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '198.51.100.12' },
+      body: JSON.stringify({
+        message: 'Build me a SaaS app',
+        history: Array.from({ length: 16 }, () => ({
+          role: 'assistant',
+          content: 'y'.repeat(4_000),
+        })),
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toContain('History must be');
+  });
+
   it('streams response with text/event-stream and X-Session-ID header', async () => {
     const req = new NextRequest('http://localhost:3000/api/scoping/chat', {
       method: 'POST',

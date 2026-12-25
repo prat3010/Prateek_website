@@ -27,6 +27,10 @@ export const maxDuration = 60;
 
 const SCOPING_CONNECT_TIMEOUT_MS = 25_000;
 const SCOPING_STREAM_IDLE_TIMEOUT_MS = 25_000;
+const MAX_MESSAGE_CHARS = 8_000;
+const MAX_HISTORY_MESSAGES = 16;
+const MAX_HISTORY_MESSAGE_CHARS = 8_000;
+const MAX_HISTORY_TOTAL_CHARS = 32_000;
 
 export async function POST(req: NextRequest) {
   const startTime = performance.now();
@@ -36,6 +40,7 @@ export async function POST(req: NextRequest) {
     scope: 'scoping_chat',
     limit: 25,
     windowSeconds: 60,
+    requireSharedStore: true,
   });
 
   if (!rateLimit.success) {
@@ -44,11 +49,12 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const prompt = (body.message || body.query || '').trim();
-    const history = Array.isArray(body.history) ? body.history : [];
+    const rawMessage = body.message ?? body.query ?? '';
+    const prompt = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    const rawHistory: unknown[] = Array.isArray(body.history) ? body.history : [];
     const sessionId = (body.sessionId || '').trim() || null;
     const scopeCode = (body.scopeCode || (body.currentScope as ScopeContext)?.scopeCode || '').trim();
-    const turnIndex = typeof body.turnIndex === 'number' ? body.turnIndex : (history.length ? Math.floor(history.length / 2) + 1 : 1);
+    const turnIndex = typeof body.turnIndex === 'number' ? body.turnIndex : (rawHistory.length ? Math.floor(rawHistory.length / 2) + 1 : 1);
     const currency: Currency = body.currency === 'USD' ? 'USD' : 'INR';
     const currentScope = (body.currentScope as ScopeContext) || null;
 
@@ -57,6 +63,48 @@ export async function POST(req: NextRequest) {
         { error: 'Message is required for scoping chat.' },
         { status: 400 }
       );
+    }
+
+    if (typeof rawMessage !== 'string' || rawMessage.length > MAX_MESSAGE_CHARS) {
+      return NextResponse.json(
+        { error: `Message must be ${MAX_MESSAGE_CHARS} characters or fewer.` },
+        { status: 400 }
+      );
+    }
+
+    if (rawHistory.length > MAX_HISTORY_MESSAGES) {
+      return NextResponse.json(
+        { error: `History must contain at most ${MAX_HISTORY_MESSAGES} messages.` },
+        { status: 400 }
+      );
+    }
+
+    let historyChars = 0;
+    const history: Array<{ role: string; content: string }> = [];
+    for (const rawEntry of rawHistory) {
+      const entry =
+        rawEntry && typeof rawEntry === 'object'
+          ? (rawEntry as { role?: unknown; content?: unknown })
+          : {};
+      const content =
+        typeof entry.content === 'string' ? entry.content : String(entry.content ?? '');
+      if (content.length > MAX_HISTORY_MESSAGE_CHARS) {
+        return NextResponse.json(
+          { error: `Each history message must be ${MAX_HISTORY_MESSAGE_CHARS} characters or fewer.` },
+          { status: 400 }
+        );
+      }
+      historyChars += content.length;
+      if (historyChars > MAX_HISTORY_TOTAL_CHARS) {
+        return NextResponse.json(
+          { error: `History must be ${MAX_HISTORY_TOTAL_CHARS} total characters or fewer.` },
+          { status: 400 }
+        );
+      }
+      history.push({
+        role: entry.role === 'assistant' ? 'assistant' : 'user',
+        content,
+      });
     }
 
     const visitorCountry = req.headers.get('x-vercel-ip-country') || 'Unknown';

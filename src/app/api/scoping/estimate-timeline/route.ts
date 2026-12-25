@@ -5,7 +5,12 @@ import type { FeatureItem } from '@/data/resume';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
-  const rl = await checkRateLimit(req, { scope: 'estimate-timeline', limit: 60, windowSeconds: 60 });
+  const rl = await checkRateLimit(req, {
+    scope: 'estimate-timeline',
+    limit: 60,
+    windowSeconds: 60,
+    requireSharedStore: true,
+  });
   if (!rl.success) {
     return rateLimitResponse(rl);
   }
