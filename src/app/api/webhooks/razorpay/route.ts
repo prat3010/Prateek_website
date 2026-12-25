@@ -17,8 +17,12 @@ import {
   sendFinalBalanceSettlementNotifications,
   sendPlaygroundFulfillmentEmail,
 } from '@/lib/emailNotification';
-import { ensureRetrieverEngineTenant } from '@/lib/retrieverProvision';
 import {
+  deactivateRetrieverEngineTenant,
+  ensureRetrieverEngineTenant,
+} from '@/lib/retrieverProvision';
+import {
+  clearStoredTenantKey,
   loadTenantApiKey,
   persistTenantApiKey,
   stripLegacyRetrieverKey,
@@ -1115,6 +1119,51 @@ export async function POST(req: Request) {
 
         const displayName = clientEmail ? clientEmail.split('@')[0] : 'Subscriber';
         const workspaceName = `${displayName}'s Workspace`;
+
+        // H5: cancelled/halted/paused events must never provision or reactivate
+        // the Retriever engine. Deactivate the engine tenant, revoke its API
+        // keys, and clear stored key material before marking local rows inactive.
+        if (!isActive) {
+          if (!targetTenantId) {
+            return NextResponse.json({
+              status: 'ok',
+              event,
+              subscription_type: 'rag_saas',
+              is_active: false,
+            });
+          }
+          await deactivateRetrieverEngineTenant({ tenantId: targetTenantId });
+          await clearStoredTenantKey(targetTenantId, nowIso);
+
+          const { error: subDeactivateErr } = await supabase
+            .from('rag_subscriptions')
+            .update({
+              razorpay_subscription_id: subId,
+              is_active: false,
+              plan_tier: 'starter',
+              updated_at: nowIso,
+            })
+            .eq('tenant_id', targetTenantId);
+          assertWriteOk(subDeactivateErr, 'Could not persist inactive RAG subscription');
+
+          const { error: tenantDeactivateErr } = await supabase
+            .from('rag_tenants')
+            .update({
+              is_active: false,
+              plan_tier: 'starter',
+              updated_at: nowIso,
+            })
+            .eq('tenant_id', targetTenantId);
+          assertWriteOk(tenantDeactivateErr, 'Could not persist inactive RAG tenant');
+
+          return NextResponse.json({
+            status: 'ok',
+            event,
+            subscription_type: 'rag_saas',
+            is_active: false,
+            tenant_id: targetTenantId,
+          });
+        }
 
         let existingApiKey: string | null = null;
         if (targetTenantId) {

@@ -59,7 +59,11 @@ export async function GET(req: Request) {
         ownerByTenant.get(t.tenant_id) || client?.email || 'Unknown Owner';
 
       const activePlanTier = (sub?.plan_tier as string) || (t.plan_tier as string) || 'starter';
-      const isSubActive = Boolean(sub?.is_active ?? t.is_active ?? true);
+      const periodEndMs = sub?.current_period_end
+        ? new Date(String(sub.current_period_end)).getTime()
+        : Number.NaN;
+      const isPeriodExpired = Number.isFinite(periodEndMs) && periodEndMs <= Date.now();
+      const isSubActive = Boolean(sub?.is_active ?? t.is_active ?? true) && !isPeriodExpired;
       const razorpaySubId = (sub?.razorpay_subscription_id as string) || '';
       const hasPaidSubscription = Boolean(
         isSubActive &&
@@ -69,7 +73,11 @@ export async function GET(req: Request) {
 
       const createdAtMs = t.created_at ? new Date(t.created_at).getTime() : Date.now();
       const elapsedDays = Math.floor((Date.now() - createdAtMs) / (1000 * 60 * 60 * 24));
-      const trialDaysRemaining = hasPaidSubscription ? 365 : Math.max(0, 7 - elapsedDays);
+      const trialDaysRemaining = !isSubActive
+        ? 0
+        : hasPaidSubscription
+          ? 365
+          : Math.max(0, 7 - elapsedDays);
       const isExpired = !isSubActive || (!hasPaidSubscription && trialDaysRemaining <= 0);
 
       return {

@@ -98,6 +98,26 @@ export async function persistTenantApiKey(params: {
   return true;
 }
 
+/**
+ * Clears stored workspace key material after the engine has revoked the key,
+ * so reactivation must mint a fresh engine-issued key instead of reusing a
+ * revoked one.
+ */
+export async function clearStoredTenantKey(
+  tenantId: string,
+  nowIso = new Date().toISOString()
+): Promise<void> {
+  if (!supabase || !tenantId) return;
+  const cleared = {
+    api_key: '',
+    api_key_hash: '',
+    api_key_ciphertext: null,
+    updated_at: nowIso,
+  };
+  await supabase.from('rag_tenants').update(cleared).eq('tenant_id', tenantId);
+  await supabase.from('rag_tenant_credentials').update(cleared).eq('tenant_id', tenantId);
+}
+
 /** Removes the legacy plaintext key from `client_scopes.metadata`. */
 export function stripLegacyRetrieverKey(metadata: unknown): Record<string, unknown> {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {

@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
-import { ensureRetrieverEngineTenant, ProvisioningError } from '@/lib/retrieverProvision';
+import {
+  deactivateRetrieverEngineTenant,
+  ensureRetrieverEngineTenant,
+  ProvisioningError,
+} from '@/lib/retrieverProvision';
+import { clearStoredTenantKey } from '@/lib/ragTenantKeys';
 import { decryptSecret, encryptSecret, hashSecret } from '@/lib/secretBox';
 import { getVerifiedSessionUser } from '@/lib/sessionVerify';
 
@@ -53,7 +58,11 @@ function isProvisioningError(err: unknown): err is ProvisioningError {
 
 function resolveWorkspaceState(tenant: TenantRow | null, sub: SubscriptionRow | null) {
   const activePlanTier = sub?.plan_tier || tenant?.plan_tier || 'starter';
-  const isSubActive = sub?.is_active ?? tenant?.is_active ?? true;
+  const periodEndMs = sub?.current_period_end
+    ? new Date(sub.current_period_end).getTime()
+    : Number.NaN;
+  const isPeriodExpired = Number.isFinite(periodEndMs) && periodEndMs <= Date.now();
+  const isSubActive = Boolean(sub?.is_active ?? tenant?.is_active ?? true) && !isPeriodExpired;
   const hasPaidRazorpaySub = Boolean(
     sub?.razorpay_subscription_id && String(sub.razorpay_subscription_id).trim() !== ''
   );
@@ -221,14 +230,16 @@ export async function GET(req: Request) {
     const sub = await loadSubscription(member.tenant_id);
     const credentials = await loadCredentials(member.tenant_id);
     const state = resolveWorkspaceState(tenant, sub);
-    const hasApiKey = Boolean(
-      tenant?.api_key_hash ||
-        tenant?.api_key_ciphertext ||
-        tenant?.api_key ||
-        credentials?.api_key_hash ||
-        credentials?.api_key_ciphertext ||
-        credentials?.api_key
-    );
+    const hasApiKey =
+      !state.isExpired &&
+      Boolean(
+        tenant?.api_key_hash ||
+          tenant?.api_key_ciphertext ||
+          tenant?.api_key ||
+          credentials?.api_key_hash ||
+          credentials?.api_key_ciphertext ||
+          credentials?.api_key
+      );
 
     return NextResponse.json({
       tenantId: member.tenant_id,
@@ -274,8 +285,36 @@ export async function POST(req: Request) {
       const tenant = await loadTenant(member.tenant_id);
       const sub = await loadSubscription(member.tenant_id);
       const state = resolveWorkspaceState(tenant, sub);
-      const credentials = await loadCredentials(member.tenant_id);
 
+      // H5: expired workspaces never provision/reactivate the engine and never
+      // receive key material. Best-effort deactivate + revoke before clearing keys.
+      if (state.isExpired) {
+        try {
+          await deactivateRetrieverEngineTenant({ tenantId: member.tenant_id });
+        } catch (deactivateErr) {
+          console.warn('Expired workspace engine deactivation warning:', deactivateErr);
+        }
+        await clearStoredTenantKey(member.tenant_id, nowIso);
+
+        return NextResponse.json({
+          tenantId: member.tenant_id,
+          userId: sessionUser.id,
+          email: sessionUser.email,
+          role: member.role,
+          planTier: state.activePlanTier,
+          name: tenant?.name || 'My Workspace',
+          isActive: false,
+          isPaidSubscription: false,
+          isExpired: true,
+          hasApiKey: false,
+          currentPeriodEnd: sub?.current_period_end || null,
+          trialDaysRemaining: 0,
+          createdAt: tenant?.created_at || null,
+          availableWorkspaces: [{ tenantId: member.tenant_id, role: member.role }],
+        });
+      }
+
+      const credentials = await loadCredentials(member.tenant_id);
       let tenantId = member.tenant_id;
       const stored = await loadStoredApiKey(tenant, credentials);
       let apiKey = stored.apiKey;

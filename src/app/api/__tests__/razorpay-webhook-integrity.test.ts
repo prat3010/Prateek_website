@@ -239,6 +239,10 @@ vi.mock('@/lib/emailNotification', () => ({
 
 vi.mock('@/lib/retrieverProvision', () => ({
   ensureRetrieverEngineTenant: vi.fn(async () => mocks.state.provisionResult),
+  deactivateRetrieverEngineTenant: vi.fn(async () => ({
+    deactivated: true,
+    revokedKeyCount: 0,
+  })),
 }));
 
 vi.mock('@/lib/playgroundCommerce', () => ({

@@ -112,6 +112,10 @@ vi.mock('@/lib/retrieverProvision', () => ({
     apiKeyHash: 'hash',
     provisionedOnEngine: true,
   })),
+  deactivateRetrieverEngineTenant: vi.fn(async () => ({
+    deactivated: true,
+    revokedKeyCount: 0,
+  })),
 }));
 
 vi.mock('@/lib/playgroundCommerce', () => ({

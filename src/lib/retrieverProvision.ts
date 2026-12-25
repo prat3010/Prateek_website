@@ -34,6 +34,8 @@ export interface EnsureRetrieverTenantOptions {
   existingApiKey?: string | null;
   workspaceName: string;
   planTier: string;
+  /** Desired engine activation state; defaults to true for active provisioning paths. */
+  isActive?: boolean;
 }
 
 export interface EnsureRetrieverTenantResult {
@@ -41,6 +43,11 @@ export interface EnsureRetrieverTenantResult {
   apiKey: string;
   apiKeyHash: string;
   provisionedOnEngine: boolean;
+}
+
+export interface DeactivateRetrieverTenantResult {
+  deactivated: boolean;
+  revokedKeyCount: number;
 }
 
 /**
@@ -54,6 +61,7 @@ export async function ensureRetrieverEngineTenant(
   options: EnsureRetrieverTenantOptions
 ): Promise<EnsureRetrieverTenantResult> {
   const { existingTenantId, existingApiKey, workspaceName, planTier } = options;
+  const shouldActivate = options.isActive !== false;
   const engineTier = mapPlanTierToEngineTier(planTier);
   const retrieverApiUrl = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
   const adminKey = process.env.RETRIEVER_ADMIN_KEY || process.env.ADMIN_MASTER_KEY;
@@ -80,14 +88,15 @@ export async function ensureRetrieverEngineTenant(
 
       if (existsOnEngine) {
         provisionedOnEngine = true;
-        // Sync tier (best-effort; ignores 405 if older engine is deployed)
+        // Sync tier/activation (best-effort; ignores 405 if older engine is deployed).
+        // Never force `is_active: true` when the caller asked for an inactive state.
         await fetch(`${retrieverApiUrl}/v1/admin/tenants/${existingTenantId}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
             'X-Admin-Master-Key': adminKey,
           },
-          body: JSON.stringify({ tier: engineTier, is_active: true }),
+          body: JSON.stringify({ tier: engineTier, is_active: shouldActivate }),
         }).catch(() => {});
       }
     }
@@ -177,4 +186,95 @@ export async function ensureRetrieverEngineTenant(
     apiKeyHash: hashSecret(resolvedApiKey),
     provisionedOnEngine,
   };
+}
+
+/**
+ * Suspends a Retriever engine tenant and revokes all of its API keys.
+ * Used on subscription cancel/halt/pause and expiry so a cancelled workspace
+ * can no longer authenticate directly against the engine.
+ */
+export async function deactivateRetrieverEngineTenant(
+  tenantIdOrOptions: string | null | undefined | { tenantId?: string | null }
+): Promise<DeactivateRetrieverTenantResult> {
+  const rawTenantId =
+    typeof tenantIdOrOptions === 'string'
+      ? tenantIdOrOptions
+      : tenantIdOrOptions?.tenantId;
+  const tenantId = rawTenantId?.trim();
+  if (!tenantId || tenantId.startsWith('tenant_')) {
+    return { deactivated: false, revokedKeyCount: 0 };
+  }
+
+  const retrieverApiUrl = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
+  const adminKey = process.env.RETRIEVER_ADMIN_KEY || process.env.ADMIN_MASTER_KEY;
+  if (!adminKey) {
+    throw new ProvisioningError('Retriever engine admin credentials are not configured.');
+  }
+
+  const authHeaders = { 'X-Admin-Master-Key': adminKey };
+  try {
+    const patchRes = await fetch(
+      `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tenantId)}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({ is_active: false }),
+      }
+    );
+    if (patchRes.status === 404) {
+      return { deactivated: false, revokedKeyCount: 0 };
+    }
+    if (!patchRes.ok) {
+      throw new ProvisioningError(
+        `Retriever engine rejected tenant deactivation (HTTP ${patchRes.status}).`,
+        patchRes.status
+      );
+    }
+
+    let revokedKeyCount = 0;
+    const listRes = await fetch(
+      `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tenantId)}/api-keys`,
+      { method: 'GET', headers: authHeaders }
+    );
+    if (!listRes.ok) {
+      if (listRes.status !== 404) {
+        throw new ProvisioningError(
+          `Retriever engine rejected API key listing (HTTP ${listRes.status}).`,
+          listRes.status
+        );
+      }
+    } else {
+      const listData = await listRes.json().catch(() => null);
+      const keys: Array<Record<string, unknown>> = Array.isArray(listData)
+        ? (listData as Array<Record<string, unknown>>)
+        : Array.isArray((listData as { items?: unknown } | null)?.items)
+          ? ((listData as { items: Array<Record<string, unknown>> }).items)
+          : [];
+      for (const key of keys) {
+        const keyId = key?.keyId || key?.key_id || key?.id;
+        if (!keyId) continue;
+        const revokeRes = await fetch(
+          `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tenantId)}/api-keys/${encodeURIComponent(String(keyId))}`,
+          { method: 'DELETE', headers: authHeaders }
+        );
+        if (!revokeRes.ok && revokeRes.status !== 404) {
+          throw new ProvisioningError(
+            `Retriever engine rejected API key revocation (HTTP ${revokeRes.status}).`,
+            revokeRes.status
+          );
+        }
+        revokedKeyCount++;
+      }
+    }
+
+    return { deactivated: true, revokedKeyCount };
+  } catch (err) {
+    if (err instanceof ProvisioningError) {
+      throw err;
+    }
+    throw new ProvisioningError('Retriever engine is unreachable while deactivating tenant.');
+  }
 }

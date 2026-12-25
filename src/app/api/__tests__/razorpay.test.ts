@@ -108,6 +108,10 @@ vi.mock('@/lib/retrieverProvision', () => ({
     apiKey: 'ret_api_key_secret_456',
     provisionedOnEngine: true,
   }),
+  deactivateRetrieverEngineTenant: vi.fn().mockResolvedValue({
+    deactivated: true,
+    revokedKeyCount: 0,
+  }),
 }));
 
 vi.mock('@/data/supabase', () => ({
@@ -709,6 +713,83 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.planTier).toBe('starter');
+    vi.unstubAllGlobals();
+  });
+
+  it('uses verified Razorpay current_end and rejects an expired subscription period', async () => {
+    const subId = 'sub_live_expiry_1';
+    const payId = 'pay_live_expiry_1';
+    const secret = process.env.RAZORPAY_KEY_SECRET || 'ocJs7m0Gr5GxIm4cMnyNT0pK';
+    const sig = crypto.createHmac('sha256', secret).update(`${payId}|${subId}`).digest('hex');
+    const futureEnd = Math.floor(Date.now() / 1000) + 12 * 24 * 60 * 60;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: subId,
+            plan_id: 'plan_RzpProInr123',
+            status: 'active',
+            current_end: futureEnd,
+            notes: {
+              plan_id: 'pro_inr',
+              client_email: 'client@example.com',
+              subscription_type: 'rag_saas',
+            },
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const makeReq = () =>
+      new Request('http://localhost/api/client/verify-razorpay-subscription', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer valid-token',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          razorpaySubscriptionId: subId,
+          razorpayPaymentId: payId,
+          razorpaySignature: sig,
+        }),
+      });
+
+    const req = makeReq();
+    const res = await verifySubPOST(req);
+    expect(res.status).toBe(200);
+    const expectedPeriodEnd = new Date(futureEnd * 1000).toISOString();
+    expect(mocks.upsertFn).toHaveBeenCalledWith(
+      expect.objectContaining({ current_period_end: expectedPeriodEnd }),
+      expect.anything()
+    );
+    vi.unstubAllGlobals();
+
+    mocks.upsertFn.mockClear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: subId,
+            plan_id: 'plan_RzpProInr123',
+            status: 'active',
+            current_end: Math.floor(Date.now() / 1000) - 60,
+            notes: {
+              plan_id: 'pro_inr',
+              client_email: 'client@example.com',
+              subscription_type: 'rag_saas',
+            },
+          }),
+          { status: 200 }
+        )
+      )
+    );
+    const expiredRes = await verifySubPOST(makeReq());
+    expect(expiredRes.status).toBe(400);
+    expect(mocks.upsertFn).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });

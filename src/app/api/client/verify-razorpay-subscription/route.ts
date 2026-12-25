@@ -83,6 +83,8 @@ export async function POST(req: Request) {
     let verifiedSubType = '';
     let verifiedNotesEmail = '';
     let notesExplicitPlanHint = '';
+    let verifiedStatus = '';
+    let verifiedCurrentEndSeconds: number | null = null;
 
     if (KEY_ID && KEY_SECRET) {
       const authHeader = `Basic ${Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64')}`;
@@ -109,6 +111,14 @@ export async function POST(req: Request) {
             ? notes.client_email.trim().toLowerCase()
             : '';
           notesExplicitPlanHint = String(notes.plan_id || notes.tier || '').trim();
+          verifiedStatus =
+            typeof (subData as { status?: unknown }).status === 'string'
+              ? String((subData as { status?: unknown }).status).trim().toLowerCase()
+              : '';
+          const currentEndRaw = Number((subData as { current_end?: unknown }).current_end);
+          if (Number.isFinite(currentEndRaw) && currentEndRaw > 0) {
+            verifiedCurrentEndSeconds = currentEndRaw;
+          }
           if (
             notes.client_email &&
             notes.client_email !== 'guest@prateeq.in' &&
@@ -176,6 +186,25 @@ export async function POST(req: Request) {
       }
     }
 
+    const verifiedPeriodEndMs =
+      verifiedCurrentEndSeconds !== null ? verifiedCurrentEndSeconds * 1000 : null;
+    if (verifiedStatus && ['cancelled', 'halted', 'paused', 'expired', 'completed'].includes(verifiedStatus)) {
+      return NextResponse.json(
+        { error: 'Subscription is not active and cannot activate a workspace.' },
+        { status: 400 }
+      );
+    }
+    if (verifiedPeriodEndMs !== null && verifiedPeriodEndMs <= Date.now()) {
+      return NextResponse.json(
+        { error: 'Subscription period has expired and cannot activate a workspace.' },
+        { status: 400 }
+      );
+    }
+    const verifiedCurrentPeriodEnd =
+      verifiedPeriodEndMs !== null
+        ? new Date(verifiedPeriodEndMs).toISOString()
+        : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
     let planSpec = await resolvePlanSpec(verifiedPlanIdentifier);
     let planTier = planSpec.tier;
     const isCarePlan =
@@ -193,7 +222,7 @@ export async function POST(req: Request) {
       }
 
       const nowIso = new Date().toISOString();
-      const currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      const currentPeriodEnd = verifiedCurrentPeriodEnd;
 
       // H4: care plans are only valid when bound to a real project scope in the
       // Razorpay subscription notes; never guess by email for multi-project clients.
@@ -437,7 +466,7 @@ export async function POST(req: Request) {
     );
 
     // 4. Upsert subscription ledger
-    const currentPeriodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const currentPeriodEnd = verifiedCurrentPeriodEnd;
     await supabase.from('rag_subscriptions').upsert(
       {
         client_id: clientId,

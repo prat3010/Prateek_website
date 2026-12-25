@@ -149,6 +149,13 @@ describe('POST /api/client/cancel-razorpay-subscription', () => {
   });
 
   it('cancels SaaS workspace subscription by tenantId for owner', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_pub_key');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_key');
+    const fetchSpy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 })
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+
     const req = new Request('http://localhost/api/client/cancel-razorpay-subscription', {
       method: 'POST',
       body: JSON.stringify({ tenantId: 'tenant-uuid-123' }),
@@ -159,6 +166,13 @@ describe('POST /api/client/cancel-razorpay-subscription', () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(mocks.fromFn).toHaveBeenCalledWith('rag_subscriptions');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://api.razorpay.com/v1/subscriptions/sub_saas_456/cancel',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(mocks.updateFn).toHaveBeenCalledWith(
+      expect.objectContaining({ plan_tier: 'starter', is_active: false })
+    );
   });
 
   it('forbids non-owner members from cancelling SaaS subscription', async () => {

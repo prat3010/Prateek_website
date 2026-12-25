@@ -101,6 +101,10 @@ vi.mock('@/lib/retrieverProvision', () => ({
     apiKey: 'ret_live_mock',
     apiKeyHash: 'hash_mock',
   }),
+  deactivateRetrieverEngineTenant: vi.fn().mockResolvedValue({
+    deactivated: true,
+    revokedKeyCount: 0,
+  }),
 }));
 
 import { resolvePlanSpec, POST as createSubPOST } from '@/app/api/client/create-razorpay-subscription/route';
