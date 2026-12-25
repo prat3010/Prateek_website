@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
+import {
+  ProvisioningError,
+  removeRetrieverEngineUser,
+  rotateRetrieverEngineTenantKey,
+} from '@/lib/retrieverProvision';
+import { persistTenantApiKey } from '@/lib/ragTenantKeys';
 
 export async function GET(req: Request) {
   try {
@@ -142,6 +148,37 @@ export async function DELETE(req: Request) {
           { status: 409 }
         );
       }
+    }
+
+    // H13: sync the removal to the Retriever engine and rotate the shared
+    // workspace key so a removed teammate's copied API key stops working.
+    try {
+      await removeRetrieverEngineUser({
+        tenantId: targetMember.tenant_id,
+        email: targetMember.email,
+      });
+      const rotation = await rotateRetrieverEngineTenantKey(targetMember.tenant_id);
+      if (rotation.rotated && rotation.apiKey) {
+        const persisted = await persistTenantApiKey({
+          tenantId: targetMember.tenant_id,
+          apiKey: rotation.apiKey,
+        });
+        if (!persisted) {
+          return NextResponse.json(
+            { error: 'Could not persist rotated Retriever workspace key.' },
+            { status: 500 }
+          );
+        }
+      }
+    } catch (revokeErr) {
+      if (revokeErr instanceof ProvisioningError) {
+        console.warn('RAG member removal engine revocation failed:', revokeErr.message);
+        return NextResponse.json(
+          { error: 'Could not revoke Retriever engine access for this member. Please retry.' },
+          { status: 503 }
+        );
+      }
+      throw revokeErr;
     }
 
     const { error: deleteError } = await supabase

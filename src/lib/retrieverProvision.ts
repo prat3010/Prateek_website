@@ -278,3 +278,177 @@ export async function deactivateRetrieverEngineTenant(
     throw new ProvisioningError('Retriever engine is unreachable while deactivating tenant.');
   }
 }
+
+export interface RemoveRetrieverTenantUserResult {
+  deactivated: boolean;
+}
+
+/**
+ * Deactivates a removed team member on the Retriever engine by matching the
+ * stored external_id/email. Legacy synthetic tenant IDs and users that were
+ * never synced are treated as no-ops.
+ */
+export async function removeRetrieverEngineUser(params: {
+  tenantId: string | null | undefined;
+  email: string | null | undefined;
+}): Promise<RemoveRetrieverTenantUserResult> {
+  const tenantId = params.tenantId?.trim();
+  const email = params.email?.trim().toLowerCase();
+  if (!tenantId || tenantId.startsWith('tenant_') || !email) {
+    return { deactivated: false };
+  }
+
+  const retrieverApiUrl = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
+  const adminKey = process.env.RETRIEVER_ADMIN_KEY || process.env.ADMIN_MASTER_KEY;
+  if (!adminKey) {
+    throw new ProvisioningError('Retriever engine admin credentials are not configured.');
+  }
+
+  const authHeaders = { 'X-Admin-Master-Key': adminKey };
+  try {
+    const listRes = await fetch(
+      `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tenantId)}/users`,
+      { method: 'GET', headers: authHeaders }
+    );
+    if (listRes.status === 404) {
+      return { deactivated: false };
+    }
+    if (!listRes.ok) {
+      throw new ProvisioningError(
+        `Retriever engine rejected user listing (HTTP ${listRes.status}).`,
+        listRes.status
+      );
+    }
+    const listData = (await listRes.json().catch(() => null)) as unknown;
+    const users: Array<Record<string, unknown>> = Array.isArray(listData)
+      ? (listData as Array<Record<string, unknown>>)
+      : Array.isArray((listData as { items?: unknown } | null)?.items)
+        ? ((listData as { items: Array<Record<string, unknown>> }).items)
+        : [];
+    const match = users.find((user) => {
+      const candidates = [user?.external_id, user?.externalId, user?.email]
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => value.trim().toLowerCase());
+      return candidates.includes(email);
+    });
+    const userId = match?.userId || match?.user_id || match?.id;
+    if (!match || !userId) {
+      return { deactivated: false };
+    }
+
+    const delRes = await fetch(
+      `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tenantId)}/users/${encodeURIComponent(String(userId))}`,
+      { method: 'DELETE', headers: authHeaders }
+    );
+    if (!delRes.ok && delRes.status !== 404) {
+      throw new ProvisioningError(
+        `Retriever engine rejected user deactivation (HTTP ${delRes.status}).`,
+        delRes.status
+      );
+    }
+    return { deactivated: true };
+  } catch (err) {
+    if (err instanceof ProvisioningError) {
+      throw err;
+    }
+    throw new ProvisioningError('Retriever engine is unreachable while removing a team member.');
+  }
+}
+
+export interface RotateRetrieverTenantKeyResult {
+  rotated: boolean;
+  apiKey: string | null;
+  apiKeyHash: string | null;
+  revokedKeyCount: number;
+}
+
+/**
+ * Revokes every existing engine API key for a tenant and mints a fresh admin
+ * key. Used when a member is removed so a previously copied shared key stops
+ * working. Legacy synthetic IDs are a no-op.
+ */
+export async function rotateRetrieverEngineTenantKey(
+  tenantId: string | null | undefined
+): Promise<RotateRetrieverTenantKeyResult> {
+  const tid = tenantId?.trim();
+  if (!tid || tid.startsWith('tenant_')) {
+    return { rotated: false, apiKey: null, apiKeyHash: null, revokedKeyCount: 0 };
+  }
+
+  const retrieverApiUrl = (process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in').replace(/\/$/, '');
+  const adminKey = process.env.RETRIEVER_ADMIN_KEY || process.env.ADMIN_MASTER_KEY;
+  if (!adminKey) {
+    throw new ProvisioningError('Retriever engine admin credentials are not configured.');
+  }
+
+  const authHeaders = { 'X-Admin-Master-Key': adminKey };
+  try {
+    const listRes = await fetch(
+      `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tid)}/api-keys`,
+      { method: 'GET', headers: authHeaders }
+    );
+    if (listRes.status === 404) {
+      return { rotated: false, apiKey: null, apiKeyHash: null, revokedKeyCount: 0 };
+    }
+    if (!listRes.ok) {
+      throw new ProvisioningError(
+        `Retriever engine rejected API key listing (HTTP ${listRes.status}).`,
+        listRes.status
+      );
+    }
+    const listData = (await listRes.json().catch(() => null)) as unknown;
+    const keys: Array<Record<string, unknown>> = Array.isArray(listData)
+      ? (listData as Array<Record<string, unknown>>)
+      : Array.isArray((listData as { items?: unknown } | null)?.items)
+        ? ((listData as { items: Array<Record<string, unknown>> }).items)
+        : [];
+
+    let revokedKeyCount = 0;
+    for (const key of keys) {
+      const keyId = key?.keyId || key?.key_id || key?.id;
+      if (!keyId) continue;
+      const delRes = await fetch(
+        `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tid)}/api-keys/${encodeURIComponent(String(keyId))}`,
+        { method: 'DELETE', headers: authHeaders }
+      );
+      if (!delRes.ok && delRes.status !== 404) {
+        throw new ProvisioningError(
+          `Retriever engine rejected API key revocation (HTTP ${delRes.status}).`,
+          delRes.status
+        );
+      }
+      revokedKeyCount++;
+    }
+
+    const mintRes = await fetch(
+      `${retrieverApiUrl}/v1/admin/tenants/${encodeURIComponent(tid)}/api-keys`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ name: 'Workspace Admin Key', role: 'admin' }),
+      }
+    );
+    if (!mintRes.ok) {
+      throw new ProvisioningError(
+        `Retriever engine could not rotate the workspace API key (HTTP ${mintRes.status}).`,
+        mintRes.status
+      );
+    }
+    const mintData = (await mintRes.json().catch(() => null)) as Record<string, unknown> | null;
+    const newKey = mintData?.apiKey || mintData?.raw_api_key;
+    if (typeof newKey !== 'string' || !newKey) {
+      throw new ProvisioningError('Retriever engine did not return a rotated API key.');
+    }
+    return {
+      rotated: true,
+      apiKey: newKey,
+      apiKeyHash: hashSecret(newKey),
+      revokedKeyCount,
+    };
+  } catch (err) {
+    if (err instanceof ProvisioningError) {
+      throw err;
+    }
+    throw new ProvisioningError('Retriever engine is unreachable while rotating the workspace key.');
+  }
+}

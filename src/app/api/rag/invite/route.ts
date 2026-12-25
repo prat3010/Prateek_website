@@ -3,6 +3,7 @@ import { Resend } from 'resend';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { escapeHtml } from '@/utils/sanitize';
+import { getRagSeatLimit } from '@/lib/ragSeats';
 
 export async function POST(req: Request) {
   try {
@@ -66,6 +67,46 @@ export async function POST(req: Request) {
         { error: 'Forbidden: Only workspace owners can assign owner role.' },
         { status: 403 }
       );
+    }
+
+    // H13: enforce plan seat caps for new invitees (role updates for existing
+    // members are allowed without consuming another seat).
+    const { data: memberRows, error: memberRowsErr } = await supabase
+      .from('rag_tenant_members')
+      .select('id, email')
+      .eq('tenant_id', targetTenantId)
+      .order('created_at', { ascending: true });
+    if (memberRowsErr) {
+      return NextResponse.json({ error: 'Failed to verify workspace seats.' }, { status: 500 });
+    }
+    const existingMembers = (memberRows || []) as Array<{ email?: string | null }>;
+    const alreadyMember = existingMembers.some(
+      (member) => String(member.email || '').trim().toLowerCase() === inviteeEmail
+    );
+    if (!alreadyMember) {
+      const { data: subRow } = await supabase
+        .from('rag_subscriptions')
+        .select('plan_tier')
+        .eq('tenant_id', targetTenantId)
+        .maybeSingle();
+      let planTier = typeof subRow?.plan_tier === 'string' ? subRow.plan_tier : null;
+      if (!planTier) {
+        const { data: tenantRow } = await supabase
+          .from('rag_tenants')
+          .select('plan_tier')
+          .eq('tenant_id', targetTenantId)
+          .maybeSingle();
+        planTier = typeof tenantRow?.plan_tier === 'string' ? tenantRow.plan_tier : null;
+      }
+      const seatLimit = getRagSeatLimit(planTier);
+      if (existingMembers.length >= seatLimit) {
+        return NextResponse.json(
+          {
+            error: `Workspace member limit reached for your plan (${seatLimit} seats). Upgrade to invite more teammates.`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     // 2. Insert or update rag_tenant_members record in Supabase DB

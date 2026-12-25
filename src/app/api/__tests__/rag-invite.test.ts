@@ -5,9 +5,9 @@ vi.mock('@/data/supabase', () => {
   type MemberRecord = { id: string; tenant_id: string; email: string; role: string; created_at?: string };
 
   const membersStore: MemberRecord[] = [
-    { id: 'm-owner', tenant_id: 'tenant-123', email: 'owner@example.com', role: 'owner', created_at: new Date().toISOString() },
-    { id: 'm-admin', tenant_id: 'tenant-123', email: 'admin@example.com', role: 'admin', created_at: new Date().toISOString() },
-    { id: 'm-member', tenant_id: 'tenant-123', email: 'member@example.com', role: 'member', created_at: new Date().toISOString() },
+    { id: 'm-owner', tenant_id: 'tenant_123', email: 'owner@example.com', role: 'owner', created_at: new Date().toISOString() },
+    { id: 'm-admin', tenant_id: 'tenant_123', email: 'admin@example.com', role: 'admin', created_at: new Date().toISOString() },
+    { id: 'm-member', tenant_id: 'tenant_123', email: 'member@example.com', role: 'member', created_at: new Date().toISOString() },
   ];
 
   const createChainableMock = () => {
@@ -113,14 +113,14 @@ describe('/api/rag/invite & /api/rag/members', () => {
     const req = new Request('http://localhost/api/rag/invite', {
       method: 'POST',
       headers: { Authorization: 'Bearer member_token' },
-      body: JSON.stringify({ email: 'newbie@example.com', role: 'member', tenantId: 'tenant-123' }),
+      body: JSON.stringify({ email: 'newbie@example.com', role: 'member', tenantId: 'tenant_123' }),
     });
     const res = await POSTInvite(req);
     expect(res.status).toBe(403);
   });
 
   it('rejects member list request from non-member of requested tenant with 403', async () => {
-    const req = new Request('http://localhost/api/rag/members?tenantId=tenant-123', {
+    const req = new Request('http://localhost/api/rag/members?tenantId=tenant_123', {
       headers: { Authorization: 'Bearer non_member_token' },
     });
     const res = await GETMembers(req);
@@ -141,7 +141,7 @@ describe('/api/rag/invite & /api/rag/members', () => {
     const req = new Request('http://localhost/api/rag/invite', {
       method: 'POST',
       headers: { Authorization: 'Bearer owner_token' },
-      body: JSON.stringify({ email: 'newmember@example.com', role: 'member', tenantId: 'tenant-123' }),
+      body: JSON.stringify({ email: 'newmember@example.com', role: 'member', tenantId: 'tenant_123' }),
     });
     const res = await POSTInvite(req);
     expect(res.status).toBe(200);

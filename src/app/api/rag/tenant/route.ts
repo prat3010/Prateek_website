@@ -319,6 +319,28 @@ export async function POST(req: Request) {
       const stored = await loadStoredApiKey(tenant, credentials);
       let apiKey = stored.apiKey;
 
+      // H13: raw workspace keys are only returned to workspace owners.
+      // Non-owners (admin/member seats) cannot read or cause minting of the
+      // shared engine admin key via this endpoint.
+      if (member.role !== 'owner') {
+        return NextResponse.json({
+          tenantId: member.tenant_id,
+          userId: sessionUser.id,
+          email: sessionUser.email,
+          role: member.role,
+          planTier: state.activePlanTier,
+          name: tenant?.name || 'My Workspace',
+          isActive: state.isSubActive,
+          isPaidSubscription: state.isPaidSubscription,
+          isExpired: state.isExpired,
+          hasApiKey: Boolean(apiKey),
+          currentPeriodEnd: sub?.current_period_end || null,
+          trialDaysRemaining: state.trialDaysRemaining,
+          createdAt: tenant?.created_at || null,
+          availableWorkspaces: [{ tenantId: member.tenant_id, role: member.role }],
+        });
+      }
+
       if (!apiKey || tenantId.startsWith('tenant_')) {
         const provisioned = await ensureRetrieverEngineTenant({
           existingTenantId: tenantId,
