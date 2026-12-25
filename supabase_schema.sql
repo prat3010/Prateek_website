@@ -964,7 +964,7 @@ CREATE INDEX IF NOT EXISTS idx_posts_status ON posts (status);
 
 CREATE TABLE IF NOT EXISTS intake_leads (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  draft_token TEXT UNIQUE DEFAULT '',
+  draft_token TEXT UNIQUE NOT NULL DEFAULT ('draft_' || gen_random_uuid()::text),
   scope_code TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
   company_name TEXT NOT NULL,
@@ -996,6 +996,9 @@ ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS chat_session_id TEXT;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS chat_transcript JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS promo_code TEXT DEFAULT NULL;
 ALTER TABLE intake_leads ADD COLUMN IF NOT EXISTS discovery JSONB NOT NULL DEFAULT '{}'::jsonb;
+UPDATE intake_leads SET draft_token = 'draft_' || gen_random_uuid()::text WHERE draft_token IS NULL OR btrim(draft_token) = '';
+ALTER TABLE intake_leads ALTER COLUMN draft_token SET DEFAULT ('draft_' || gen_random_uuid()::text);
+ALTER TABLE intake_leads ALTER COLUMN draft_token SET NOT NULL;
 ALTER TABLE intake_leads ENABLE ROW LEVEL SECURITY;
 -- Direct public reads/writes are disabled; all interactions go through service-role API routes.
 

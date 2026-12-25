@@ -78,7 +78,7 @@ describe('POST /api/client/intake-draft', () => {
       companyName: 'Acme Test Corp',
       contactEmail: 'lead@acmetest.corp',
       contactPhone: '+919999999999',
-      baseEngineTitle: 'Multi-Page Web App Engine',
+      baseEngineTitle: 'Multi-Page Web App Core Engine',
       selectedFeatures: ['Authentication', 'Payments'],
       brandAssetOption: 'Complete Brand Kit',
       maintenancePlan: 'Standard SLA',
@@ -140,7 +140,7 @@ describe('POST /api/client/intake-draft', () => {
       companyName: 'AI Startup Inc',
       contactEmail: 'founder@aistartup.inc',
       baseEngineId: 'saas',
-      baseEngineTitle: 'Full-Stack SaaS Engine',
+      baseEngineTitle: 'Full-Stack SaaS MVP Core Engine',
       totalCostINR: 375000,
       totalCostUSD: 5050,
       chatSessionId: 'retriever-sess-999',
@@ -256,5 +256,234 @@ describe('POST /api/client/intake-draft', () => {
     expect(res.status).toBe(200);
     const inserted = mocks.insertFn.mock.calls[0][0];
     expect(inserted.promo_code).toBe('PRATEEQ10');
+    expect(inserted.total_cost_inr).toBe(27000);
+    expect(inserted.total_cost_usd).toBe(360);
+  });
+
+  it('fails closed with 403 when existing lead has an empty draft_token', async () => {
+    mocks.maybeSingleFn.mockResolvedValueOnce({
+      data: {
+        id: 'lead-empty-token',
+        draft_token: '',
+        contact_email: 'victim@company.com',
+        notes_internal: 'new',
+      },
+      error: null,
+    });
+
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: 'prateeq_draft_token=draft_attacker',
+        'x-forwarded-for': '198.51.100.11',
+      },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-EMPTY',
+        companyName: 'Attacker Overwrite',
+        contactEmail: 'attacker@evil.com',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    expect(mocks.updateFn).not.toHaveBeenCalled();
+    expect(mocks.insertFn).not.toHaveBeenCalled();
+  });
+
+  it('generates random UUID draft tokens that do not embed the scope code', async () => {
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '198.51.100.12',
+      },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-RANDOM-TOKEN',
+        companyName: 'Token Test Co',
+        contactEmail: 'token@test.co',
+        baseEngineTitle: 'Landing Page Core Engine',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const inserted = mocks.insertFn.mock.calls[0][0];
+    expect(inserted.draft_token).toMatch(
+      /^draft_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    );
+    expect(inserted.draft_token).not.toContain('SCOPE-RANDOM-TOKEN');
+    expect(res.headers.get('set-cookie')).toContain(
+      `prateeq_draft_token=${inserted.draft_token}`
+    );
+  });
+
+  it('recomputes quote totals from the catalog on insert and ignores client totals', async () => {
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '198.51.100.13',
+      },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-TAMPER-INSERT',
+        companyName: 'Tamper Test Co',
+        contactEmail: 'tamper@test.co',
+        baseEngineTitle: 'Landing Page Core Engine',
+        totalCostINR: 1,
+        totalCostUSD: 1,
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const inserted = mocks.insertFn.mock.calls[0][0];
+    expect(inserted.total_cost_inr).toBe(30000);
+    expect(inserted.total_cost_usd).toBe(400);
+  });
+
+  it('recomputes quote totals from the catalog on update and ignores client totals', async () => {
+    mocks.maybeSingleFn.mockResolvedValueOnce({
+      data: {
+        id: 'lead-existing-789',
+        draft_token: 'draft_SCOPE-UPDATE_789',
+        notes_internal: 'alert_sent',
+        contact_email: 'existing@company.com',
+        company_name: 'Existing Co',
+        base_engine_title: 'Landing Page Core Engine',
+      },
+      error: null,
+    });
+
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: 'prateeq_draft_token=draft_SCOPE-UPDATE_789',
+        'x-forwarded-for': '198.51.100.14',
+      },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-UPDATE',
+        companyName: 'Updated Co',
+        contactEmail: 'updated@company.com',
+        baseEngineTitle: 'Landing Page Core Engine',
+        totalCostINR: 1,
+        totalCostUSD: 1,
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const updatePayload = mocks.updateFn.mock.calls[0][0];
+    expect(updatePayload.total_cost_inr).toBe(30000);
+    expect(updatePayload.total_cost_usd).toBe(400);
+  });
+
+  it('rate-limits repeated update attempts per IP', async () => {
+    const existingLead = {
+      id: 'lead-rate-limit',
+      draft_token: 'draft_SCOPE-RATE-LIMIT',
+      notes_internal: 'alert_sent',
+      contact_email: 'rate@company.com',
+      company_name: 'Rate Co',
+    };
+    for (let i = 0; i < 11; i += 1) {
+      mocks.maybeSingleFn.mockResolvedValueOnce({ data: existingLead, error: null });
+    }
+
+    let lastStatus = 0;
+    for (let i = 0; i < 11; i += 1) {
+      const req = new Request('http://localhost/api/client/intake-draft', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: 'prateeq_draft_token=draft_SCOPE-RATE-LIMIT',
+          'x-forwarded-for': '198.51.100.15',
+        },
+        body: JSON.stringify({
+          scopeCode: 'SCOPE-RATE-LIMIT',
+          companyName: `Rate Co ${i}`,
+        }),
+      });
+      const res = await POST(req);
+      lastStatus = res.status;
+    }
+
+    expect(lastStatus).toBe(429);
+    expect(mocks.updateFn).toHaveBeenCalledTimes(10);
+  });
+
+  it('returns generic 500 without leaking DB error details on update failure', async () => {
+    mocks.maybeSingleFn.mockResolvedValueOnce({
+      data: {
+        id: 'lead-db-error',
+        draft_token: 'draft_SCOPE-DB-ERROR',
+        notes_internal: 'alert_sent',
+        contact_email: 'dberror@company.com',
+        company_name: 'DB Error Co',
+      },
+      error: null,
+    });
+    mocks.updateFn.mockReturnValueOnce({
+      eq: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: null,
+            error: { message: 'sensitive relation intake_leads constraint detail' },
+          }),
+        }),
+      }),
+    });
+
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: 'prateeq_draft_token=draft_SCOPE-DB-ERROR',
+        'x-forwarded-for': '198.51.100.16',
+      },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-DB-ERROR',
+        companyName: 'DB Error Co',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Internal Server Error');
+    expect(JSON.stringify(json)).not.toContain('sensitive');
+  });
+
+  it('returns generic 500 without leaking DB error details on insert failure', async () => {
+    mocks.maybeSingleFn.mockResolvedValueOnce({ data: null, error: null });
+    mocks.insertFn.mockReturnValueOnce({
+      select: vi.fn().mockReturnValue({
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: null,
+          error: { message: 'sensitive column intake_leads detail' },
+        }),
+      }),
+    });
+
+    const req = new Request('http://localhost/api/client/intake-draft', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '198.51.100.17',
+      },
+      body: JSON.stringify({
+        scopeCode: 'SCOPE-DB-INSERT-ERROR',
+        companyName: 'Insert Error Co',
+        contactEmail: 'inserterror@company.com',
+        baseEngineTitle: 'Landing Page Core Engine',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Internal Server Error');
+    expect(JSON.stringify(json)).not.toContain('sensitive');
   });
 });
