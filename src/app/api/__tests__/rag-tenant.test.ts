@@ -318,4 +318,60 @@ describe('POST /api/rag/tenant', () => {
     expect(mocks.fetchMock).not.toHaveBeenCalled();
     expect(mocks.writes).toHaveLength(0);
   });
+
+  it('rotates a stored workspace key before the engine key expiry window', async () => {
+    const rotatedKey = 'ret_live_rotated_key';
+    mocks.state.member = {
+      tenant_id: 'tn-existing-123',
+      role: 'owner',
+      email: 'testuser@example.com',
+      user_id: 'user-uuid-1',
+    };
+    mocks.state.tenant = {
+      tenant_id: 'tn-existing-123',
+      name: 'Existing Workspace',
+      plan_tier: 'pro',
+      is_active: true,
+      created_at: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString(),
+      updated_at: new Date(Date.now() - 61 * 24 * 60 * 60 * 1000).toISOString(),
+      api_key_hash: hashSecret(ENGINE_KEY),
+      api_key_ciphertext: encryptSecret(ENGINE_KEY),
+    };
+    mocks.state.subscription = {
+      tenant_id: 'tn-existing-123',
+      plan_tier: 'pro',
+      is_active: true,
+      razorpay_subscription_id: 'sub_123',
+    };
+    mocks.fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (url.endsWith('/api-keys') && method === 'GET') {
+        return { ok: true, status: 200, json: async () => [{ keyId: 'key-old-1' }] };
+      }
+      if (url.includes('/api-keys/') && method === 'DELETE') {
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (url.endsWith('/api-keys') && method === 'POST') {
+        return { ok: true, status: 200, json: async () => ({ apiKey: rotatedKey }) };
+      }
+      return { ok: false, status: 500, json: async () => ({}) };
+    });
+
+    const res = await POST(new Request('http://localhost/api/rag/tenant', { method: 'POST' }));
+    expect(res.status).toBe(200);
+
+    const json = await res.json();
+    expect(json.apiKey).toBe(rotatedKey);
+    expect(mocks.fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api-keys/key-old-1'),
+      expect.objectContaining({ method: 'DELETE' })
+    );
+
+    const credentialWrite = mocks.writes.find(
+      (write) => write.table === 'rag_tenant_credentials' && write.op === 'upsert'
+    );
+    expect(credentialWrite?.payload?.api_key_hash).toBe(hashSecret(rotatedKey));
+    expect(decryptSecret(String(credentialWrite?.payload?.api_key_ciphertext))).toBe(rotatedKey);
+  });
 });

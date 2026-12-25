@@ -4,6 +4,7 @@ import {
   deactivateRetrieverEngineTenant,
   ensureRetrieverEngineTenant,
   ProvisioningError,
+  rotateRetrieverEngineTenantKey,
 } from '@/lib/retrieverProvision';
 import { clearStoredTenantKey } from '@/lib/ragTenantKeys';
 import { decryptSecret, encryptSecret, hashSecret } from '@/lib/secretBox';
@@ -27,6 +28,7 @@ interface TenantRow {
   plan_tier?: string | null;
   is_active?: boolean | null;
   created_at?: string | null;
+  updated_at?: string | null;
   api_key?: string | null;
   api_key_hash?: string | null;
   api_key_ciphertext?: string | null;
@@ -43,6 +45,22 @@ interface CredentialRow {
   api_key?: string | null;
   api_key_hash?: string | null;
   api_key_ciphertext?: string | null;
+  updated_at?: string | null;
+}
+
+// Engine workspace keys are finite-lived (default 90 days). Rotate well before
+// expiry so owners keep receiving a working key from this endpoint.
+const ENGINE_KEY_ROTATION_AGE_MS = 60 * 24 * 60 * 60 * 1000;
+
+function isStoredKeyDueForRotation(
+  tenant: TenantRow | null,
+  credentials: CredentialRow | null
+): boolean {
+  const stamp = credentials?.updated_at || tenant?.updated_at;
+  if (!stamp) return false;
+  const parsed = new Date(stamp).getTime();
+  if (!Number.isFinite(parsed)) return false;
+  return Date.now() - parsed >= ENGINE_KEY_ROTATION_AGE_MS;
 }
 
 function isProvisioningError(err: unknown): err is ProvisioningError {
@@ -128,7 +146,7 @@ async function loadCredentials(tenantId: string): Promise<CredentialRow | null> 
   if (!supabase) return null;
   const { data } = await supabase
     .from('rag_tenant_credentials')
-    .select('api_key, api_key_hash, api_key_ciphertext')
+    .select('api_key, api_key_hash, api_key_ciphertext, updated_at')
     .eq('tenant_id', tenantId)
     .maybeSingle();
   return (data as CredentialRow | null) ?? null;
@@ -358,6 +376,22 @@ export async function POST(req: Request) {
           apiKey,
           nowIso,
         });
+      } else if (isStoredKeyDueForRotation(tenant, credentials)) {
+        try {
+          const rotated = await rotateRetrieverEngineTenantKey(tenantId);
+          if (rotated.rotated && rotated.apiKey) {
+            apiKey = rotated.apiKey;
+            await persistWorkspaceKey({
+              tenantId,
+              previousTenantId: member.tenant_id,
+              planTier: state.activePlanTier,
+              apiKey,
+              nowIso,
+            });
+          }
+        } catch (rotateErr) {
+          console.warn('Workspace API key rotation warning:', rotateErr);
+        }
       } else if (stored.isLegacy) {
         // Opportunistically replace a legacy plaintext key with encrypted material.
         await persistWorkspaceKey({
