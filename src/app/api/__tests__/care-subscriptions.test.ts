@@ -287,12 +287,27 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
   });
 
   describe('POST /api/client/verify-razorpay-subscription', () => {
-    const stubRazorpaySubscriptionFetch = (overrideNotes?: Record<string, string>) =>
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response(
+    const stubRazorpaySubscriptionFetch = (overrideNotes?: Record<string, string>) => {
+      const futureEnd = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60;
+      return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/v1/plans/')) {
+          return new Response(
+            JSON.stringify({
+              id: 'plan_RzpCareStd123',
+              item: { amount: 1000000, currency: 'INR' },
+              notes: { plan_key: 'care_standard_inr' },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
           JSON.stringify({
             id: 'sub_care_123',
             plan_id: 'plan_RzpCareStd123',
+            status: 'active',
+            paid_count: 1,
+            current_end: futureEnd,
             notes: {
               scope_code: 'SCOPE-10001',
               subscription_type: 'care_plan',
@@ -302,8 +317,9 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
             },
           }),
           { status: 200 }
-        )
-      );
+        );
+      });
+    };
 
     it('verifies care plan subscription, updates client_scopes preserving canonical maintenance_plan, and skips Retriever engine provisioning', async () => {
       vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
@@ -440,10 +456,26 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
     it('rejects care-plan verification when the subscription is not bound to a scope', async () => {
       vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
       vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response(
+      const futureEnd = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes('/v1/plans/')) {
+          return new Response(
+            JSON.stringify({
+              id: 'plan_RzpCareStd123',
+              item: { amount: 1000000, currency: 'INR' },
+              notes: { plan_key: 'care_standard_inr' },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
           JSON.stringify({
             id: 'sub_care_unbound',
+            plan_id: 'plan_RzpCareStd123',
+            status: 'active',
+            paid_count: 1,
+            current_end: futureEnd,
             notes: {
               subscription_type: 'care_plan',
               plan_id: 'care_standard_inr',
@@ -451,8 +483,8 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
             },
           }),
           { status: 200 }
-        )
-      );
+        );
+      });
       try {
         mocks.mockUpdateFn.mockClear();
         mocks.upsertFn.mockClear();
@@ -512,9 +544,10 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
       vi.unstubAllEnvs();
     });
 
-    it('resolves plan via Razorpay /v1/plans/{id} when notes.plan_id is absent even if notes.tier is set, and falls back to scope maintenance_plan for care plans', async () => {
+    it('resolves plan via Razorpay /v1/plans/{id} when notes.plan_id is absent even if notes.tier is set, and by verified care amount', async () => {
       vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_mock_key');
       vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+      const futureEnd = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60;
 
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const url = String(input);
@@ -523,6 +556,9 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
             JSON.stringify({
               id: 'sub_usd_tier_only',
               plan_id: 'plan_RzpProUsd123',
+              status: 'active',
+              paid_count: 1,
+              current_end: futureEnd,
               notes: {
                 tier: 'pro',
                 subscription_type: 'rag_saas',
@@ -578,11 +614,23 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
             JSON.stringify({
               id: 'sub_care_no_plan',
               plan_id: 'plan_Unknown123456',
+              status: 'active',
+              paid_count: 1,
+              current_end: futureEnd,
               notes: {
                 scope_code: 'SCOPE-10001',
                 subscription_type: 'care_plan',
                 client_email: 'client@example.com',
               },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/v1/plans/plan_Unknown123456')) {
+          return new Response(
+            JSON.stringify({
+              id: 'plan_Unknown123456',
+              item: { amount: 1000000, currency: 'INR' },
             }),
             { status: 200 }
           );
@@ -632,14 +680,14 @@ describe('Milestone 4: Care Plan Recurring Billing & Subscriptions', () => {
 
       const validSig = crypto
         .createHmac('sha256', 'test_secret_mock_key')
-        .update('pay_mock_care_456|sub_mock_care_123')
+        .update('pay_mock_care_456|sub_care_123')
         .digest('hex');
 
       const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
         method: 'POST',
         headers: authorizedHeaders,
         body: JSON.stringify({
-          razorpaySubscriptionId: 'sub_mock_care_123',
+          razorpaySubscriptionId: 'sub_care_123',
           razorpayPaymentId: 'pay_mock_care_456',
           razorpaySignature: validSig,
           planId: 'care_standard_inr',

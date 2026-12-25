@@ -7,6 +7,7 @@ import { m } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { useAuth } from "@/context/AuthContext";
 import { formatMoney, resolveDefaultCurrency } from "@/lib/pricing";
+import { verifyRazorpaySubscriptionCallback } from "@/lib/razorpaySubscriptionVerifyClient";
 import retrieverPricingDefaults from "@/data/retrieverPricing.json";
 import MagneticButton from "@/components/ui/MagneticButton";
 import styles from "./ragStyles";
@@ -160,36 +161,20 @@ export function PricingSection() {
           email: user?.email || "",
         },
         handler: async function (response: {
-          razorpay_subscription_id: string;
+          razorpay_subscription_id?: string;
           razorpay_payment_id?: string;
           razorpay_signature?: string;
         }) {
-          try {
-            if (token) {
-              const verifyRes = await fetch("/api/client/verify-razorpay-subscription", {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                  razorpaySubscriptionId: response.razorpay_subscription_id,
-                  razorpayPaymentId: response.razorpay_payment_id || "pay_verified",
-                  razorpaySignature: response.razorpay_signature || "sig_verified",
-                  planId: plan.planId || plan.id,
-                }),
-              });
-              const verifyData = await verifyRes.json().catch(() => ({}));
-              if (!verifyRes.ok || !verifyData.success) {
-                toast.error(verifyData.error || "Subscription verification failed. Please contact support.");
-                return;
-              }
-            }
-            router.push("/rag/app?upgraded=true");
-          } catch (verifyErr) {
-            console.error("Subscription verification error:", verifyErr);
-            toast.error("Network error while verifying subscription.");
+          const outcome = await verifyRazorpaySubscriptionCallback({
+            response,
+            planId: plan.planId || plan.id,
+            getAccessToken,
+          });
+          if (!outcome.ok) {
+            toast.error(outcome.error);
+            return;
           }
+          router.push("/rag/app?upgraded=true");
         },
         theme: {
           color: "#0ea5e9",

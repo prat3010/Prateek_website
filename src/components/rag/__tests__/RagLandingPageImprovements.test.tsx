@@ -52,6 +52,13 @@ vi.mock("lenis/react", () => ({
   }),
 }));
 
+vi.mock("sonner", () => ({
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
 vi.mock("@/components/ui/MagneticButton", () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -184,6 +191,74 @@ describe("RAG Landing Page Improvements", () => {
       expect(mockPush).toHaveBeenCalledWith(
         expect.stringContaining(encodeURIComponent("#pricing"))
       );
+    });
+
+    it("fails closed on incomplete Razorpay callback fields without sentinels or upgraded redirect", async () => {
+      const { toast } = await import("sonner");
+      type CheckoutOptions = {
+        handler: (response: Record<string, unknown>) => Promise<void>;
+      };
+      let capturedOptions: CheckoutOptions | null = null;
+      const originalRazorpay = (window as unknown as { Razorpay?: unknown }).Razorpay;
+      const openMock = vi.fn();
+      (window as unknown as { Razorpay?: unknown }).Razorpay = function (options: CheckoutOptions) {
+        capturedOptions = options;
+        return { open: openMock };
+      };
+
+      mockUseAuth.mockReturnValue({
+        user: { email: "client@example.com" },
+        loading: false,
+        getAccessToken: vi.fn().mockResolvedValue("token-123"),
+      });
+
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/config/pricing")) {
+          return new Response("{}", { status: 404 });
+        }
+        if (url.includes("/api/client/create-razorpay-subscription")) {
+          return new Response(
+            JSON.stringify({ keyId: "rzp_test_key", subscriptionId: "sub_razorpay_1" }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      try {
+        render(<PricingSection />);
+        fireEvent.click(screen.getByRole("button", { name: /upgrade to pro/i }));
+
+        await waitFor(() => expect(capturedOptions).not.toBeNull());
+        await capturedOptions!.handler({});
+        await capturedOptions!.handler({
+          razorpay_subscription_id: "sub_razorpay_1",
+          razorpay_payment_id: "pay_1",
+        });
+        await capturedOptions!.handler({
+          razorpay_subscription_id: "sub_razorpay_1",
+          razorpay_signature: "sig_1",
+        });
+
+        const verifyCalls = fetchMock.mock.calls.filter((call) =>
+          String(call[0]).includes("/api/client/verify-razorpay-subscription")
+        );
+        expect(verifyCalls).toHaveLength(0);
+        const serializedCalls = JSON.stringify(fetchMock.mock.calls);
+        expect(serializedCalls).not.toContain("pay_verified");
+        expect(serializedCalls).not.toContain("sig_verified");
+        expect(mockPush).not.toHaveBeenCalledWith("/rag/app?upgraded=true");
+        expect(toast.error).toHaveBeenCalled();
+      } finally {
+        if (originalRazorpay === undefined) {
+          delete (window as unknown as { Razorpay?: unknown }).Razorpay;
+        } else {
+          (window as unknown as { Razorpay?: unknown }).Razorpay = originalRazorpay;
+        }
+        vi.unstubAllGlobals();
+      }
     });
   });
 

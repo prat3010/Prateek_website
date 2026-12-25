@@ -601,6 +601,31 @@ describe('POST /api/client/create-razorpay-subscription', () => {
 });
 
 describe('POST /api/client/verify-razorpay-subscription', () => {
+  const stubVerifiedSubscriptionFetch = (
+    subscription: Record<string, unknown>,
+    plan?: Record<string, unknown>
+  ) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/v1/plans/')) {
+          return new Response(
+            JSON.stringify(
+              plan ?? {
+                id: 'plan_default',
+                item: { amount: 599900, currency: 'INR' },
+              }
+            ),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify(subscription), { status: 200 });
+      })
+    );
+
+  const futureEndSeconds = () => Math.floor(Date.now() / 1000) + 12 * 24 * 60 * 60;
+
   it('returns 400 when subscription ID is missing', async () => {
     const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
       method: 'POST',
@@ -615,17 +640,31 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     expect(res.status).toBe(400);
   });
 
-  it('verifies valid subscription signature and upgrades tier', async () => {
+  it('verifies valid subscription signature, status, charged amount, and upgrades tier', async () => {
     const subId = 'sub_live_123456';
     const payId = 'pay_live_654321';
     const secret = process.env.RAZORPAY_KEY_SECRET || 'ocJs7m0Gr5GxIm4cMnyNT0pK';
     const sig = crypto.createHmac('sha256', secret).update(`${payId}|${subId}`).digest('hex');
 
-    const fetchSpy = vi.fn().mockResolvedValue(
-      new Response(
+    const fetchSpy = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/plans/')) {
+        return new Response(
+          JSON.stringify({
+            id: 'plan_RzpProInr123',
+            item: { amount: 599900, currency: 'INR' },
+            notes: { plan_key: 'pro_inr' },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
         JSON.stringify({
           id: subId,
           plan_id: 'plan_RzpProInr123',
+          status: 'active',
+          paid_count: 1,
+          current_end: futureEndSeconds(),
           notes: {
             plan_id: 'pro_inr',
             client_email: 'client@example.com',
@@ -633,8 +672,8 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
           },
         }),
         { status: 200 }
-      )
-    );
+      );
+    });
     vi.stubGlobal('fetch', fetchSpy);
 
     const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
@@ -677,22 +716,24 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     const secret = process.env.RAZORPAY_KEY_SECRET || 'ocJs7m0Gr5GxIm4cMnyNT0pK';
     const sig = crypto.createHmac('sha256', secret).update(`${payId}|${subId}`).digest('hex');
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            id: subId,
-            plan_id: 'plan_RzpStarterInr1',
-            notes: {
-              plan_id: 'starter_inr',
-              client_email: 'client@example.com',
-              subscription_type: 'rag_saas',
-            },
-          }),
-          { status: 200 }
-        )
-      )
+    stubVerifiedSubscriptionFetch(
+      {
+        id: subId,
+        plan_id: 'plan_RzpStarterInr1',
+        status: 'active',
+        paid_count: 1,
+        current_end: futureEndSeconds(),
+        notes: {
+          plan_id: 'starter_inr',
+          client_email: 'client@example.com',
+          subscription_type: 'rag_saas',
+        },
+      },
+      {
+        id: 'plan_RzpStarterInr1',
+        item: { amount: 199900, currency: 'INR' },
+        notes: { plan_key: 'starter_inr' },
+      }
     );
 
     const req = new Request('http://localhost/api/client/verify-razorpay-subscription', {
@@ -721,26 +762,26 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
     const payId = 'pay_live_expiry_1';
     const secret = process.env.RAZORPAY_KEY_SECRET || 'ocJs7m0Gr5GxIm4cMnyNT0pK';
     const sig = crypto.createHmac('sha256', secret).update(`${payId}|${subId}`).digest('hex');
-    const futureEnd = Math.floor(Date.now() / 1000) + 12 * 24 * 60 * 60;
+    const futureEnd = futureEndSeconds();
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            id: subId,
-            plan_id: 'plan_RzpProInr123',
-            status: 'active',
-            current_end: futureEnd,
-            notes: {
-              plan_id: 'pro_inr',
-              client_email: 'client@example.com',
-              subscription_type: 'rag_saas',
-            },
-          }),
-          { status: 200 }
-        )
-      )
+    stubVerifiedSubscriptionFetch(
+      {
+        id: subId,
+        plan_id: 'plan_RzpProInr123',
+        status: 'active',
+        paid_count: 1,
+        current_end: futureEnd,
+        notes: {
+          plan_id: 'pro_inr',
+          client_email: 'client@example.com',
+          subscription_type: 'rag_saas',
+        },
+      },
+      {
+        id: 'plan_RzpProInr123',
+        item: { amount: 599900, currency: 'INR' },
+        notes: { plan_key: 'pro_inr' },
+      }
     );
 
     const makeReq = () =>
@@ -776,6 +817,7 @@ describe('POST /api/client/verify-razorpay-subscription', () => {
             id: subId,
             plan_id: 'plan_RzpProInr123',
             status: 'active',
+            paid_count: 1,
             current_end: Math.floor(Date.now() / 1000) - 60,
             notes: {
               plan_id: 'pro_inr',
