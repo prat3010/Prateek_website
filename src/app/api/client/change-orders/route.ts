@@ -248,9 +248,14 @@ export async function POST(req: Request) {
         .select('id')
         .maybeSingle();
 
-      if (!invErr && newInvoice) {
-        invoiceId = newInvoice.id;
+      // H8: never create a positive-delta change order without a persisted invoice.
+      if (invErr || !newInvoice?.id) {
+        return NextResponse.json(
+          { error: 'Could not create the change order invoice. No change order was recorded.' },
+          { status: 500 }
+        );
       }
+      invoiceId = newInvoice.id;
     }
 
     // 5. Insert Change Order
@@ -273,6 +278,16 @@ export async function POST(req: Request) {
       .single();
 
     if (insertErr) {
+      // Roll back the orphaned invoice if the change order row could not be stored.
+      if (invoiceId) {
+        const { error: rollbackErr } = await supabase
+          .from('invoices')
+          .delete()
+          .eq('id', invoiceId);
+        if (rollbackErr) {
+          console.error('Failed to roll back orphaned change order invoice:', rollbackErr);
+        }
+      }
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
 
@@ -308,6 +323,7 @@ export async function PATCH(req: Request) {
     if (!supabase) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
     }
+    const db = supabase;
 
     let body: { changeOrderId?: string; action?: string } = {};
     try {
@@ -373,95 +389,172 @@ export async function PATCH(req: Request) {
       }
     };
 
-    if (action === 'approve') {
-      const { data: updatedCo, error: upErr } = await supabase
-        .from('scope_change_orders')
-        .update({ status: 'approved', updated_at: nowIso })
-        .eq('id', changeOrderId)
-        .select('*')
-        .single();
+    const singleRow = (value: unknown): Record<string, unknown> | null => {
+      if (Array.isArray(value)) return (value[0] as Record<string, unknown>) || null;
+      return (value as Record<string, unknown>) || null;
+    };
 
+    // H8: every state transition is guarded by the expected current status so
+    // concurrent or repeated requests cannot re-run side effects.
+    const transitionChangeOrder = async (allowedFrom: string[], nextStatus: string) => {
+      const { data, error } = await db
+        .from('scope_change_orders')
+        .update({ status: nextStatus, updated_at: nowIso })
+        .eq('id', changeOrderId)
+        .in('status', allowedFrom)
+        .select('*')
+        .maybeSingle();
+      if (error) return { updated: null, error };
+      return { updated: singleRow(data), error: null };
+    };
+
+    const rollbackChangeOrderStatus = async (previousStatus: string, expectedStatus: string) => {
+      if (!previousStatus) return;
+      const { error } = await db
+        .from('scope_change_orders')
+        .update({ status: previousStatus, updated_at: nowIso })
+        .eq('id', changeOrderId)
+        .eq('status', expectedStatus);
+      if (error) {
+        console.error('Failed to roll back change order status:', error);
+      }
+    };
+
+    if (action === 'approve') {
+      const { updated, error: upErr } = await transitionChangeOrder(
+        ['pending', 'invoiced'],
+        'approved'
+      );
       if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });
+      if (!updated) {
+        return NextResponse.json(
+          { error: `Change order cannot be approved from status "${co.status || 'unknown'}".` },
+          { status: 409 }
+        );
+      }
       notifyClient('approve');
-      return NextResponse.json({ success: true, changeOrder: updatedCo });
+      return NextResponse.json({ success: true, changeOrder: updated });
     }
 
     if (action === 'reject') {
-      const { data: updatedCo, error: upErr } = await supabase
-        .from('scope_change_orders')
-        .update({ status: 'rejected', updated_at: nowIso })
-        .eq('id', changeOrderId)
-        .select('*')
-        .single();
-
+      const priorStatus = typeof co.status === 'string' ? co.status : '';
+      const { updated, error: upErr } = await transitionChangeOrder(
+        ['pending', 'invoiced', 'approved'],
+        'rejected'
+      );
       if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });
+      if (!updated) {
+        return NextResponse.json(
+          { error: `Change order cannot be rejected from status "${co.status || 'unknown'}".` },
+          { status: 409 }
+        );
+      }
 
       // Cancel linked invoice if present and not paid
       if (co.invoice_id) {
-        await supabase
+        const { error: cancelErr } = await supabase
           .from('invoices')
           .update({ payment_status: 'cancelled', updated_at: nowIso })
           .eq('id', co.invoice_id)
           .neq('payment_status', 'paid');
+        if (cancelErr) {
+          await rollbackChangeOrderStatus(priorStatus, 'rejected');
+          return NextResponse.json(
+            { error: 'Could not cancel the linked change order invoice.' },
+            { status: 500 }
+          );
+        }
       }
 
       notifyClient('reject');
-      return NextResponse.json({ success: true, changeOrder: updatedCo });
+      return NextResponse.json({ success: true, changeOrder: updated });
     }
 
     if (action === 'mark_paid') {
-      // 1. Update Change Order status to 'paid'
-      const { data: updatedCo, error: upErr } = await supabase
-        .from('scope_change_orders')
-        .update({ status: 'paid', updated_at: nowIso })
-        .eq('id', changeOrderId)
-        .select('*')
-        .single();
-
+      const priorStatus = typeof co.status === 'string' ? co.status : '';
+      // 1. Claim the single transition into 'paid' (invoiced/approved -> paid).
+      const { updated: updatedCo, error: upErr } = await transitionChangeOrder(
+        ['invoiced', 'approved'],
+        'paid'
+      );
       if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });
+      if (!updatedCo) {
+        return NextResponse.json(
+          { error: `Change order cannot be marked paid from status "${co.status || 'unknown'}".` },
+          { status: 409 }
+        );
+      }
 
       // 2. Mark invoice paid if linked
       if (co.invoice_id) {
-        await supabase
+        const { error: invoiceErr } = await supabase
           .from('invoices')
           .update({
             payment_status: 'paid',
             paid_at: nowIso,
             updated_at: nowIso,
           })
-          .eq('id', co.invoice_id);
+          .eq('id', co.invoice_id)
+          .neq('payment_status', 'paid');
+        if (invoiceErr) {
+          await rollbackChangeOrderStatus(priorStatus, 'paid');
+          return NextResponse.json(
+            { error: 'Could not mark the linked change order invoice paid.' },
+            { status: 500 }
+          );
+        }
       }
 
-      // 3. Merge features and add price delta into client_scopes
+      // 3. Merge features and add price delta into client_scopes exactly once
       if (co.scope_id) {
-        const { data: scope } = await supabase
+        const { data: scope, error: scopeErr } = await supabase
           .from('client_scopes')
           .select('*')
           .eq('id', co.scope_id)
           .maybeSingle();
 
-        if (scope) {
-          const catalog = await getActivePricingCatalog();
-          const merged = mergeChangeOrderIntoScope({
-            scope,
-            addedFeatures: Array.isArray(co.added_features) ? co.added_features : [],
-            removedFeatures: Array.isArray(co.removed_features) ? co.removed_features : [],
-            priceDeltaINR: Number(co.price_delta_inr) || 0,
-            priceDeltaUSD: Number(co.price_delta_usd) || 0,
-            catalog,
-          });
+        if (scopeErr) {
+          await rollbackChangeOrderStatus(priorStatus, 'paid');
+          return NextResponse.json(
+            { error: 'Could not load the linked scope for the change order.' },
+            { status: 500 }
+          );
+        }
+        if (!scope) {
+          await rollbackChangeOrderStatus(priorStatus, 'paid');
+          return NextResponse.json(
+            { error: 'Linked scope for this change order was not found.' },
+            { status: 500 }
+          );
+        }
 
-          await supabase
-            .from('client_scopes')
-            .update({
-              features: merged.mergedFeatures,
-              total_cost_inr: merged.nextTotalINR,
-              total_cost_usd: merged.nextTotalUSD,
-              ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
-              ...(merged.nextMetadata ? { metadata: merged.nextMetadata } : {}),
-              updated_at: nowIso,
-            })
-            .eq('id', scope.id);
+        const catalog = await getActivePricingCatalog();
+        const merged = mergeChangeOrderIntoScope({
+          scope,
+          addedFeatures: Array.isArray(co.added_features) ? co.added_features : [],
+          removedFeatures: Array.isArray(co.removed_features) ? co.removed_features : [],
+          priceDeltaINR: Number(co.price_delta_inr) || 0,
+          priceDeltaUSD: Number(co.price_delta_usd) || 0,
+          catalog,
+        });
+
+        const { error: mergeErr } = await supabase
+          .from('client_scopes')
+          .update({
+            features: merged.mergedFeatures,
+            total_cost_inr: merged.nextTotalINR,
+            total_cost_usd: merged.nextTotalUSD,
+            ...(merged.nextSnapshot ? { pricing_snapshot: merged.nextSnapshot } : {}),
+            ...(merged.nextMetadata ? { metadata: merged.nextMetadata } : {}),
+            updated_at: nowIso,
+          })
+          .eq('id', scope.id);
+        if (mergeErr) {
+          await rollbackChangeOrderStatus(priorStatus, 'paid');
+          return NextResponse.json(
+            { error: 'Could not merge the change order into the scope. No changes were applied.' },
+            { status: 500 }
+          );
         }
       }
 

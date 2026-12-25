@@ -129,6 +129,25 @@ const mocks = vi.hoisted(() => {
         cachedResult = { data: [{ id: state.scope?.id ?? 'scope-missing' }], error: null };
         return cachedResult;
       }
+      if (table === 'scope_change_orders') {
+        if (!state.changeOrder) {
+          cachedResult = { data: [], error: null };
+          return cachedResult;
+        }
+        const mismatch = filters.some((f) => {
+          if (f.kind === 'in') return !(f.val as string[]).includes(String(state.changeOrder?.[f.col]));
+          return (
+            state.changeOrder?.[f.col] !== undefined && state.changeOrder?.[f.col] !== f.val
+          );
+        });
+        if (mismatch) {
+          cachedResult = { data: [], error: null };
+          return cachedResult;
+        }
+        Object.assign(state.changeOrder, values);
+        cachedResult = { data: [{ id: state.changeOrder.id }], error: null };
+        return cachedResult;
+      }
       cachedResult = { data: [{ id: 'updated-record' }], error: null };
       return cachedResult;
     };
@@ -580,6 +599,8 @@ describe('H7: required write failures release the event claim', () => {
     mocks.state.invoice!.milestone_type = 'change_order';
     mocks.state.changeOrder = {
       id: 'co-1',
+      status: 'approved',
+      invoice_id: 'invoice-uuid-1',
       added_features: ['new-feature'],
       removed_features: [],
       price_delta_inr: 5000,
@@ -599,6 +620,8 @@ describe('H7: required write failures release the event claim', () => {
     mocks.state.invoice!.milestone_type = 'change_order';
     mocks.state.changeOrder = {
       id: 'co-1',
+      status: 'approved',
+      invoice_id: 'invoice-uuid-1',
       added_features: ['new-feature'],
       removed_features: [],
       price_delta_inr: 5000,
@@ -708,6 +731,66 @@ describe('H7: required write failures release the event claim', () => {
       expect(mocks.state.ledgerDeletes).toEqual([eventId]);
     }
   );
+});
+
+describe('H8: change-order webhook state machine', () => {
+  it.each(['invoiced', 'rejected'])(
+    'does not merge a %s change-order invoice and reverts the invoice claim',
+    async (status) => {
+      seedDepositFixture();
+      mocks.state.invoice!.milestone_type = 'change_order';
+      mocks.state.changeOrder = {
+        id: 'co-1',
+        status,
+        invoice_id: 'invoice-uuid-1',
+        added_features: ['new-feature'],
+        removed_features: [],
+        price_delta_inr: 5000,
+        price_delta_usd: 0,
+      };
+
+      const res = await webhookPOST(signedRequest(paymentPayload(`evt_h8_${status}`)));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        status: 'ok',
+        ignored: 'change_order_not_approved',
+        change_order_status: status,
+      });
+      expect(mocks.state.scopeUpdates).toHaveLength(0);
+      expect(mocks.state.scope).toMatchObject({ total_cost_inr: 90000 });
+      expect(mocks.state.changeOrder.status).toBe(status);
+      expect(mocks.state.invoice).toMatchObject({ payment_status: 'pending', amount_paid: 0 });
+      expect(mocks.state.ledgerInserts).toHaveLength(1);
+      expect(mocks.state.ledgerDeletes).toEqual([`evt_h8_${status}`]);
+    }
+  );
+
+  it('merges an approved change order once and ignores a retry with a different event id', async () => {
+    seedDepositFixture();
+    mocks.state.invoice!.milestone_type = 'change_order';
+    mocks.state.changeOrder = {
+      id: 'co-1',
+      status: 'approved',
+      invoice_id: 'invoice-uuid-1',
+      added_features: ['new-feature'],
+      removed_features: [],
+      price_delta_inr: 5000,
+      price_delta_usd: 0,
+    };
+
+    const first = await webhookPOST(signedRequest(paymentPayload('evt_h8_settle_1')));
+    expect(first.status).toBe(200);
+    expect(mocks.state.changeOrder.status).toBe('paid');
+    expect(mocks.state.invoice).toMatchObject({ payment_status: 'paid', amount_paid: 45000 });
+    expect(mocks.state.scopeUpdates).toHaveLength(1);
+    expect(mocks.state.scope).toMatchObject({ total_cost_inr: 50000 });
+
+    const second = await webhookPOST(signedRequest(paymentPayload('evt_h8_settle_2')));
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ status: 'ok', duplicate: true });
+    expect(mocks.state.scopeUpdates).toHaveLength(1);
+    expect(mocks.state.scope).toMatchObject({ total_cost_inr: 50000 });
+  });
 });
 
 describe('H16: subscription lifecycle event id resolution and dedupe', () => {

@@ -547,18 +547,48 @@ export async function POST(req: Request) {
         // Check if this invoice settles a Change Order
         const { data: coRow, error: coLookupError } = await supabase
           .from('scope_change_orders')
-          .select('id, added_features, removed_features, price_delta_inr, price_delta_usd')
+          .select('id, status, invoice_id, added_features, removed_features, price_delta_inr, price_delta_usd')
           .eq('invoice_id', invoice.id)
           .maybeSingle();
         assertWriteOk(coLookupError, 'Could not load linked change order');
 
         if (coRow && coRow.id) {
           isChangeOrder = true;
-          const { error: coUpdateError } = await supabase
+
+          // H8: only an approved change order whose bound invoice matches may
+          // be settled by the webhook. Unapproved/rejected invoices are not
+          // merged; roll back the invoice claim so the payment is not marked
+          // paid against an unapproved change order.
+          if (coRow.status !== 'approved' || coRow.invoice_id !== invoice.id) {
+            await revertInvoiceClaim?.();
+            revertInvoiceClaim = null;
+            await releaseEventClaim?.();
+            releaseEventClaim = null;
+            return NextResponse.json({
+              status: 'ok',
+              ignored: 'change_order_not_approved',
+              change_order_status: coRow.status || null,
+            });
+          }
+
+          // H8: atomically claim approved -> paid exactly once and match the
+          // invoice binding; only the winning transition may merge the delta.
+          const { data: wonCoRows, error: coUpdateError } = await supabase
             .from('scope_change_orders')
             .update({ status: 'paid', updated_at: nowIso })
-            .eq('id', coRow.id);
+            .eq('id', coRow.id)
+            .eq('status', 'approved')
+            .eq('invoice_id', invoice.id)
+            .select('id');
           assertWriteOk(coUpdateError, 'Could not mark change order paid');
+          const wonChangeOrderTransition = Array.isArray(wonCoRows)
+            ? wonCoRows.length > 0
+            : Boolean(wonCoRows);
+          if (!wonChangeOrderTransition) {
+            await revertInvoiceClaim?.();
+            revertInvoiceClaim = null;
+            return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
+          }
 
           if (targetScopeRow) {
             const catalog = await getActivePricingCatalog();
@@ -581,6 +611,17 @@ export async function POST(req: Request) {
                 updated_at: nowIso,
               })
               .eq('id', invoice.scope_id);
+            if (mergeError) {
+              // Release the paid transition so a retry can settle cleanly.
+              const { error: revertCoError } = await supabase
+                .from('scope_change_orders')
+                .update({ status: 'approved', updated_at: nowIso })
+                .eq('id', coRow.id)
+                .eq('status', 'paid');
+              if (revertCoError) {
+                console.error('Webhook change-order status revert failure:', revertCoError);
+              }
+            }
             assertWriteOk(mergeError, 'Could not merge change order into scope');
           }
         }

@@ -9,9 +9,14 @@ const mocks = vi.hoisted(() => {
     changeOrderNotFound: false,
   };
 
+  let mode: 'select' | 'update' = 'select';
+  let lastSelected: Record<string, unknown> | null = null;
+  let updatePayload: Record<string, unknown> = {};
+
   const selectFn = vi.fn();
   const eqFn = vi.fn();
   const neqFn = vi.fn();
+  const inFn = vi.fn();
   const orderFn = vi.fn();
   const maybeSingleFn = vi.fn();
   const singleFn = vi.fn();
@@ -22,6 +27,7 @@ const mocks = vi.hoisted(() => {
     select: selectFn,
     eq: eqFn,
     neq: neqFn,
+    in: inFn,
     order: orderFn,
     maybeSingle: maybeSingleFn,
     single: singleFn,
@@ -32,6 +38,7 @@ const mocks = vi.hoisted(() => {
   selectFn.mockReturnValue(chain);
   eqFn.mockReturnValue(chain);
   neqFn.mockReturnValue(chain);
+  inFn.mockReturnValue(chain);
   orderFn.mockResolvedValue({
     data: [
       {
@@ -53,10 +60,15 @@ const mocks = vi.hoisted(() => {
   });
 
   maybeSingleFn.mockImplementation(async () => {
+    if (mode === 'update') {
+      return {
+        data: { ...(lastSelected || { id: 'co-1', scope_id: 'scope-101' }), ...updatePayload },
+        error: null,
+      };
+    }
     if (state.changeOrderNotFound) return { data: null, error: null };
     if (!state.existingScope) return { data: null, error: null };
-    return {
-      data: {
+    const row = {
         id: 'scope-101',
         scope_id: 'scope-101',
         scope_code: 'SCOPE-10001',
@@ -74,9 +86,9 @@ const mocks = vi.hoisted(() => {
         price_delta_usd: 120,
         invoice_id: 'inv-co-1',
         status: 'invoiced',
-      },
-      error: null,
-    };
+      };
+    lastSelected = row;
+    return { data: row, error: null };
   });
 
   singleFn.mockResolvedValue({
@@ -90,16 +102,26 @@ const mocks = vi.hoisted(() => {
     error: null,
   });
 
-  updateFn.mockReturnValue(chain);
+  updateFn.mockImplementation((payload: Record<string, unknown>) => {
+    mode = 'update';
+    updatePayload = payload || {};
+    return chain;
+  });
   insertFn.mockReturnValue(chain);
 
-  return { state, selectFn, eqFn, neqFn, orderFn, maybeSingleFn, singleFn, updateFn, insertFn, chain };
+  const fromFn = vi.fn((_table: string) => {
+    mode = 'select';
+    updatePayload = {};
+    return chain;
+  });
+
+  return { state, selectFn, eqFn, neqFn, inFn, orderFn, maybeSingleFn, singleFn, updateFn, insertFn, chain, fromFn };
 });
 
 vi.mock('@/data/supabase', () => ({
   get supabase() {
     return {
-      from: vi.fn(() => mocks.chain),
+      from: mocks.fromFn,
     };
   },
 }));
@@ -341,14 +363,6 @@ describe('PATCH /api/client/change-orders', () => {
   it('rejects a change order and cancels linked invoice when action is reject', async () => {
     mocks.state.isAdmin = true;
     mocks.state.changeOrderNotFound = false;
-    mocks.singleFn.mockResolvedValueOnce({
-      data: {
-        id: 'co-1',
-        change_order_number: 'CO-SCOPE-10001-01',
-        status: 'rejected',
-      },
-      error: null,
-    });
     const req = new Request('http://localhost/api/client/change-orders', {
       method: 'PATCH',
       headers: authorizedHeaders,
@@ -364,14 +378,6 @@ describe('PATCH /api/client/change-orders', () => {
   it('settles and merges a change order when action is mark_paid', async () => {
     mocks.state.isAdmin = true;
     mocks.state.changeOrderNotFound = false;
-    mocks.singleFn.mockResolvedValueOnce({
-      data: {
-        id: 'co-1',
-        change_order_number: 'CO-SCOPE-10001-01',
-        status: 'paid',
-      },
-      error: null,
-    });
     const req = new Request('http://localhost/api/client/change-orders', {
       method: 'PATCH',
       headers: authorizedHeaders,
@@ -425,15 +431,22 @@ describe('PATCH /api/client/change-orders', () => {
         error: null,
       })
       .mockResolvedValueOnce({ data: scopeRow, error: null })
+      .mockResolvedValueOnce({
+        data: {
+          id: 'co-deps-1',
+          scope_id: 'scope-101',
+          change_order_number: 'CO-SCOPE-10001-02',
+          requested_by_email: 'client@example.com',
+          added_features: ['Booking & Appointments Module'],
+          removed_features: [],
+          price_delta_inr: 105000,
+          price_delta_usd: 1320,
+          invoice_id: 'inv-co-2',
+          status: 'paid',
+        },
+        error: null,
+      })
       .mockResolvedValueOnce({ data: scopeRow, error: null });
-    mocks.singleFn.mockResolvedValueOnce({
-      data: {
-        id: 'co-deps-1',
-        change_order_number: 'CO-SCOPE-10001-02',
-        status: 'paid',
-      },
-      error: null,
-    });
 
     const req = new Request('http://localhost/api/client/change-orders', {
       method: 'PATCH',
