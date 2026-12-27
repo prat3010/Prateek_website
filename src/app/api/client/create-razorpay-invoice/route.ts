@@ -3,7 +3,11 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { CreateInvoiceInput } from '@/lib/clientOrder';
-import { calculateInvoiceTotals, generateSequentialInvoiceNumber } from '@/lib/invoicing';
+import {
+  buildRazorpayInvoiceLineItems,
+  calculateInvoiceTotals,
+  generateSequentialInvoiceNumber,
+} from '@/lib/invoicing';
 import { sendClientInvoiceIssuedNotification } from '@/lib/emailNotification';
 
 export async function POST(req: Request) {
@@ -37,6 +41,20 @@ export async function POST(req: Request) {
     const KEY_ID = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '';
     const KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 
+    if (!KEY_ID || !KEY_SECRET) {
+      return NextResponse.json(
+        { error: 'Razorpay invoice creation failed or keys are not configured.' },
+        { status: 502 }
+      );
+    }
+
+    if (!supabase) {
+      return NextResponse.json(
+        { error: 'Could not persist invoice ledger: database is not configured.' },
+        { status: 500 }
+      );
+    }
+
     // Calculate itemized invoice totals, tax breakup, and grand total
     const invoiceCalc = calculateInvoiceTotals({
       currency: payload.currency || 'INR',
@@ -45,7 +63,6 @@ export async function POST(req: Request) {
       line_items: payload.line_items,
     });
 
-    const invoiceNumber = await generateSequentialInvoiceNumber(supabase, 'INV');
     const issueDateIso = payload.issue_date || new Date().toISOString();
     const expiryDateIso = payload.expiry_date || new Date(Date.now() + 14 * 86400 * 1000).toISOString();
 
@@ -56,7 +73,7 @@ export async function POST(req: Request) {
     let scopeId: string | null = null;
     let clientId: string | null = null;
 
-    if (supabase && payload.scope_code) {
+    if (payload.scope_code) {
       try {
         const { data: scope } = await supabase
           .from('client_scopes')
@@ -73,77 +90,168 @@ export async function POST(req: Request) {
       }
     }
 
-    // Call Razorpay Invoices API if credentials present
+    // M10: Reserve the invoice ledger row (and its unique invoice number)
+    // BEFORE creating the hosted Razorpay invoice so notes can embed the
+    // immutable invoice_id/invoice_number and concurrent requests retry on
+    // unique-number conflicts instead of silently colliding.
+    const invoiceId = crypto.randomUUID();
+    const MAX_NUMBER_ATTEMPTS = 5;
+    let invoiceNumber = '';
+    let createdTimestamp = new Date().toISOString();
+    let reserved = false;
+
+    for (let attempt = 1; attempt <= MAX_NUMBER_ATTEMPTS; attempt += 1) {
+      const candidateNumber = await generateSequentialInvoiceNumber(supabase, 'INV');
+      createdTimestamp = new Date().toISOString();
+      const candidateRecord = {
+        id: invoiceId,
+        invoice_number: candidateNumber,
+        scope_id: scopeId,
+        client_id: clientId,
+        customer_name: payload.customer_name.trim(),
+        customer_email: payload.customer_email.toLowerCase().trim(),
+        customer_phone: payload.customer_phone || null,
+        customer_gstin: payload.customer_gstin || null,
+        billing_address: payload.billing_address || null,
+        shipping_address: payload.shipping_address || payload.billing_address || null,
+        place_of_supply: payload.place_of_supply || payload.billing_address?.state || 'Delhi',
+        is_gst: invoiceCalc.is_gst,
+        line_items: invoiceCalc.line_items,
+        tax_breakup: invoiceCalc.tax_breakup,
+        milestone_name: payload.milestone_name || 'Project Service Invoice',
+        milestone_type: 'custom',
+        amount: invoiceCalc.grand_total,
+        currency: invoiceCalc.currency,
+        payment_status: 'issued',
+        razorpay_invoice_id: '',
+        payment_url: '',
+        issue_date: issueDateIso,
+        due_date: expiryDateIso,
+        expiry_date: expiryDateIso,
+        customer_notes: customerNotes,
+        terms_and_conditions: termsAndConditions,
+        allow_partial: Boolean(payload.allow_partial),
+        created_at: createdTimestamp,
+        updated_at: createdTimestamp,
+      };
+
+      const { error: insertError } = await supabase.from('invoices').insert(candidateRecord);
+      if (!insertError) {
+        invoiceNumber = candidateNumber;
+        reserved = true;
+        break;
+      }
+      if ((insertError as { code?: string }).code === '23505' && attempt < MAX_NUMBER_ATTEMPTS) {
+        continue;
+      }
+      console.error('Supabase invoice insert error:', insertError);
+      return NextResponse.json(
+        { error: 'Could not persist invoice ledger record.' },
+        { status: 500 }
+      );
+    }
+
+    if (!reserved) {
+      return NextResponse.json(
+        { error: 'Could not allocate a unique invoice number.' },
+        { status: 500 }
+      );
+    }
+
     let razorpayInvoiceId = '';
     let paymentUrl = '';
 
-    if (KEY_ID && KEY_SECRET) {
-      try {
-        const authHeader = 'Basic ' + Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64');
-        const expireByUnix = Math.floor(new Date(expiryDateIso).getTime() / 1000);
+    try {
+      const authHeader = 'Basic ' + Buffer.from(`${KEY_ID}:${KEY_SECRET}`).toString('base64');
+      const expireByUnix = Math.floor(new Date(expiryDateIso).getTime() / 1000);
 
-        const rzpPayload = {
-          type: 'invoice',
-          label: 'Invoice',
+      const rzpPayload = {
+        type: 'invoice',
+        label: 'Invoice',
+        invoice_number: invoiceNumber,
+        customer: {
+          name: payload.customer_name,
+          email: payload.customer_email,
+          contact: payload.customer_phone || '',
+          gstin: payload.customer_gstin || '',
+          billing_address: payload.billing_address || {},
+          shipping_address: payload.shipping_address || {},
+        },
+        // M10: send tax-inclusive per-unit amounts (paise) whose line totals
+        // reconcile to the local grand_total for exclusive-tax items.
+        line_items: buildRazorpayInvoiceLineItems(
+          invoiceCalc.line_items,
+          invoiceCalc.grand_total
+        ),
+        currency: invoiceCalc.currency,
+        expire_by: expireByUnix > 0 ? expireByUnix : undefined,
+        notes: {
+          invoice_id: invoiceId,
           invoice_number: invoiceNumber,
-          customer: {
-            name: payload.customer_name,
-            email: payload.customer_email,
-            contact: payload.customer_phone || '',
-            gstin: payload.customer_gstin || '',
-            billing_address: payload.billing_address || {},
-            shipping_address: payload.shipping_address || {},
-          },
-          line_items: invoiceCalc.line_items.map((item) => ({
-            name: item.name,
-            description: item.description,
-            amount: Math.round(item.rate * 100),
-            quantity: item.quantity,
-            hsn_code: item.sac_hsn,
-            sac_code: item.sac_hsn,
-          })),
-          currency: invoiceCalc.currency,
-          expire_by: expireByUnix > 0 ? expireByUnix : undefined,
-          notes: {
-            scope_code: payload.scope_code || '',
-            place_of_supply: payload.place_of_supply || '',
-            milestone_type: 'custom',
-          },
-          sms_notify: 0,
-          email_notify: 0,
-          partial_payment: payload.allow_partial ? 1 : 0,
-        };
+          scope_code: payload.scope_code || '',
+          place_of_supply: payload.place_of_supply || '',
+          milestone_type: 'custom',
+        },
+        sms_notify: 0,
+        email_notify: 0,
+        partial_payment: payload.allow_partial ? 1 : 0,
+      };
 
-        const res = await fetch('https://api.razorpay.com/v1/invoices', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: authHeader,
-          },
-          body: JSON.stringify(rzpPayload),
-        });
+      const res = await fetch('https://api.razorpay.com/v1/invoices', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: authHeader,
+        },
+        body: JSON.stringify(rzpPayload),
+      });
 
-        if (res.ok) {
-          const rzpData = await res.json();
-          razorpayInvoiceId = rzpData.id || '';
-          paymentUrl = rzpData.short_url || rzpData.payment_url || '';
-        } else {
-          const rzpErr = await res.text();
-          console.warn('Razorpay Invoice API create response warning:', rzpErr);
-        }
-      } catch (rzpErr) {
-        console.warn('Razorpay Invoice API create offline/error:', rzpErr);
+      if (res.ok) {
+        const rzpData = await res.json();
+        razorpayInvoiceId = rzpData.id || '';
+        paymentUrl = rzpData.short_url || rzpData.payment_url || '';
+      } else {
+        const rzpErr = await res.text();
+        console.warn('Razorpay Invoice API create response warning:', rzpErr);
       }
+    } catch (rzpErr) {
+      console.warn('Razorpay Invoice API create offline/error:', rzpErr);
     }
 
     if (!razorpayInvoiceId) {
+      // No hosted invoice was issued; release the reserved ledger row so the
+      // admin can retry cleanly without a dangling issued invoice.
+      try {
+        await supabase.from('invoices').delete().eq('id', invoiceId);
+      } catch (cleanupErr) {
+        console.warn('Could not release reserved invoice row after Razorpay failure:', cleanupErr);
+      }
       return NextResponse.json(
         { error: 'Razorpay invoice creation failed or keys are not configured.' },
         { status: 502 }
       );
     }
 
+    const updatedTimestamp = new Date().toISOString();
+    const { error: issueError } = await supabase
+      .from('invoices')
+      .update({
+        razorpay_invoice_id: razorpayInvoiceId,
+        payment_url: paymentUrl,
+        payment_status: 'issued',
+        updated_at: updatedTimestamp,
+      })
+      .eq('id', invoiceId);
+    if (issueError) {
+      console.error('Supabase invoice issue update error:', issueError);
+      return NextResponse.json(
+        { error: 'Could not finalize invoice ledger record.' },
+        { status: 500 }
+      );
+    }
+
     const invoiceRecord = {
+      id: invoiceId,
       invoice_number: invoiceNumber,
       scope_id: scopeId,
       client_id: clientId,
@@ -170,17 +278,9 @@ export async function POST(req: Request) {
       customer_notes: customerNotes,
       terms_and_conditions: termsAndConditions,
       allow_partial: Boolean(payload.allow_partial),
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: createdTimestamp,
+      updated_at: updatedTimestamp,
     };
-
-    if (supabase) {
-      try {
-        await supabase.from('invoices').insert(invoiceRecord);
-      } catch (dbErr) {
-        console.warn('Supabase invoice insert warning:', dbErr);
-      }
-    }
 
     try {
       await sendClientInvoiceIssuedNotification({

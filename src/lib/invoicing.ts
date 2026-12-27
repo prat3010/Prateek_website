@@ -248,6 +248,69 @@ export function formatNextSequentialInvoiceNumber(
   return `${prefix}-${fyCode}-${String(maxSeq + 1).padStart(4, '0')}`;
 }
 
+export interface RazorpayInvoiceLineItemPayload {
+  name: string;
+  description: string;
+  amount: number;
+  quantity: number;
+  hsn_code: string;
+  sac_code: string;
+}
+
+/**
+ * M10: Maps calculated invoice line items to Razorpay's paise-denominated
+ * line-item payload using tax-inclusive per-unit amounts so the hosted
+ * Razorpay invoice total matches local `grand_total`. Any sub-paise rounding
+ * drift from per-unit division is reconciled with an explicit adjustment line.
+ */
+export function buildRazorpayInvoiceLineItems(
+  lineItems: InvoiceLineItem[],
+  grandTotal: number
+): RazorpayInvoiceLineItemPayload[] {
+  const mapped: RazorpayInvoiceLineItemPayload[] = lineItems.map((item) => {
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    const lineTotal = Number.isFinite(Number(item.total))
+      ? Number(item.total)
+      : (Number(item.rate) || 0) * qty;
+    const unitAmountPaise = Math.max(0, Math.floor((lineTotal * 100) / qty + 1e-6));
+    return {
+      name: item.name,
+      description: item.description || '',
+      amount: unitAmountPaise,
+      quantity: qty,
+      hsn_code: item.sac_hsn || '',
+      sac_code: item.sac_hsn || '',
+    };
+  });
+
+  const targetPaise = Math.round((Number(grandTotal) || 0) * 100);
+  const currentTotalPaise = () =>
+    mapped.reduce((sum, item) => sum + item.amount * item.quantity, 0);
+  let drift = targetPaise - currentTotalPaise();
+
+  if (drift < 0 && mapped.length > 0) {
+    // Floor division can only undershoot, but guard against floating or
+    // caller-supplied totals by reducing the last line's unit amount.
+    const last = mapped[mapped.length - 1];
+    const reduceBy = Math.min(last.amount, Math.ceil(-drift / Math.max(1, last.quantity)));
+    last.amount -= reduceBy;
+    drift = targetPaise - currentTotalPaise();
+  }
+
+  if (drift > 0) {
+    mapped.push({
+      name: 'Tax rounding adjustment',
+      description: 'Invoice total rounding adjustment',
+      amount: drift,
+      quantity: 1,
+      hsn_code: '',
+      sac_code: '',
+    });
+  }
+
+  return mapped;
+}
+
 /**
  * Generates an FY-scoped sequential invoice number (`INV-2627-0001`),
  * querying Supabase when available and falling back to 0001 cleanly.

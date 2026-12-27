@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  buildRazorpayInvoiceLineItems,
   calculateInvoiceTotals,
   formatCurrencyAmount,
   formatNextSequentialInvoiceNumber,
@@ -8,21 +9,63 @@ import {
   SELLER_CONFIG,
 } from '@/lib/invoicing';
 
-vi.mock('@/data/supabase', () => ({
-  get supabase() {
-    return {
-      from: vi.fn(() => ({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-          }),
-          ilike: vi.fn().mockResolvedValue({ data: [], error: null }),
+const dbMocks = vi.hoisted(() => ({
+  insertedInvoices: [] as Array<Record<string, unknown>>,
+  updatedInvoices: [] as Array<Record<string, unknown>>,
+  deletedInvoiceIds: [] as string[],
+  invoiceNumbers: [] as string[],
+  insertErrors: [] as Array<{ code?: string; message?: string } | null>,
+  updateError: null as { message?: string } | null,
+}));
+
+vi.mock('@/data/supabase', () => {
+  const makeFrom = () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const builder: any = {
+      select: vi.fn(() => builder),
+      eq: vi.fn(() => builder),
+      ilike: vi.fn(async () => ({
+        data: dbMocks.invoiceNumbers.map((invoice_number) => ({ invoice_number })),
+        error: null,
+      })),
+      maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+      insert: vi.fn(async (row: Record<string, unknown>) => {
+        const nextError = dbMocks.insertErrors.length > 0 ? dbMocks.insertErrors.shift()! : null;
+        if (nextError) {
+          if (
+            nextError.code === '23505' &&
+            typeof row.invoice_number === 'string' &&
+            !dbMocks.invoiceNumbers.includes(row.invoice_number)
+          ) {
+            dbMocks.invoiceNumbers.push(row.invoice_number);
+          }
+          return { data: null, error: nextError };
+        }
+        dbMocks.insertedInvoices.push(row);
+        return { data: [row], error: null };
+      }),
+      update: vi.fn((patch: Record<string, unknown>) => ({
+        eq: vi.fn(async () => {
+          if (dbMocks.updateError) return { data: null, error: dbMocks.updateError };
+          dbMocks.updatedInvoices.push(patch);
+          return { data: null, error: null };
         }),
-        insert: vi.fn().mockResolvedValue({ data: null, error: null }),
+      })),
+      delete: vi.fn(() => ({
+        eq: vi.fn(async (_col: string, val: unknown) => {
+          dbMocks.deletedInvoiceIds.push(String(val));
+          return { data: null, error: null };
+        }),
       })),
     };
-  },
-}));
+    return builder;
+  };
+  return {
+    get supabase() {
+      return { from: vi.fn(makeFrom) };
+    },
+  };
+});
 
 vi.mock('@/lib/sessionVerify', () => ({
   getVerifiedSessionEmail: vi.fn(async (req: Request) => {
@@ -42,6 +85,21 @@ vi.mock('@/lib/emailNotification', () => ({
 }));
 
 import { POST as createInvoicePOST } from '@/app/api/client/create-razorpay-invoice/route';
+
+beforeEach(() => {
+  dbMocks.insertedInvoices.length = 0;
+  dbMocks.updatedInvoices.length = 0;
+  dbMocks.deletedInvoiceIds.length = 0;
+  dbMocks.invoiceNumbers.length = 0;
+  dbMocks.insertErrors.length = 0;
+  dbMocks.updateError = null;
+  emailMocks.sendClientInvoiceIssuedNotification.mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('Invoice Tax & Currency Calculations', () => {
   it('correctly calculates Intra-State CGST + SGST for Delhi place of supply', () => {
@@ -149,6 +207,26 @@ describe('Invoice Tax & Currency Calculations', () => {
     expect(result.grand_total).toBe(168000);
   });
 
+  it('builds tax-inclusive Razorpay line items whose total equals grand_total', () => {
+    const calc = calculateInvoiceTotals({
+      currency: 'INR',
+      place_of_supply: 'Delhi',
+      line_items: [
+        {
+          name: 'Exclusive Tax Service',
+          rate: 999.99,
+          quantity: 3,
+          tax_rate: 18,
+          tax_type: 'exclusive',
+        },
+      ],
+    });
+    const rzpItems = buildRazorpayInvoiceLineItems(calc.line_items, calc.grand_total);
+    const totalPaise = rzpItems.reduce((sum, item) => sum + item.amount * item.quantity, 0);
+    expect(totalPaise).toBe(Math.round(calc.grand_total * 100));
+    expect(rzpItems[0].amount).toBeGreaterThan(99999);
+  });
+
   it('formats currency strings properly', () => {
     expect(formatCurrencyAmount(118000, 'INR')).toContain('₹');
     expect(formatCurrencyAmount(2500, 'USD')).toContain('$');
@@ -223,6 +301,26 @@ describe('POST /api/client/create-razorpay-invoice', () => {
     expect(json.invoice.amount).toBe(59000);
     const rzpBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body || '{}'));
     expect(rzpBody.email_notify).toBe(0);
+    expect(rzpBody.notes.invoice_id).toBe(json.invoice.id);
+    expect(rzpBody.notes.invoice_number).toBe(json.invoice.invoice_number);
+    expect(
+      rzpBody.line_items.reduce(
+        (sum: number, item: { amount: number; quantity: number }) =>
+          sum + item.amount * item.quantity,
+        0
+      )
+    ).toBe(5900000);
+    expect(rzpBody.line_items[0].amount).toBe(5900000);
+    expect(dbMocks.insertedInvoices[0]).toMatchObject({
+      id: json.invoice.id,
+      invoice_number: json.invoice.invoice_number,
+      payment_status: 'issued',
+    });
+    expect(dbMocks.updatedInvoices[0]).toMatchObject({
+      razorpay_invoice_id: 'inv_rzp_123',
+      payment_url: 'https://rzp.io/i/rzp_123',
+      payment_status: 'issued',
+    });
     expect(emailMocks.sendClientInvoiceIssuedNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         clientEmail: 'client@example.com',
@@ -234,6 +332,59 @@ describe('POST /api/client/create-razorpay-invoice', () => {
 
     fetchSpy.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  it('retries invoice numbering on unique violations and uses the next available number', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_123');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+    dbMocks.insertErrors.push({ code: '23505', message: 'duplicate key value violates unique constraint' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'inv_rzp_retry', short_url: 'https://rzp.io/i/retry' }), { status: 200 })
+    );
+
+    const req = new Request('http://localhost/api/client/create-razorpay-invoice', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        customer_name: 'Retry Corp',
+        customer_email: 'client@example.com',
+        place_of_supply: 'Delhi',
+        currency: 'INR',
+        line_items: [{ name: 'Service', rate: 1000, quantity: 1, tax_rate: 18 }],
+      }),
+    });
+
+    const res = await createInvoicePOST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    const fy = getFinancialYearCode();
+    expect(json.invoice.invoice_number).toBe(`INV-${fy}-0002`);
+    expect(dbMocks.insertedInvoices).toHaveLength(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns 500 when the local invoice ledger insert fails and does not call Razorpay or email', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_123');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+    dbMocks.insertErrors.push({ code: 'XX000', message: 'insert failed' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const req = new Request('http://localhost/api/client/create-razorpay-invoice', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        customer_name: 'Insert Fail Corp',
+        customer_email: 'client@example.com',
+        place_of_supply: 'Delhi',
+        currency: 'INR',
+        line_items: [{ name: 'Service', rate: 1000, quantity: 1, tax_rate: 18 }],
+      }),
+    });
+
+    const res = await createInvoicePOST(req);
+    expect(res.status).toBe(500);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(emailMocks.sendClientInvoiceIssuedNotification).not.toHaveBeenCalled();
   });
 
   it('computes Indian FY code and FY-scoped sequential invoice numbers accurately', async () => {
