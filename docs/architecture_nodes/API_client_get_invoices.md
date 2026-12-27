@@ -19,9 +19,12 @@ invariants:
   - "Order amounts MUST match exact pricing rules (50% milestone deposit) computed server-side."
   - "Payment signatures MUST be validated using crypto.timingSafeEqual HMAC-SHA256."
   - "Webhook events MUST be deduplicated via processed_webhooks unique event_id ledger."
+  - "Invoice rows MUST be selected via explicit column whitelist (never select(*)) and omit internal client_id."
+  - "Supabase failures MUST return 500 instead of a fake 200 empty list."
 test_suites:
   - src/app/api/__tests__/razorpay.test.ts
   - src/app/api/__tests__/invoicing.test.ts
+  - src/app/api/__tests__/m1-client-response-hardening.test.ts
 downstream:
   - ../14_Razorpay_Payments_and_Invoicing
   - Route_dashboard
@@ -41,6 +44,8 @@ downstream:
 - **Path:** `src/app/api/client/get-invoices/route.ts`
 - **Authentication:** Verified Supabase JWT session
 - **Output:** List of payment history, timestamps, PDF receipts, and status.
+- **Persistence:** Explicit `CLIENT_INVOICE_COLUMNS` whitelist (no `select('*')`, no internal `client_id`).
+- **Failure Mode:** Supabase query failures return `500 { error }`; never a fake `200 { invoices: [] }`.
 
 ---
 
@@ -56,4 +61,6 @@ downstream:
 2. **Order amounts MUST match exact pricing rules (50% milestone deposit) computed server-side.**
 3. **Payment signatures MUST be validated using crypto.timingSafeEqual HMAC-SHA256.**
 4. **Webhook events MUST be deduplicated via processed_webhooks unique event_id ledger.**
+5. **Invoice rows MUST be selected via explicit column whitelist (never select(*)) and omit internal client_id.**
+6. **Supabase failures MUST return 500 instead of a fake 200 empty list.**
 

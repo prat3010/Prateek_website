@@ -93,9 +93,11 @@ def get_node_invariants_and_blast(nid: str):
         invariants = [
             "Client identity MUST come from the verified Bearer session, never from request parameters.",
             "The response MUST NOT include project_deliverables.environment_variables; select explicit deliverable columns.",
-            "The client_email filter MUST keep results scoped to the verified email unless the caller is an admin."
+            "The client_email filter MUST keep results scoped to the verified email unless the caller is an admin.",
+            "Scopes, change orders, and invoices MUST use explicit column whitelists (never select(*)) and sanitize metadata secrets (retriever_api_key, tokens, sow_hash) before returning.",
+            "Supabase failures MUST return 500 instead of a fake 200 empty list."
         ]
-        test_suites = ["src/app/api/__tests__/client-scopes.test.ts"]
+        test_suites = ["src/app/api/__tests__/client-scopes.test.ts", "src/app/api/__tests__/m1-client-response-hardening.test.ts"]
         runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
 
     elif nid == "API_client_qa_revisions":
@@ -142,7 +144,14 @@ def get_node_invariants_and_blast(nid: str):
             "Payment signatures MUST be validated using crypto.timingSafeEqual HMAC-SHA256.",
             "Webhook events MUST be deduplicated via processed_webhooks unique event_id ledger."
         ]
+        if nid == "API_client_get_invoices":
+            invariants += [
+                "Invoice rows MUST be selected via explicit column whitelist (never select(*)) and omit internal client_id.",
+                "Supabase failures MUST return 500 instead of a fake 200 empty list."
+            ]
         test_suites = ["src/app/api/__tests__/razorpay.test.ts", "src/app/api/__tests__/invoicing.test.ts"]
+        if nid == "API_client_get_invoices":
+            test_suites.append("src/app/api/__tests__/m1-client-response-hardening.test.ts")
         runbook = "docs/runbooks/RUNBOOK_NEW_API_ENDPOINT.md"
         
     elif any(k in nid.lower() for k in ["auth", "session", "proxy_telemetry"]):

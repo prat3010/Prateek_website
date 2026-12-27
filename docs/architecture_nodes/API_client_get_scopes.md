@@ -18,8 +18,11 @@ invariants:
   - "Client identity MUST come from the verified Bearer session, never from request parameters."
   - "The response MUST NOT include project_deliverables.environment_variables; select explicit deliverable columns."
   - "The client_email filter MUST keep results scoped to the verified email unless the caller is an admin."
+  - "Scopes, change orders, and invoices MUST use explicit column whitelists (never select(*)) and sanitize metadata secrets (retriever_api_key, tokens, sow_hash) before returning."
+  - "Supabase failures MUST return 500 instead of a fake 200 empty list."
 test_suites:
   - src/app/api/__tests__/client-scopes.test.ts
+  - src/app/api/__tests__/m1-client-response-hardening.test.ts
 downstream:
   - Schema_client_scopes
   - Route_dashboard
@@ -38,7 +41,9 @@ downstream:
 - **Endpoint:** `GET /api/client/get-scopes`
 - **Path:** `src/app/api/client/get-scopes/route.ts`
 - **Authentication:** Session JWT bearer token via `sessionVerify.ts`
+- **Persistence:** Explicit column whitelists (`clientSafeRows.ts`) for `client_scopes`, `scope_change_orders`, `invoices`, and `project_deliverables` — no `select('*')` and no internal `client_id`; scope/change-order `metadata` is deep-sanitized (drops `retriever_api_key`, `sow_hash`, token/secret/password keys) before returning.
 - **Deliverables response:** explicit columns only (`id`, `scope_id`, `staging_url`, `production_url`, `github_repo`, `figma_url`, `signoff_pdf_url`, `created_at`). `project_deliverables.environment_variables` is intentionally never selected or returned; environment-variable **names** live in `client_scopes.handover_pack.env_var_names`.
+- **Failure Mode:** Supabase query failures return `500 { error }`; never a fake `200 { scopes: [] }`.
 
 ---
 
@@ -53,4 +58,6 @@ downstream:
 1. **Client identity MUST come from the verified Bearer session, never from request parameters.**
 2. **The response MUST NOT include project_deliverables.environment_variables; select explicit deliverable columns.**
 3. **The client_email filter MUST keep results scoped to the verified email unless the caller is an admin.**
+4. **Scopes, change orders, and invoices MUST use explicit column whitelists (never select(*)) and sanitize metadata secrets (retriever_api_key, tokens, sow_hash) before returning.**
+5. **Supabase failures MUST return 500 instead of a fake 200 empty list.**
 

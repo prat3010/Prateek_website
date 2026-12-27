@@ -442,6 +442,8 @@ NODES = {
 - **Path:** `src/app/api/client/get-invoices/route.ts`
 - **Authentication:** Verified Supabase JWT session
 - **Output:** List of payment history, timestamps, PDF receipts, and status.
+- **Persistence:** Explicit `CLIENT_INVOICE_COLUMNS` whitelist (no `select('*')`, no internal `client_id`).
+- **Failure Mode:** Supabase query failures return `500 { error }`; never a fake `200 { invoices: [] }`.
 
 ---
 
@@ -488,7 +490,9 @@ NODES = {
 - **Endpoint:** `GET /api/client/get-scopes`
 - **Path:** `src/app/api/client/get-scopes/route.ts`
 - **Authentication:** Session JWT bearer token via `sessionVerify.ts`
+- **Persistence:** Explicit column whitelists (`clientSafeRows.ts`) for `client_scopes`, `scope_change_orders`, `invoices`, and `project_deliverables` — no `select('*')` and no internal `client_id`; scope/change-order `metadata` is deep-sanitized (drops `retriever_api_key`, `sow_hash`, token/secret/password keys) before returning.
 - **Deliverables response:** explicit columns only (`id`, `scope_id`, `staging_url`, `production_url`, `github_repo`, `figma_url`, `signoff_pdf_url`, `created_at`). `project_deliverables.environment_variables` is intentionally never selected or returned; environment-variable **names** live in `client_scopes.handover_pack.env_var_names`.
+- **Failure Mode:** Supabase query failures return `500 { error }`; never a fake `200 { scopes: [] }`.
 
 ---
 

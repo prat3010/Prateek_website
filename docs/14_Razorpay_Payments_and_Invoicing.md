@@ -116,7 +116,8 @@ The system enables clients to settle fixed-scope project milestones (`50/50` or 
 ### 6. **Invoice Retrieval Endpoint**: [`GET /api/client/get-invoices`](../src/app/api/client/get-invoices/route.ts)
 
 * **Authentication**: Session-gated via JWT bearer token.
-* **Scope Isolation**: Returns invoices belonging strictly to the verified client email (`customer_email`).
+* **Scope Isolation**: Returns invoices belonging strictly to the verified client email (`customer_email`), plus invoices for scopes where the verified caller holds a collaborator seat.
+* **Field & Failure Contract**: Selects an explicit invoice column whitelist (no `select('*')`, no internal `client_id`); Supabase query failures return `500 { error }` rather than a misleading `200 { invoices: [] }`.
 
 ---
 

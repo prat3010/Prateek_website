@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { getCollaboratorSeatMap } from '@/lib/scopeAccess';
+import { CLIENT_INVOICE_COLUMNS } from '@/lib/clientSafeRows';
 
 export async function GET(req: Request) {
   try {
@@ -29,8 +30,8 @@ export async function GET(req: Request) {
         console.warn('Client lookup error in get-invoices:', clientErr);
       }
 
-      let query = supabase.from('invoices').select('*');
-      
+      let query = supabase.from('invoices').select(CLIENT_INVOICE_COLUMNS);
+
       if (clientId) {
         query = query.or(`customer_email.eq.${clientEmail},client_id.eq.${clientId}`);
       } else {
@@ -40,21 +41,33 @@ export async function GET(req: Request) {
       const { data, error } = await query.order('created_at', { ascending: false });
 
       if (error) {
-        console.warn('Get invoices query error:', error);
-        return NextResponse.json({ invoices: [] });
+        console.error('Get invoices query error:', error);
+        return NextResponse.json({ error: 'Failed to load invoices.' }, { status: 500 });
       }
 
-      const invoicesList: Array<Record<string, unknown>> = Array.isArray(data) ? [...data] : [];
+      const invoicesList: Array<Record<string, unknown>> = Array.isArray(data)
+        ? [...(data as unknown as Array<Record<string, unknown>>)]
+        : [];
       const seatMap = await getCollaboratorSeatMap(clientEmail);
       if (seatMap.size > 0) {
         try {
-          const scopeInvQuery = supabase.from('invoices').select('*');
+          const scopeInvQuery = supabase.from('invoices').select(CLIENT_INVOICE_COLUMNS);
           if (typeof (scopeInvQuery as unknown as { in?: unknown }).in === 'function') {
-            const { data: sharedInvoices } = await (
+            const { data: sharedInvoices, error: sharedError } = await (
               scopeInvQuery as unknown as {
-                in: (col: string, vals: string[]) => Promise<{ data: Array<Record<string, unknown>> | null }>;
+                in: (
+                  col: string,
+                  vals: string[]
+                ) => Promise<{
+                  data: Array<Record<string, unknown>> | null;
+                  error?: { message?: string } | null;
+                }>;
               }
             ).in('scope_id', Array.from(seatMap.keys()));
+            if (sharedError) {
+              console.error('Get shared invoices query error:', sharedError);
+              return NextResponse.json({ error: 'Failed to load invoices.' }, { status: 500 });
+            }
             if (Array.isArray(sharedInvoices)) {
               const seenIds = new Set(invoicesList.map((inv) => String(inv.id)));
               for (const inv of sharedInvoices) {
@@ -64,18 +77,19 @@ export async function GET(req: Request) {
               }
             }
           }
-        } catch {
-          // Non-blocking
+        } catch (sharedErr) {
+          console.error('Get shared invoices DB error:', sharedErr);
+          return NextResponse.json({ error: 'Failed to load invoices.' }, { status: 500 });
         }
       }
 
       return NextResponse.json({ invoices: invoicesList });
     } catch (dbErr) {
-      console.warn('Get invoices DB connection warning:', dbErr);
-      return NextResponse.json({ invoices: [] });
+      console.error('Get invoices DB error:', dbErr);
+      return NextResponse.json({ error: 'Failed to load invoices.' }, { status: 500 });
     }
   } catch (err: unknown) {
     console.error('Get Invoices API error:', err);
-    return NextResponse.json({ invoices: [] });
+    return NextResponse.json({ error: 'Failed to load invoices.' }, { status: 500 });
   }
 }
