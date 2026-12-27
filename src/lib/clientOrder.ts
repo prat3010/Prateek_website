@@ -1,6 +1,7 @@
 import { stripEmojis } from '@/lib/text';
 import type { PricingSnapshot } from '@/lib/pricing';
 import type { ScopeSeatRole } from '@/lib/scopePermissions';
+import { normalizeIndianState } from '@/lib/indianStates';
 
 export type ClientDeliveryStage = 'architecture' | 'engineering' | 'staging' | 'live';
 
@@ -570,6 +571,7 @@ export interface ClientScope {
   design_readiness?: string;
   hosting_ownership?: string;
   tax_invoicing_preference?: string;
+  billing_state?: string;
   inspiration_links?: string;
   onboarding_checklist?: Record<string, boolean | string>;
   sow_hash?: string;
@@ -778,6 +780,7 @@ export interface ClientOrderRow {
   design_readiness?: string;
   hosting_ownership?: string;
   tax_invoicing_preference?: string;
+  billing_state?: string;
   inspiration_links?: string;
   onboarding_checklist?: Record<string, boolean | string> | unknown;
   sow_hash?: string;
@@ -921,6 +924,7 @@ export function dbToClientScope(row: ClientOrderRow): ClientScope {
     design_readiness: row.design_readiness || (checklistParsed.design_readiness as string) || undefined,
     hosting_ownership: row.hosting_ownership || (checklistParsed.hosting_ownership as string) || undefined,
     tax_invoicing_preference: row.tax_invoicing_preference || (checklistParsed.tax_invoicing_preference as string) || undefined,
+    billing_state: typeof row.billing_state === 'string' ? row.billing_state : undefined,
     inspiration_links: row.inspiration_links || (checklistParsed.inspiration_links as string) || undefined,
     onboarding_checklist: checklistParsed,
     sow_hash: row.sow_hash,
@@ -977,6 +981,7 @@ export interface SaveScopePayload {
   scopeCode: string;
   companyName?: string;
   contactPhone?: string;
+  billingState?: string;
   baseEngineTitle?: string;
   selectedFeatures?: string[];
   brandAssetOption?: string;
@@ -1169,6 +1174,22 @@ export const saveScopeSchema = {
       }
     }
 
+    const rawBillingState =
+      obj.billingState !== undefined ? obj.billingState : obj.billing_state;
+    let billingState: string | undefined;
+    if (rawBillingState !== undefined && rawBillingState !== null && rawBillingState !== '') {
+      if (typeof rawBillingState !== 'string') {
+        issues.push({ field: 'billingState', message: 'Must be a valid Indian state or union territory.' });
+      } else {
+        const normalizedBillingState = normalizeIndianState(rawBillingState);
+        if (!normalizedBillingState) {
+          issues.push({ field: 'billingState', message: 'Must be a valid Indian state or union territory.' });
+        } else {
+          billingState = normalizedBillingState;
+        }
+      }
+    }
+
     const rawParentScopeId =
       obj.parentScopeId !== undefined ? obj.parentScopeId : obj.parent_scope_id;
     let parentScopeId: string | null | undefined;
@@ -1195,6 +1216,7 @@ export const saveScopeSchema = {
         scopeCode,
         companyName: typeof obj.companyName === 'string' ? obj.companyName.trim() : undefined,
         contactPhone: typeof obj.contactPhone === 'string' ? obj.contactPhone.trim() : undefined,
+        billingState,
         baseEngineTitle: typeof obj.baseEngineTitle === 'string' ? obj.baseEngineTitle : undefined,
         selectedFeatures,
         brandAssetOption: typeof obj.brandAssetOption === 'string' ? obj.brandAssetOption : undefined,
@@ -1341,6 +1363,7 @@ export interface CreateRazorpayOrderPayload {
   scopeCode?: string;
   invoiceId?: string;
   invoiceNumber?: string;
+  billingState?: string;
   paymentStructure?: '50/50' | '40/30/30' | string;
   milestoneType?: 'deposit' | 'beta' | 'balance';
   isBalancePayment?: boolean;
@@ -1376,6 +1399,31 @@ export const createRazorpayOrderSchema = {
             ? 'deposit'
             : undefined;
     const isBalancePayment = Boolean(obj.isBalancePayment);
+    const rawOrderBillingState =
+      obj.billingState !== undefined ? obj.billingState : obj.billing_state;
+    let billingState: string | undefined;
+    if (
+      rawOrderBillingState !== undefined &&
+      rawOrderBillingState !== null &&
+      rawOrderBillingState !== ''
+    ) {
+      if (typeof rawOrderBillingState !== 'string') {
+        issues.push({
+          field: 'billingState',
+          message: 'Must be a valid Indian state or union territory.',
+        });
+      } else {
+        const normalizedOrderBillingState = normalizeIndianState(rawOrderBillingState);
+        if (!normalizedOrderBillingState) {
+          issues.push({
+            field: 'billingState',
+            message: 'Must be a valid Indian state or union territory.',
+          });
+        } else {
+          billingState = normalizedOrderBillingState;
+        }
+      }
+    }
 
     if (!scopeCode && !invoiceId && !invoiceNumber) {
       issues.push({ field: 'scopeCode', message: 'Either scopeCode or invoiceId must be provided.' });
@@ -1399,6 +1447,7 @@ export const createRazorpayOrderSchema = {
         scopeCode: scopeCode || undefined,
         invoiceId,
         invoiceNumber,
+        billingState,
         paymentStructure,
         milestoneType,
         isBalancePayment,

@@ -9,6 +9,7 @@ import {
   isChecklistItemCompleted,
 } from '@/lib/onboardingChecklist';
 import type { ClientScope } from '@/lib/clientOrder';
+import { INDIAN_STATES_AND_UTS } from '@/lib/indianStates';
 import { ProjectFilesPanel } from '@/components/ProjectFiles/ProjectFilesPanel';
 import styles from '@/app/dashboard/dashboard.module.css';
 
@@ -45,6 +46,7 @@ export function OnboardingChecklistWidget({
   >('all');
   const [companyInputs, setCompanyInputs] = useState<Record<string, string>>({});
   const [phoneInputs, setPhoneInputs] = useState<Record<string, string>>({});
+  const [stateInputs, setStateInputs] = useState<Record<string, string>>({});
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -160,6 +162,8 @@ export function OnboardingChecklistWidget({
   const handleSaveCompanyPhone = async () => {
     const newCompany = companyInputs[currentScope.scope_code] ?? currentScope.company_name;
     const newPhone = phoneInputs[currentScope.scope_code] ?? currentScope.client_phone ?? '';
+    const newBillingState =
+      stateInputs[currentScope.scope_code] ?? currentScope.billing_state ?? '';
 
     setIsSaving(true);
     try {
@@ -167,6 +171,7 @@ export function OnboardingChecklistWidget({
         ...currentScope,
         company_name: newCompany,
         client_phone: newPhone,
+        ...(newBillingState ? { billing_state: newBillingState } : {}),
       };
       const ok = await onUpdateScope(updatedScope);
       if (ok !== false) {
@@ -263,6 +268,11 @@ export function OnboardingChecklistWidget({
                       delete next[code];
                       return next;
                     });
+                    setStateInputs((prev) => {
+                      const next = { ...prev };
+                      delete next[code];
+                      return next;
+                    });
                     setIsEditingProfile((prev) => ({ ...prev, [code]: false }));
                   }}
                 >
@@ -301,6 +311,28 @@ export function OnboardingChecklistWidget({
                   placeholder="+91 98765 43210"
                 />
               </div>
+              <div className={styles.profileInputGroup}>
+                <label htmlFor={`onboarding-state-${currentScope.scope_code}`}>
+                  Billing State (GST place of supply)
+                </label>
+                <select
+                  id={`onboarding-state-${currentScope.scope_code}`}
+                  value={stateInputs[currentScope.scope_code] ?? currentScope.billing_state ?? ''}
+                  onChange={(e) =>
+                    setStateInputs((prev) => ({
+                      ...prev,
+                      [currentScope.scope_code]: e.target.value,
+                    }))
+                  }
+                >
+                  <option value="">Select state / UT</option>
+                  {INDIAN_STATES_AND_UTS.map((state) => (
+                    <option key={state} value={state}>
+                      {state}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="button"
                 className={styles.saveProfileBtn}
@@ -315,6 +347,7 @@ export function OnboardingChecklistWidget({
           <div className={styles.profileCompactRow}>
             <span className={styles.profileCompactSummary}>
               <strong>{currentScope.company_name}</strong> · {currentScope.client_phone}
+              {currentScope.billing_state ? ` · GST state: ${currentScope.billing_state}` : ''}
             </span>
             <button
               type="button"

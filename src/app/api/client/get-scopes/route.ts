@@ -3,6 +3,7 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 import { getCollaboratorSeatMap } from '@/lib/scopeAccess';
+import { normalizeIndianState } from '@/lib/indianStates';
 
 export async function GET(req: Request) {
   try {
@@ -21,6 +22,26 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const wantsAll = searchParams.get('all') === 'true' && isAdminEmail(clientEmail);
 
+    // M11: client-level GST billing state lives on the clients profile.
+    let clientBillingState: string | undefined;
+    if (!wantsAll) {
+      try {
+        const { data: clientProfile } = await supabase
+          .from('clients')
+          .select('billing_state')
+          .eq('email', clientEmail)
+          .maybeSingle();
+        if (clientProfile && typeof clientProfile === 'object') {
+          const normalized = normalizeIndianState(
+            (clientProfile as { billing_state?: unknown }).billing_state
+          );
+          if (normalized) clientBillingState = normalized;
+        }
+      } catch (profileErr) {
+        console.warn('Client billing state lookup warning in get-scopes:', profileErr);
+      }
+    }
+
     try {
       let query = supabase.from('client_scopes').select('*');
       if (!wantsAll) {
@@ -36,6 +57,9 @@ export async function GET(req: Request) {
       const scopesList = Array.isArray(data) ? data : [];
       for (const s of scopesList) {
         (s as Record<string, unknown>).viewer_role = wantsAll ? 'admin' : 'owner';
+        if (clientBillingState) {
+          (s as Record<string, unknown>).billing_state = clientBillingState;
+        }
       }
 
       if (!wantsAll) {

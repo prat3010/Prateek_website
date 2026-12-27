@@ -214,6 +214,7 @@ CREATE TABLE IF NOT EXISTS clients (
   company_name TEXT DEFAULT '',
   phone TEXT DEFAULT '',
   tax_id_gst TEXT DEFAULT '',
+  billing_state TEXT DEFAULT '',
   country TEXT DEFAULT '',
   notes TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL,
@@ -224,6 +225,8 @@ ALTER TABLE clients ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Clients can select own profile" ON clients;
 CREATE POLICY "Clients can select own profile" ON clients FOR SELECT
   USING (email = ((SELECT auth.jwt()) ->> 'email'));
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS billing_state TEXT DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_clients_email ON clients (email);
 

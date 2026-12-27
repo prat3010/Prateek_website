@@ -130,12 +130,13 @@ export async function POST(req: Request) {
 
       if (clientRow) {
         clientId = clientRow.id;
-        if (payload.companyName || payload.contactPhone) {
+        if (payload.companyName || payload.contactPhone || payload.billingState) {
           await supabase
             .from('clients')
             .update({
               company_name: payload.companyName || undefined,
               phone: payload.contactPhone || undefined,
+              ...(payload.billingState ? { billing_state: payload.billingState } : {}),
               updated_at: new Date().toISOString(),
             })
             .eq('id', clientId);
@@ -147,6 +148,7 @@ export async function POST(req: Request) {
             email: clientEmail,
             company_name: payload.companyName || 'My Custom Project',
             phone: payload.contactPhone || '',
+            ...(payload.billingState ? { billing_state: payload.billingState } : {}),
           })
           .select('id')
           .maybeSingle();
@@ -1346,6 +1348,7 @@ export async function POST(req: Request) {
         signed_at: scopeData.signed_at ?? null,
         signed_by_email: scopeData.signed_by_email ?? '',
         sow_hash: scopeData.sow_hash ?? '',
+        ...(payload.billingState ? { billing_state: payload.billingState } : {}),
         metadata: sanitizedMetadata,
         ...(nextDiscovery ? { discovery: nextDiscovery } : existingDiscovery ? { discovery: existingDiscovery } : {}),
         ...(scopeData.parent_scope_id !== undefined

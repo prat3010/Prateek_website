@@ -6,6 +6,8 @@ import {
   formatNextSequentialInvoiceNumber,
   generateSequentialInvoiceNumber,
   getFinancialYearCode,
+  normalizeIndianState,
+  resolveGstPlaceOfSupply,
   SELLER_CONFIG,
 } from '@/lib/invoicing';
 
@@ -13,13 +15,14 @@ const dbMocks = vi.hoisted(() => ({
   insertedInvoices: [] as Array<Record<string, unknown>>,
   updatedInvoices: [] as Array<Record<string, unknown>>,
   deletedInvoiceIds: [] as string[],
+  clientBillingUpdates: [] as Array<{ patch: Record<string, unknown>; column?: string; value?: unknown }>,
   invoiceNumbers: [] as string[],
   insertErrors: [] as Array<{ code?: string; message?: string } | null>,
   updateError: null as { message?: string } | null,
 }));
 
 vi.mock('@/data/supabase', () => {
-  const makeFrom = () => {
+  const makeFrom = (table?: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const builder: any = {
       select: vi.fn(() => builder),
@@ -45,9 +48,13 @@ vi.mock('@/data/supabase', () => {
         return { data: [row], error: null };
       }),
       update: vi.fn((patch: Record<string, unknown>) => ({
-        eq: vi.fn(async () => {
+        eq: vi.fn(async (column?: string, value?: unknown) => {
           if (dbMocks.updateError) return { data: null, error: dbMocks.updateError };
-          dbMocks.updatedInvoices.push(patch);
+          if (table === 'clients') {
+            dbMocks.clientBillingUpdates.push({ patch, column, value });
+          } else {
+            dbMocks.updatedInvoices.push(patch);
+          }
           return { data: null, error: null };
         }),
       })),
@@ -62,7 +69,7 @@ vi.mock('@/data/supabase', () => {
   };
   return {
     get supabase() {
-      return { from: vi.fn(makeFrom) };
+      return { from: vi.fn((table: string) => makeFrom(table)) };
     },
   };
 });
@@ -90,6 +97,7 @@ beforeEach(() => {
   dbMocks.insertedInvoices.length = 0;
   dbMocks.updatedInvoices.length = 0;
   dbMocks.deletedInvoiceIds.length = 0;
+  dbMocks.clientBillingUpdates.length = 0;
   dbMocks.invoiceNumbers.length = 0;
   dbMocks.insertErrors.length = 0;
   dbMocks.updateError = null;
@@ -125,6 +133,7 @@ describe('Invoice Tax & Currency Calculations', () => {
     expect(result.tax_breakup.cgst_amount).toBe(9000);
     expect(result.tax_breakup.sgst_rate).toBe(9);
     expect(result.tax_breakup.sgst_amount).toBe(9000);
+    expect(result.tax_breakup.igst_amount).toBe(0);
     expect(result.grand_total).toBe(118000);
   });
 
@@ -149,7 +158,39 @@ describe('Invoice Tax & Currency Calculations', () => {
     expect(result.tax_breakup.is_interstate).toBe(true);
     expect(result.tax_breakup.igst_rate).toBe(18);
     expect(result.tax_breakup.igst_amount).toBe(18000);
+    expect(result.tax_breakup.cgst_amount).toBe(0);
+    expect(result.tax_breakup.sgst_amount).toBe(0);
     expect(result.grand_total).toBe(118000);
+  });
+
+  it('normalizes billing state aliases and derives IGST vs CGST+SGST from billing_state', () => {
+    expect(normalizeIndianState('New Delhi')).toBe('Delhi');
+    expect(normalizeIndianState('karnataka')).toBe('Karnataka');
+    expect(normalizeIndianState('Not A Real State')).toBeNull();
+
+    const interState = calculateInvoiceTotals({
+      currency: 'INR',
+      billing_state: 'Karnataka',
+      line_items: [{ name: 'Engineering', rate: 100000, quantity: 1, tax_rate: 18, tax_type: 'exclusive' }],
+    });
+    expect(interState.tax_breakup.is_interstate).toBe(true);
+    expect(interState.tax_breakup.igst_amount).toBeGreaterThan(0);
+    expect(interState.tax_breakup.cgst_amount).toBe(0);
+    expect(interState.tax_breakup.sgst_amount).toBe(0);
+
+    const intraState = calculateInvoiceTotals({
+      currency: 'INR',
+      billing_state: 'New Delhi',
+      line_items: [{ name: 'Engineering', rate: 100000, quantity: 1, tax_rate: 18, tax_type: 'exclusive' }],
+    });
+    expect(intraState.tax_breakup.is_interstate).toBe(false);
+    expect(intraState.tax_breakup.cgst_amount).toBeGreaterThan(0);
+    expect(intraState.tax_breakup.sgst_amount).toBeGreaterThan(0);
+    expect(intraState.tax_breakup.igst_amount).toBe(0);
+
+    expect(resolveGstPlaceOfSupply('Maharashtra')).toBe('Maharashtra');
+    expect(resolveGstPlaceOfSupply({ state: 'karnataka' })).toBe('Karnataka');
+    expect(resolveGstPlaceOfSupply('', null, 'invalid')).toBe('Delhi');
   });
 
   it('resets tax rates to 0% for international currencies (USD)', () => {
@@ -385,6 +426,67 @@ describe('POST /api/client/create-razorpay-invoice', () => {
     expect(res.status).toBe(500);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(emailMocks.sendClientInvoiceIssuedNotification).not.toHaveBeenCalled();
+  });
+
+  it('derives IGST-only tax breakup for a non-Delhi Indian billing state and persists it on the client profile', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_123');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'inv_rzp_ka', short_url: 'https://rzp.io/i/ka' }), { status: 200 })
+    );
+
+    const req = new Request('http://localhost/api/client/create-razorpay-invoice', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        customer_name: 'Karnataka Corp',
+        customer_email: 'client@example.com',
+        currency: 'INR',
+        billing_address: { state: 'Karnataka', country: 'India' },
+        place_of_supply: 'karnataka',
+        line_items: [{ name: 'Engineering', rate: 100000, quantity: 1, tax_rate: 18, tax_type: 'exclusive' }],
+      }),
+    });
+
+    const res = await createInvoicePOST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.invoice.place_of_supply).toBe('Karnataka');
+    expect(json.invoice.amount).toBe(118000);
+    expect(json.invoice.tax_breakup).toMatchObject({
+      is_interstate: true,
+      igst_amount: 18000,
+      cgst_amount: 0,
+      sgst_amount: 0,
+    });
+    expect(dbMocks.clientBillingUpdates[0]).toMatchObject({
+      patch: expect.objectContaining({ billing_state: 'Karnataka' }),
+      column: 'email',
+      value: 'client@example.com',
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns 400 for an invalid Indian billing state on custom invoices', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_123');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', 'test_secret_mock_key');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const req = new Request('http://localhost/api/client/create-razorpay-invoice', {
+      method: 'POST',
+      headers: authorizedHeaders,
+      body: JSON.stringify({
+        customer_name: 'Invalid State Corp',
+        customer_email: 'client@example.com',
+        currency: 'INR',
+        billing_address: { state: 'Atlantis', country: 'India' },
+        line_items: [{ name: 'Engineering', rate: 1000, quantity: 1, tax_rate: 18 }],
+      }),
+    });
+
+    const res = await createInvoicePOST(req);
+    expect(res.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('computes Indian FY code and FY-scoped sequential invoice numbers accurately', async () => {

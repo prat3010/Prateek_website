@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
     catalogRow: null as Record<string, unknown> | null,
     promoRow: null as Record<string, unknown> | null,
     promoError: null as { message: string } | null,
+    clientBillingState: '',
   };
 
   const mockScopeRow: Record<string, unknown> = {
@@ -86,6 +87,7 @@ const mocks = vi.hoisted(() => {
     let queryError: unknown = null;
     if (table === 'invoices') rowData = mockInvoiceRow;
     else if (table === 'client_scopes') rowData = mockScopeRow;
+    else if (table === 'clients') rowData = { billing_state: state.clientBillingState };
     else if (table === 'pricing_catalog_versions') rowData = state.catalogRow;
     else if (table === 'promo_codes') {
       rowData = state.promoRow;
@@ -139,6 +141,7 @@ vi.mock('@/lib/sessionVerify', () => ({
 }));
 
 import { POST as createOrderPOST } from '@/app/api/client/create-razorpay-order/route';
+import { SELLER_CONFIG } from '@/lib/invoicing';
 import { POST as verifyPaymentPOST } from '@/app/api/client/verify-razorpay-payment/route';
 import { POST as webhookPOST } from '@/app/api/webhooks/razorpay/route';
 import { ensureRetrieverEngineTenant } from '@/lib/retrieverProvision';
@@ -149,6 +152,7 @@ beforeEach(() => {
   mocks.state.invalidSignature = false;
   mocks.state.promoRow = null;
   mocks.state.promoError = null;
+  mocks.state.clientBillingState = '';
   process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID = 'rzp_test_TNlzrkOYoHQLxv';
   process.env.RAZORPAY_KEY_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
   process.env.RAZORPAY_WEBHOOK_SECRET = 'ocJs7m0Gr5GxIm4cMnyNT0pK';
@@ -1262,6 +1266,158 @@ describe('POST /api/client/create-razorpay-order promo & zero-cost hardening', (
       } else {
         (mocks.mockScopeRow as Record<string, unknown>).discovery = prevDiscovery;
       }
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('POST /api/client/create-razorpay-order M11 GST place of supply', () => {
+  const findInsertedInvoice = () => {
+    const inserted = (mocks.insertFn.mock.calls as Array<[Record<string, unknown>]>)
+      .map((call) => call[0])
+      .filter((row) => row && 'tax_breakup' in row);
+    const updated = (mocks.updateFn.mock.calls as Array<[Record<string, unknown>]>)
+      .map((call) => call[0])
+      .filter((row) => row && 'tax_breakup' in row);
+    return [...inserted, ...updated].pop();
+  };
+  const findClientBillingUpserts = () =>
+    (mocks.upsertFn.mock.calls as Array<[Record<string, unknown>]>)
+      .map((call) => call[0])
+      .filter((row) => row.email === 'client@example.com' && 'billing_state' in row);
+
+  it('persists a validated non-Delhi billing state and computes IGST-only tax breakup', async () => {
+    const prevGstin = SELLER_CONFIG.gstin;
+    SELLER_CONFIG.gstin = '07AAAAA0000A1Z5';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: 'order_m11_ka', amount: 8750000, currency: 'INR' }), {
+          status: 200,
+        })
+      )
+    );
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001', billingState: 'karnataka' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+
+      expect(findClientBillingUpserts()).toContainEqual(
+        expect.objectContaining({ email: 'client@example.com', billing_state: 'Karnataka' })
+      );
+      const invoiceRow = findInsertedInvoice();
+      expect(invoiceRow).toMatchObject({
+        place_of_supply: 'Karnataka',
+        is_gst: true,
+      });
+      expect((invoiceRow?.tax_breakup as Record<string, number>).igst_amount).toBeGreaterThan(0);
+      expect(invoiceRow?.tax_breakup).toMatchObject({
+        is_interstate: true,
+        cgst_amount: 0,
+        sgst_amount: 0,
+      });
+    } finally {
+      SELLER_CONFIG.gstin = prevGstin;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('normalizes Delhi aliases and computes CGST + SGST for intra-state supply', async () => {
+    const prevGstin = SELLER_CONFIG.gstin;
+    SELLER_CONFIG.gstin = '07AAAAA0000A1Z5';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: 'order_m11_dl', amount: 8750000, currency: 'INR' }), {
+          status: 200,
+        })
+      )
+    );
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001', billingState: 'New Delhi' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+
+      expect(findClientBillingUpserts()).toContainEqual(
+        expect.objectContaining({ email: 'client@example.com', billing_state: 'Delhi' })
+      );
+      const invoiceRow = findInsertedInvoice();
+      expect(invoiceRow?.place_of_supply).toBe('Delhi');
+      const breakup = invoiceRow?.tax_breakup as Record<string, number>;
+      expect(breakup.cgst_amount).toBeGreaterThan(0);
+      expect(breakup.sgst_amount).toBeGreaterThan(0);
+      expect(breakup.igst_amount).toBe(0);
+      expect(breakup.is_interstate).toBe(false);
+    } finally {
+      SELLER_CONFIG.gstin = prevGstin;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('falls back to the stored client billing_state when checkout omits billingState', async () => {
+    const prevGstin = SELLER_CONFIG.gstin;
+    SELLER_CONFIG.gstin = '07AAAAA0000A1Z5';
+    mocks.state.clientBillingState = 'Maharashtra';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: 'order_m11_mh', amount: 8750000, currency: 'INR' }), {
+          status: 200,
+        })
+      )
+    );
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(200);
+
+      expect(findClientBillingUpserts()).toHaveLength(0);
+      const invoiceRow = findInsertedInvoice();
+      expect(invoiceRow?.place_of_supply).toBe('Maharashtra');
+      expect(invoiceRow?.tax_breakup).toMatchObject({
+        is_interstate: true,
+        cgst_amount: 0,
+        sgst_amount: 0,
+      });
+      expect((invoiceRow?.tax_breakup as Record<string, number>).igst_amount).toBeGreaterThan(0);
+    } finally {
+      mocks.state.clientBillingState = '';
+      SELLER_CONFIG.gstin = prevGstin;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects an invalid billing state before creating a Razorpay order or ledger row', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      const req = new Request('http://localhost/api/client/create-razorpay-order', {
+        method: 'POST',
+        headers: authorizedHeaders,
+        body: JSON.stringify({ scopeCode: 'SCOPE-10001', billingState: 'Atlantis' }),
+      });
+      const res = await createOrderPOST(req);
+      expect(res.status).toBe(400);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(findInsertedInvoice()).toBeUndefined();
+      expect(findClientBillingUpserts()).toHaveLength(0);
+    } finally {
       vi.unstubAllGlobals();
     }
   });

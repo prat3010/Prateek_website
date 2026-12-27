@@ -2,7 +2,12 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
-import { calculateInvoiceTotals, SELLER_CONFIG } from '@/lib/invoicing';
+import {
+  calculateInvoiceTotals,
+  normalizeIndianState,
+  resolveGstPlaceOfSupply,
+  SELLER_CONFIG,
+} from '@/lib/invoicing';
 import {
   createRazorpayOrderSchema,
   isFdeDiagnosticScope,
@@ -228,6 +233,59 @@ export async function POST(req: Request) {
         { status: 404 }
       );
     }
+
+    // M11: persist a validated Indian billing state on the client profile and
+    // resolve the GST place of supply from it (never hardcode Delhi).
+    const requestedBillingState = parseResult.data.billingState || null;
+    let resolvedBillingState: string | null = requestedBillingState;
+    if (requestedBillingState) {
+      try {
+        const { error: billingStateStoreErr } = await supabase
+          .from('clients')
+          .upsert(
+            {
+              email: clientEmail,
+              billing_state: requestedBillingState,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'email' }
+          );
+        if (billingStateStoreErr) {
+          console.warn('Could not persist client billing state:', billingStateStoreErr);
+        }
+      } catch (billingStoreErr) {
+        console.warn('Client billing state persistence warning:', billingStoreErr);
+      }
+    }
+
+    if (!resolvedBillingState) {
+      try {
+        const { data: clientProfile } = await supabase
+          .from('clients')
+          .select('billing_state')
+          .eq('email', clientEmail)
+          .maybeSingle();
+        resolvedBillingState = normalizeIndianState(
+          (clientProfile as { billing_state?: unknown } | null)?.billing_state
+        );
+      } catch (billingLookupErr) {
+        console.warn('Client billing state lookup warning:', billingLookupErr);
+      }
+    }
+
+    if (!resolvedBillingState) {
+      const scopeMetadata = (scope.metadata && typeof scope.metadata === 'object'
+        ? scope.metadata
+        : {}) as Record<string, unknown>;
+      const metadataBillingAddress = scopeMetadata.billing_address;
+      resolvedBillingState =
+        normalizeIndianState(scopeMetadata.billing_state) ||
+        normalizeIndianState(scopeMetadata.billingState) ||
+        (metadataBillingAddress && typeof metadataBillingAddress === 'object'
+          ? normalizeIndianState((metadataBillingAddress as { state?: unknown }).state)
+          : null);
+    }
+    const gstPlaceOfSupply = resolveGstPlaceOfSupply(resolvedBillingState);
 
     const reqMilestoneType =
       parseResult.data.milestoneType ||
@@ -615,7 +673,7 @@ export async function POST(req: Request) {
             client_id: scope?.client_id || null,
             customer_name: scope?.company_name || 'Valued Client',
             customer_email: clientEmail,
-            place_of_supply: 'Delhi',
+            place_of_supply: gstPlaceOfSupply,
             is_gst: false,
             line_items: [
               {
@@ -668,7 +726,8 @@ export async function POST(req: Request) {
     const hasSellerGstin = Boolean(SELLER_CONFIG.gstin?.trim());
     const invoiceCalc = calculateInvoiceTotals({
       currency: originalCurrency,
-      place_of_supply: hasSellerGstin ? 'Delhi' : undefined,
+      place_of_supply: hasSellerGstin ? gstPlaceOfSupply : undefined,
+      billing_state: hasSellerGstin ? resolvedBillingState || undefined : undefined,
       line_items: [
         {
           name: isDiagnosticScope
@@ -745,6 +804,7 @@ export async function POST(req: Request) {
           milestone_type: milestoneType,
           amount: invoiceCalc.grand_total,
           currency: originalCurrency,
+          place_of_supply: gstPlaceOfSupply,
           updated_at: new Date().toISOString(),
         })
         .eq('id', pendingInvoice.id);
@@ -764,7 +824,7 @@ export async function POST(req: Request) {
         client_id: scope?.client_id || null,
         customer_name: scope?.company_name || 'Valued Client',
         customer_email: clientEmail,
-        place_of_supply: 'Delhi',
+        place_of_supply: gstPlaceOfSupply,
         is_gst: invoiceCalc.is_gst,
         line_items: invoiceCalc.line_items,
         tax_breakup: invoiceCalc.tax_breakup,

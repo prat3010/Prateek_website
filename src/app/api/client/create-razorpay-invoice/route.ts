@@ -7,6 +7,7 @@ import {
   buildRazorpayInvoiceLineItems,
   calculateInvoiceTotals,
   generateSequentialInvoiceNumber,
+  normalizeIndianState,
 } from '@/lib/invoicing';
 import { sendClientInvoiceIssuedNotification } from '@/lib/emailNotification';
 
@@ -55,13 +56,77 @@ export async function POST(req: Request) {
       );
     }
 
+    // M11: validate the Indian billing state / place of supply and compute GST
+    // from the normalized state instead of assuming Delhi.
+    const invoiceCurrency = (payload.currency || 'INR').toUpperCase();
+    const rawBillingState =
+      typeof payload.billing_address?.state === 'string' ? payload.billing_address.state.trim() : '';
+    const billingCountry =
+      typeof payload.billing_address?.country === 'string'
+        ? payload.billing_address.country.trim().toLowerCase()
+        : '';
+    const isIndianBillingAddress = !billingCountry || billingCountry === 'india';
+    let normalizedBillingState: string | null = null;
+    if (rawBillingState && isIndianBillingAddress) {
+      normalizedBillingState = normalizeIndianState(rawBillingState);
+      if (!normalizedBillingState) {
+        return NextResponse.json(
+          { error: 'Invalid billing state: select a valid Indian state or union territory.' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const rawPlaceOfSupply =
+      typeof payload.place_of_supply === 'string' ? payload.place_of_supply.trim() : '';
+    let resolvedPlaceOfSupply: string | null = null;
+    if (rawPlaceOfSupply) {
+      const normalizedPlace = normalizeIndianState(rawPlaceOfSupply);
+      if (normalizedPlace) {
+        resolvedPlaceOfSupply = normalizedPlace;
+      } else if (invoiceCurrency !== 'INR' || !isIndianBillingAddress) {
+        resolvedPlaceOfSupply = rawPlaceOfSupply;
+      } else {
+        return NextResponse.json(
+          { error: 'Invalid place of supply: provide a valid Indian state or union territory.' },
+          { status: 400 }
+        );
+      }
+    }
+    if (!resolvedPlaceOfSupply) {
+      resolvedPlaceOfSupply = normalizedBillingState;
+    }
+
+    const normalizedBillingAddress = payload.billing_address
+      ? {
+          ...payload.billing_address,
+          ...(normalizedBillingState ? { state: normalizedBillingState } : {}),
+        }
+      : payload.billing_address;
+
     // Calculate itemized invoice totals, tax breakup, and grand total
     const invoiceCalc = calculateInvoiceTotals({
-      currency: payload.currency || 'INR',
-      place_of_supply: payload.place_of_supply,
-      billing_address: payload.billing_address,
+      currency: invoiceCurrency,
+      place_of_supply: resolvedPlaceOfSupply || undefined,
+      billing_state: normalizedBillingState || undefined,
+      billing_address: normalizedBillingAddress,
       line_items: payload.line_items,
     });
+
+    // Persist a validated client billing state on the customer profile when it exists.
+    if (normalizedBillingState) {
+      try {
+        await supabase
+          .from('clients')
+          .update({
+            billing_state: normalizedBillingState,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('email', payload.customer_email.toLowerCase().trim());
+      } catch (clientStateErr) {
+        console.warn('Client billing state persistence warning in create-razorpay-invoice:', clientStateErr);
+      }
+    }
 
     const issueDateIso = payload.issue_date || new Date().toISOString();
     const expiryDateIso = payload.expiry_date || new Date(Date.now() + 14 * 86400 * 1000).toISOString();
@@ -112,9 +177,9 @@ export async function POST(req: Request) {
         customer_email: payload.customer_email.toLowerCase().trim(),
         customer_phone: payload.customer_phone || null,
         customer_gstin: payload.customer_gstin || null,
-        billing_address: payload.billing_address || null,
-        shipping_address: payload.shipping_address || payload.billing_address || null,
-        place_of_supply: payload.place_of_supply || payload.billing_address?.state || 'Delhi',
+        billing_address: normalizedBillingAddress || null,
+        shipping_address: payload.shipping_address || normalizedBillingAddress || null,
+        place_of_supply: resolvedPlaceOfSupply || null,
         is_gst: invoiceCalc.is_gst,
         line_items: invoiceCalc.line_items,
         tax_breakup: invoiceCalc.tax_breakup,
@@ -174,8 +239,8 @@ export async function POST(req: Request) {
           email: payload.customer_email,
           contact: payload.customer_phone || '',
           gstin: payload.customer_gstin || '',
-          billing_address: payload.billing_address || {},
-          shipping_address: payload.shipping_address || {},
+          billing_address: normalizedBillingAddress || {},
+          shipping_address: payload.shipping_address || normalizedBillingAddress || {},
         },
         // M10: send tax-inclusive per-unit amounts (paise) whose line totals
         // reconcile to the local grand_total for exclusive-tax items.
@@ -189,7 +254,7 @@ export async function POST(req: Request) {
           invoice_id: invoiceId,
           invoice_number: invoiceNumber,
           scope_code: payload.scope_code || '',
-          place_of_supply: payload.place_of_supply || '',
+          place_of_supply: resolvedPlaceOfSupply || '',
           milestone_type: 'custom',
         },
         sms_notify: 0,
@@ -259,9 +324,9 @@ export async function POST(req: Request) {
       customer_email: payload.customer_email.toLowerCase().trim(),
       customer_phone: payload.customer_phone || null,
       customer_gstin: payload.customer_gstin || null,
-      billing_address: payload.billing_address || null,
-      shipping_address: payload.shipping_address || payload.billing_address || null,
-      place_of_supply: payload.place_of_supply || payload.billing_address?.state || 'Delhi',
+      billing_address: normalizedBillingAddress || null,
+      shipping_address: payload.shipping_address || normalizedBillingAddress || null,
+      place_of_supply: resolvedPlaceOfSupply || null,
       is_gst: invoiceCalc.is_gst,
       line_items: invoiceCalc.line_items,
       tax_breakup: invoiceCalc.tax_breakup,

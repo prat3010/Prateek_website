@@ -5,7 +5,7 @@ import { X, Plus, Trash2, FileCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import Portal from '@/components/ui/Portal';
 import { useLenis } from 'lenis/react';
-import { calculateInvoiceTotals, SUPPORTED_CURRENCIES, formatCurrencyAmount } from '@/lib/invoicing';
+import { calculateInvoiceTotals, INDIAN_STATES_AND_UTS, SUPPORTED_CURRENCIES, formatCurrencyAmount } from '@/lib/invoicing';
 import type { InvoiceEntity } from '@/lib/clientOrder';
 import styles from '@/app/dashboard/dashboard.module.css';
 
@@ -122,6 +122,11 @@ export function InvoiceCreatorModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const handleInvStateChange = (nextState: string) => {
+    setInvState(nextState);
+    setInvPlaceOfSupply((prev) => (!prev || prev === invState ? nextState : prev));
+  };
 
   const handleAddLineItem = () => {
     setInvLineItems((prev) => [
@@ -324,14 +329,18 @@ export function InvoiceCreatorModal({
                         placeholder="City"
                         aria-label="City"
                       />
-                      <input
+                      <select
                         id="inv-customer-state"
-                        type="text"
                         value={invState}
-                        onChange={(e) => setInvState(e.target.value)}
-                        placeholder="State"
+                        onChange={(e) => handleInvStateChange(e.target.value)}
                         aria-label="State"
-                      />
+                      >
+                        {INDIAN_STATES_AND_UTS.map((state) => (
+                          <option key={state} value={state}>
+                            {state}
+                          </option>
+                        ))}
+                      </select>
                       <input
                         id="inv-customer-pincode"
                         type="text"
@@ -366,14 +375,18 @@ export function InvoiceCreatorModal({
                     </select>
                   </div>
                   <div className={styles.inputGroup}>
-                    <label htmlFor="inv-place-of-supply">Place of Supply (State / Country)</label>
-                    <input
+                    <label htmlFor="inv-place-of-supply">Place of Supply (State)</label>
+                    <select
                       id="inv-place-of-supply"
-                      type="text"
                       value={invPlaceOfSupply}
                       onChange={(e) => setInvPlaceOfSupply(e.target.value)}
-                      placeholder="e.g. Delhi or Maharashtra"
-                    />
+                    >
+                      {INDIAN_STATES_AND_UTS.map((state) => (
+                        <option key={state} value={state}>
+                          {state}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>

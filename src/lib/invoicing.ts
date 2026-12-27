@@ -1,5 +1,8 @@
 import sellerData from '@/data/seller.json';
 import { InvoiceLineItem, TaxBreakup, AddressDetails } from './clientOrder';
+import { INDIAN_STATES_AND_UTS, normalizeIndianState } from './indianStates';
+
+export { INDIAN_STATES_AND_UTS, normalizeIndianState };
 
 const rawDomestic = ((sellerData as Record<string, unknown>)?.domesticPayment as {
   upiId?: string;
@@ -67,6 +70,7 @@ export interface LineItemInput {
 export interface CalculateInvoiceInput {
   currency: string;
   place_of_supply?: string;
+  billing_state?: string;
   billing_address?: AddressDetails;
   line_items: LineItemInput[];
 }
@@ -85,9 +89,34 @@ export interface InvoiceCalculationResult {
  */
 function isIntraState(placeOfSupply?: string): boolean {
   if (!placeOfSupply) return true;
-  const sellerState = SELLER_CONFIG.address.state.trim().toLowerCase();
-  const clientState = placeOfSupply.trim().toLowerCase();
+  const sellerState = (
+    normalizeIndianState(SELLER_CONFIG.address.state) || SELLER_CONFIG.address.state.trim()
+  ).toLowerCase();
+  const clientState = (
+    normalizeIndianState(placeOfSupply) || placeOfSupply.trim()
+  ).toLowerCase();
   return sellerState === clientState;
+}
+
+/**
+ * Resolves a GST place of supply from the first valid candidate (billing
+ * state name, address object with `.state`, or explicit place of supply),
+ * falling back to the seller's registered state when none is available.
+ */
+export function resolveGstPlaceOfSupply(...candidates: unknown[]): string {
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+      const normalized = normalizeIndianState(
+        (candidate as { state?: unknown; billing_state?: unknown }).state ??
+          (candidate as { billing_state?: unknown }).billing_state
+      );
+      if (normalized) return normalized;
+      continue;
+    }
+    const normalized = normalizeIndianState(candidate);
+    if (normalized) return normalized;
+  }
+  return normalizeIndianState(SELLER_CONFIG.address.state) || SELLER_CONFIG.address.state || 'Delhi';
 }
 
 /**
@@ -96,11 +125,17 @@ function isIntraState(placeOfSupply?: string): boolean {
 export function calculateInvoiceTotals(input: CalculateInvoiceInput): InvoiceCalculationResult {
   const currency = (input.currency || 'INR').toUpperCase();
   const isINR = currency === 'INR';
-  const placeOfSupply = input.place_of_supply || input.billing_address?.state || SELLER_CONFIG.address.state;
+  const declaredRawState =
+    input.billing_state || input.place_of_supply || input.billing_address?.state;
+  const normalizedDeclaredState =
+    normalizeIndianState(input.billing_state) ||
+    normalizeIndianState(input.place_of_supply) ||
+    normalizeIndianState(input.billing_address?.state);
+  const placeOfSupply = normalizedDeclaredState || declaredRawState || SELLER_CONFIG.address.state;
   const intraState = isIntraState(placeOfSupply);
-  
+
   // International currencies do not support GST tax rates as per Razorpay spec
-  const is_gst = isINR && Boolean(input.place_of_supply || input.billing_address?.state);
+  const is_gst = isINR && Boolean(normalizedDeclaredState || declaredRawState);
 
   let aggregateSubtotal = 0;
   let aggregateTax = 0;
@@ -167,6 +202,12 @@ export function calculateInvoiceTotals(input: CalculateInvoiceInput): InvoiceCal
 
   if (!is_gst || aggregateTax === 0) {
     tax_breakup = {
+      cgst_rate: 0,
+      cgst_amount: 0,
+      sgst_rate: 0,
+      sgst_amount: 0,
+      igst_rate: 0,
+      igst_amount: 0,
       total_tax: 0,
       is_interstate: !intraState,
     };
@@ -178,12 +219,18 @@ export function calculateInvoiceTotals(input: CalculateInvoiceInput): InvoiceCal
       cgst_amount: halfTax,
       sgst_rate: Math.round((effectiveTaxRate / 2) * 100) / 100,
       sgst_amount: halfTax,
+      igst_rate: 0,
+      igst_amount: 0,
       total_tax: aggregateTax,
       is_interstate: false,
     };
   } else {
     // Inter-state: IGST
     tax_breakup = {
+      cgst_rate: 0,
+      cgst_amount: 0,
+      sgst_rate: 0,
+      sgst_amount: 0,
       igst_rate: effectiveTaxRate,
       igst_amount: aggregateTax,
       total_tax: aggregateTax,

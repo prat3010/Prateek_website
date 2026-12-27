@@ -3623,7 +3623,7 @@
 
 .profileInputsRow {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr 1fr auto;
   gap: 0.85rem;
   align-items: flex-end;
 }
@@ -3641,7 +3641,8 @@
   color: var(--color-text-muted);
 }
 
-.profileInputGroup input {
+.profileInputGroup input,
+.profileInputGroup select {
   width: 100%;
   padding: 0.55rem 0.75rem;
   border-radius: var(--border-radius-md, 8px);

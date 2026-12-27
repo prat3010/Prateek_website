@@ -224,6 +224,7 @@ export function useDashboardScopes({
             scopeCode: updatedScope.scope_code,
             companyName: updatedScope.company_name || 'My Custom Project',
             contactPhone: updatedScope.client_phone || '',
+            ...(updatedScope.billing_state ? { billingState: updatedScope.billing_state } : {}),
             baseEngineTitle: updatedScope.base_engine,
             selectedFeatures: updatedScope.features,
             brandAssetOption: updatedScope.brand_asset,
@@ -269,6 +270,9 @@ export function useDashboardScopes({
                         'signed_by_email' in data.scope ? (data.scope.signed_by_email ?? undefined) : s.signedByEmail,
                       sow_hash: 'sow_hash' in data.scope ? (data.scope.sow_hash ?? undefined) : s.sow_hash,
                       metadata: 'metadata' in data.scope && data.scope.metadata ? data.scope.metadata : s.metadata,
+                      ...('billing_state' in data.scope && data.scope.billing_state
+                        ? { billing_state: data.scope.billing_state }
+                        : {}),
                       pricing_snapshot:
                         'pricing_snapshot' in data.scope ? data.scope.pricing_snapshot : s.pricing_snapshot,
                       catalog_version:
