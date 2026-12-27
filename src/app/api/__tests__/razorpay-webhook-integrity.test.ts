@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
     failUpsert: new Set<string>(),
     failUpdate: new Set<string>(),
     failSelect: new Set<string>(),
+    scopeCasLoser: false,
   };
 
   const failure = () => ({ data: null, error: { message: 'simulated supabase failure' } });
@@ -115,6 +116,13 @@ const mocks = vi.hoisted(() => {
       }
       if (table === 'client_scopes') {
         state.scopeUpdates.push(values);
+        if (
+          state.scopeCasLoser &&
+          filters.some((f) => f.kind === 'eq' && f.col === 'deposit_paid' && f.val === false)
+        ) {
+          cachedResult = { data: [], error: null };
+          return cachedResult;
+        }
         if (state.scope) {
           for (const filter of filters) {
             if (filter.kind === 'eq' && ['deposit_paid', 'balance_paid', 'beta_paid'].includes(filter.col)) {
@@ -306,6 +314,10 @@ import {
   sendFinalBalanceSettlementNotifications,
   sendPaymentConfirmationNotifications,
 } from '@/lib/emailNotification';
+import {
+  deactivateRetrieverEngineTenant,
+  ensureRetrieverEngineTenant,
+} from '@/lib/retrieverProvision';
 
 const WEBHOOK_SECRET = 'integrity_webhook_secret';
 
@@ -427,6 +439,7 @@ beforeEach(() => {
   mocks.state.failUpsert = new Set();
   mocks.state.failUpdate = new Set();
   mocks.state.failSelect = new Set();
+  mocks.state.scopeCasLoser = false;
   process.env.RAZORPAY_WEBHOOK_SECRET = WEBHOOK_SECRET;
   process.env.RAG_KEY_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64');
 });
@@ -851,5 +864,164 @@ describe('H16: subscription lifecycle event id resolution and dedupe', () => {
     expect(retry.status).toBe(200);
     expect(await retry.json()).toMatchObject({ status: 'ok', duplicate: true });
     expect(mocks.state.ledgerInserts).toHaveLength(1);
+  });
+});
+
+describe('M8: webhook operational hardening', () => {
+  it('requires the dedicated RAZORPAY_WEBHOOK_SECRET even when RAZORPAY_KEY_SECRET is set', async () => {
+    const previousWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    const previousKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    process.env.RAZORPAY_KEY_SECRET = 'key_secret_must_not_verify_webhooks';
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    try {
+      const res = await webhookPOST(signedRequest(paymentPayload('evt_m8_missing_secret')));
+      expect(res.status).toBe(500);
+      expect(await res.json()).toMatchObject({ error: 'Webhook secret not configured' });
+      expect(mocks.state.ledgerInserts).toHaveLength(0);
+    } finally {
+      process.env.RAZORPAY_WEBHOOK_SECRET = previousWebhookSecret;
+      if (previousKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = previousKeySecret;
+    }
+  });
+
+  it('CAS loser skips engine provisioning, tenant persistence, and confirmation emails', async () => {
+    seedDepositFixture();
+    mocks.state.scopeCasLoser = true;
+    mocks.state.provisionResult = {
+      tenantId: 'ret_tenant_should_not_be_created',
+      apiKey: 'ret_live_should_not_be_issued',
+      apiKeyHash: 'hash-should-not-exist',
+    };
+
+    const res = await webhookPOST(signedRequest(paymentPayload('evt_m8_cas_loser')));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      status: 'ok',
+      duplicate: true,
+      already_settled: true,
+    });
+    expect(ensureRetrieverEngineTenant).not.toHaveBeenCalled();
+    expect(sendPaymentConfirmationNotifications).not.toHaveBeenCalled();
+    expect(sendFinalBalanceSettlementNotifications).not.toHaveBeenCalled();
+    expect(mocks.state.scope?.deposit_paid).toBe(false);
+  });
+
+  it('gates balance settlement on CAS so a duplicate balance event skips notifications', async () => {
+    seedDepositFixture();
+    mocks.state.invoice = {
+      ...mocks.state.invoice!,
+      milestone_name: '50% Final Balance',
+      milestone_type: 'balance',
+    };
+    mocks.state.scope = {
+      ...mocks.state.scope!,
+      deposit_paid: true,
+      beta_paid: false,
+      balance_paid: true,
+      is_fully_paid: true,
+      delivery_stage: 'live',
+      status: 'Project Settled — Production Live',
+    };
+
+    const res = await webhookPOST(
+      signedRequest(paymentPayload('evt_m8_balance_duplicate'))
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      status: 'ok',
+      duplicate: true,
+      already_settled: true,
+    });
+    expect(sendPaymentConfirmationNotifications).not.toHaveBeenCalled();
+    expect(sendFinalBalanceSettlementNotifications).not.toHaveBeenCalled();
+  });
+
+  it('reverses a paid invoice and deposit scope exactly once on refund events', async () => {
+    mocks.state.invoice = {
+      id: 'invoice-uuid-1',
+      invoice_number: 'INV-REFUND-1',
+      scope_id: 'scope-uuid-1',
+      payment_status: 'paid',
+      razorpay_payment_id: 'pay_m8_refund_1',
+      amount: 45000,
+      currency: 'INR',
+      customer_email: 'client@example.com',
+      customer_name: 'Acme Test Corp',
+      milestone_name: '50% Scope Deposit',
+      milestone_type: 'deposit',
+      amount_paid: 45000,
+    };
+    mocks.state.scope = {
+      id: 'scope-uuid-1',
+      scope_code: 'SCOPE-10001',
+      company_name: 'Acme Test Corp',
+      client_email: 'client@example.com',
+      deposit_paid: true,
+      beta_paid: false,
+      balance_paid: false,
+      is_fully_paid: false,
+      delivery_stage: 'engineering',
+      status: 'Deposit Paid — In Development',
+      retriever_tenant_id: 'tenant-m8-refund',
+      metadata: { promoCode: { code: 'TESTFIVE' } },
+    };
+
+    const refundPayload = (eventId: string) => ({
+      event: 'refund.processed',
+      event_id: eventId,
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_m8_1',
+            payment_id: 'pay_m8_refund_1',
+            amount: 4500000,
+            currency: 'INR',
+            notes: {},
+          },
+        },
+        payment: {
+          entity: {
+            id: 'pay_m8_refund_1',
+            order_id: 'order_m8_refund_1',
+            notes: {},
+          },
+        },
+      },
+    });
+
+    const first = await webhookPOST(signedRequest(refundPayload('evt_m8_refund_1')));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({
+      status: 'ok',
+      refunded: true,
+      invoice_number: 'INV-REFUND-1',
+    });
+    expect(mocks.state.invoice).toMatchObject({
+      payment_status: 'refunded',
+      amount_paid: 0,
+    });
+    expect(mocks.state.scope).toMatchObject({
+      deposit_paid: false,
+      delivery_stage: 'architecture',
+      retriever_tenant_id: null,
+    });
+    expect(deactivateRetrieverEngineTenant).toHaveBeenCalledTimes(1);
+    expect(deactivateRetrieverEngineTenant).toHaveBeenCalledWith({
+      tenantId: 'tenant-m8-refund',
+    });
+    const scopeWriteCountAfterRefund = mocks.state.scopeUpdates.length;
+
+    const second = await webhookPOST(signedRequest(refundPayload('evt_m8_refund_2')));
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({
+      status: 'ok',
+      duplicate: true,
+      already_refunded: true,
+    });
+    expect(deactivateRetrieverEngineTenant).toHaveBeenCalledTimes(1);
+    expect(mocks.state.scopeUpdates).toHaveLength(scopeWriteCountAfterRefund);
+    expect(mocks.state.ledgerDeletes).toHaveLength(0);
   });
 });

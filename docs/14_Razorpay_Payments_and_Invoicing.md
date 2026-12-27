@@ -79,17 +79,17 @@ The system enables clients to settle fixed-scope project milestones (`50/50` or 
 
 ### 3. **Idempotent Webhook Handler (Sole Paid Authority)**: [`POST /api/webhooks/razorpay`](../src/app/api/webhooks/razorpay/route.ts)
 
-* **Raw Body HMAC Validation**: Verifies HTTP header `x-razorpay-signature` against raw request body using `RAZORPAY_WEBHOOK_SECRET` (or `RAZORPAY_KEY_SECRET` fallback).
+* **Raw Body HMAC Validation**: Verifies HTTP header `x-razorpay-signature` against raw request body using the dedicated `RAZORPAY_WEBHOOK_SECRET` only (missing secret returns `500`; there is no `RAZORPAY_KEY_SECRET` fallback).
 * **Claim-and-Release Idempotency (`processed_webhooks`)**: Inserts `event_id` into `processed_webhooks` before mutating state. Duplicate deliveries return `200 { duplicate: true }`. If any settlement write fails mid-flight, `releaseEventClaim()` deletes the claim before returning `500` so Razorpay's retry can settle instead of being dropped as duplicate.
 * **Handled Events**:
   1. `payment.captured`, `order.paid`, `invoice.paid`:
      - Settles Playground digital orders (`playground_orders` + `playground_licenses` + fulfillment email/GitHub invite).
      - Marks matching `invoices` rows `paid` with `paid_at` and `razorpay_payment_id`.
-     - Advances `client_scopes` milestones (`deposit_paid`, `beta_paid`, `balance_paid`, `is_fully_paid`, `delivery_stage`, `sow_hash`) and change orders (`scope_change_orders`).
-     - Provisions Retriever tenant + indexes SOW markdown on deposit capture.
+     - Advances `client_scopes` milestones via compare-and-set (`deposit_paid`, `beta_paid`, `balance_paid`, `is_fully_paid`, `delivery_stage`, `sow_hash`) and change orders (`scope_change_orders`). Only the CAS-winning transition provisions the Retriever tenant, indexes SOW markdown, redeems promos, and sends receipt/settlement emails.
      - Calls the `service_role`-only `increment_promo_code_usage` RPC when `scope.metadata.promoCode.code` is present.
      - Sends Resend payment receipt & admin alert emails.
-  2. `subscription.charged`, `subscription.activated`, `subscription.halted`, `subscription.cancelled`: Updates `rag_subscriptions`, `rag_tenants.plan_tier`, and Care Plan maintenance status.
+  2. `refund.created`, `refund.processed`, `payment.refunded`: Idempotently marks the matched invoice `refunded` (CAS `paid -> refunded`), reverses the settled scope milestone, revokes the Retriever engine tenant/key entitlement, or marks a Playground order refunded and its license inactive.
+  3. `subscription.charged`, `subscription.activated`, `subscription.halted`, `subscription.cancelled`: Updates `rag_subscriptions`, `rag_tenants.plan_tier`, and Care Plan maintenance status. Renewals of an already-active matching subscription reuse the stored workspace key without re-provisioning the engine tenant or re-upserting credential rows.
 
 ---
 

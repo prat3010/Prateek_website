@@ -71,7 +71,10 @@ export async function POST(req: Request) {
   let releaseEventClaim: (() => Promise<void>) | null = null;
   let revertInvoiceClaim: (() => Promise<void>) | null = null;
   try {
-    const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '';
+    // M8: require the dedicated webhook signing secret. Never fall back to the
+    // API key secret, which is shared with Razorpay REST calls and browser
+    // order flows, weakening fail-closed webhook verification.
+    const WEBHOOK_SECRET = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
     const rawBody = await req.text();
     const signature = req.headers.get('x-razorpay-signature');
 
@@ -123,10 +126,21 @@ export async function POST(req: Request) {
     // H16: header first, then payload.event_id, then a deterministic
     // subscription fallback so lifecycle events without event_id still process
     // and retries dedupe on the same ledger key.
+    const refundFallbackId =
+      typeof event === 'string' &&
+      (event.startsWith('refund.') || event === 'payment.refunded') &&
+      typeof payload.payload?.refund?.entity?.id === 'string'
+        ? `refund:${payload.payload.refund.entity.id}:${
+            typeof payload.payload?.refund?.entity?.payment_id === 'string'
+              ? payload.payload.refund.entity.payment_id
+              : ''
+          }`
+        : '';
     const eventId =
       headerEventId ||
       payloadEventId ||
       subscriptionFallbackId ||
+      refundFallbackId ||
       payload.payload?.payment?.entity?.id ||
       payload.payload?.order?.entity?.id ||
       payload.payload?.invoice?.entity?.id;
@@ -170,6 +184,298 @@ export async function POST(req: Request) {
         console.error('Webhook ledger release failure:', releaseError);
       }
     };
+
+    // M8: idempotent refund reversal. A processed refund marks the invoice /
+    // playground order refunded exactly once (CAS from paid -> refunded),
+    // reverses the settled scope milestone, and revokes engine access or
+    // playground license entitlements.
+    if (
+      event === 'refund.created' ||
+      event === 'refund.processed' ||
+      event === 'payment.refunded' ||
+      event === 'refund.failed'
+    ) {
+      if (event === 'refund.failed') {
+        return NextResponse.json({ status: 'ok', ignored: 'refund_failed' });
+      }
+
+      const nowIso = new Date().toISOString();
+      const refundEntity = payload.payload?.refund?.entity;
+      const refundPaymentEntity = payload.payload?.payment?.entity;
+      const rawRefundPaymentId =
+        refundEntity?.payment_id || refundPaymentEntity?.id || '';
+      const refundPaymentId =
+        typeof rawRefundPaymentId === 'string' ? rawRefundPaymentId.trim() : '';
+      const refundOrderId =
+        (typeof refundPaymentEntity?.order_id === 'string' && refundPaymentEntity.order_id) ||
+        (typeof payload.payload?.order?.entity?.id === 'string'
+          ? payload.payload.order.entity.id
+          : '');
+      const refundNotes = (
+        refundEntity?.notes &&
+        typeof refundEntity.notes === 'object' &&
+        !Array.isArray(refundEntity.notes)
+          ? refundEntity.notes
+          : {}
+      ) as Record<string, unknown>;
+      const refundPaymentNotes = (
+        refundPaymentEntity?.notes &&
+        typeof refundPaymentEntity.notes === 'object' &&
+        !Array.isArray(refundPaymentEntity.notes)
+          ? refundPaymentEntity.notes
+          : {}
+      ) as Record<string, unknown>;
+      const refundNoteInvId =
+        (typeof refundNotes.invoice_id === 'string' && refundNotes.invoice_id) ||
+        (typeof refundPaymentNotes.invoice_id === 'string' && refundPaymentNotes.invoice_id) ||
+        '';
+      const refundNoteInvNum =
+        (typeof refundNotes.invoice_number === 'string' && refundNotes.invoice_number) ||
+        (typeof refundPaymentNotes.invoice_number === 'string' && refundPaymentNotes.invoice_number) ||
+        '';
+      const refundMilestoneHint = normalizeMilestoneType(
+        refundNotes.milestone_type || refundPaymentNotes.milestone_type
+      );
+
+      type RefundInvoiceRow = {
+        id: string;
+        invoice_number: string;
+        scope_id: string | null;
+        payment_status: string;
+        razorpay_payment_id: string | null;
+        amount: number;
+        currency: string;
+        customer_email: string;
+        customer_name: string;
+        milestone_name: string;
+        milestone_type?: string | null;
+        amount_paid?: number | null;
+      };
+      const refundInvoiceSelect =
+        'id, invoice_number, scope_id, payment_status, razorpay_payment_id, amount, currency, customer_email, customer_name, milestone_name, milestone_type, amount_paid';
+      let refundInvoice: RefundInvoiceRow | null = null;
+      const lookupRefundInvoice = async (
+        column: 'id' | 'invoice_number' | 'razorpay_payment_id' | 'razorpay_order_id',
+        value: string
+      ): Promise<RefundInvoiceRow | null> => {
+        const { data, error } = await db
+          .from('invoices')
+          .select(refundInvoiceSelect)
+          .eq(column, value)
+          .maybeSingle();
+        assertWriteOk(error, 'Could not load refund invoice');
+        return (data as RefundInvoiceRow | null) ?? null;
+      };
+
+      if (refundNoteInvId) refundInvoice = await lookupRefundInvoice('id', refundNoteInvId);
+      if (!refundInvoice && refundNoteInvNum) {
+        refundInvoice = await lookupRefundInvoice('invoice_number', refundNoteInvNum);
+      }
+      if (!refundInvoice && refundPaymentId) {
+        refundInvoice = await lookupRefundInvoice('razorpay_payment_id', refundPaymentId);
+      }
+      if (!refundInvoice && refundOrderId) {
+        refundInvoice = await lookupRefundInvoice('razorpay_order_id', refundOrderId);
+      }
+
+      if (refundInvoice) {
+        if (refundInvoice.payment_status === 'refunded') {
+          return NextResponse.json({ status: 'ok', duplicate: true, already_refunded: true });
+        }
+        if (refundInvoice.payment_status !== 'paid') {
+          return NextResponse.json({ status: 'ok', ignored: 'invoice_not_refundable' });
+        }
+
+        const priorRefundAmountPaid = Number(refundInvoice.amount_paid || 0);
+        const { data: refundedRows, error: refundUpdateError } = await supabase
+          .from('invoices')
+          .update({
+            payment_status: 'refunded',
+            amount_paid: 0,
+            updated_at: nowIso,
+          })
+          .eq('id', refundInvoice.id)
+          .eq('payment_status', 'paid')
+          .select('id');
+        assertWriteOk(refundUpdateError, 'Could not mark invoice refunded');
+        const wonRefund = Array.isArray(refundedRows)
+          ? refundedRows.length > 0
+          : Boolean(refundedRows);
+        if (!wonRefund) {
+          return NextResponse.json({ status: 'ok', duplicate: true, already_refunded: true });
+        }
+
+        const refundedInvoiceId = refundInvoice.id;
+        revertInvoiceClaim = async () => {
+          try {
+            const { error: revertError } = await db
+              .from('invoices')
+              .update({
+                payment_status: 'paid',
+                amount_paid: priorRefundAmountPaid,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', refundedInvoiceId)
+              .eq('payment_status', 'refunded');
+            if (revertError) {
+              console.error('Webhook refund reversal revert failure:', revertError);
+            }
+          } catch (revertErr) {
+            console.error('Webhook refund reversal revert error:', revertErr);
+          }
+        };
+
+        if (refundInvoice.scope_id) {
+          const { data: refundScope, error: refundScopeErr } = await supabase
+            .from('client_scopes')
+            .select(
+              'id, deposit_paid, beta_paid, balance_paid, is_fully_paid, retriever_tenant_id, metadata'
+            )
+            .eq('id', refundInvoice.scope_id)
+            .maybeSingle();
+          assertWriteOk(refundScopeErr, 'Could not load refund scope');
+
+          if (refundScope) {
+            const milestone =
+              normalizeMilestoneType(refundInvoice.milestone_type) || refundMilestoneHint;
+            const scopeUpdate: Record<string, unknown> = { updated_at: nowIso };
+            let revokeTenantId: string | null = null;
+
+            if (milestone === 'deposit') {
+              scopeUpdate.deposit_paid = false;
+              scopeUpdate.delivery_stage = 'architecture';
+              scopeUpdate.status = 'Deposit Refunded';
+              revokeTenantId = (refundScope.retriever_tenant_id as string | null) || null;
+            } else if (milestone === 'beta') {
+              scopeUpdate.beta_paid = false;
+              scopeUpdate.delivery_stage = 'engineering';
+              scopeUpdate.status = 'Beta Payment Refunded';
+            } else if (milestone === 'balance') {
+              scopeUpdate.balance_paid = false;
+              scopeUpdate.is_fully_paid = false;
+              scopeUpdate.delivery_stage = refundScope.beta_paid ? 'staging' : 'engineering';
+              scopeUpdate.status = 'Balance Payment Refunded';
+            } else if (milestone === 'full') {
+              scopeUpdate.deposit_paid = false;
+              scopeUpdate.balance_paid = false;
+              scopeUpdate.is_fully_paid = false;
+              scopeUpdate.delivery_stage = 'architecture';
+              scopeUpdate.status = 'Payment Refunded';
+              scopeUpdate.sow_hash = '';
+              revokeTenantId = (refundScope.retriever_tenant_id as string | null) || null;
+            }
+
+            if (revokeTenantId) {
+              try {
+                await deactivateRetrieverEngineTenant({ tenantId: revokeTenantId });
+              } catch (deactivateErr) {
+                console.warn('Could not deactivate Retriever tenant on refund:', deactivateErr);
+              }
+              await clearStoredTenantKey(revokeTenantId, nowIso);
+              scopeUpdate.retriever_tenant_id = null;
+              scopeUpdate.metadata = stripLegacyRetrieverKey(refundScope.metadata);
+            }
+
+            if (Object.keys(scopeUpdate).length > 1) {
+              let scopeRefundQuery = supabase
+                .from('client_scopes')
+                .update(scopeUpdate)
+                .eq('id', refundInvoice.scope_id);
+              if (milestone === 'deposit' || milestone === 'full') {
+                scopeRefundQuery = scopeRefundQuery.eq('deposit_paid', true);
+              } else if (milestone === 'beta') {
+                scopeRefundQuery = scopeRefundQuery.eq('beta_paid', true);
+              } else if (milestone === 'balance') {
+                scopeRefundQuery = scopeRefundQuery.eq('balance_paid', true);
+              }
+              const { error: scopeRefundErr } = await scopeRefundQuery;
+              assertWriteOk(scopeRefundErr, 'Could not reverse refunded scope milestone');
+            }
+          }
+        }
+
+        revertInvoiceClaim = null;
+        return NextResponse.json({
+          status: 'ok',
+          refunded: true,
+          invoice_id: refundInvoice.id,
+          invoice_number: refundInvoice.invoice_number,
+        });
+      }
+
+      // Playground digital order refunds: mark the order refunded once and
+      // revoke the persisted license so downloads stop authorizing.
+      type RefundPlaygroundOrder = { id: string; order_number: string; status: string };
+      let playgroundRefundOrder: RefundPlaygroundOrder | null = null;
+      if (refundPaymentId) {
+        const { data, error } = await supabase
+          .from('playground_orders')
+          .select('id, order_number, status')
+          .eq('razorpay_payment_id', refundPaymentId)
+          .maybeSingle();
+        assertWriteOk(error, 'Could not load playground order for refund');
+        playgroundRefundOrder = (data as RefundPlaygroundOrder | null) ?? null;
+      }
+      if (!playgroundRefundOrder && refundOrderId) {
+        const { data, error } = await supabase
+          .from('playground_orders')
+          .select('id, order_number, status')
+          .eq('razorpay_order_id', refundOrderId)
+          .maybeSingle();
+        assertWriteOk(error, 'Could not load playground order for refund');
+        playgroundRefundOrder = (data as RefundPlaygroundOrder | null) ?? null;
+      }
+      if (playgroundRefundOrder) {
+        if (playgroundRefundOrder.status === 'refunded') {
+          return NextResponse.json({ status: 'ok', duplicate: true, already_refunded: true });
+        }
+        const pgRefundOrderId = playgroundRefundOrder.id;
+        const { data: pgRefundRows, error: pgRefundErr } = await supabase
+          .from('playground_orders')
+          .update({ status: 'refunded', updated_at: nowIso })
+          .eq('id', pgRefundOrderId)
+          .eq('status', 'paid')
+          .select('id');
+        assertWriteOk(pgRefundErr, 'Could not mark playground order refunded');
+        const wonPgRefund = Array.isArray(pgRefundRows)
+          ? pgRefundRows.length > 0
+          : Boolean(pgRefundRows);
+        if (!wonPgRefund) {
+          return NextResponse.json({ status: 'ok', duplicate: true, already_refunded: true });
+        }
+
+        revertInvoiceClaim = async () => {
+          try {
+            await db
+              .from('playground_orders')
+              .update({ status: 'paid', updated_at: new Date().toISOString() })
+              .eq('id', pgRefundOrderId)
+              .eq('status', 'refunded');
+          } catch (revertErr) {
+            console.error('Webhook playground refund revert error:', revertErr);
+          }
+        };
+
+        const { error: pgLicenseErr } = await supabase
+          .from('playground_licenses')
+          .update({
+            is_active: false,
+            revocation_reason: 'refunded',
+            updated_at: nowIso,
+          })
+          .eq('order_id', pgRefundOrderId);
+        assertWriteOk(pgLicenseErr, 'Could not revoke playground license');
+
+        revertInvoiceClaim = null;
+        return NextResponse.json({
+          status: 'ok',
+          refunded: true,
+          playground_order: playgroundRefundOrder.order_number,
+        });
+      }
+
+      return NextResponse.json({ status: 'ok', ignored: 'unknown_refund' });
+    }
 
     if (event === 'payment.captured' || event === 'order.paid' || event === 'invoice.paid') {
       const paymentEntity = payload.payload?.payment?.entity;
@@ -632,7 +938,7 @@ export async function POST(req: Request) {
         isDepositMilestone = !isChangeOrder && milestoneType === 'deposit';
 
         if (isBetaMilestone) {
-          const { error: updateScopeBetaError } = await supabase
+          const { data: betaRows, error: updateScopeBetaError } = await supabase
             .from('client_scopes')
             .update({
               beta_paid: true,
@@ -644,10 +950,20 @@ export async function POST(req: Request) {
               status: 'Staging Review — Beta Paid',
               updated_at: nowIso,
             })
-            .eq('id', invoice.scope_id);
+            .eq('id', invoice.scope_id)
+            .eq('beta_paid', false)
+            .select('id');
           assertWriteOk(updateScopeBetaError, 'Could not update beta milestone');
+          const wonBetaTransition = Array.isArray(betaRows)
+            ? betaRows.length > 0
+            : Boolean(betaRows);
+          if (!wonBetaTransition) {
+            return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
+          }
         } else if (isBalanceMilestone) {
-          const { error: updateScopeError } = await supabase
+          // M8: CAS `balance_paid = false -> true` so a concurrent distinct event
+          // cannot settle the final balance twice or duplicate settlement emails.
+          const { data: balanceRows, error: updateScopeError } = await supabase
             .from('client_scopes')
             .update({
               balance_paid: true,
@@ -660,10 +976,111 @@ export async function POST(req: Request) {
               status: 'Project Settled — Production Live',
               updated_at: nowIso,
             })
-            .eq('id', invoice.scope_id);
+            .eq('id', invoice.scope_id)
+            .eq('balance_paid', false)
+            .select('id');
           assertWriteOk(updateScopeError, 'Could not update scope balance');
+          const wonBalanceTransition = Array.isArray(balanceRows)
+            ? balanceRows.length > 0
+            : Boolean(balanceRows);
+          if (!wonBalanceTransition) {
+            return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
+          }
         } else if ((isDepositMilestone || isFullMilestone) && !targetScopeRow?.deposit_paid) {
-          let provisionedTenantId: string | null = targetScopeRow?.retriever_tenant_id || null;
+          const existingTenantId: string | null = targetScopeRow?.retriever_tenant_id || null;
+          const scopeUpdatePayload = {
+            deposit_paid: true,
+            balance_paid: isFullMilestone,
+            is_fully_paid: isFullMilestone,
+            delivery_stage: isFullMilestone ? 'live' : 'engineering',
+            status: isFullMilestone ? 'Project Settled — Production Live' : 'Deposit Paid — In Development',
+            sow_hash: sowHash,
+            metadata: stripLegacyRetrieverKey(targetScopeRow?.metadata),
+            updated_at: nowIso,
+          };
+
+          // M8: atomic compare-and-set transition (`deposit_paid = false -> true`)
+          // MUST happen before provisioning, SOW indexing, promos, or emails so a
+          // concurrent CAS loser cannot create a duplicate engine tenant or notify.
+          let wonDepositTransition = true;
+          let updateScopeError: { message?: string } | null = null;
+          const baseScopeUpdate = supabase
+            .from('client_scopes')
+            .update(scopeUpdatePayload)
+            .eq('id', invoice.scope_id);
+
+          if (typeof (baseScopeUpdate as unknown as { eq?: unknown }).eq === 'function') {
+            const casQuery = (baseScopeUpdate as unknown as {
+              eq: (col: string, val: unknown) => {
+                select?: (cols: string) => Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>;
+              };
+            }).eq('deposit_paid', false);
+            const casRes = typeof casQuery.select === 'function'
+              ? await casQuery.select('id')
+              : await (casQuery as unknown as Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>);
+            updateScopeError = casRes?.error ?? null;
+            if (Array.isArray(casRes?.data) && casRes.data.length === 0) {
+              wonDepositTransition = false;
+            }
+          } else {
+            const simpleRes = await (baseScopeUpdate as unknown as Promise<{ error: { message?: string } | null }>);
+            updateScopeError = simpleRes?.error ?? null;
+          }
+          assertWriteOk(updateScopeError, 'Could not activate payment scope');
+
+          if (!wonDepositTransition) {
+            // CAS loser: skip provisioning, promo redemption, and notifications.
+            return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
+          }
+
+          const rollbackDepositTransition = async () => {
+            const { error: revertScopeError } = await db
+              .from('client_scopes')
+              .update({
+                deposit_paid: false,
+                balance_paid: Boolean(targetScopeRow?.balance_paid),
+                is_fully_paid: Boolean(targetScopeRow?.is_fully_paid),
+                delivery_stage: targetScopeRow?.delivery_stage || 'architecture',
+                status: targetScopeRow?.status || 'Draft Proposal',
+                sow_hash: targetScopeRow?.sow_hash || '',
+                retriever_tenant_id: existingTenantId,
+                metadata: targetScopeRow?.metadata || {},
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', invoice.scope_id)
+              .eq('deposit_paid', true);
+            if (revertScopeError) {
+              console.error('Webhook scope revert after deposit failure failed:', revertScopeError);
+            }
+          };
+
+          // Atomically record promo redemption + audit ledger on winning deposit transition.
+          // If redemption cannot be claimed (exhausted/expired), roll back the scope
+          // transition and fail the event so the invoice claim reverts for retry.
+          const promoObj =
+            ((targetScopeRow?.metadata?.promoCode || targetScopeRow?.metadata?.appliedPromoCode) as
+              | Partial<PromoDiscountInfo>
+              | undefined) || null;
+          if (promoObj?.code) {
+            const redemption = await recordPromoRedemptionServer({
+              supabaseClient: supabase,
+              code: promoObj.code,
+              scopeId: invoice.scope_id,
+              scopeCode: targetScopeRow?.scope_code || null,
+              clientEmail: invoice.customer_email || targetScopeRow?.client_email || null,
+              currency: invoice.currency || targetScopeRow?.currency || 'INR',
+              discountAmountINR: Number(promoObj.discountAmountINR) || 0,
+              discountAmountUSD: Number(promoObj.discountAmountUSD) || 0,
+              source: 'webhook',
+            });
+            if (!redemption.redeemed) {
+              await rollbackDepositTransition();
+              throw new Error('Promo redemption could not be recorded for captured payment.');
+            }
+          }
+
+          // M8: only the CAS-winning event provisions the Retriever engine tenant.
+          let provisionedTenantId: string | null = existingTenantId;
           let provisionedApiKey: string | null = null;
           let tenantResult: Awaited<ReturnType<typeof ensureRetrieverEngineTenant>> | null = null;
           try {
@@ -735,6 +1152,17 @@ export async function POST(req: Request) {
             }
           }
 
+          if (provisionedTenantId && provisionedTenantId !== existingTenantId) {
+            const { error: bindTenantError } = await supabase
+              .from('client_scopes')
+              .update({ retriever_tenant_id: provisionedTenantId, updated_at: nowIso })
+              .eq('id', invoice.scope_id);
+            if (bindTenantError) {
+              await rollbackDepositTransition();
+              assertWriteOk(bindTenantError, 'Could not bind Retriever tenant to scope');
+            }
+          }
+
           if (provisionedTenantId && provisionedApiKey) {
             const persisted = await persistTenantApiKey({
               tenantId: provisionedTenantId,
@@ -743,94 +1171,8 @@ export async function POST(req: Request) {
               nowIso,
             });
             if (!persisted) {
+              await rollbackDepositTransition();
               throw new Error('Could not persist the Retriever workspace key.');
-            }
-          }
-
-          const scopeUpdatePayload = {
-            deposit_paid: true,
-            balance_paid: isFullMilestone,
-            is_fully_paid: isFullMilestone,
-            delivery_stage: isFullMilestone ? 'live' : 'engineering',
-            status: isFullMilestone ? 'Project Settled — Production Live' : 'Deposit Paid — In Development',
-            sow_hash: sowHash,
-            retriever_tenant_id: provisionedTenantId,
-            metadata: stripLegacyRetrieverKey(targetScopeRow?.metadata),
-            updated_at: nowIso,
-          };
-
-          // Atomic compare-and-set transition (`deposit_paid = false -> true`) prevents
-          // concurrent webhooks (`payment.captured` + `order.paid`) from double-redeeming promos.
-          let wonDepositTransition = true;
-          let updateScopeError: { message?: string } | null = null;
-          const baseScopeUpdate = supabase
-            .from('client_scopes')
-            .update(scopeUpdatePayload)
-            .eq('id', invoice.scope_id);
-
-          if (typeof (baseScopeUpdate as unknown as { eq?: unknown }).eq === 'function') {
-            const casQuery = (baseScopeUpdate as unknown as {
-              eq: (col: string, val: unknown) => {
-                select?: (cols: string) => Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>;
-              };
-            }).eq('deposit_paid', false);
-            const casRes = typeof casQuery.select === 'function'
-              ? await casQuery.select('id')
-              : await (casQuery as unknown as Promise<{ data?: Array<{ id?: string }> | null; error: { message?: string } | null }>);
-            updateScopeError = casRes?.error ?? null;
-            if (Array.isArray(casRes?.data) && casRes.data.length === 0) {
-              wonDepositTransition = false;
-            }
-          } else {
-            const simpleRes = await (baseScopeUpdate as unknown as Promise<{ error: { message?: string } | null }>);
-            updateScopeError = simpleRes?.error ?? null;
-          }
-          assertWriteOk(updateScopeError, 'Could not activate payment scope');
-
-          if (!wonDepositTransition) {
-            revertInvoiceClaim = null;
-            return NextResponse.json({ status: 'ok', duplicate: true, already_settled: true });
-          }
-
-          // Atomically record promo redemption + audit ledger on winning deposit transition.
-          // If redemption cannot be claimed (exhausted/expired), roll back the scope
-          // transition and fail the event so the invoice claim reverts for retry.
-          const promoObj =
-            ((targetScopeRow?.metadata?.promoCode || targetScopeRow?.metadata?.appliedPromoCode) as
-              | Partial<PromoDiscountInfo>
-              | undefined) || null;
-          if (promoObj?.code) {
-            const redemption = await recordPromoRedemptionServer({
-              supabaseClient: supabase,
-              code: promoObj.code,
-              scopeId: invoice.scope_id,
-              scopeCode: targetScopeRow?.scope_code || null,
-              clientEmail: invoice.customer_email || targetScopeRow?.client_email || null,
-              currency: invoice.currency || targetScopeRow?.currency || 'INR',
-              discountAmountINR: Number(promoObj.discountAmountINR) || 0,
-              discountAmountUSD: Number(promoObj.discountAmountUSD) || 0,
-              source: 'webhook',
-            });
-            if (!redemption.redeemed) {
-              const { error: revertScopeError } = await supabase
-                .from('client_scopes')
-                .update({
-                  deposit_paid: false,
-                  balance_paid: Boolean(targetScopeRow?.balance_paid),
-                  is_fully_paid: Boolean(targetScopeRow?.is_fully_paid),
-                  delivery_stage: targetScopeRow?.delivery_stage || 'architecture',
-                  status: targetScopeRow?.status || 'Draft Proposal',
-                  sow_hash: targetScopeRow?.sow_hash || '',
-                  retriever_tenant_id: targetScopeRow?.retriever_tenant_id ?? null,
-                  metadata: targetScopeRow?.metadata || {},
-                  updated_at: new Date().toISOString(),
-                })
-                .eq('id', invoice.scope_id)
-                .eq('deposit_paid', true);
-              if (revertScopeError) {
-                console.error('Webhook scope revert after promo failure failed:', revertScopeError);
-              }
-              throw new Error('Promo redemption could not be recorded for captured payment.');
             }
           }
         }
@@ -1226,21 +1568,59 @@ export async function POST(req: Request) {
           });
         }
 
+        const resolvedTenantBeforeProvision = targetTenantId || null;
         let existingApiKey: string | null = null;
-        if (targetTenantId) {
-          const storedKey = await loadTenantApiKey(targetTenantId);
+        if (resolvedTenantBeforeProvision) {
+          const storedKey = await loadTenantApiKey(resolvedTenantBeforeProvision);
           existingApiKey = storedKey?.apiKey || null;
         }
 
-        const provisioned = await ensureRetrieverEngineTenant({
-          existingTenantId: targetTenantId || null,
-          existingApiKey,
-          workspaceName,
-          planTier,
-        });
+        // M8: on renewals of an already-active bound subscription whose stored
+        // key is unchanged, do not re-provision the engine tenant or re-upsert
+        // tenant/credential rows on every lifecycle event.
+        let existingSubscriptionRow: {
+          plan_tier?: string | null;
+          is_active?: boolean | null;
+          razorpay_subscription_id?: string | null;
+          api_key_hash?: string | null;
+        } | null = null;
+        if (resolvedTenantBeforeProvision) {
+          const { data: existingSubRow, error: existingSubRowErr } = await supabase
+            .from('rag_subscriptions')
+            .select('tenant_id, plan_tier, is_active, razorpay_subscription_id, api_key_hash')
+            .eq('tenant_id', resolvedTenantBeforeProvision)
+            .maybeSingle();
+          assertWriteOk(existingSubRowErr, 'Could not load existing RAG subscription state');
+          existingSubscriptionRow = existingSubRow;
+        }
+        const storedKeyHash = existingApiKey ? hashSecret(existingApiKey) : '';
+        const alreadyProvisionedActive = Boolean(
+          resolvedTenantBeforeProvision &&
+          existingApiKey &&
+          existingSubscriptionRow &&
+          existingSubscriptionRow.is_active === true &&
+          existingSubscriptionRow.plan_tier === planTier &&
+          existingSubscriptionRow.razorpay_subscription_id === subId &&
+          (!existingSubscriptionRow.api_key_hash ||
+            existingSubscriptionRow.api_key_hash === storedKeyHash)
+        );
+
+        const provisioned = alreadyProvisionedActive
+          ? {
+              tenantId: resolvedTenantBeforeProvision as string,
+              apiKey: existingApiKey as string,
+              apiKeyHash: existingSubscriptionRow?.api_key_hash || storedKeyHash,
+              provisionedOnEngine: false,
+            }
+          : await ensureRetrieverEngineTenant({
+              existingTenantId: targetTenantId || null,
+              existingApiKey,
+              workspaceName,
+              planTier,
+            });
 
         const apiKeyHash = provisioned.apiKeyHash || hashSecret(provisioned.apiKey);
-        const apiKeyCiphertext = encryptSecret(provisioned.apiKey);
+        const apiKeyCiphertext = alreadyProvisionedActive ? '' : encryptSecret(provisioned.apiKey);
 
         // If still no tenant existed prior to webhook, insert the newly provisioned workspace
         if (!targetTenantId && clientEmail) {
@@ -1290,44 +1670,46 @@ export async function POST(req: Request) {
           );
           assertWriteOk(subscriptionUpsertErr, 'Could not persist RAG subscription');
 
-          const { error: tenantUpsertErr } = await supabase.from('rag_tenants').upsert(
-            {
-              tenant_id: targetTenantId,
-              client_id: clientId,
-              plan_tier: planTier,
-              api_key: '',
-              api_key_hash: apiKeyHash,
-              api_key_ciphertext: apiKeyCiphertext,
-              is_active: isActive,
-              updated_at: nowIso,
-            },
-            { onConflict: 'tenant_id' }
-          );
-          assertWriteOk(tenantUpsertErr, 'Could not persist RAG tenant state');
-
-          const { error: credentialsUpsertErr } = await supabase.from('rag_tenant_credentials').upsert(
-            {
-              tenant_id: targetTenantId,
-              api_key: '',
-              api_key_hash: apiKeyHash,
-              api_key_ciphertext: apiKeyCiphertext,
-              updated_at: nowIso,
-            },
-            { onConflict: 'tenant_id' }
-          );
-          assertWriteOk(credentialsUpsertErr, 'Could not persist RAG tenant credentials');
-
-          if (clientEmail) {
-            const { error: memberUpsertErr } = await supabase.from('rag_tenant_members').upsert(
+          if (!alreadyProvisionedActive) {
+            const { error: tenantUpsertErr } = await supabase.from('rag_tenants').upsert(
               {
                 tenant_id: targetTenantId,
-                email: clientEmail,
-                role: 'owner',
+                client_id: clientId,
+                plan_tier: planTier,
+                api_key: '',
+                api_key_hash: apiKeyHash,
+                api_key_ciphertext: apiKeyCiphertext,
+                is_active: isActive,
                 updated_at: nowIso,
               },
-              { onConflict: 'tenant_id,email' }
+              { onConflict: 'tenant_id' }
             );
-            assertWriteOk(memberUpsertErr, 'Could not persist RAG tenant membership');
+            assertWriteOk(tenantUpsertErr, 'Could not persist RAG tenant state');
+
+            const { error: credentialsUpsertErr } = await supabase.from('rag_tenant_credentials').upsert(
+              {
+                tenant_id: targetTenantId,
+                api_key: '',
+                api_key_hash: apiKeyHash,
+                api_key_ciphertext: apiKeyCiphertext,
+                updated_at: nowIso,
+              },
+              { onConflict: 'tenant_id' }
+            );
+            assertWriteOk(credentialsUpsertErr, 'Could not persist RAG tenant credentials');
+
+            if (clientEmail) {
+              const { error: memberUpsertErr } = await supabase.from('rag_tenant_members').upsert(
+                {
+                  tenant_id: targetTenantId,
+                  email: clientEmail,
+                  role: 'owner',
+                  updated_at: nowIso,
+                },
+                { onConflict: 'tenant_id,email' }
+              );
+              assertWriteOk(memberUpsertErr, 'Could not persist RAG tenant membership');
+            }
           }
 
           // For charged/activated events, ensure an invoice ledger entry exists and notify if not already sent

@@ -396,10 +396,15 @@ describe('POST /api/webhooks/razorpay', () => {
       metadata?: Record<string, unknown>;
     }
     const updateCalls = mocks.updateFn.mock.calls as Array<[ScopeUpdateRecord]>;
-    const scopeUpdate = updateCalls.find((call) => call[0]?.retriever_tenant_id === 'ret_tenant_auto_prov_123')?.[0];
-    expect(scopeUpdate).toBeDefined();
-    expect(scopeUpdate?.deposit_paid).toBe(true);
-    expect(scopeUpdate?.metadata?.retriever_api_key).toBeUndefined();
+    // M8: the deposit CAS update must land before the engine-tenant binding update.
+    const depositUpdate = updateCalls.find((call) => call[0]?.deposit_paid === true)?.[0];
+    expect(depositUpdate).toBeDefined();
+    expect(depositUpdate?.metadata?.retriever_api_key).toBeUndefined();
+    const tenantBindUpdate = updateCalls.find(
+      (call) => call[0]?.retriever_tenant_id === 'ret_tenant_auto_prov_123'
+    )?.[0];
+    expect(tenantBindUpdate).toBeDefined();
+    expect(tenantBindUpdate?.deposit_paid).toBeUndefined();
 
     const tenantWrites = (mocks.upsertFn.mock.calls as Array<[Record<string, unknown>]>)
       .map((call) => call[0])

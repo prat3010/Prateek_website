@@ -532,3 +532,66 @@ describe('H5 workspace expiry enforcement', () => {
     ).toHaveLength(0);
   });
 });
+
+describe('M8: RAG renewal idempotency', () => {
+  it('does not re-provision the engine tenant or re-upsert tenant/credential rows on an active renewal', async () => {
+    mocks.reset();
+    vi.stubEnv('RETRIEVER_ADMIN_KEY', 'retriever_admin_secret');
+    mocks.state.tables.set('rag_subscriptions', {
+      tenant_id: 'tenant-m8-renew',
+      razorpay_subscription_id: 'sub_m8_renew',
+      plan_tier: 'pro',
+      is_active: true,
+      current_period_end: new Date(Date.now() + 5 * 86400 * 1000).toISOString(),
+    });
+    mocks.state.tables.set('rag_tenants', {
+      tenant_id: 'tenant-m8-renew',
+      name: 'Owner Workspace',
+      plan_tier: 'pro',
+      is_active: true,
+      api_key: 'ret_live_existing_key',
+    });
+
+    const req = signedWebhookRequest('subscription.charged', 'evt_m8_renew_1', {
+      subscription: {
+        entity: {
+          id: 'sub_m8_renew',
+          current_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+          notes: {
+            subscription_type: 'rag_saas',
+            plan_id: 'pro_inr',
+            client_email: 'owner@example.com',
+          },
+        },
+      },
+      payment: { entity: { id: 'pay_m8_renew_1' } },
+    });
+
+    const res = await webhookPOST(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: 'ok', event: 'subscription.charged' });
+
+    // No engine calls (GET/POST/PATCH tenant provisioning) on an unchanged renewal.
+    expect(mocks.state.fetches).toHaveLength(0);
+    expect(
+      mocks.state.upserts.filter(
+        (write) =>
+          write.table === 'rag_tenants' ||
+          write.table === 'rag_tenant_credentials' ||
+          write.table === 'rag_tenant_members'
+      )
+    ).toHaveLength(0);
+    expect(
+      mocks.state.inserts.filter((write) => write.table === 'rag_tenants')
+    ).toHaveLength(0);
+    // Renewal period is still recorded on the subscription row.
+    expect(
+      mocks.state.upserts.some(
+        (write) =>
+          write.table === 'rag_subscriptions' &&
+          write.payload.tenant_id === 'tenant-m8-renew' &&
+          write.payload.is_active === true
+      )
+    ).toBe(true);
+  });
+});
