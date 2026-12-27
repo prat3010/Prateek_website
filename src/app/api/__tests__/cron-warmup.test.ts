@@ -28,6 +28,29 @@ describe('/api/cron/warmup route', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects query-string cron secrets and SYNC_API_KEY fallback', async () => {
+    const queryReq = new NextRequest(
+      'http://localhost/api/cron/warmup?secret=cron_test_secret',
+      { method: 'POST' }
+    );
+    expect((await POST(queryReq)).status).toBe(401);
+
+    process.env.SYNC_API_KEY = 'shared_sync_secret';
+    process.env.CRON_SECRET = '';
+    const syncOnlyReq = new NextRequest('http://localhost/api/cron/warmup', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer shared_sync_secret' },
+    });
+    expect((await POST(syncOnlyReq)).status).toBe(503);
+
+    process.env.CRON_SECRET = 'cron_test_secret';
+    const mismatchedReq = new NextRequest('http://localhost/api/cron/warmup', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer shared_sync_secret' },
+    });
+    expect((await POST(mismatchedReq)).status).toBe(401);
+  });
+
   it('returns 503 when no tenant can be warmed', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('upstream timeout'));
 

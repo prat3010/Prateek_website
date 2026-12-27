@@ -1427,8 +1427,11 @@ CREATE TABLE IF NOT EXISTS email_logs (
   subject TEXT DEFAULT '',
   status TEXT DEFAULT 'sent' CHECK (status IN ('sent', 'failed')),
   error_message TEXT DEFAULT NULL,
+  metadata JSONB DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE email_logs ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
 
 ALTER TABLE email_logs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Service role manages email logs" ON email_logs;

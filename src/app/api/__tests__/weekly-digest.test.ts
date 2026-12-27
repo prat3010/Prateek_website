@@ -59,6 +59,7 @@ vi.mock('@/data/supabase', () => {
       if (this.table === 'client_scopes') return db.scopes;
       if (this.table === 'project_events') return db.events;
       if (this.table === 'notification_preferences') return db.preferences;
+      if (this.table === 'email_logs') return db.logs;
       return [];
     }
 
@@ -147,6 +148,26 @@ describe('GET /api/cron/weekly-digest', () => {
     expect(emailMock.calls).toHaveLength(0);
   });
 
+  it('rejects query-string cron secrets (401)', async () => {
+    const res = await GET(
+      new NextRequest('http://localhost/api/cron/weekly-digest?secret=test_cron_secret')
+    );
+    expect(res.status).toBe(401);
+    expect(emailMock.calls).toHaveLength(0);
+  });
+
+  it('rejects SYNC_API_KEY as a cron credential (503 when CRON_SECRET unset, 401 when mismatched)', async () => {
+    vi.stubEnv('SYNC_API_KEY', 'shared_sync_secret');
+    vi.stubEnv('CRON_SECRET', '');
+    const resDisabled = await GET(request('shared_sync_secret'));
+    expect(resDisabled.status).toBe(503);
+
+    vi.stubEnv('CRON_SECRET', 'test_cron_secret');
+    const resUnauthorized = await GET(request('shared_sync_secret'));
+    expect(resUnauthorized.status).toBe(401);
+    expect(emailMock.calls).toHaveLength(0);
+  });
+
   it('sends one digest per client with visible weekly updates', async () => {
     const res = await GET(request());
     const json = await res.json();
@@ -197,5 +218,46 @@ describe('GET /api/cron/weekly-digest', () => {
     expect(res.status).toBe(200);
     expect(json.summary.failed).toBe(1);
     expect(db.logs[0].status).toBe('failed');
+  });
+
+  it('skips already-sent recipients on a duplicate run in the same weekOf', async () => {
+    const first = await GET(request());
+    const firstJson = await first.json();
+    expect(firstJson.summary.sent).toBe(1);
+    expect(emailMock.calls).toHaveLength(1);
+
+    const second = await GET(request());
+    const secondJson = await second.json();
+    expect(second.status).toBe(200);
+    expect(secondJson.summary.sent).toBe(0);
+    expect(secondJson.summary.skippedDuplicate).toBe(1);
+    expect(emailMock.calls).toHaveLength(1);
+    const sentLogs = db.logs.filter((log) => log.template_name === 'weekly_digest');
+    expect(sentLogs).toHaveLength(1);
+    expect(sentLogs[0].metadata).toEqual({ week_of: firstJson.weekOf });
+  });
+
+  it('still retries a recipient whose previous digest attempt failed in the same week', async () => {
+    const weekOf = new Date().toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    db.logs = [
+      {
+        template_name: 'weekly_digest',
+        recipient_email: 'client@example.com',
+        subject: `Friday build digest — week of ${weekOf}`,
+        status: 'failed',
+        metadata: { week_of: weekOf },
+      },
+    ];
+
+    const res = await GET(request());
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.summary.sent).toBe(1);
+    expect(emailMock.calls).toHaveLength(1);
   });
 });

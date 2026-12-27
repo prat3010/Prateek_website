@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
-import { timingSafeCompare } from '@/lib/security';
+import { authorizeCronRequest } from '@/lib/cronAuth';
 import {
   sendClientWeeklyDigestNotification,
   type WeeklyDigestProject,
@@ -64,20 +64,9 @@ function weekOf(date: Date): string {
 }
 
 async function handleWeeklyDigest(req: NextRequest) {
-  const secret = process.env.CRON_SECRET || process.env.SYNC_API_KEY;
-  if (!secret) {
-    return NextResponse.json(
-      { error: 'CRON_SECRET is not configured; weekly digest is disabled.' },
-      { status: 503 }
-    );
-  }
-
-  const authorization = req.headers.get('authorization') || '';
-  const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
-  const provided = bearer || req.nextUrl.searchParams.get('secret') || '';
-
-  if (!timingSafeCompare(provided, secret)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = authorizeCronRequest(req, 'weekly digest');
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   if (!supabase) {
@@ -116,7 +105,8 @@ async function handleWeeklyDigest(req: NextRequest) {
       new Set(eligible.map((scope) => (scope.client_email || '').toLowerCase()))
     );
 
-    const [eventsResult, preferencesResult] = await Promise.all([
+    const currentWeekOf = weekOf(now);
+    const [eventsResult, preferencesResult, digestLogsResult] = await Promise.all([
       supabase
         .from('project_events')
         .select('scope_id, event_type, title, created_at, visible_to_client')
@@ -127,10 +117,37 @@ async function handleWeeklyDigest(req: NextRequest) {
         .from('notification_preferences')
         .select('client_email, digest_email')
         .in('client_email', emails),
+      supabase
+        .from('email_logs')
+        .select('template_name, recipient_email, subject, status, metadata')
+        .in('template_name', ['weekly_digest'])
+        .in('recipient_email', emails),
     ]);
 
     if (eventsResult.error) {
       return NextResponse.json({ error: eventsResult.error.message }, { status: 500 });
+    }
+    if (digestLogsResult.error) {
+      return NextResponse.json({ error: digestLogsResult.error.message }, { status: 500 });
+    }
+
+    // M18: never send the same client more than one digest per weekOf value.
+    const alreadySentThisWeek = new Set<string>();
+    for (const log of (digestLogsResult.data || []) as Array<{
+      recipient_email?: string | null;
+      subject?: string | null;
+      status?: string | null;
+      metadata?: unknown;
+    }>) {
+      if (log.status !== 'sent' || !log.recipient_email) continue;
+      const meta =
+        log.metadata && typeof log.metadata === 'object'
+          ? (log.metadata as Record<string, unknown>)
+          : null;
+      const sameWeek =
+        meta?.week_of === currentWeekOf ||
+        (log.subject || '').includes(`week of ${currentWeekOf}`);
+      if (sameWeek) alreadySentThisWeek.add(log.recipient_email.toLowerCase());
     }
 
     const eventsByScope = new Map<string, EventRow[]>();
@@ -159,11 +176,16 @@ async function handleWeeklyDigest(req: NextRequest) {
     const logRows: Array<Record<string, unknown>> = [];
     let sent = 0;
     let skippedOptOut = 0;
+    let skippedDuplicate = 0;
     let failed = 0;
 
     for (const [email, clientScopes] of byEmail) {
       if (preferenceMap.get(email) === false) {
         skippedOptOut += 1;
+        continue;
+      }
+      if (alreadySentThisWeek.has(email)) {
+        skippedDuplicate += 1;
         continue;
       }
 
@@ -190,8 +212,9 @@ async function handleWeeklyDigest(req: NextRequest) {
       logRows.push({
         template_name: 'weekly_digest',
         recipient_email: email,
-        subject: `Friday build digest — week of ${weekOf(now)}`,
+        subject: `Friday build digest — week of ${currentWeekOf}`,
         status: delivered ? 'sent' : 'failed',
+        metadata: { week_of: currentWeekOf },
         error_message: delivered ? null : 'Resend delivery failed or not configured.',
       });
     }
@@ -205,11 +228,12 @@ async function handleWeeklyDigest(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      weekOf: weekOf(now),
+      weekOf: currentWeekOf,
       summary: {
         eligibleClients: byEmail.size,
         sent,
         skippedOptOut,
+        skippedDuplicate,
         failed,
       },
     });

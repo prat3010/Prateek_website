@@ -36,10 +36,10 @@ downstream:
 
 - **Endpoint:** `GET` (Vercel Cron, Fridays 09:00 UTC via `vercel.json`)
 - **Path:** `src/app/api/cron/weekly-digest/route.ts`
-- **Authentication:** `Authorization: Bearer <CRON_SECRET>` or `?secret=`
+- **Authentication:** `Authorization: Bearer <CRON_SECRET>` header only (no `?secret=` query param, no shared `SYNC_API_KEY` fallback)
 - **Eligibility:** settled deposit, client email present, scope not cancelled
 - **Content:** last 7 days of visible build log entries per scope, stage-aware next step
-- **Audit:** one `email_logs` row per client attempt
+- **Audit:** one `email_logs` row per client attempt, with `metadata.week_of`; already-sent recipients for the same `weekOf` are skipped before sending
 
 ---
 

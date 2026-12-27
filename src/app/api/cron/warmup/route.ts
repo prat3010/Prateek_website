@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { timingSafeCompare } from '@/lib/security';
+import { authorizeCronRequest } from '@/lib/cronAuth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -17,22 +17,9 @@ interface WarmupTarget {
 }
 
 async function handleWarmup(req: NextRequest) {
-  const secret = process.env.CRON_SECRET || process.env.SYNC_API_KEY;
-  if (!secret) {
-    return NextResponse.json(
-      { error: 'CRON_SECRET is not configured; warmup endpoint is disabled.' },
-      { status: 503 }
-    );
-  }
-
-  const authorization = req.headers.get('authorization') || '';
-  const bearer = authorization.startsWith('Bearer ')
-    ? authorization.slice(7).trim()
-    : '';
-  const provided = bearer || req.nextUrl.searchParams.get('secret') || '';
-
-  if (!timingSafeCompare(provided, secret)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = authorizeCronRequest(req, 'warmup endpoint');
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const targets: WarmupTarget[] = [

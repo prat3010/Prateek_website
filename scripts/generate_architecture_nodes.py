@@ -892,8 +892,8 @@ status: production
 - **Endpoints:** `GET`, `POST`
 - **Path:** `src/app/api/cron/lifecycle-checks/route.ts`
 - **Schedule:** Daily at `10:00 UTC` via `vercel.json` (`0 10 * * *`)
-- **Authentication:** Bearer `CRON_SECRET` or `SYNC_API_KEY` validated via `timingSafeCompare` (`service_role` DB queries)
-- **Function:** Audits unpaid overdue invoices and expiring/expired 7-day RAG SaaS trials, dispatches Resend alerts (`sendOverdueInvoiceReminderNotification`, `sendTrialExpiryReminderNotification`, `sendAdminLifecycleSummaryNotification`), and deduplicates repeat alerts via `email_logs`.
+- **Authentication:** `Authorization: Bearer <CRON_SECRET>` header only (no query-string secret, no `SYNC_API_KEY` fallback) validated via `timingSafeCompare` (`service_role` DB queries)
+- **Function:** Audits unpaid overdue invoices and expiring/expired 7-day RAG SaaS trials, dispatches Resend alerts (`sendOverdueInvoiceReminderNotification`, `sendTrialExpiryReminderNotification`, `sendAdminLifecycleSummaryNotification`), and deduplicates repeat alerts via `email_logs` (overdue/expiring by recent `sent` log; expired trials by `metadata.tenant_id + metadata.trial_end` so each trial end is reminded once).
 
 ---
 

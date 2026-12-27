@@ -82,6 +82,31 @@ describe('GET /api/cron/lifecycle-checks', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects query-string cron secrets (401)', async () => {
+    const req = new NextRequest(
+      'http://localhost/api/cron/lifecycle-checks?secret=test_cron_secret'
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects SYNC_API_KEY as a cron credential (503 when CRON_SECRET unset, 401 when mismatched)', async () => {
+    vi.stubEnv('SYNC_API_KEY', 'shared_sync_secret');
+    vi.stubEnv('CRON_SECRET', '');
+    const reqNoCronSecret = new NextRequest('http://localhost/api/cron/lifecycle-checks', {
+      headers: { Authorization: 'Bearer shared_sync_secret' },
+    });
+    const resDisabled = await GET(reqNoCronSecret);
+    expect(resDisabled.status).toBe(503);
+
+    vi.stubEnv('CRON_SECRET', 'test_cron_secret');
+    const reqWrongSecret = new NextRequest('http://localhost/api/cron/lifecycle-checks', {
+      headers: { Authorization: 'Bearer shared_sync_secret' },
+    });
+    const resUnauthorized = await GET(reqWrongSecret);
+    expect(resUnauthorized.status).toBe(401);
+  });
+
   it('authenticates with Bearer token and returns summary', async () => {
     const req = new NextRequest('http://localhost/api/cron/lifecycle-checks', {
       headers: { Authorization: 'Bearer test_cron_secret' },
@@ -206,6 +231,87 @@ describe('GET /api/cron/lifecycle-checks', () => {
     );
     expect(mocks.email.sendAdminLifecycleSummaryNotification).toHaveBeenCalledTimes(1);
     expect(mocks.state.insertedLogs.length).toBe(3);
+  });
+
+  it('skips expired-trial reminder even >30 days later for the same tenant + trial_end', async () => {
+    const fortySevenDaysAgo = new Date(Date.now() - 47 * 24 * 60 * 60 * 1000).toISOString();
+    const fortyDaysAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString();
+    const expectedTrialEnd = new Date(
+      new Date(fortySevenDaysAgo).getTime() + 7 * 24 * 60 * 60 * 1000
+    )
+      .toISOString()
+      .slice(0, 10);
+
+    mocks.state.tenants = [
+      {
+        tenant_id: 't-old-expired',
+        name: 'Old Trial Workspace',
+        plan_tier: 'starter',
+        is_active: true,
+        created_at: fortySevenDaysAgo,
+      },
+    ];
+    mocks.state.members = [
+      { tenant_id: 't-old-expired', email: 'owner-old@example.com', role: 'owner' },
+    ];
+    mocks.state.emailLogs = [
+      {
+        template_name: 'lifecycle_trial_expired',
+        recipient_email: 'owner-old@example.com',
+        subject: 'Action needed: Your Retriever trial for Old Trial Workspace has ended',
+        status: 'sent',
+        created_at: fortyDaysAgo,
+        metadata: { tenant_id: 't-old-expired', trial_end: expectedTrialEnd },
+      },
+    ];
+
+    const req = new NextRequest('http://localhost/api/cron/lifecycle-checks', {
+      headers: { Authorization: 'Bearer test_cron_secret' },
+    });
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.summary.expiredTrialsCount).toBe(1);
+    expect(mocks.email.sendTrialExpiryReminderNotification).not.toHaveBeenCalled();
+    expect(body.summary.skippedDuplicateCount).toBeGreaterThanOrEqual(1);
+    const expiredLogInserts = mocks.state.insertedLogs.filter(
+      (log) => log.template_name === 'lifecycle_trial_expired'
+    );
+    expect(expiredLogInserts).toHaveLength(0);
+  });
+
+  it('records tenant_id + trial_end metadata when sending expired-trial reminders', async () => {
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    mocks.state.tenants = [
+      {
+        tenant_id: 't-meta',
+        name: 'Metadata Workspace',
+        plan_tier: 'starter',
+        is_active: true,
+        created_at: tenDaysAgo,
+      },
+    ];
+    mocks.state.members = [
+      { tenant_id: 't-meta', email: 'owner-meta@example.com', role: 'owner' },
+    ];
+
+    const req = new NextRequest('http://localhost/api/cron/lifecycle-checks', {
+      headers: { Authorization: 'Bearer test_cron_secret' },
+    });
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+
+    const inserted = mocks.state.insertedLogs.find(
+      (log) => log.template_name === 'lifecycle_trial_expired'
+    );
+    expect(inserted).toBeDefined();
+    expect(inserted?.metadata).toEqual(
+      expect.objectContaining({
+        tenant_id: 't-meta',
+        trial_end: expect.any(String),
+      })
+    );
   });
 
   it('resolves tenant owner via clients.email fallback when rag_tenant_members lacks a row and skips zero-amount invoices', async () => {

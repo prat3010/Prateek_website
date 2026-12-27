@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
-import { timingSafeCompare } from '@/lib/security';
+import { authorizeCronRequest } from '@/lib/cronAuth';
 import {
   sendAdminLifecycleSummaryNotification,
   sendOverdueInvoiceReminderNotification,
@@ -22,6 +22,7 @@ async function safeInsertEmailLog(entry: {
   recipient_email: string;
   subject: string;
   status: 'sent' | 'failed';
+  metadata?: Record<string, unknown>;
 }) {
   if (!supabase) return;
   try {
@@ -37,22 +38,9 @@ async function safeInsertEmailLog(entry: {
 }
 
 async function handleLifecycleChecks(req: NextRequest) {
-  const secret = process.env.CRON_SECRET || process.env.SYNC_API_KEY;
-  if (!secret) {
-    return NextResponse.json(
-      { error: 'CRON_SECRET is not configured; lifecycle cron is disabled.' },
-      { status: 503 }
-    );
-  }
-
-  const authorization = req.headers.get('authorization') || '';
-  const bearer = authorization.startsWith('Bearer ')
-    ? authorization.slice(7).trim()
-    : '';
-  const provided = bearer || req.nextUrl.searchParams.get('secret') || '';
-
-  if (!timingSafeCompare(provided, secret)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = authorizeCronRequest(req, 'lifecycle cron');
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   if (!supabase) {
@@ -229,16 +217,47 @@ async function handleLifecycleChecks(req: NextRequest) {
       subject?: string;
       status?: string;
       created_at?: string;
+      metadata?: unknown;
     }> = [];
     try {
       const { data: logsData } = await supabase
         .from('email_logs')
-        .select('template_name, recipient_email, subject, status, created_at')
+        .select('template_name, recipient_email, subject, status, created_at, metadata')
         .in('template_name', LIFECYCLE_LOG_TEMPLATES);
       recentLogs = (logsData as typeof recentLogs | null) || [];
     } catch {
       recentLogs = [];
     }
+
+    // M18: expired-trial reminders dedupe by (tenant_id, trial_end), so a given
+    // trial end date is reminded at most once even months later. Legacy rows
+    // logged before metadata existed fall back to subject + log date >= trial end.
+    const wasExpiredTrialSent = (trial: {
+      tenantId: string;
+      name: string;
+      trialEndsAt?: string;
+    }) => {
+      const legacySubject = `Action needed: Your Retriever trial for ${trial.name} has ended`;
+      return recentLogs.some((log) => {
+        if (log.status !== 'sent' || log.template_name !== 'lifecycle_trial_expired') return false;
+        const meta =
+          log.metadata && typeof log.metadata === 'object'
+            ? (log.metadata as Record<string, unknown>)
+            : null;
+        if (meta && typeof meta.tenant_id === 'string') {
+          return (
+            meta.tenant_id === trial.tenantId &&
+            typeof meta.trial_end === 'string' &&
+            meta.trial_end === trial.trialEndsAt
+          );
+        }
+        if ((log.subject || '') !== legacySubject) return false;
+        if (!trial.trialEndsAt || !log.created_at) return false;
+        const logMs = new Date(log.created_at).getTime();
+        const trialEndMs = new Date(`${trial.trialEndsAt}T00:00:00.000Z`).getTime();
+        return Number.isFinite(logMs) && Number.isFinite(trialEndMs) && logMs >= trialEndMs;
+      });
+    };
 
     const wasSentRecently = (
       templateName: string,
@@ -265,7 +284,6 @@ async function handleLifecycleChecks(req: NextRequest) {
     let skippedDuplicateCount = 0;
     const clientReminderWindowMs = 71 * 60 * 60 * 1000;
     const expiringTrialReminderWindowMs = 7 * 24 * 60 * 60 * 1000;
-    const expiredTrialReminderWindowMs = 30 * 24 * 60 * 60 * 1000;
     const adminSummaryWindowMs = 23 * 60 * 60 * 1000;
 
     for (const inv of report.overdueInvoices) {
@@ -324,7 +342,7 @@ async function handleLifecycleChecks(req: NextRequest) {
     for (const trial of report.expiredTrials) {
       if (!trial.ownerEmail || !trial.ownerEmail.includes('@')) continue;
       const expectedSubject = `Action needed: Your Retriever trial for ${trial.name} has ended`;
-      if (wasSentRecently('lifecycle_trial_expired', trial.ownerEmail, expectedSubject, expiredTrialReminderWindowMs)) {
+      if (wasExpiredTrialSent(trial)) {
         skippedDuplicateCount++;
         continue;
       }
@@ -341,6 +359,7 @@ async function handleLifecycleChecks(req: NextRequest) {
         recipient_email: trial.ownerEmail,
         subject: expectedSubject,
         status: sent ? 'sent' : 'failed',
+        metadata: { tenant_id: trial.tenantId, trial_end: trial.trialEndsAt || '' },
       });
       if (sent) emailsSentCount++;
     }
