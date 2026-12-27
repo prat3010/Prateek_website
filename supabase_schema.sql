@@ -769,6 +769,22 @@ CREATE INDEX IF NOT EXISTS idx_rag_tenant_members_tenant ON rag_tenant_members (
 CREATE INDEX IF NOT EXISTS idx_rag_tenant_members_user ON rag_tenant_members (user_id);
 CREATE INDEX IF NOT EXISTS idx_rag_tenant_members_email ON rag_tenant_members (email);
 
+-- Legacy plaintext api_key column must never be readable by clients.
+-- RLS stays the row-level gate; column grants exclude api_key.
+REVOKE ALL ON rag_tenants FROM anon, authenticated;
+GRANT SELECT (
+  id,
+  tenant_id,
+  client_id,
+  name,
+  plan_tier,
+  api_key_hash,
+  api_key_ciphertext,
+  is_active,
+  created_at,
+  updated_at
+) ON rag_tenants TO anon, authenticated;
+
 -- Dedicated Credentials Table for Multi-Tenant Workspaces (RSK-06)
 -- Protects master administrative API keys from standard workspace members
 CREATE TABLE IF NOT EXISTS rag_tenant_credentials (
@@ -799,7 +815,13 @@ CREATE POLICY "Service role manages credentials" ON rag_tenant_credentials
 -- New tables inherit Supabase default privileges (GRANT ALL to anon/authenticated).
 -- Revoke them; RLS stays the row-level gate.
 REVOKE ALL ON rag_tenant_credentials FROM anon, authenticated;
-GRANT SELECT ON rag_tenant_credentials TO authenticated;
+GRANT SELECT (
+  tenant_id,
+  api_key_hash,
+  api_key_ciphertext,
+  created_at,
+  updated_at
+) ON rag_tenant_credentials TO authenticated;
 GRANT ALL ON rag_tenant_credentials TO service_role;
 
 
