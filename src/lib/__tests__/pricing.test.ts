@@ -615,5 +615,36 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(canonicalSingle.quote?.features.map((f) => f.id)).toEqual(['seo_audit']);
     expect(canonicalSingle.totalINR).toBe(seoAudit.priceINR);
   });
+
+  it('uses the server-validated settlement FX rate on promo info for fixed_price conversion', () => {
+    const promo = {
+      code: 'USD900',
+      discountType: 'fixed_price' as const,
+      discountValue: 1000,
+      discountAmountINR: 0,
+      discountAmountUSD: 0,
+      promoCurrency: 'USD' as const,
+      settlementFxRate: 90,
+    };
+    const q = calcQuote(
+      engines as BaseEngineItem[],
+      features as FeatureItem[],
+      brandAssets as BrandAssetOption[],
+      maintenancePlans as MaintenancePlanOption[],
+      {
+        engineId: 'saas',
+        featureIds: ['auth'],
+        brandAssetId: 'none',
+        maintenancePlanId: 'standard',
+        promoCode: promo,
+      },
+      'INR'
+    );
+    const baseINR = q.grossTotalINR - q.bundleDiscountAmountINR;
+    const baseUSD = q.grossTotalUSD - q.bundleDiscountAmountUSD;
+    expect(q.promoDiscountAmountINR).toBe(Math.max(0, baseINR - 90000));
+    expect(q.promoDiscountAmountUSD).toBe(Math.max(0, baseUSD - 1000));
+    expect(formatPromoEffectLabel(promo, 'INR')).toBe('Fixed total ₹90,000');
+  });
 });
 

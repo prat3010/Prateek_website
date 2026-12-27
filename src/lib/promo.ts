@@ -231,6 +231,7 @@ export async function validatePromoCodeServer(input: {
       discountAmountINR,
       discountAmountUSD,
       promoCurrency,
+      settlementFxRate: fxRate,
     },
     partnerId: promoData.partner_id,
   };

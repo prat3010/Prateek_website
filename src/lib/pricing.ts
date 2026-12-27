@@ -69,6 +69,14 @@ export function formatMoney(amount: number, currency: Currency): string {
   return currency === 'INR' ? `₹${formatted}` : `$${formatted}`;
 }
 
+function resolvePromoFxRate(promo: PromoDiscountInfo | null | undefined, fallbackFxRate?: number): number {
+  const explicitFx = Number(fallbackFxRate);
+  if (Number.isFinite(explicitFx) && explicitFx > 0) return explicitFx;
+  const promoFx = Number(promo?.settlementFxRate);
+  if (Number.isFinite(promoFx) && promoFx > 0) return promoFx;
+  return getSettlementFxRate();
+}
+
 /** Formats promo badge summary consistently across scoping, cart, dashboard, and admin. */
 export function formatPromoEffectLabel(promo: PromoDiscountInfo, currency: Currency): string {
   if (promo.discountType === 'percentage') {
@@ -77,12 +85,13 @@ export function formatPromoEffectLabel(promo: PromoDiscountInfo, currency: Curre
   if (promo.discountType === 'fixed_price') {
     const targetCurr: Currency = promo.promoCurrency === 'USD' ? 'USD' : promo.promoCurrency === 'INR' ? 'INR' : currency;
     const rawTarget = Math.max(0, Math.round(Number(promo.discountValue) || 0));
+    const safeFx = resolvePromoFxRate(promo);
     const displayTarget =
       targetCurr === currency
         ? rawTarget
         : currency === 'INR'
-          ? Math.round(rawTarget * getSettlementFxRate())
-          : Math.round(rawTarget / getSettlementFxRate());
+          ? Math.round(rawTarget * safeFx)
+          : Math.round(rawTarget / safeFx);
     return `Fixed total ${formatMoney(displayTarget, currency)}`;
   }
   const amount = currency === 'INR' ? promo.discountAmountINR : promo.discountAmountUSD;
@@ -124,6 +133,8 @@ export interface PromoDiscountInfo {
   discountAmountINR: number;
   discountAmountUSD: number;
   promoCurrency?: PromoCurrency;
+  /** Settlement FX rate used by the server when this promo was validated. */
+  settlementFxRate?: number;
 }
 
 /**
@@ -135,7 +146,7 @@ export function computePromoDiscount(
   baseAfterBundleINR: number,
   baseAfterBundleUSD: number,
   promo: PromoDiscountInfo | null | undefined,
-  fxRate: number = getSettlementFxRate(),
+  fxRate?: number,
 ): { discountINR: number; discountUSD: number } {
   const safeBaseINR = Math.max(0, Math.round(Number(baseAfterBundleINR) || 0));
   const safeBaseUSD = Math.max(0, Math.round(Number(baseAfterBundleUSD) || 0));
@@ -146,7 +157,7 @@ export function computePromoDiscount(
     return { discountINR: 0, discountUSD: 0 };
   }
 
-  const safeFx = Number.isFinite(fxRate) && fxRate > 0 ? fxRate : USD_TO_INR_RATE;
+  const safeFx = resolvePromoFxRate(promo, fxRate);
 
   if (promo.discountType === 'percentage') {
     const cappedPct = Math.min(100, Math.max(0, numericValue));

@@ -138,6 +138,7 @@ export default function IntakeForm({
     isCartOpen,
     setIsCartOpen,
     appliedPromo,
+    promoWarning,
     applyPromoCode,
     removePromoCode,
     addFeature,
@@ -665,6 +666,12 @@ export default function IntakeForm({
                   </p>
                 )}
 
+                {promoWarning && (
+                  <p id="promo-warning" role="alert" aria-live="polite" className={styles.formError}>
+                    Promo notice: {promoWarning}
+                  </p>
+                )}
+
                 <div className={styles.actions}>
                   <div className={styles.leftActions}>
                     {currentStep > 1 && (
@@ -928,6 +935,12 @@ export default function IntakeForm({
                 {errorMsg && (
                   <p id="form-error" role="alert" aria-live="assertive" className={styles.formError}>
                     {errorMsg}
+                  </p>
+                )}
+
+                {promoWarning && (
+                  <p id="promo-warning" role="alert" aria-live="polite" className={styles.formError}>
+                    Promo notice: {promoWarning}
                   </p>
                 )}
 

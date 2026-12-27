@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validatePromoCodeServer } from '@/lib/promo';
-import type { Currency } from '@/lib/pricing';
+import { getSettlementFxRate, type Currency } from '@/lib/pricing';
 import { applyRateLimitHeaders, checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
         discountAmountINR: result.promo.discountAmountINR,
         discountAmountUSD: result.promo.discountAmountUSD,
         promoCurrency: result.promo.promoCurrency || 'ALL',
+        settlementFxRate: result.promo.settlementFxRate ?? getSettlementFxRate(),
         partnerId: result.partnerId,
       }),
       rl

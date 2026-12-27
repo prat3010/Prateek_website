@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import type { User } from '@supabase/supabase-js';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { useIntakeFormState } from '../useIntakeFormState';
@@ -996,29 +997,35 @@ describe('useIntakeFormState - applyBlueprint', () => {
         })
       );
 
+      const fetchSpy = vi.fn().mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              valid: true,
+              code: 'TESTFIVE',
+              discountType: 'fixed_price',
+              discountValue: 5,
+              discountAmountINR: 159995,
+              discountAmountUSD: 0,
+              promoCurrency: 'INR',
+              settlementFxRate: 85,
+            }),
+            { status: 200 }
+          )
+      );
+      global.fetch = fetchSpy as unknown as typeof fetch;
+
       const { result } = renderHook(() =>
         useIntakeFormState(mockResumeData, null, null, false)
       );
 
-      expect(result.current.appliedPromo?.code).toBe('TESTFIVE');
+      // Hydrated promo must be revalidated through /api/scoping/validate-promo before being applied
+      await waitFor(() => {
+        expect(result.current.appliedPromo?.code).toBe('TESTFIVE');
+      });
+      expect(fetchSpy.mock.calls.some(([url]) => url === '/api/scoping/validate-promo')).toBe(true);
       expect(result.current.appliedPromo?.discountType).toBe('fixed_price');
       expect(result.current.getDashboardRedirectUrl({ scopeCode: 'SCOPE-123' })).toContain('promo=TESTFIVE');
-
-      const fetchSpy = vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            valid: true,
-            code: 'TESTFIVE',
-            discountType: 'fixed_price',
-            discountValue: 5,
-            discountAmountINR: 159995,
-            discountAmountUSD: 0,
-            promoCurrency: 'INR',
-          }),
-          { status: 200 }
-        )
-      );
-      global.fetch = fetchSpy as unknown as typeof fetch;
 
       act(() => {
         result.current.removePromoCode();
@@ -1534,6 +1541,365 @@ describe('useIntakeFormState - applyBlueprint', () => {
       resumed.unmount();
     } finally {
       vi.useRealTimers();
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
+
+  it('ignores stale localStorage fields when an explicit ?goal= preset is provided', () => {
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => { store[key] = String(val); }),
+        removeItem: vi.fn((key: string) => { delete store[key]; }),
+        clear: vi.fn(() => { for (const k of Object.keys(store)) delete store[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    try {
+      store['prateeq_pending_scope'] = JSON.stringify({
+        companyName: 'Stale Previous Co',
+        contactEmail: 'stale@example.com',
+        projectGoal: 'Legacy Goal',
+        paymentStructure: '40/30/30',
+        baseEngineTitle: 'SaaS Engine',
+        selectedFeatures: ['Video Streaming'],
+      });
+      store['prateeq_scoping_draft'] = JSON.stringify({
+        serviceType: 'full',
+        engagementMode: 'productized',
+        currentStep: 4,
+        updatedAt: Date.now(),
+        formData: {
+          companyName: 'Stale Draft Co',
+          contactEmail: 'stale-draft@example.com',
+          projectGoal: 'Legacy Goal',
+          selectedBaseEngineId: 'saas',
+          selectedFeatures: ['video'],
+          paymentStructure: '40/30/30',
+          selectedMaintenanceId: 'premium',
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, { goalId: 'landing_page' }, null, false)
+      );
+
+      expect(result.current.currentArchetype.id).toBe('landing_page');
+      expect(result.current.formData.companyName).toBe('');
+      expect(result.current.formData.contactEmail).toBe('');
+      expect(result.current.formData.paymentStructure).toBe('50/50');
+      expect(result.current.formData.selectedFeatures).not.toContain('video');
+      expect(result.current.currentStep).toBe(1);
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
+
+  it('ignores stale localStorage promos and validates only the explicit ?promo= preset', async () => {
+    const originalFetch = global.fetch;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => { store[key] = String(val); }),
+        removeItem: vi.fn((key: string) => { delete store[key]; }),
+        clear: vi.fn(() => { for (const k of Object.keys(store)) delete store[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}')) as { code: string };
+      return new Response(
+        JSON.stringify({
+          valid: true,
+          code: body.code,
+          discountType: 'percentage',
+          discountValue: 10,
+          discountAmountINR: 1000,
+          discountAmountUSD: 12,
+          promoCurrency: 'ALL',
+          settlementFxRate: 85,
+        }),
+        { status: 200 }
+      );
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    try {
+      store['prateeq_pending_scope'] = JSON.stringify({
+        companyName: 'Stale Previous Co',
+        contactEmail: 'stale@example.com',
+        metadata: {
+          promoCode: {
+            code: 'STALE50',
+            discountType: 'percentage',
+            discountValue: 50,
+            discountAmountINR: 50000,
+            discountAmountUSD: 600,
+            promoCurrency: 'ALL',
+          },
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, { promoCode: 'PRATEEQ10' }, null, false)
+      );
+
+      await waitFor(() => {
+        expect(result.current.appliedPromo?.code).toBe('PRATEEQ10');
+      });
+      expect(result.current.formData.companyName).toBe('');
+      const validateCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/scoping/validate-promo');
+      expect(validateCalls).toHaveLength(1);
+      const sentBody = JSON.parse(String(validateCalls[0][1]?.body || '{}')) as { code: string };
+      expect(sentBody.code).toBe('PRATEEQ10');
+    } finally {
+      global.fetch = originalFetch;
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
+
+  it('ignores stale localStorage and does not hydrate its promo when an explicit ?currency= preset is provided', () => {
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => { store[key] = String(val); }),
+        removeItem: vi.fn((key: string) => { delete store[key]; }),
+        clear: vi.fn(() => { for (const k of Object.keys(store)) delete store[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    try {
+      store['prateeq_pending_scope'] = JSON.stringify({
+        companyName: 'Stale Previous Co',
+        contactEmail: 'stale@example.com',
+        paymentStructure: '40/30/30',
+        selectedFeatures: ['Video Streaming'],
+        metadata: {
+          promoCode: {
+            code: 'STALE50',
+            discountType: 'percentage',
+            discountValue: 50,
+            discountAmountINR: 50000,
+            discountAmountUSD: 600,
+            promoCurrency: 'ALL',
+          },
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, { currency: 'USD' }, null, false)
+      );
+
+      expect(result.current.currency).toBe('USD');
+      expect(result.current.formData.companyName).toBe('');
+      expect(result.current.formData.contactEmail).toBe('');
+      expect(result.current.formData.paymentStructure).toBe('50/50');
+      expect(result.current.formData.selectedFeatures).not.toContain('video');
+      expect(result.current.appliedPromo).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = originalFetch;
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
+
+  it('revalidates and clears an expired promo restored from localStorage', async () => {
+    const originalFetch = global.fetch;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => { store[key] = String(val); }),
+        removeItem: vi.fn((key: string) => { delete store[key]; }),
+        clear: vi.fn(() => { for (const k of Object.keys(store)) delete store[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const infoMock = toast.info as unknown as ReturnType<typeof vi.fn>;
+    infoMock.mockClear();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ valid: false, error: 'Promo code "EXPIRED" has expired.' }), {
+        status: 400,
+      })
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    try {
+      store['prateeq_pending_scope'] = JSON.stringify({
+        companyName: 'Returning Co',
+        selectedFeatures: ['auth'],
+        metadata: {
+          promoCode: {
+            code: 'EXPIRED',
+            discountType: 'percentage',
+            discountValue: 50,
+            discountAmountINR: 50000,
+            discountAmountUSD: 600,
+            promoCurrency: 'ALL',
+          },
+        },
+      });
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, null, false)
+      );
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/scoping/validate-promo',
+          expect.objectContaining({ method: 'POST' })
+        );
+      });
+      await waitFor(() => {
+        expect(infoMock).toHaveBeenCalledWith(expect.stringContaining('EXPIRED'));
+      });
+      expect(result.current.appliedPromo).toBeNull();
+      expect(result.current.totalCost.promoDiscount).toBeNull();
+    } finally {
+      global.fetch = originalFetch;
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
+
+  it('clears applied promo and surfaces promoWarning when save-scope rejects the promo', async () => {
+    const originalFetch = global.fetch;
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: vi.fn((key: string) => store[key] ?? null),
+        setItem: vi.fn((key: string, val: string) => { store[key] = String(val); }),
+        removeItem: vi.fn((key: string) => { delete store[key]; }),
+        clear: vi.fn(() => { for (const k of Object.keys(store)) delete store[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const warningMock = toast.warning as unknown as ReturnType<typeof vi.fn>;
+    warningMock.mockClear();
+
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      const target = String(url);
+      if (target === '/api/scoping/validate-promo') {
+        return new Response(
+          JSON.stringify({
+            valid: true,
+            code: 'SAVE50',
+            discountType: 'percentage',
+            discountValue: 50,
+            discountAmountINR: 50000,
+            discountAmountUSD: 600,
+            promoCurrency: 'ALL',
+            settlementFxRate: 85,
+          }),
+          { status: 200 }
+        );
+      }
+      if (target === '/api/client/save-scope') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            promoWarning: 'Promo code "SAVE50" has expired.',
+            scope: { total_cost_inr: 100000, total_cost_usd: 1200 },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const loggedInUser = {
+      id: 'user-1',
+      email: 'client@acme.io',
+      user_metadata: { full_name: 'Client User' },
+    } as unknown as User;
+
+    try {
+      const pdfMod = await import('@/utils/pdfGenerator');
+      (
+        pdfMod.generateQuestionnairePDFBase64 as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({ base64: 'mock-base64-pdf' });
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, loggedInUser, false)
+      );
+
+      act(() => {
+        result.current.setCurrentStep(4);
+        result.current.setFormData((prev) => ({
+          ...prev,
+          targetAudience: 'SaaS Founders',
+          agreedToTerms: true,
+        }));
+      });
+
+      let applyRes: { ok: boolean } | undefined;
+      await act(async () => {
+        applyRes = await result.current.applyPromoCode('SAVE50');
+      });
+      expect(applyRes?.ok).toBe(true);
+      expect(result.current.appliedPromo?.code).toBe('SAVE50');
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(true);
+      expect(result.current.appliedPromo).toBeNull();
+      expect(result.current.promoWarning).toContain('Promo code "SAVE50" has expired.');
+      expect(warningMock).toHaveBeenCalledWith(
+        expect.stringContaining('Promo code "SAVE50" has expired.')
+      );
+      const persisted = JSON.parse(store['prateeq_pending_scope'] || '{}') as {
+        totalCostINR?: number;
+        metadata?: Record<string, unknown>;
+      };
+      expect(persisted.totalCostINR).toBe(100000);
+      expect(persisted.metadata?.promoCode).toBeUndefined();
+    } finally {
+      global.fetch = originalFetch;
       if (prevDescriptor) {
         Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
       } else {

@@ -72,6 +72,8 @@ describe('POST /api/scoping/validate-promo', () => {
     expect(data.discountType).toBe('percentage');
     expect(data.discountValue).toBe(10);
     expect(data.discountAmountINR).toBe(10000);
+    expect(typeof data.settlementFxRate).toBe('number');
+    expect(data.settlementFxRate).toBeGreaterThanOrEqual(85);
     expect(promoMocks.eqFn).toHaveBeenCalledWith('code', 'PRATEEQ10');
     expect(promoMocks.ilikeFn).not.toHaveBeenCalled();
   });

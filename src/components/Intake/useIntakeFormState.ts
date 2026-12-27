@@ -38,6 +38,40 @@ import type { User } from '@supabase/supabase-js';
 const SCOPING_DRAFT_KEY = 'prateeq_scoping_draft';
 const MAX_COOKIE_ENCODED_LEN = 3500;
 
+/** Reads only the promo code from a previously persisted pending scope (never trusts stored discount amounts). */
+function readStoredPendingPromoCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = localStorage.getItem('prateeq_pending_scope');
+    if (!stored) return null;
+    const parsed = JSON.parse(stored) as Record<string, unknown>;
+    const meta = (parsed?.metadata || {}) as Record<string, unknown>;
+    const rawPromo = (meta.promoCode || parsed?.promoCode || parsed?.appliedPromoCode) as
+      | { code?: unknown }
+      | string
+      | undefined;
+    if (typeof rawPromo === 'string' && rawPromo.trim()) return rawPromo.trim();
+    if (rawPromo && typeof rawPromo === 'object' && typeof rawPromo.code === 'string' && rawPromo.code.trim()) {
+      return rawPromo.code.trim();
+    }
+  } catch {
+    // Ignore corrupt localStorage payload
+  }
+  return null;
+}
+
+async function readResponseJsonSafe(res: Response): Promise<Record<string, unknown> | null> {
+  try {
+    if (res && typeof res.json === 'function') {
+      const body = await res.json();
+      return body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+    }
+  } catch {
+    // Ignore empty/non-JSON response bodies
+  }
+  return null;
+}
+
 function readRegionCookie(): string | null {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(/(?:^|; )region=([^;]*)/);
@@ -220,6 +254,9 @@ async function requestPromoValidation(
           discountAmountINR: data.discountAmountINR,
           discountAmountUSD: data.discountAmountUSD,
           promoCurrency: data.promoCurrency,
+          ...(typeof data.settlementFxRate === 'number' && Number.isFinite(data.settlementFxRate)
+            ? { settlementFxRate: data.settlementFxRate }
+            : {}),
         },
       };
     }
@@ -575,27 +612,9 @@ export function useIntakeFormState(
   }, [recaptchaUnavailable, injectRecaptchaScript]);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [appliedPromo, setAppliedPromo] = useState<PromoDiscountInfo | null>(() => {
-    if (typeof window === 'undefined' || initialPreset?.engineId || initialPreset?.featureIds) {
-      return null;
-    }
-    try {
-      const stored = localStorage.getItem('prateeq_pending_scope');
-      if (stored) {
-        const parsed = JSON.parse(stored) as Record<string, unknown>;
-        const meta = (parsed?.metadata || {}) as Record<string, unknown>;
-        const rawPromo = (meta.promoCode || parsed?.promoCode || parsed?.appliedPromoCode) as
-          | PromoDiscountInfo
-          | undefined;
-        if (rawPromo && typeof rawPromo.code === 'string' && rawPromo.code.trim()) {
-          return rawPromo;
-        }
-      }
-    } catch {
-      // Ignore corrupt localStorage payload
-    }
-    return null;
-  });
+  const [promoWarning, setPromoWarning] = useState('');
+  // Hydrated promos are never trusted from localStorage directly; a validation effect re-checks them.
+  const [appliedPromo, setAppliedPromo] = useState<PromoDiscountInfo | null>(null);
   const [cascadeState, setCascadeState] = useState<{ targetFeature: FeatureItem; dependentFeatures: FeatureItem[] } | null>(null);
   const [chatSessionId, setChatSessionId] = useState<string | null>(() => {
     if (typeof document !== 'undefined') {
@@ -630,7 +649,7 @@ export function useIntakeFormState(
     let restoredHosting: 'client_owned' | 'needs_setup' = 'client_owned';
     let restoredTaxPref: 'standard' | 'corporate_gst' = 'standard';
 
-    if (typeof window !== 'undefined' && !initialPreset?.engineId && !initialPreset?.featureIds) {
+    if (typeof window !== 'undefined' && !hasExplicitPreset) {
       try {
         const stored = localStorage.getItem('prateeq_pending_scope');
         if (stored) {
@@ -923,6 +942,7 @@ export function useIntakeFormState(
       const result = await requestPromoValidation(code, effectiveCurrency, postBundleSubtotal);
       if (result.ok) {
         setAppliedPromo(result.promo);
+        setPromoWarning('');
         return { ok: true };
       }
       return { ok: false, error: result.error };
@@ -941,6 +961,7 @@ export function useIntakeFormState(
 
   const removePromoCode = useCallback(() => {
     setAppliedPromo(null);
+    setPromoWarning('');
   }, []);
 
   const setCurrency = useCallback(
@@ -1001,6 +1022,54 @@ export function useIntakeFormState(
     initialPreset?.promoCode,
     initialPreset?.currency,
     appliedPromo,
+    currency,
+    serviceType,
+    quickServices,
+    selectedQuickServices,
+    totalCost.grossTotalINR,
+    totalCost.grossTotalUSD,
+    totalCost.bundleDiscountAmountINR,
+    totalCost.bundleDiscountAmountUSD,
+  ]);
+
+  const storedPromoValidatedRef = useRef(false);
+  useEffect(() => {
+    if (storedPromoValidatedRef.current || hasExplicitPreset) return;
+    const storedCode = readStoredPendingPromoCode();
+    if (!storedCode) return;
+    storedPromoValidatedRef.current = true;
+    let cancelled = false;
+    let settled = false;
+    const postBundleSubtotal = computePostBundleSubtotal({
+      serviceType,
+      currency,
+      quickServices,
+      selectedQuickServices,
+      grossTotalINR: totalCost.grossTotalINR,
+      grossTotalUSD: totalCost.grossTotalUSD,
+      bundleDiscountAmountINR: totalCost.bundleDiscountAmountINR,
+      bundleDiscountAmountUSD: totalCost.bundleDiscountAmountUSD,
+    });
+    void requestPromoValidation(storedCode, currency, postBundleSubtotal).then((res) => {
+      settled = true;
+      if (cancelled) return;
+      if (res.ok) {
+        setAppliedPromo((prev) => prev ?? res.promo);
+      } else {
+        setAppliedPromo((prev) =>
+          prev && prev.code.toUpperCase() === storedCode.toUpperCase() ? null : prev
+        );
+        toast.info(`Saved promo "${storedCode}" was cleared: ${res.error}`);
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (!settled) {
+        storedPromoValidatedRef.current = false;
+      }
+    };
+  }, [
+    hasExplicitPreset,
     currency,
     serviceType,
     quickServices,
@@ -2235,6 +2304,33 @@ export function useIntakeFormState(
                 : `Failed to save scope (status ${saveRes.status}).`;
           } else {
             scopeSavedToCloud = true;
+            const saveBody = await readResponseJsonSafe(saveRes);
+            const warning =
+              saveBody && typeof saveBody.promoWarning === 'string' ? saveBody.promoWarning.trim() : '';
+            if (warning) {
+              const savedScope =
+                saveBody && saveBody.scope && typeof saveBody.scope === 'object'
+                  ? (saveBody.scope as Record<string, unknown>)
+                  : null;
+              if (savedScope && typeof savedScope.total_cost_inr === 'number') {
+                scopePayload.totalCostINR = savedScope.total_cost_inr;
+              }
+              if (savedScope && typeof savedScope.total_cost_usd === 'number') {
+                scopePayload.totalCostUSD = savedScope.total_cost_usd;
+              }
+              if (scopePayload.metadata && typeof scopePayload.metadata === 'object') {
+                const metaObj = scopePayload.metadata as Record<string, unknown>;
+                delete metaObj.promoCode;
+                delete metaObj.promoDiscountAmountINR;
+                delete metaObj.promoDiscountAmountUSD;
+              }
+              setAppliedPromo(null);
+              setPromoWarning(warning);
+              toast.warning(`Promo notice: ${warning}`);
+              if (!trimmedAdminTargetEmail) {
+                persistPendingScope(scopePayload);
+              }
+            }
           }
         } catch (saveErr) {
           console.warn('Save scope API warning:', saveErr);
@@ -2449,6 +2545,33 @@ export function useIntakeFormState(
                 : `Failed to save scope (status ${saveRes.status}).`;
           } else {
             quickScopeSavedToCloud = true;
+            const saveBody = await readResponseJsonSafe(saveRes);
+            const warning =
+              saveBody && typeof saveBody.promoWarning === 'string' ? saveBody.promoWarning.trim() : '';
+            if (warning) {
+              const savedScope =
+                saveBody && saveBody.scope && typeof saveBody.scope === 'object'
+                  ? (saveBody.scope as Record<string, unknown>)
+                  : null;
+              if (savedScope && typeof savedScope.total_cost_inr === 'number') {
+                quickScopePayload.totalCostINR = savedScope.total_cost_inr;
+              }
+              if (savedScope && typeof savedScope.total_cost_usd === 'number') {
+                quickScopePayload.totalCostUSD = savedScope.total_cost_usd;
+              }
+              if (quickScopePayload.metadata && typeof quickScopePayload.metadata === 'object') {
+                const metaObj = quickScopePayload.metadata as Record<string, unknown>;
+                delete metaObj.promoCode;
+                delete metaObj.promoDiscountAmountINR;
+                delete metaObj.promoDiscountAmountUSD;
+              }
+              setAppliedPromo(null);
+              setPromoWarning(warning);
+              toast.warning(`Promo notice: ${warning}`);
+              if (!trimmedAdminTargetEmail) {
+                persistPendingScope(quickScopePayload);
+              }
+            }
           }
         } catch (saveErr) {
           console.warn('Quick service save scope API warning:', saveErr);
@@ -2616,6 +2739,7 @@ export function useIntakeFormState(
     isCartOpen,
     setIsCartOpen,
     appliedPromo,
+    promoWarning,
     applyPromoCode,
     removePromoCode,
     removeFeature,
