@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
     let modelUsed = 'rule-based-fallback';
     const semanticCacheHit = false;
     let fallbackMode = false;
+    let fallbackReason = '';
 
     const tenantId = process.env.RETRIEVER_SCOPING_TENANT_ID || '';
     const apiKey = process.env.RETRIEVER_SCOPING_API_KEY || '';
@@ -107,15 +108,22 @@ export async function POST(req: NextRequest) {
           modelUsed = intentResp.model || intentResp.provider || 'Retriever Engine';
         }
       } catch (err) {
-        console.warn('Retriever live structured classification error (falling back to rule-based matcher):', err);
+        fallbackReason = err instanceof Error ? err.message : String(err);
+        console.warn('[parse-intent] Retriever live structured classification error (falling back to rule-based matcher):', {
+          reason: fallbackReason,
+        });
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
       }
+    } else {
+      fallbackReason = 'retriever_unconfigured';
     }
 
     // 2. Transparent Fallback to Catalog Rule-Based Matcher if Retriever is Unreachable
     if (!classification) {
       fallbackMode = true;
+      if (!fallbackReason) fallbackReason = 'empty_or_invalid_classification';
+      console.warn('[parse-intent] Using rule-based fallback classifier:', { reason: fallbackReason });
       classification = classifyIntentFallback(prompt);
       modelUsed = 'rule-based-fallback';
     }
@@ -174,9 +182,9 @@ export async function POST(req: NextRequest) {
       telemetry: {
         latencyMs, // Real measured latency without fake inflation
         semanticCacheHit,
-        tenantId: tenantId || 'local',
         modelUsed, // Real model or 'rule-based-fallback'
         fallbackMode,
+        ...(fallbackMode && fallbackReason ? { fallbackReason: 'upstream_unavailable' } : {}),
       },
       unrecognizedRequirements: classification.unrecognizedRequirements,
     };
@@ -184,7 +192,7 @@ export async function POST(req: NextRequest) {
     const res = NextResponse.json(responsePayload, { status: 200 });
     return applyRateLimitHeaders(res, rateLimit);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown intent parsing error';
-    return NextResponse.json({ error: message, success: false }, { status: 500 });
+    console.error('Intent parsing error:', error);
+    return NextResponse.json({ error: 'Failed to parse intent request.', success: false }, { status: 500 });
   }
 }

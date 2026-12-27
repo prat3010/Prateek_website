@@ -174,9 +174,11 @@ export function ScopeCard({
   const isThreePart = scope.payment_structure === '40/30/30';
   const curr = (scope.currency === 'USD' ? 'USD' : 'INR') as 'USD' | 'INR';
   const totalCost = curr === 'USD' ? Number(scope.total_cost_usd || 0) : Number(scope.total_cost_inr || 0);
-  const depositAmount = Math.round(totalCost * (isThreePart ? 0.4 : 0.5));
-  const betaAmount = isThreePart ? Math.round(totalCost * 0.3) : 0;
-  const balanceAmount = Math.max(0, totalCost - depositAmount - betaAmount);
+  const depositAmount = isDiagnosticScope
+    ? totalCost
+    : Math.round(totalCost * (isThreePart ? 0.4 : 0.5));
+  const betaAmount = !isDiagnosticScope && isThreePart ? Math.round(totalCost * 0.3) : 0;
+  const balanceAmount = isDiagnosticScope ? 0 : Math.max(0, totalCost - depositAmount - betaAmount);
   const betaDisplay = curr === 'USD' ? `$${betaAmount.toLocaleString('en-US')}` : `₹${betaAmount.toLocaleString('en-IN')}`;
   const balanceDisplay = curr === 'USD' ? `$${balanceAmount.toLocaleString('en-US')}` : `₹${balanceAmount.toLocaleString('en-IN')}`;
 

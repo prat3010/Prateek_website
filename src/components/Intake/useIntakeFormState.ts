@@ -419,10 +419,12 @@ export function useIntakeFormState(
       .filter(Boolean) as string[];
 
     if (initialPreset?.featureIds && initialPreset.featureIds.length > 0) {
-      const merged = new Set([...initialPreset.featureIds, ...compulsoryIds]);
-      return Array.from(merged);
+      const merged = Array.from(new Set([...initialPreset.featureIds, ...compulsoryIds]));
+      const extraDeps = resolveFeatureDependencies(merged, features);
+      return Array.from(new Set([...merged, ...extraDeps]));
     }
-    return compulsoryIds;
+    const extraDeps = resolveFeatureDependencies(compulsoryIds, features);
+    return Array.from(new Set([...compulsoryIds, ...extraDeps]));
   }, [initialPreset, features, initialArchetype]);
 
   const hasExplicitPreset = Boolean(
@@ -1296,8 +1298,8 @@ export function useIntakeFormState(
   const buildQuestionnaireData = useCallback(() => {
     if (engagementMode === 'fde') {
       const discovery = buildDiagnosticDiscovery();
-      const feeINR = auditEngine?.priceINR ?? 20000;
-      const feeUSD = auditEngine?.priceUSD ?? 300;
+      const feeINR = auditEngine?.priceINR ?? 0;
+      const feeUSD = auditEngine?.priceUSD ?? 0;
       return {
         companyName: formData.companyName || 'Problem Diagnosis Brief',
         contactEmail: formData.contactEmail || user?.email || '',
@@ -1842,8 +1844,8 @@ export function useIntakeFormState(
   const buildScopePayload = useCallback(() => {
     if (engagementMode === 'fde') {
       const discovery = buildDiagnosticDiscovery();
-      const feeINR = auditEngine?.priceINR ?? 20000;
-      const feeUSD = auditEngine?.priceUSD ?? 300;
+      const feeINR = auditEngine?.priceINR ?? 0;
+      const feeUSD = auditEngine?.priceUSD ?? 0;
       return {
         scopeCode: generatedScopeCode,
         companyName: formData.companyName || 'Problem Diagnosis Brief',
@@ -2365,7 +2367,9 @@ export function useIntakeFormState(
             toast.error(`Could not allot scope: ${saveFailedMessage}`);
             return;
           }
-          toast.warning?.('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
+          setErrorMsg(`Could not save scope to your account: ${saveFailedMessage}. Your draft is preserved locally — please retry.`);
+          toast.error(`Could not save scope: ${saveFailedMessage}`);
+          return;
         } else if (trimmedAdminTargetEmail) {
           persistPendingScope(scopePayload);
         }
@@ -2606,7 +2610,9 @@ export function useIntakeFormState(
             toast.error(`Could not allot scope: ${saveFailedMessage}`);
             return;
           }
-          toast.warning?.('Scope saved locally but cloud sync failed. It will be retried when you visit the dashboard.');
+          setErrorMsg(`Could not save scope to your account: ${saveFailedMessage}. Your draft is preserved locally — please retry.`);
+          toast.error(`Could not save scope: ${saveFailedMessage}`);
+          return;
         } else if (trimmedAdminTargetEmail) {
           persistPendingScope(quickScopePayload);
         }

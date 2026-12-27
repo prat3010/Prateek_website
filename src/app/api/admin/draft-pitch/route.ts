@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import { stripEmojis } from '@/lib/text';
 import outreachDefaults from '@/data/outreach_defaults.json';
 import sellerData from '@/data/seller.json';
@@ -63,7 +64,17 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { leadId, scopeCode, action = 'draft', subject, emailBody, inviteUrl } = body;
+    const { leadId, scopeCode, action = 'draft', subject, emailBody, inviteUrl, resend } = body;
+
+    const rl = await checkRateLimit(req, {
+      scope: 'admin_draft_pitch',
+      limit: 20,
+      windowSeconds: 60,
+      identifier: userEmail,
+    });
+    if (!rl.success) {
+      return rateLimitResponse(rl);
+    }
 
     if (!leadId && !scopeCode) {
       return NextResponse.json({ error: 'Missing leadId or scopeCode' }, { status: 400 });
@@ -109,7 +120,21 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const emailSubject = subject || `Software Architecture Proposal for ${lead.company_name}`;
+      const currentStatus = typeof lead.status === 'string' ? lead.status.toLowerCase() : '';
+      if (currentStatus === 'unsubscribed' || lead.unsubscribed === true) {
+        return NextResponse.json(
+          { error: 'Recipient has unsubscribed / is suppressed.' },
+          { status: 409 }
+        );
+      }
+      if ((currentStatus === 'contacted' || currentStatus === 'sent') && resend !== true) {
+        return NextResponse.json(
+          { error: `Lead is already '${currentStatus}'. Pass resend=true to re-send.` },
+          { status: 409 }
+        );
+      }
+
+      const emailSubject = subject || `Software Architecture Proposal for ${lead.company_name || 'Client'}`;
       const emailContent = emailBody;
 
       if (!emailContent || typeof emailContent !== 'string') {
@@ -129,6 +154,10 @@ export async function POST(req: NextRequest) {
             reply_to: '3010prateeksharma@gmail.com',
             subject: emailSubject,
             text: emailContent,
+            headers: {
+              'List-Unsubscribe': '<mailto:notifications@prateeq.in?subject=unsubscribe>',
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
           }),
         });
 
@@ -141,10 +170,13 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        await supabase
+        const { error: statusUpdateErr } = await supabase
           .from('intake_leads')
           .update({ status: 'contacted' })
           .eq('id', lead.id);
+        if (statusUpdateErr) {
+          console.error('Failed to update intake_leads status after send:', statusUpdateErr);
+        }
 
         return NextResponse.json({
           success: true,
@@ -173,11 +205,20 @@ export async function POST(req: NextRequest) {
         ? inviteUrl.trim()
         : outreachDefaults.ctaDeepLink || 'https://prateeq.in/demo/dashboard';
 
-    const fallbackSubject = `Phase 1 Architecture & Live Demo for ${lead.company_name}`;
-    const fallbackBody = `Hi ${lead.company_name} Team,
+    const engineLabel =
+      lead.base_engine_title ||
+      (typeof lead.base_engine_id === 'string' && lead.base_engine_id.trim()
+        ? lead.base_engine_id.trim().toUpperCase()
+        : 'CUSTOM SCOPE');
+    const companyLabel =
+      typeof lead.company_name === 'string' && lead.company_name.trim()
+        ? lead.company_name.trim()
+        : 'Client';
+    const fallbackSubject = `Phase 1 Architecture & Live Demo for ${companyLabel}`;
+    const fallbackBody = `Hi ${companyLabel} Team,
 
 I'm Prateek Sharma — a one-person engineering & AI studio shipping Next.js 16 + Supabase & RAG builds directly with founders (zero agency overhead).
-For ${lead.base_engine_title || lead.base_engine_id.toUpperCase()} (${selectedFeaturesList}), I deliver a de-risked Phase 1 Core MVP in 1–3 weeks with sub-second APIs, strict Postgres RLS, and 100% day-one ownership — inspect a live workspace here: ${workspaceCtaUrl}
+For ${engineLabel} (${selectedFeaturesList}), I deliver a de-risked Phase 1 Core MVP in 1–3 weeks with sub-second APIs, strict Postgres RLS, and 100% day-one ownership — inspect a live workspace here: ${workspaceCtaUrl}
 Reply directly or review the async workspace to kick off (no calls needed).
 
 Prateek Sharma • prateeq.in • ${sellerData.phone}`;

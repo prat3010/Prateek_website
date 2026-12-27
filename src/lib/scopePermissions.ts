@@ -83,6 +83,6 @@ export function canPerformScopeAction(
   role: ScopeSeatRole | undefined | null,
   action: ScopeAction
 ): boolean {
-  const effective: ScopeSeatRole = role || 'owner';
-  return ROLE_PERMISSIONS[effective]?.has(action) ?? false;
+  if (!role) return false;
+  return ROLE_PERMISSIONS[role]?.has(action) ?? false;
 }

@@ -168,7 +168,28 @@ describe('/api/rag/guest proxy', () => {
     expect(sentBody.user_id).not.toBe('client-chosen');
   });
 
-  it('streams SSE bodies through without buffering or rewriting', async () => {
+  it('streams SSE bodies through without buffering or rewriting for a signed session cookie', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ sessionId: 'session-1', createdAt: 'now' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    const sessionRes = await POST(
+      guestRequest('v1/tenants/guest/chat/sessions', {}),
+      context(['v1', 'tenants', 'guest', 'chat', 'sessions'])
+    );
+    const setCookie = sessionRes.headers.get('set-cookie') || '';
+    const cookiePair = setCookie.split(';')[0];
+    expect(cookiePair).toMatch(/^prateeq_guest_rag_sid=session-1\./);
+
+    // Mismatched/missing cookie must be rejected with 403 (M14)
+    const unauthRes = await POST(
+      guestRequest('v1/tenants/guest/chat/sessions/session-1/messages', { query: 'hi' }),
+      context(['v1', 'tenants', 'guest', 'chat', 'sessions', 'session-1', 'messages'])
+    );
+    expect(unauthRes.status).toBe(403);
+
     const sse = 'data: {"token":"Hello"}\n\ndata: [DONE]\n\n';
     global.fetch = vi.fn().mockResolvedValue(
       new Response(sse, {
@@ -177,8 +198,20 @@ describe('/api/rag/guest proxy', () => {
       })
     );
 
+    const authedReq = new NextRequest(
+      'http://localhost/api/rag/guest/v1/tenants/guest/chat/sessions/session-1/messages',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.250',
+          cookie: cookiePair,
+        },
+        body: JSON.stringify({ query: 'hi' }),
+      }
+    );
     const res = await POST(
-      guestRequest('v1/tenants/guest/chat/sessions/session-1/messages', { query: 'hi' }),
+      authedReq,
       context(['v1', 'tenants', 'guest', 'chat', 'sessions', 'session-1', 'messages'])
     );
 

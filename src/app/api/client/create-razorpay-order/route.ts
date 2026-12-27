@@ -93,6 +93,12 @@ export async function POST(req: Request) {
       if (invoice.payment_status === 'paid') {
         return NextResponse.json({ error: 'Invoice has already been paid.' }, { status: 409 });
       }
+      if (invoice.payment_status !== 'pending' && invoice.payment_status !== 'issued') {
+        return NextResponse.json(
+          { error: `Invoice cannot be paid in status '${invoice.payment_status}'.` },
+          { status: 409 }
+        );
+      }
 
       const originalCurrency = invoice.currency || 'INR';
       const isUSD = originalCurrency === 'USD';

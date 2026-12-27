@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 
@@ -7,12 +8,48 @@ export const maxDuration = 60;
 const PUBLIC_TENANT_ALIAS = 'guest';
 const MAX_BODY_BYTES = 16 * 1024;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const GUEST_SESSION_COOKIE = 'prateeq_guest_rag_sid';
+const DEFAULT_GLOBAL_CHAT_DAILY_LIMIT = 200;
+const DEFAULT_GLOBAL_SEARCH_DAILY_LIMIT = 1000;
+const DEFAULT_SESSION_MESSAGE_LIMIT = 20;
+
+function getGuestCookieSecret(fallbackKey: string): string {
+  return (
+    process.env.RAG_GUEST_SESSION_SECRET ||
+    process.env.SYNC_API_KEY ||
+    process.env.RAG_KEY_ENCRYPTION_KEY ||
+    fallbackKey
+  );
+}
+
+function signGuestSessionId(sessionId: string, secret: string): string {
+  const sig = crypto.createHmac('sha256', secret).update(sessionId).digest('hex');
+  return `${sessionId}.${sig}`;
+}
+
+function verifyGuestSessionCookie(
+  cookieValue: string | undefined,
+  expectedSessionId: string,
+  secret: string
+): boolean {
+  if (!cookieValue || !expectedSessionId || !secret) return false;
+  const dotIdx = cookieValue.lastIndexOf('.');
+  if (dotIdx <= 0) return false;
+  const cookieSid = cookieValue.slice(0, dotIdx);
+  const providedSig = cookieValue.slice(dotIdx + 1);
+  if (cookieSid !== expectedSessionId) return false;
+  const expectedSig = crypto.createHmac('sha256', secret).update(cookieSid).digest('hex');
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.byteLength !== b.byteLength) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 type GuestOperation =
   | { kind: 'search'; path: string }
   | { kind: 'chat'; path: string }
   | { kind: 'session-create'; path: string }
-  | { kind: 'session-message'; path: string };
+  | { kind: 'session-message'; path: string; sessionId: string };
 
 function resolveOperation(segments: string[], guestTenantId: string): GuestOperation | null {
   let path = [...segments];
@@ -50,7 +87,7 @@ function resolveOperation(segments: string[], guestTenantId: string): GuestOpera
     path[3] === 'messages' &&
     SESSION_ID_PATTERN.test(path[2])
   ) {
-    return { kind: 'session-message', path: `chat/sessions/${path[2]}/messages` };
+    return { kind: 'session-message', path: `chat/sessions/${path[2]}/messages`, sessionId: path[2] };
   }
 
   return null;
@@ -148,6 +185,29 @@ async function handleGuestRequest(
   }
 
   const isChat = operation.kind !== 'search';
+  const cookieSecret = getGuestCookieSecret(guestApiKey);
+
+  // Bind guest session message posts to the signed cookie issued at session creation.
+  if (operation.kind === 'session-message') {
+    const signedCookie = req.cookies.get(GUEST_SESSION_COOKIE)?.value;
+    if (!verifyGuestSessionCookie(signedCookie, operation.sessionId, cookieSecret)) {
+      return NextResponse.json(
+        { error: 'Forbidden: guest session does not belong to this browser.' },
+        { status: 403, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    const sessionLimit = await checkRateLimit(req, {
+      scope: 'rag-guest-session-msg',
+      limit: DEFAULT_SESSION_MESSAGE_LIMIT,
+      windowSeconds: 86400,
+      identifier: operation.sessionId,
+      requireSharedStore: true,
+    });
+    if (!sessionLimit.success) {
+      return rateLimitResponse(sessionLimit);
+    }
+  }
+
   const rateLimit = await checkRateLimit(req, {
     scope: isChat ? 'rag-guest-chat' : 'rag-guest-search',
     limit: isChat ? 10 : 30,
@@ -156,6 +216,24 @@ async function handleGuestRequest(
   });
   if (!rateLimit.success) {
     return rateLimitResponse(rateLimit);
+  }
+
+  const globalDailyLimit = Number(
+    isChat
+      ? process.env.RAG_GUEST_DAILY_CHAT_LIMIT || DEFAULT_GLOBAL_CHAT_DAILY_LIMIT
+      : process.env.RAG_GUEST_DAILY_SEARCH_LIMIT || DEFAULT_GLOBAL_SEARCH_DAILY_LIMIT
+  );
+  const globalLimit = await checkRateLimit(req, {
+    scope: isChat ? 'rag-guest-global-chat' : 'rag-guest-global-search',
+    limit: Number.isFinite(globalDailyLimit) && globalDailyLimit > 0
+      ? Math.floor(globalDailyLimit)
+      : isChat ? DEFAULT_GLOBAL_CHAT_DAILY_LIMIT : DEFAULT_GLOBAL_SEARCH_DAILY_LIMIT,
+    windowSeconds: 86400,
+    identifier: 'global',
+    requireSharedStore: true,
+  });
+  if (!globalLimit.success) {
+    return rateLimitResponse(globalLimit);
   }
 
   const rawBody = await req.text();
@@ -241,6 +319,38 @@ async function handleGuestRequest(
 
   const cacheLookup = upstream.headers.get('x-cache-lookup');
   if (cacheLookup) responseHeaders.set('X-Cache-Lookup', cacheLookup);
+
+  if (operation.kind === 'session-create') {
+    const rawText = await upstream.text();
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+    const createdId =
+      (typeof parsed?.session_id === 'string' && parsed.session_id) ||
+      (typeof parsed?.sessionId === 'string' && parsed.sessionId) ||
+      (typeof parsed?.id === 'string' && parsed.id) ||
+      '';
+    const response = new NextResponse(rawText, {
+      status: upstream.status,
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    });
+    if (createdId && SESSION_ID_PATTERN.test(createdId)) {
+      response.cookies.set(GUEST_SESSION_COOKIE, signGuestSessionId(createdId, cookieSecret), {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 86400,
+      });
+    }
+    return response;
+  }
 
   return new Response(upstream.body, {
     status: upstream.status,

@@ -113,16 +113,20 @@ export async function POST(req: Request) {
     const draftToken = `draft_${crypto.randomUUID()}`;
 
     if (!supabase) {
+      const isProd = process.env.NODE_ENV === 'production';
       const res = NextResponse.json({ success: true, draftId: draftToken, scopeCode });
       res.cookies.set('prateeq_draft_token', draftToken, {
         path: '/',
         maxAge: 604800,
         sameSite: 'lax',
+        httpOnly: true,
+        secure: isProd,
       });
       res.cookies.set('prateeq_pending_scope_code', scopeCode, {
         path: '/',
         maxAge: 604800,
         sameSite: 'lax',
+        secure: isProd,
       });
       return res;
     }
@@ -297,16 +301,20 @@ export async function POST(req: Request) {
           }).catch(err => console.warn('Failed to send admin intake lead email alert on update:', err));
         }
 
+        const isProd = process.env.NODE_ENV === 'production';
         const res = NextResponse.json({ success: true, draftId: data?.id || existingLead.id, scopeCode });
         res.cookies.set('prateeq_draft_token', storedDraftToken, {
           path: '/',
           maxAge: 604800,
           sameSite: 'lax',
+          httpOnly: true,
+          secure: isProd,
         });
         res.cookies.set('prateeq_pending_scope_code', scopeCode, {
           path: '/',
           maxAge: 604800,
           sameSite: 'lax',
+          secure: isProd,
         });
         return res;
       }
@@ -414,15 +422,19 @@ export async function POST(req: Request) {
     const response = NextResponse.json({ success: true, draftId: data?.id || draftToken, scopeCode });
 
     // Set cookie with 7 day retention
+    const isProd = process.env.NODE_ENV === 'production';
     response.cookies.set('prateeq_draft_token', draftToken, {
       path: '/',
       maxAge: 604800,
       sameSite: 'lax',
+      httpOnly: true,
+      secure: isProd,
     });
     response.cookies.set('prateeq_pending_scope_code', scopeCode, {
       path: '/',
       maxAge: 604800,
       sameSite: 'lax',
+      secure: isProd,
     });
 
     return response;

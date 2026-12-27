@@ -3,10 +3,16 @@ import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 
+const INTAKE_LEAD_COLUMNS =
+  'id, scope_code, company_name, contact_email, contact_phone, base_engine_id, base_engine_title, selected_features, total_cost_inr, total_cost_usd, currency, timeline, status, visitor_country, chat_session_id, chat_transcript, notes_internal, metadata, created_at, updated_at';
+
+const TRACE_COLUMNS =
+  'id, scope_code, session_id, visitor_country, model_used, latency_ms, agent_intent, agent_reasoning, created_at';
+
 export async function GET(req: Request) {
   try {
     if (!supabase) {
-      return NextResponse.json({ leads: [] });
+      return NextResponse.json({ leads: [], traces: [], pagination: { limit: 50, offset: 0, count: 0 } });
     }
 
     const callerEmail = await getVerifiedSessionEmail(req);
@@ -18,24 +24,41 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Forbidden: Admin access required.' }, { status: 403 });
     }
 
-    const tracesOrder = supabase.from('scoping_chat_traces').select('*').order('created_at', { ascending: false });
-    const tracesPromise =
-      tracesOrder && typeof (tracesOrder as unknown as { limit?: unknown }).limit === 'function'
-        ? (tracesOrder as unknown as { limit: (n: number) => Promise<{ data: unknown[] | null; error: unknown }> }).limit(200)
-        : tracesOrder;
+    const url = new URL(req.url);
+    const parsedLimit = Number(url.searchParams.get('limit') || 50);
+    const parsedOffset = Number(url.searchParams.get('offset') || 0);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(200, Math.max(1, Math.floor(parsedLimit))) : 50;
+    const offset = Number.isFinite(parsedOffset) ? Math.max(0, Math.floor(parsedOffset)) : 0;
 
-    const [leadsRes, tracesRes] = await Promise.all([
-      supabase.from('intake_leads').select('*').order('created_at', { ascending: false }),
-      tracesPromise,
-    ]);
+    const leadsBase = supabase
+      .from('intake_leads')
+      .select(INTAKE_LEAD_COLUMNS)
+      .order('created_at', { ascending: false });
+    const leadsPromise =
+      leadsBase && typeof (leadsBase as unknown as { range?: unknown }).range === 'function'
+        ? (leadsBase as unknown as { range: (from: number, to: number) => Promise<{ data: Record<string, unknown>[] | null; error: unknown }> }).range(offset, offset + limit - 1)
+        : leadsBase && typeof (leadsBase as unknown as { limit?: unknown }).limit === 'function'
+          ? (leadsBase as unknown as { limit: (n: number) => Promise<{ data: Record<string, unknown>[] | null; error: unknown }> }).limit(limit)
+          : leadsBase;
+
+    const tracesBase = supabase
+      .from('scoping_chat_traces')
+      .select(TRACE_COLUMNS)
+      .order('created_at', { ascending: false });
+    const tracesPromise =
+      tracesBase && typeof (tracesBase as unknown as { limit?: unknown }).limit === 'function'
+        ? (tracesBase as unknown as { limit: (n: number) => Promise<{ data: Record<string, unknown>[] | null; error: unknown }> }).limit(200)
+        : tracesBase;
+
+    const [leadsRes, tracesRes] = await Promise.all([leadsPromise, tracesPromise]);
 
     if (leadsRes.error) {
       console.warn('Admin fetch intake_leads error:', leadsRes.error);
-      return NextResponse.json({ error: leadsRes.error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Failed to load intake leads.' }, { status: 500 });
     }
 
-    const rawLeads = leadsRes.data || [];
-    const rawTraces = tracesRes.data || [];
+    const rawLeads = (leadsRes.data || []) as Record<string, unknown>[];
+    const rawTraces = (tracesRes.data || []) as Record<string, unknown>[];
 
     // Map traces to lead records by scope_code or session_id
     const enrichedLeads = rawLeads.map((lead) => {
@@ -60,6 +83,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       leads: enrichedLeads,
       traces: rawTraces,
+      pagination: { limit, offset, count: enrichedLeads.length },
     });
   } catch (err) {
     console.error('Unhandled admin intake leads error:', err);

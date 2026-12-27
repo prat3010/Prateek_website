@@ -54,6 +54,12 @@ vi.mock('@/data/supabase', () => {
       return this;
     }
 
+    in(col: string, values: unknown[]) {
+      const allowed = new Set(values);
+      this.filters.push((row) => allowed.has(row[col]));
+      return this;
+    }
+
     order(col: string, options?: { ascending?: boolean }) {
       this.orders.push({ col, ascending: options?.ascending !== false });
       return this;

@@ -28,12 +28,17 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
     }
 
-    // Look up scope to verify ownership and deposit payment status
-    const { data: scope } = await supabase
+    // Look up scope to verify ownership, payment status, and signature state
+    const { data: scope, error: scopeLookupError } = await supabase
       .from('client_scopes')
-      .select('scope_code, client_email, deposit_paid')
+      .select('id, scope_code, client_email, deposit_paid, signed_at, sow_hash')
       .eq('scope_code', scopeCode)
       .maybeSingle();
+
+    if (scopeLookupError) {
+      console.error('Delete scope lookup error:', scopeLookupError);
+      return NextResponse.json({ error: 'Failed to load scope proposal.' }, { status: 500 });
+    }
 
     if (!scope) {
       return NextResponse.json({ error: 'Scope proposal not found' }, { status: 404 });
@@ -50,17 +55,62 @@ export async function DELETE(req: Request) {
       );
     }
 
-    // Perform deletion from normalized client_scopes table
-    try {
-      await supabase.from('client_scopes').delete().eq('scope_code', scopeCode);
-    } catch (err) {
-      console.warn('Delete client_scopes warning:', err);
+    if (scope.signed_at || scope.sow_hash) {
+      return NextResponse.json(
+        { error: 'Conflict: Signed scopes cannot be deleted.' },
+        { status: 409 }
+      );
     }
 
-    try {
-      await supabase.from('intake_leads').delete().eq('scope_code', scopeCode);
-    } catch (err) {
-      console.warn('Delete intake_leads warning:', err);
+    if (scope.id) {
+      const [{ data: linkedInvoices, error: invoiceLookupError }, { data: linkedChangeOrders, error: coLookupError }] =
+        await Promise.all([
+          supabase.from('invoices').select('id').eq('scope_id', scope.id).limit(1),
+          supabase.from('scope_change_orders').select('id').eq('scope_id', scope.id).limit(1),
+        ]);
+
+      if (invoiceLookupError || coLookupError) {
+        console.error('Delete scope dependency lookup error:', {
+          invoiceLookupError,
+          coLookupError,
+        });
+        return NextResponse.json({ error: 'Failed to verify scope commercial records.' }, { status: 500 });
+      }
+
+      if (Array.isArray(linkedInvoices) && linkedInvoices.length > 0) {
+        return NextResponse.json(
+          { error: 'Conflict: Scopes with linked invoices cannot be deleted.' },
+          { status: 409 }
+        );
+      }
+
+      if (Array.isArray(linkedChangeOrders) && linkedChangeOrders.length > 0) {
+        return NextResponse.json(
+          { error: 'Conflict: Scopes with change orders cannot be deleted.' },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Perform deletion from normalized client_scopes table (fail loudly on DB error)
+    const { error: scopeDeleteError } = await supabase
+      .from('client_scopes')
+      .delete()
+      .eq('scope_code', scopeCode);
+
+    if (scopeDeleteError) {
+      console.error('Delete client_scopes error:', scopeDeleteError);
+      return NextResponse.json({ error: 'Failed to delete scope proposal.' }, { status: 500 });
+    }
+
+    const { error: leadDeleteError } = await supabase
+      .from('intake_leads')
+      .delete()
+      .eq('scope_code', scopeCode);
+
+    if (leadDeleteError) {
+      console.error('Delete intake_leads error:', leadDeleteError);
+      return NextResponse.json({ error: 'Scope deleted but draft lead cleanup failed.' }, { status: 500 });
     }
 
     const response = NextResponse.json({

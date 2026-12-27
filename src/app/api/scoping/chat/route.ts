@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
           'Connection': 'keep-alive',
           'X-Session-ID': fallbackSessionId,
           'X-Fallback-Mode': 'false',
-          'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(fallbackSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax`,
+          'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(fallbackSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
         },
       });
     }
@@ -340,7 +340,7 @@ export async function POST(req: NextRequest) {
           'X-Session-ID': resolvedSessionId,
           'X-Fallback-Mode': 'true',
           'X-Accel-Buffering': 'no',
-          'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(resolvedSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax`,
+          'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(resolvedSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
         },
       });
     }
@@ -524,12 +524,11 @@ export async function POST(req: NextRequest) {
         'X-Session-ID': resolvedSessionId,
         'X-Fallback-Mode': usedRetriever ? 'false' : 'true',
         'X-Accel-Buffering': 'no',
-        'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(resolvedSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax`,
+        'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(resolvedSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown scoping chat error';
     console.error('Fatal scoping chat error:', error);
-    return NextResponse.json({ error: message, success: false }, { status: 500 });
+    return NextResponse.json({ error: 'Unable to process scoping chat request.', success: false }, { status: 500 });
   }
 }

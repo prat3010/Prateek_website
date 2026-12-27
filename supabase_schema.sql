@@ -325,8 +325,6 @@ CREATE POLICY "Clients can select own client_scopes" ON client_scopes FOR SELECT
   USING (client_email = ((SELECT auth.jwt()) ->> 'email'));
 
 DROP POLICY IF EXISTS "Clients can delete own unpaid client_scopes" ON client_scopes;
-CREATE POLICY "Clients can delete own unpaid client_scopes" ON client_scopes FOR DELETE
-  USING (((SELECT auth.jwt()) ->> 'email') = client_email AND deposit_paid = false);
 
 CREATE INDEX IF NOT EXISTS idx_client_scopes_email ON client_scopes (client_email);
 CREATE INDEX IF NOT EXISTS idx_client_scopes_code ON client_scopes (scope_code);

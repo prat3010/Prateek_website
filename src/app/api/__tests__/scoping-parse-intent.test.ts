@@ -34,7 +34,7 @@ describe('POST /api/scoping/parse-intent', () => {
     expect(data.confidenceScore).toBeGreaterThan(0.75);
     expect(data.confidenceScore).toBeLessThan(0.95);
     expect(data.telemetry).toBeDefined();
-    expect(data.telemetry.tenantId).toBeDefined();
+    expect(data.telemetry.tenantId).toBeUndefined();
     expect(data.telemetry.latencyMs).toBeGreaterThan(0);
   });
 

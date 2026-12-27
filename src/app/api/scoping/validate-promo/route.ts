@@ -15,10 +15,32 @@ export async function POST(req: NextRequest) {
       return rateLimitResponse(rl);
     }
 
-    const body = await req.json();
-    const rawCode = (body.code || '').trim().toUpperCase();
-    const currency: Currency = body.currency === 'USD' ? 'USD' : 'INR';
-    const subtotal = Number(body.subtotal) || 0;
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return applyRateLimitHeaders(
+        NextResponse.json({ valid: false, error: 'Invalid JSON request body.' }, { status: 400 }),
+        rl
+      );
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return applyRateLimitHeaders(
+        NextResponse.json({ valid: false, error: 'Request body must be a JSON object.' }, { status: 400 }),
+        rl
+      );
+    }
+    const payload = body as Record<string, unknown>;
+    const rawCode = typeof payload.code === 'string' ? payload.code.trim().toUpperCase() : '';
+    const currency: Currency = payload.currency === 'USD' ? 'USD' : 'INR';
+    const rawSubtotal = Number(payload.subtotal);
+    if (payload.subtotal !== undefined && (!Number.isFinite(rawSubtotal) || rawSubtotal < 0)) {
+      return applyRateLimitHeaders(
+        NextResponse.json({ valid: false, error: 'Invalid subtotal value.' }, { status: 400 }),
+        rl
+      );
+    }
+    const subtotal = Number.isFinite(rawSubtotal) && rawSubtotal >= 0 ? rawSubtotal : 0;
 
     const result = await validatePromoCodeServer({
       code: rawCode,
@@ -43,7 +65,6 @@ export async function POST(req: NextRequest) {
         discountAmountUSD: result.promo.discountAmountUSD,
         promoCurrency: result.promo.promoCurrency || 'ALL',
         settlementFxRate: result.promo.settlementFxRate ?? getSettlementFxRate(),
-        partnerId: result.partnerId,
       }),
       rl
     );

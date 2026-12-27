@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabase } from '@/data/supabase';
 import { resolvePlanSpecAsync as resolvePlanSpec } from '@/lib/subscriptionPlans';
-import { resolveMaintenancePlanKey } from '@/lib/clientOrder';
+import { isFdeDiagnosticScope, resolveMaintenancePlanKey, type DiscoveryBrief } from '@/lib/clientOrder';
 import {
   getSettlementFxRate,
   mergeChangeOrderIntoScope,
@@ -32,10 +32,11 @@ import {
   claimAndSettlePlaygroundOrder,
   generatePlaygroundLicenseKey,
   inviteCustomerToGitHubRepo,
+  normalizePlaygroundProduct,
   recordPlaygroundAffiliateCommission,
   resolvePlaygroundTierPackage,
 } from '@/lib/playgroundCommerce';
-import { getPlaygroundItemBySlug, type PlaygroundItem } from '@/data/playgroundItems';
+import { getPlaygroundItemBySlug } from '@/data/playgroundItems';
 
 
 const KNOWN_MILESTONE_TYPES = new Set(['deposit', 'beta', 'balance', 'full', 'change_order', 'custom']);
@@ -529,7 +530,7 @@ export async function POST(req: Request) {
                 .eq('slug', order.product_slug)
                 .maybeSingle();
               if (dbProduct && !dbProductErr) {
-                product = { ...product, ...dbProduct } as unknown as PlaygroundItem;
+                product = normalizePlaygroundProduct(dbProduct as Record<string, unknown>, product);
               }
             } catch {}
 
@@ -817,10 +818,12 @@ export async function POST(req: Request) {
         delivery_stage?: string;
         is_fully_paid?: boolean;
         sow_hash?: string | null;
+        discovery?: DiscoveryBrief | null;
       } | null = null;
       let isBetaMilestone = false;
       let isBalanceMilestone = false;
       let isFullMilestone = false;
+      let isDiagnosticPayment = false;
       let isDepositMilestone = false;
       let isChangeOrder = milestoneType === 'change_order';
 
@@ -828,7 +831,7 @@ export async function POST(req: Request) {
         let sowHash = '';
         const { data: targetScope, error: targetScopeErr } = await supabase
           .from('client_scopes')
-          .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata, status, delivery_stage, is_fully_paid')
+          .select('id, scope_code, company_name, client_email, base_engine, features, brand_asset, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, deposit_paid, beta_paid, balance_paid, payment_structure, sow_hash, pricing_snapshot, retriever_tenant_id, metadata, status, delivery_stage, is_fully_paid, discovery')
           .eq('id', invoice.scope_id)
           .maybeSingle();
         assertWriteOk(targetScopeErr, 'Could not load payment scope');
@@ -935,6 +938,12 @@ export async function POST(req: Request) {
         isBetaMilestone = !isChangeOrder && milestoneType === 'beta';
         isBalanceMilestone = !isChangeOrder && milestoneType === 'balance';
         isFullMilestone = !isChangeOrder && milestoneType === 'full';
+        isDiagnosticPayment =
+          isFullMilestone &&
+          Boolean(
+            targetScopeRow &&
+              (targetScopeRow.payment_structure === '100%' || isFdeDiagnosticScope(targetScopeRow))
+          );
         isDepositMilestone = !isChangeOrder && milestoneType === 'deposit';
 
         if (isBetaMilestone) {
@@ -992,8 +1001,12 @@ export async function POST(req: Request) {
             deposit_paid: true,
             balance_paid: isFullMilestone,
             is_fully_paid: isFullMilestone,
-            delivery_stage: isFullMilestone ? 'live' : 'engineering',
-            status: isFullMilestone ? 'Project Settled — Production Live' : 'Deposit Paid — In Development',
+            delivery_stage: isDiagnosticPayment ? 'architecture' : isFullMilestone ? 'live' : 'engineering',
+            status: isDiagnosticPayment
+              ? 'Diagnosis Fee Paid — Architecture Review'
+              : isFullMilestone
+                ? 'Project Settled — Production Live'
+                : 'Deposit Paid — In Development',
             sow_hash: sowHash,
             metadata: stripLegacyRetrieverKey(targetScopeRow?.metadata),
             updated_at: nowIso,
@@ -1192,7 +1205,7 @@ export async function POST(req: Request) {
           paymentId: razorpayPaymentId,
         }).catch((err) => console.warn('Webhook payment notification warning:', err));
 
-        if (targetScopeRow && (isBalanceMilestone || isFullMilestone) && !isChangeOrder) {
+        if (targetScopeRow && (isBalanceMilestone || (isFullMilestone && !isDiagnosticPayment)) && !isChangeOrder) {
           (async () => {
             let delivRow: { production_url?: string; github_repo?: string; figma_url?: string } | null = null;
             if (invoice.scope_id) {

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
-import { getPlaygroundItemBySlug, type PlaygroundItem } from '@/data/playgroundItems';
-import { checkDownloadQuota, resolvePlaygroundTierPackage } from '@/lib/playgroundCommerce';
+import { getPlaygroundItemBySlug } from '@/data/playgroundItems';
+import {
+  checkDownloadQuota,
+  normalizePlaygroundProduct,
+  resolvePlaygroundTierPackage,
+} from '@/lib/playgroundCommerce';
 
 export async function GET(request: NextRequest) {
   try {
@@ -63,12 +67,7 @@ export async function GET(request: NextRequest) {
         .maybeSingle();
 
       if (productRow) {
-        localProduct = {
-          ...localProduct,
-          ...productRow,
-          pricingTiers: productRow.pricing_tiers || localProduct?.pricingTiers,
-          downloadPackageKey: productRow.download_package_key || localProduct?.downloadPackageKey,
-        } as unknown as PlaygroundItem;
+        localProduct = normalizePlaygroundProduct(productRow as Record<string, unknown>, localProduct);
       }
     } catch (lookupErr) {
       console.warn('Storage package key lookup warning:', lookupErr);
@@ -96,6 +95,7 @@ export async function GET(request: NextRequest) {
 
     // 5. Atomically increment download count with optimistic concurrency retry loop
     let incrementSuccess = false;
+    let encounteredDbError = false;
     let effectiveCount = currentCount;
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -112,13 +112,24 @@ export async function GET(request: NextRequest) {
         break;
       }
 
+      if (updateErr) {
+        encounteredDbError = true;
+        console.error('Download counter update error:', updateErr);
+        break;
+      }
+
       // Concurrency collision: re-fetch fresh counter from database
-      const { data: freshOrder } = await supabase
+      const { data: freshOrder, error: freshErr } = await supabase
         .from('playground_orders')
         .select('download_count, max_downloads')
         .eq('id', order.id)
         .maybeSingle();
 
+      if (freshErr) {
+        encounteredDbError = true;
+        console.error('Download counter refresh error:', freshErr);
+        break;
+      }
       if (!freshOrder) break;
       effectiveCount = freshOrder.download_count ?? 0;
       const latestMax = freshOrder.max_downloads ?? maxDownloads;
@@ -134,6 +145,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (!incrementSuccess) {
+      if (encounteredDbError) {
+        return NextResponse.json(
+          { error: 'Download service temporarily unavailable. Please retry.' },
+          { status: 503 }
+        );
+      }
       return NextResponse.json(
         {
           error: `Download quota exceeded (${maxDownloads}/${maxDownloads} downloads used). Contact support@prateeq.in for package renewal.`,

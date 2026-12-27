@@ -25,9 +25,11 @@ export async function POST(req: Request) {
 
     const sessionUser = await getVerifiedSessionUser(req);
     const clientEmail = sessionUser?.email || (await getVerifiedSessionEmail(req));
-    const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+    const allowLocalBypass =
+      process.env.ALLOW_LOCAL_UNAUTH_SUBSCRIPTION === 'true' &&
+      process.env.NODE_ENV === 'development';
 
-    if (!clientEmail && !isDev) {
+    if (!clientEmail && !allowLocalBypass) {
       return NextResponse.json(
         { error: 'Unauthorized: You must be signed in to start or upgrade a subscription.' },
         { status: 401 }
@@ -128,7 +130,7 @@ export async function POST(req: Request) {
           quantity: 1,
           customer_notify: 1,
           notes: {
-            client_email: clientEmail || 'guest@prateeq.in',
+            client_email: clientEmail || '',
             tenant_id: isCarePlan ? '' : targetTenantId,
             scope_code: scopeCode,
             subscription_type: isCarePlan ? 'care_plan' : 'retriever_saas',

@@ -2,7 +2,30 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
 import outreachDefaults from '@/data/outreach_defaults.json';
+
+const SHARED_ATS_HOSTS = new Set([
+  'jobs.ashbyhq.com',
+  'boards.greenhouse.io',
+  'job-boards.greenhouse.io',
+  'jobs.lever.co',
+  'remoteok.com',
+  'news.ycombinator.com',
+  'apply.workable.com',
+  'jobs.smartrecruiters.com',
+]);
+
+function extractCustomDomain(rawUrl?: string | null): string | null {
+  if (!rawUrl) return null;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '');
+    if (!host || SHARED_ATS_HOSTS.has(host)) return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
 import {
   fetchHnWhosHiring,
   fetchHnFreelance,
@@ -22,7 +45,7 @@ interface LeadEvaluation {
 }
 
 async function queryRetrieverForProof(queryText: string): Promise<string> {
-  const apiUrl = process.env.NEXT_PUBLIC_RETRIEVER_API_URL || 'https://rag.prateeq.in';
+  const apiUrl = process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in';
   const tenantId = process.env.RETRIEVER_PORTFOLIO_TENANT_ID || '6797e2c8-745a-4bd1-aa4c-3854b8d79c22';
   const apiKey = process.env.RETRIEVER_PORTFOLIO_API_KEY || '';
 
@@ -185,6 +208,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }
 
+    const rl = await checkRateLimit(req, {
+      scope: 'admin_outreach_prospect',
+      limit: 6,
+      windowSeconds: 300,
+      identifier: userEmail,
+    });
+    if (!rl.success) {
+      return rateLimitResponse(rl);
+    }
+
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
     if (!supabase || !supabaseServiceKey) {
       return NextResponse.json({ error: 'Supabase configuration missing' }, { status: 500 });
@@ -198,6 +231,11 @@ export async function POST(req: NextRequest) {
       (existingRows || [])
         .map((r: { source_url?: string | null }) => r.source_url)
         .filter((u): u is string => Boolean(u))
+    );
+    const knownDomains = new Set<string>(
+      (existingRows || [])
+        .map((r: { source_url?: string | null }) => extractCustomDomain(r.source_url))
+        .filter((d): d is string => Boolean(d))
     );
 
     // Fetch real, high-intent leads concurrently from HN Who's Hiring, HN Freelance, and RemoteOK
@@ -213,12 +251,16 @@ export async function POST(req: NextRequest) {
       ...(remoteOkRes.status === 'fulfilled' ? remoteOkRes.value : []),
     ];
 
-    // Deduplicate within this batch by source_url and sort by local relevance score
+    // Deduplicate within this batch by source_url and custom domain, and sort by local relevance score
     const seenBatchUrls = new Set<string>();
+    const seenBatchDomains = new Set<string>(knownDomains);
     const uniqueCandidates = rawCandidates
       .filter((c) => {
         if (!c.source_url || seenBatchUrls.has(c.source_url)) return false;
+        const domain = extractCustomDomain(c.source_url);
+        if (domain && seenBatchDomains.has(domain)) return false;
         seenBatchUrls.add(c.source_url);
+        if (domain) seenBatchDomains.add(domain);
         return true;
       })
       .sort((a, b) => b.local_score - a.local_score);

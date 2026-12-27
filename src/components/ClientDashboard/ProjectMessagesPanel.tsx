@@ -246,7 +246,7 @@ export function ProjectMessagesPanel({
         <div ref={threadEndRef} />
       </div>
 
-      {canPerformScopeAction(currentScope?.viewer_role, 'send_message') ? (
+      {canPerformScopeAction(currentScope ? (currentScope.viewer_role ?? 'owner') : null, 'send_message') ? (
         <form className={styles.messagesComposer} onSubmit={handleSend}>
           <label className={styles.messagesSrOnly} htmlFor="project-message-draft">
             Message

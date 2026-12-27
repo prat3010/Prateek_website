@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { getCollaboratorSeatMap } from '@/lib/scopeAccess';
-import { copilotQuerySchema } from '@/lib/clientOrder';
+import { copilotQuerySchema, isFdeDiagnosticScope } from '@/lib/clientOrder';
 import { RetrieverClient } from '@/lib/rag-client';
 import { loadTenantApiKey } from '@/lib/ragTenantKeys';
 import { checkRateLimit, rateLimitResponse, applyRateLimitHeaders } from '@/lib/rateLimit';
@@ -111,17 +111,27 @@ export async function POST(req: NextRequest) {
     const deliveryStage = activeScope.delivery_stage || (activeScope.deposit_paid ? 'engineering' : 'architecture');
     const sowHash = activeScope.sow_hash || '';
     const isThreePart = activeScope.payment_structure === '40/30/30';
-    const termsLabel = isThreePart
-      ? '40/30/30 Milestone Split'
-      : '50/50 Deposit & Completion';
+    const isDiagnostic =
+      activeScope.payment_structure === '100%' || isFdeDiagnosticScope(activeScope);
+    const termsLabel = isDiagnostic
+      ? '100% Upfront Diagnosis Fee'
+      : isThreePart
+        ? '40/30/30 Milestone Split'
+        : '50/50 Deposit & Completion';
     const depositPctLabel = isThreePart ? '40%' : '50%';
-    const milestoneStatuses = [
-      activeScope.deposit_paid ? `Deposit Confirmed (${depositPctLabel})` : 'Deposit Pending',
-      ...(isThreePart && activeScope.beta_paid ? ['Staging Beta Confirmed (30%)'] : []),
-      ...(activeScope.balance_paid || activeScope.is_fully_paid
-        ? [`Final Balance Settled (${isThreePart ? '30%' : '50%'})`]
-        : []),
-    ];
+    const milestoneStatuses = isDiagnostic
+      ? [
+          activeScope.deposit_paid || activeScope.balance_paid || activeScope.is_fully_paid
+            ? 'Diagnosis Fee Paid (100%)'
+            : 'Diagnosis Fee Pending (100%)',
+        ]
+      : [
+          activeScope.deposit_paid ? `Deposit Confirmed (${depositPctLabel})` : 'Deposit Pending',
+          ...(isThreePart && activeScope.beta_paid ? ['Staging Beta Confirmed (30%)'] : []),
+          ...(activeScope.balance_paid || activeScope.is_fully_paid
+            ? [`Final Balance Settled (${isThreePart ? '30%' : '50%'})`]
+            : []),
+        ];
     const depositStatusLabel = milestoneStatuses.join(', ');
 
     // 2. Build Structured Grounding Citations

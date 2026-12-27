@@ -72,10 +72,10 @@ describe('POST /api/scoping/session', () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(502);
     const data = await res.json();
     expect(data.sessionId).toBeNull();
-    expect(data.error).toBe('Connection refused');
+    expect(data.error).toBe('Unable to initialize scoping session.');
 
     createSessionSpy.mockRestore();
   });
@@ -89,9 +89,9 @@ describe('POST /api/scoping/session', () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(503);
     const data = await res.json();
     expect(data.sessionId).toBeNull();
-    expect(data.error).toBe('Retriever credentials missing');
+    expect(data.error).toBe('Scoping session service is not configured.');
   });
 });

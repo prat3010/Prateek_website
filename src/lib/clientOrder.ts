@@ -1047,11 +1047,45 @@ export const saveScopeSchema = {
       selectedFeatures = obj.selectedFeatures.filter((f): f is string => typeof f === 'string');
     }
 
-    const chatTranscript = Array.isArray(obj.chatTranscript)
-      ? obj.chatTranscript.filter((item): item is { role: string; content: string; timestamp?: string } =>
-          item !== null && typeof item === 'object' && typeof (item as Record<string, unknown>).role === 'string' && typeof (item as Record<string, unknown>).content === 'string'
-        )
-      : undefined;
+    const MAX_TRANSCRIPT_ITEMS = 50;
+    const MAX_TRANSCRIPT_ITEM_CHARS = 4000;
+    const MAX_ADDITIONAL_NOTES_CHARS = 4000;
+
+    let chatTranscript: Array<{ role: string; content: string; timestamp?: string }> | undefined;
+    if (Array.isArray(obj.chatTranscript)) {
+      if (obj.chatTranscript.length > MAX_TRANSCRIPT_ITEMS) {
+        return {
+          success: false,
+          error: {
+            message: `chatTranscript exceeds maximum length of ${MAX_TRANSCRIPT_ITEMS} messages.`,
+            issues: [{ field: 'chatTranscript', message: 'Too many messages' }],
+          },
+        };
+      }
+      const validItems = obj.chatTranscript.filter((item): item is { role: string; content: string; timestamp?: string } =>
+        item !== null && typeof item === 'object' && typeof (item as Record<string, unknown>).role === 'string' && typeof (item as Record<string, unknown>).content === 'string'
+      );
+      if (validItems.some((item) => item.content.length > MAX_TRANSCRIPT_ITEM_CHARS)) {
+        return {
+          success: false,
+          error: {
+            message: `chatTranscript message exceeds ${MAX_TRANSCRIPT_ITEM_CHARS} characters.`,
+            issues: [{ field: 'chatTranscript', message: 'Message too long' }],
+          },
+        };
+      }
+      chatTranscript = validItems;
+    }
+
+    if (typeof obj.additionalNotes === 'string' && obj.additionalNotes.length > MAX_ADDITIONAL_NOTES_CHARS) {
+      return {
+        success: false,
+        error: {
+          message: `additionalNotes exceeds ${MAX_ADDITIONAL_NOTES_CHARS} characters.`,
+          issues: [{ field: 'additionalNotes', message: 'Notes too long' }],
+        },
+      };
+    }
 
     const rawArchitectureDecisions =
       obj.architectureDecisions !== undefined ? obj.architectureDecisions : obj.architecture_decisions;
@@ -1295,11 +1329,45 @@ export const intakeDraftSchema = {
     const selectedFeatures = Array.isArray(obj.selectedFeatures)
       ? obj.selectedFeatures.filter((f): f is string => typeof f === 'string')
       : [];
-    const chatTranscript = Array.isArray(obj.chatTranscript)
-      ? obj.chatTranscript.filter((item): item is { role: string; content: string; timestamp?: string } =>
-          item !== null && typeof item === 'object' && typeof (item as Record<string, unknown>).role === 'string' && typeof (item as Record<string, unknown>).content === 'string'
-        )
-      : undefined;
+    const MAX_TRANSCRIPT_ITEMS = 50;
+    const MAX_TRANSCRIPT_ITEM_CHARS = 4000;
+    const MAX_ADDITIONAL_NOTES_CHARS = 4000;
+
+    let chatTranscript: Array<{ role: string; content: string; timestamp?: string }> | undefined;
+    if (Array.isArray(obj.chatTranscript)) {
+      if (obj.chatTranscript.length > MAX_TRANSCRIPT_ITEMS) {
+        return {
+          success: false,
+          error: {
+            message: `chatTranscript exceeds maximum length of ${MAX_TRANSCRIPT_ITEMS} messages.`,
+            issues: [{ field: 'chatTranscript', message: 'Too many messages' }],
+          },
+        };
+      }
+      const validItems = obj.chatTranscript.filter((item): item is { role: string; content: string; timestamp?: string } =>
+        item !== null && typeof item === 'object' && typeof (item as Record<string, unknown>).role === 'string' && typeof (item as Record<string, unknown>).content === 'string'
+      );
+      if (validItems.some((item) => item.content.length > MAX_TRANSCRIPT_ITEM_CHARS)) {
+        return {
+          success: false,
+          error: {
+            message: `chatTranscript message exceeds ${MAX_TRANSCRIPT_ITEM_CHARS} characters.`,
+            issues: [{ field: 'chatTranscript', message: 'Message too long' }],
+          },
+        };
+      }
+      chatTranscript = validItems;
+    }
+
+    if (typeof obj.additionalNotes === 'string' && obj.additionalNotes.length > MAX_ADDITIONAL_NOTES_CHARS) {
+      return {
+        success: false,
+        error: {
+          message: `additionalNotes exceeds ${MAX_ADDITIONAL_NOTES_CHARS} characters.`,
+          issues: [{ field: 'additionalNotes', message: 'Notes too long' }],
+        },
+      };
+    }
 
     const metaObj = obj.metadata && typeof obj.metadata === 'object' ? (obj.metadata as Record<string, unknown>) : null;
     const rawMetaPromo = metaObj?.promoCode && typeof metaObj.promoCode === 'object'

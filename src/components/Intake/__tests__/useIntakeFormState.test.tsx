@@ -1960,4 +1960,76 @@ describe('useIntakeFormState - applyBlueprint', () => {
       }
     }
   });
+
+  it('blocks logged-in non-admin submit when save-scope fails and keeps draft (M6)', async () => {
+    const store: Record<string, string> = {};
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => {
+          store[k] = String(v);
+        },
+        removeItem: (k: string) => {
+          delete store[k];
+        },
+      },
+    });
+
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const target = String(input);
+      if (target === '/api/client/save-scope') {
+        return new Response(JSON.stringify({ error: 'Promo code invalid' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const loggedInUser = {
+      id: 'user-2',
+      email: 'client@acme.io',
+      user_metadata: { full_name: 'Client User' },
+    } as unknown as User;
+
+    try {
+      const pdfMod = await import('@/utils/pdfGenerator');
+      (
+        pdfMod.generateQuestionnairePDFBase64 as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({ base64: 'mock-base64-pdf' });
+
+      const { result } = renderHook(() =>
+        useIntakeFormState(mockResumeData, null, loggedInUser, false)
+      );
+
+      act(() => {
+        result.current.setCurrentStep(4);
+        result.current.setFormData((prev) => ({
+          ...prev,
+          companyName: 'Acme Corp',
+          targetAudience: 'SaaS Founders',
+          agreedToTerms: true,
+        }));
+      });
+
+      await act(async () => {
+        await result.current.handleSubmitOnline({
+          preventDefault: vi.fn(),
+        } as unknown as React.FormEvent);
+      });
+
+      expect(result.current.submitted).toBe(false);
+      expect(result.current.errorMsg).toContain('Promo code invalid');
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/contact', expect.anything());
+      expect(store['prateeq_pending_scope']).toBeDefined();
+    } finally {
+      global.fetch = originalFetch;
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+  });
 });

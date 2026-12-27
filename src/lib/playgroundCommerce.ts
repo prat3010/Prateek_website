@@ -195,9 +195,47 @@ export async function inviteCustomerToGitHubRepo(
   }
 }
 
+export function normalizePlaygroundProduct(
+  dbProduct: Record<string, unknown>,
+  fallback?: PlaygroundItem | null
+): PlaygroundItem {
+  const base = (fallback || {}) as Partial<PlaygroundItem>;
+  const rawTiers = dbProduct.pricing_tiers ?? dbProduct.pricingTiers ?? base.pricingTiers;
+  return {
+    ...base,
+    ...dbProduct,
+    slug: String(dbProduct.slug || base.slug || ''),
+    pricingTiers: Array.isArray(rawTiers) ? (rawTiers as PlaygroundPricingTier[]) : base.pricingTiers,
+    downloadPackageKey:
+      (typeof dbProduct.download_package_key === 'string' && dbProduct.download_package_key) ||
+      (typeof dbProduct.downloadPackageKey === 'string' && dbProduct.downloadPackageKey) ||
+      base.downloadPackageKey,
+    githubRepoSource:
+      (typeof dbProduct.github_repo_source === 'string' && dbProduct.github_repo_source) ||
+      (typeof dbProduct.githubRepoSource === 'string' && dbProduct.githubRepoSource) ||
+      base.githubRepoSource,
+    licenseType:
+      (typeof dbProduct.license_type === 'string' && dbProduct.license_type) ||
+      (typeof dbProduct.licenseType === 'string' && dbProduct.licenseType) ||
+      base.licenseType,
+    priceINR:
+      typeof dbProduct.price_inr === 'number'
+        ? dbProduct.price_inr
+        : typeof dbProduct.priceINR === 'number'
+          ? dbProduct.priceINR
+          : base.priceINR,
+    priceUSD:
+      typeof dbProduct.price_usd === 'number'
+        ? dbProduct.price_usd
+        : typeof dbProduct.priceUSD === 'number'
+          ? dbProduct.priceUSD
+          : base.priceUSD,
+  } as PlaygroundItem;
+}
+
 /**
  * Records partner referral attribution and atomic promo redemption for digital goods.
- * Digital products earn a 20% referral commission for registered partners.
+ * Digital products earn a 20% referral commission only for active registered partners.
  */
 export async function recordPlaygroundAffiliateCommission(
   supabaseAdmin: SupabaseClient,
@@ -220,11 +258,14 @@ export async function recordPlaygroundAffiliateCommission(
       (!promo.expires_at || new Date(promo.expires_at) >= new Date())
     );
 
-    if (promo && !isPromoValid) {
+    if (!promo || !isPromoValid) {
       return null;
     }
 
-    const partnerId = promo?.partner_id || rawReferral;
+    const partnerId = typeof promo.partner_id === 'string' ? promo.partner_id.trim() : '';
+    if (!partnerId) {
+      return null;
+    }
     const rate = 0.20; // 20% digital product commission
     const commissionAmount = Math.round(Number(order.amount) * rate);
 

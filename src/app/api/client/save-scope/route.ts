@@ -492,11 +492,51 @@ export async function POST(req: Request) {
 
     }
 
+    const CLIENT_WRITABLE_METADATA_KEYS = new Set([
+      'chatSessionId',
+      'chatTranscript',
+      'promoCode',
+      'currency',
+      'selectedCurrency',
+      'clientNotes',
+      'additionalNotes',
+      'targetBudget',
+      'phase2Notes',
+      'source',
+      'referrer',
+      'utmSource',
+      'utmMedium',
+      'utmCampaign',
+      'goalArchetype',
+      'goalTitle',
+      'quickServiceIds',
+      'serviceMode',
+      'isQuickService',
+      'brandStyle',
+      'designReferences',
+      'companyWebsite',
+      'siteUrl',
+      'billingState',
+    ]);
+
+    const filteredIncomingMeta: Record<string, unknown> = isAdmin
+      ? rawIncomingMeta
+      : Object.fromEntries(
+          Object.entries(rawIncomingMeta).filter(([key]) => CLIENT_WRITABLE_METADATA_KEYS.has(key))
+        );
+
+    const serverOwnedExistingMeta: Record<string, unknown> = isAdmin
+      ? {}
+      : Object.fromEntries(
+          Object.entries(existingMeta).filter(([key]) => !CLIENT_WRITABLE_METADATA_KEYS.has(key))
+        );
+
     const sanitizedMetadata: Record<string, unknown> = {
       ...(lockedExisting || isAdmin || isUnlockedDiscoveryOnlyUpdate || isPreservingLinkedPilotPricing
         ? existingMeta
         : {}),
-      ...rawIncomingMeta,
+      ...filteredIncomingMeta,
+      ...serverOwnedExistingMeta,
       ...((payload.chatSessionId || typeof rawObj.chatSessionId === 'string')
         ? { chatSessionId: payload.chatSessionId || rawObj.chatSessionId }
         : {}),

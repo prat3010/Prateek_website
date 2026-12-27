@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
 import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+
+const BLOCKED_DISPATCH_STATUSES = new Set(['sent', 'contacted', 'rejected', 'unsubscribed']);
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,7 +18,17 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { leadId, action, editedPitch } = body;
+    const { leadId, action, editedPitch, resend } = body;
+
+    const rl = await checkRateLimit(req, {
+      scope: 'admin_outreach_dispatch',
+      limit: 30,
+      windowSeconds: 60,
+      identifier: userEmail,
+    });
+    if (!rl.success) {
+      return rateLimitResponse(rl);
+    }
 
     if (!leadId || !action) {
       return NextResponse.json({ error: 'Missing leadId or action' }, { status: 400 });
@@ -49,6 +62,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'mark_sent') {
+      const currentStatus = typeof lead.status === 'string' ? lead.status.toLowerCase() : '';
+      if (currentStatus === 'rejected' || currentStatus === 'unsubscribed') {
+        return NextResponse.json(
+          { error: `Cannot mark lead with status '${currentStatus}' as sent.` },
+          { status: 409 }
+        );
+      }
+      if (currentStatus === 'sent' && resend !== true) {
+        return NextResponse.json(
+          { error: 'Lead is already marked as sent. Pass resend=true to override.' },
+          { status: 409 }
+        );
+      }
+
       const { error: updateErr } = await supabase
         .from('outreach_leads')
         .update({ status: 'sent', updated_at: new Date().toISOString() })
@@ -66,6 +93,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'approve') {
+      const currentStatus = typeof lead.status === 'string' ? lead.status.toLowerCase() : '';
+      if (currentStatus === 'unsubscribed' || lead.unsubscribed === true) {
+        return NextResponse.json(
+          { error: 'Recipient has unsubscribed / is suppressed.' },
+          { status: 409 }
+        );
+      }
+      if (currentStatus && BLOCKED_DISPATCH_STATUSES.has(currentStatus) && resend !== true) {
+        return NextResponse.json(
+          { error: `Lead is already '${currentStatus}'. Pass resend=true to re-send.` },
+          { status: 409 }
+        );
+      }
+
       const pitchToSend = editedPitch || lead.ai_generated_pitch || '';
 
       // If pitchToSend is a JSON string (3-in-1 format), extract email text for email dispatch
@@ -99,6 +140,10 @@ export async function POST(req: NextRequest) {
               to: [recipientEmail],
               subject: `Partnership & Software Architecture for ${lead.company}`,
               text: emailText,
+              headers: {
+                'List-Unsubscribe': '<mailto:notifications@prateeq.in?subject=unsubscribe>',
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+              },
             }),
           });
           if (!res.ok) {

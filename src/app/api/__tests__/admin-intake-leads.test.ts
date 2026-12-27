@@ -110,6 +110,16 @@ describe('GET /api/admin/intake-leads', () => {
 
     expect(res.status).toBe(500);
     const json = await res.json();
-    expect(json.error).toBe('Database connection failed');
+    expect(json.error).toBe('Failed to load intake leads.');
+  });
+
+  it('includes pagination metadata and avoids select(*) (M15)', async () => {
+    const req = new Request('http://localhost/api/admin/intake-leads?limit=25&offset=0');
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.pagination).toEqual({ limit: 25, offset: 0, count: 1 });
+    const firstSelect = mocks.fromFn.mock.results[0]?.value.select.mock.calls[0]?.[0];
+    expect(firstSelect).not.toBe('*');
   });
 });

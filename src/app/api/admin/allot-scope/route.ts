@@ -228,7 +228,6 @@ export async function POST(req: Request) {
             ? scope.valid_until
             : null,
       inviteSent,
-      ...(confirmUrl ? { confirmUrl } : {}),
     });
   } catch (err: unknown) {
     console.error('Allot Scope API error:', err);

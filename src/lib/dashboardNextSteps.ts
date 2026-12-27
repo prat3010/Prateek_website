@@ -80,11 +80,11 @@ export function computeDashboardNextSteps({
       description:
         blockedScope.blocker_status.reason ||
         'Waiting on client input or external verification before engineering continues.',
-      ctaLabel: canPerformScopeAction(blockedScope.viewer_role, 'send_message')
+      ctaLabel: canPerformScopeAction(blockedScope.viewer_role ?? 'owner', 'send_message')
         ? 'Reply in Messages'
         : 'View Scope Status',
       actionType: 'tab',
-      targetTab: canPerformScopeAction(blockedScope.viewer_role, 'view_messages')
+      targetTab: canPerformScopeAction(blockedScope.viewer_role ?? 'owner', 'view_messages')
         ? 'messages'
         : 'scopes',
       scopeCode: blockedScope.scope_code,
@@ -96,7 +96,7 @@ export function computeDashboardNextSteps({
     (s) =>
       !s.deposit_paid &&
       isQuoteExpired(s) &&
-      canPerformScopeAction(s.viewer_role, 'sign_or_delete')
+      canPerformScopeAction(s.viewer_role ?? 'owner', 'sign_or_delete')
   );
   if (expiredOwnerScope) {
     const requestedAt =
@@ -226,7 +226,7 @@ export function computeDashboardNextSteps({
   // 6. Incomplete onboarding on active/signed scopes
   const onboardingScope = scopes.find((s) => {
     if (!s.deposit_paid && !s.signed_at) return false;
-    if (!canPerformScopeAction(s.viewer_role, 'edit_onboarding')) return false;
+    if (!canPerformScopeAction(s.viewer_role ?? 'owner', 'edit_onboarding')) return false;
     return calcOnboardingReadiness(s).percent < 100;
   });
   if (onboardingScope) {
@@ -246,7 +246,7 @@ export function computeDashboardNextSteps({
 
   // 7. Warranty expiring soon or expired without active retainer
   const warrantyScope = scopes.find((s) => {
-    if (!canPerformScopeAction(s.viewer_role, 'pay_invoice')) return false;
+    if (!canPerformScopeAction(s.viewer_role ?? 'owner', 'pay_invoice')) return false;
     const w = getWarrantyStatus(s, now);
     return w.state === 'expiring_soon' || w.state === 'expired';
   });

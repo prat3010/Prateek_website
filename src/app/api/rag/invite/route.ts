@@ -139,7 +139,7 @@ export async function POST(req: Request) {
         const escapedCaller = escapeHtml(callerEmail);
         const escapedRole = escapeHtml(role.toUpperCase());
 
-        await resend.emails.send({
+        const sendResult = await resend.emails.send({
           from: 'Retriever Team <notifications@prateeq.in>',
           to: inviteeEmail,
           subject: `You've been invited to join an RAG SaaS Workspace on prateeq.in`,
@@ -179,7 +179,12 @@ export async function POST(req: Request) {
             </html>
           `,
         });
-        emailSent = true;
+        if (sendResult && typeof sendResult === 'object' && 'error' in sendResult && sendResult.error) {
+          console.warn('Resend invitation email returned error:', sendResult.error);
+          emailSent = false;
+        } else {
+          emailSent = true;
+        }
       } catch (emailErr) {
         console.warn('Resend invitation email error:', emailErr);
       }

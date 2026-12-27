@@ -300,6 +300,7 @@ export async function POST(req: NextRequest) {
 
     let modelUsed = 'catalog-heuristic-extractor';
     let fallbackMode = false;
+    let fallbackReason = '';
 
     const catalog = await getActivePricingCatalog();
     const catalogContext = buildCatalogContextForClassifier(catalog);
@@ -343,15 +344,22 @@ export async function POST(req: NextRequest) {
           modelUsed = intentResp.model || intentResp.provider || 'Retriever Engine';
         }
       } catch (err) {
-        console.warn('Retriever RFP analysis error, falling back to local heuristic:', err);
+        fallbackReason = err instanceof Error ? err.message : String(err);
+        console.warn('[parse-rfp] Retriever RFP analysis error, falling back to local heuristic:', {
+          reason: fallbackReason,
+        });
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
       }
+    } else {
+      fallbackReason = apiKey && tenantId ? 'text_too_short' : 'retriever_unconfigured';
     }
 
     // 2. Transparent Fallback to Shared Word-Boundary Catalog Classifier if Retriever is Unreachable or Unconfigured
     if (!classification) {
       fallbackMode = true;
+      if (!fallbackReason) fallbackReason = 'empty_or_invalid_classification';
+      console.warn('[parse-rfp] Using catalog heuristic fallback:', { reason: fallbackReason });
       modelUsed = 'catalog-heuristic-extractor';
       classification = classifyIntentFallback(combinedAnalysisText, { sourceFilename: filename });
     }
@@ -408,9 +416,9 @@ export async function POST(req: NextRequest) {
       telemetry: {
         latencyMs,
         semanticCacheHit: false,
-        tenantId: tenantId || 'local',
         modelUsed,
         fallbackMode,
+        ...(fallbackMode && fallbackReason ? { fallbackReason: 'upstream_unavailable' } : {}),
       },
       unrecognizedRequirements: classification.unrecognizedRequirements,
     };
@@ -418,7 +426,7 @@ export async function POST(req: NextRequest) {
     const res = NextResponse.json(responsePayload, { status: 200 });
     return applyRateLimitHeaders(res, rateLimit);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to parse RFP document';
-    return NextResponse.json({ error: message, success: false }, { status: 500 });
+    console.error('RFP parsing error:', error);
+    return NextResponse.json({ error: 'Failed to parse RFP document.', success: false }, { status: 500 });
   }
 }

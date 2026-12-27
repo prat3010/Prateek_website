@@ -243,4 +243,23 @@ describe('POST /api/admin/draft-pitch', () => {
     expect(json.error).toMatch(/invalid or missing contact email/i);
     delete process.env.RESEND_API_KEY;
   });
+
+  it('does not throw when base_engine_id or base_engine_title is null (M7)', async () => {
+    mocks.state.lead = {
+      ...mocks.state.lead,
+      base_engine_id: null,
+      base_engine_title: null,
+      company_name: null,
+    };
+
+    const req = new NextRequest('http://localhost:3000/api/admin/draft-pitch', {
+      method: 'POST',
+      body: JSON.stringify({ leadId: 'lead-test-123', action: 'draft' }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.success).toBe(true);
+    expect(json.draft.emailBody).toContain('CUSTOM SCOPE');
+  });
 });

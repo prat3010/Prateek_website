@@ -172,7 +172,7 @@ export async function GET(req: Request) {
   } catch (err: unknown) {
     console.error('RAG Telemetry GET API error:', err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal Server Error' },
+      { error: 'Internal Server Error' },
       { status: 500 }
     );
   }

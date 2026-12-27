@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/data/supabase';
-import { getPlaygroundItemBySlug, type PlaygroundItem } from '@/data/playgroundItems';
+import { getPlaygroundItemBySlug } from '@/data/playgroundItems';
 import { 
   verifyRazorpayPaymentSignature, 
   claimAndSettlePlaygroundOrder, 
   generatePlaygroundLicenseKey, 
   inviteCustomerToGitHubRepo,
+  normalizePlaygroundProduct,
   recordPlaygroundAffiliateCommission,
   resolvePlaygroundTierPackage
 } from '@/lib/playgroundCommerce';
@@ -230,12 +231,7 @@ export async function POST(req: Request) {
         .maybeSingle();
 
       if (dbProduct) {
-        product = {
-          ...product,
-          ...dbProduct,
-          downloadPackageKey: dbProduct.download_package_key || product?.downloadPackageKey,
-          githubRepoSource: dbProduct.github_repo_source || product?.githubRepoSource,
-        } as unknown as PlaygroundItem;
+        product = normalizePlaygroundProduct(dbProduct as Record<string, unknown>, product);
       }
     } catch (lookupErr) {
       console.warn('Product lookup notice:', lookupErr);
@@ -266,13 +262,19 @@ export async function POST(req: Request) {
 
       if (licErr) {
         console.warn('License insert collision (checking concurrent record):', licErr);
-        const { data: existingLic } = await supabase
+        const { data: existingLic, error: licLookupErr } = await supabase
           .from('playground_licenses')
           .select('license_key')
           .eq('order_id', order.id)
           .maybeSingle();
         if (existingLic?.license_key) {
           licenseKey = existingLic.license_key;
+        } else {
+          console.error('License persistence failed:', { licErr, licLookupErr, orderId: order.id });
+          return NextResponse.json(
+            { error: 'Failed to persist license record. Please retry verification.' },
+            { status: 500 }
+          );
         }
       }
 
@@ -333,10 +335,17 @@ export async function POST(req: Request) {
       }
     }
 
+    if (!existingLicenseKey) {
+      return NextResponse.json(
+        { error: 'License is still being provisioned. Please retry in a moment.', orderNumber: order.order_number },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       downloadUrl: downloadGatewayUrl,
-      licenseKey: existingLicenseKey || 'PENDING_LICENSE',
+      licenseKey: existingLicenseKey,
       orderNumber: order.order_number,
     });
   } catch (err: unknown) {

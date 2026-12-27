@@ -229,6 +229,51 @@ describe('Admin Outreach Endpoints Security', () => {
     expect(mockFetch).not.toHaveBeenCalled();
     expect(updatedPayloads[0]?.status).toBe('approved');
   });
+
+  it('refuses approve on already sent lead with 409 unless resend=true (M7)', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test_key_123');
+    mockLeadRow = {
+      id: 'lead-sent',
+      lead_name: 'Jane Doe',
+      company: 'Acme AI',
+      email: 'jane@example.com',
+      status: 'sent',
+      ai_generated_pitch: 'Hello Jane',
+    };
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'email-999' }) });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const blockedRes = await POSTDispatch(
+      new NextRequest('http://localhost/api/outreach/dispatch', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer admin_token' },
+        body: JSON.stringify({ leadId: 'lead-sent', action: 'approve' }),
+      })
+    );
+    expect(blockedRes.status).toBe(409);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    const resendRes = await POSTDispatch(
+      new NextRequest('http://localhost/api/outreach/dispatch', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer admin_token' },
+        body: JSON.stringify({ leadId: 'lead-sent', action: 'approve', resend: true }),
+      })
+    );
+    expect(resendRes.status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses RETRIEVER_API_URL instead of NEXT_PUBLIC_RETRIEVER_API_URL in prospect route (M7)', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const src = fs.readFileSync(
+      path.join(process.cwd(), 'src/app/api/outreach/prospect/route.ts'),
+      'utf8'
+    );
+    expect(src).toContain('process.env.RETRIEVER_API_URL');
+    expect(src).not.toContain('NEXT_PUBLIC_RETRIEVER_API_URL');
+  });
 });
 
 describe('Outreach Prospecting Pipeline (Real Leads & Zero Fakes)', () => {

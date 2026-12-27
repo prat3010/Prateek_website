@@ -312,7 +312,7 @@ export async function POST(request: Request) {
           .eq('id', submissionId);
       }
       return NextResponse.json(
-        { success: true, message: 'Your message has been safely logged. Email notification is experiencing a brief delay.', warning: error.message },
+        { success: true, message: 'Your message has been safely logged. Email notification is experiencing a brief delay.' },
         { status: 202 }
       );
     }
@@ -334,9 +334,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, data }, { status: 200 });
   } catch (e: unknown) {
     console.error('Contact route error:', e);
-    const message = e instanceof Error ? e.message : 'An internal server error occurred.';
     return NextResponse.json(
-      { error: message },
+      { error: 'An internal server error occurred.' },
       { status: 500 }
     );
   }

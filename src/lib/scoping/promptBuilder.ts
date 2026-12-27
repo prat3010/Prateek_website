@@ -20,53 +20,50 @@ export function buildCatalogContextForClassifier(
   const activeBrands = catalog?.brandAssets?.length ? catalog.brandAssets : brandAssets;
   const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
 
+  const shortDesc = (value: string | undefined, max = 56): string => {
+    const clean = (value || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+  };
+
   const engineLines = activeEngines
-    .map(
-      (e, i) =>
-        `${i + 1}. ${e.title} ('${e.id}'): ₹${e.priceINR.toLocaleString('en-IN')} / $${e.priceUSD.toLocaleString('en-US')} — ${e.laymanDescription}`
-    )
+    .map((e) => `- ${e.id}: ${e.title} (₹${e.priceINR}/$${e.priceUSD})`)
     .join('\n');
 
   const featureLines = activeFeatures
     .map((f) => {
-      const deps = f.dependsOn?.length ? ` (requires ${f.dependsOn.join(', ')})` : '';
-      return `- ${f.id}: ${f.label}${deps} — ₹${f.priceINR.toLocaleString('en-IN')} / $${f.priceUSD.toLocaleString('en-US')}. ${f.laymanDescription}`;
+      const deps = f.dependsOn?.length ? ` [req:${f.dependsOn.join(',')}]` : '';
+      return `- ${f.id}: ${f.label}${deps} (₹${f.priceINR}/$${f.priceUSD})`;
     })
     .join('\n');
 
   const goalLines = activeGoals.length
     ? activeGoals
-        .map(
-          (g) =>
-            `- ${g.id}: ${g.label} (recommended engine: '${g.recommendedEngineId}') — ${g.description}`
-        )
+        .map((g) => `- ${g.id}->${g.recommendedEngineId}: ${shortDesc(g.label, 48)}`)
         .join('\n')
     : '';
 
   const quickLines = activeQuickServices.length
     ? activeQuickServices
-        .map(
-          (q) =>
-            `- ${q.id}: ${q.label} (${q.turnaround}) — ₹${q.priceINR.toLocaleString('en-IN')} / $${q.priceUSD.toLocaleString('en-US')}. ${q.laymanDescription}`
-        )
+        .map((q) => `- ${q.id}: ${q.label} (₹${q.priceINR}/$${q.priceUSD})`)
         .join('\n')
     : '';
 
   const brandLines = activeBrands
-    .map((b) => `- ${b.id}: ${b.label} — ₹${b.priceINR.toLocaleString('en-IN')} / $${b.priceUSD.toLocaleString('en-US')}`)
+    .map((b) => `- ${b.id}: ${b.label} (₹${b.priceINR}/$${b.priceUSD})`)
     .join('\n');
 
   const planLines = activePlans
-    .map((m) => `- ${m.id}: ${m.name} — ₹${m.priceINR.toLocaleString('en-IN')} / $${m.priceUSD.toLocaleString('en-US')}${m.period || ''}`)
+    .map((m) => `- ${m.id}: ${m.name} (₹${m.priceINR}/$${m.priceUSD})`)
     .join('\n');
 
   return [
-    `BASE ENGINES (${activeEngines.length}):\n${engineLines}`,
-    `FEATURE MODULES (${activeFeatures.length}):\n${featureLines}`,
-    goalLines ? `GOAL ARCHETYPES (${activeGoals.length}):\n${goalLines}` : '',
-    quickLines ? `QUICK SERVICES (${activeQuickServices.length} — use when engagementMode='quick' for existing sites):\n${quickLines}` : '',
-    `BRAND ASSETS:\n${brandLines}`,
-    `MAINTENANCE PLANS:\n${planLines}`,
+    `ENGINES:\n${engineLines}`,
+    `FEATURES:\n${featureLines}`,
+    goalLines ? `GOALS:\n${goalLines}` : '',
+    quickLines ? `QUICK_SERVICES:\n${quickLines}` : '',
+    `BRANDS:\n${brandLines}`,
+    `PLANS:\n${planLines}`,
   ]
     .filter(Boolean)
     .join('\n\n');

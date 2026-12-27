@@ -349,9 +349,10 @@ export interface ParseIntentRequest {
 export interface ScopingTelemetry {
   latencyMs: number;
   semanticCacheHit: boolean;
-  tenantId: string;
+  tenantId?: string;
   modelUsed?: string;
   fallbackMode?: boolean;
+  fallbackReason?: string;
 }
 
 export interface ParseIntentResponse {

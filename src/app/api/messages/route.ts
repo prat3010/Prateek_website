@@ -89,11 +89,13 @@ export async function GET(req: Request) {
       if (scopeIdToCode.size === 0) {
         return NextResponse.json({ unreadCount: 0, byScope: {} });
       }
+      const scopedIds = Array.from(scopeIdToCode.keys());
       const { data: unreadRows, error: msgErr } = await supabase
         .from('project_messages')
         .select('id, scope_id')
         .eq('sender_role', 'admin')
         .is('read_at', null)
+        .in('scope_id', scopedIds)
         .limit(500);
 
       if (msgErr) {

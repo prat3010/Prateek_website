@@ -35,6 +35,22 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Scope not found or access denied.' }, { status: 404 });
     }
 
+    const isManager =
+      access.role === 'owner' || access.role === 'admin' || canPerformScopeAction(access.role, 'manage_collaborators');
+
+    if (!isManager) {
+      return NextResponse.json({
+        scopeCode: access.scope.scope_code,
+        viewerRole: access.role,
+        collaborators: [
+          {
+            email: verifiedEmail.toLowerCase(),
+            role: access.role,
+          },
+        ],
+      });
+    }
+
     const { data, error: listErr } = await supabase
       .from('scope_collaborators')
       .select('id, scope_id, email, role, invited_by_email, created_at')
