@@ -139,6 +139,34 @@ describe('IntakeForm Phase 0 Integration', () => {
     );
   });
 
+  it('renders the payment milestone legal clause matching the selected 50/50 or 40/30/30 split', () => {
+    render(
+      <IntakeForm
+        resumeData={mockResumeData}
+        defaultAudience="business"
+        initialPreset={{ serviceType: 'full', goalId: 'business_multipage' }}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Target Audience Persona/i), {
+      target: { value: 'Fintech' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /Step 4:/i }));
+    fireEvent.click(screen.getByRole('button', { name: /View Full Legal Terms/i }));
+
+    const termsBox = document.getElementById('intake-commercial-terms-list') as HTMLElement;
+    expect(termsBox).toBeTruthy();
+    expect(termsBox.textContent).toContain('Payment Milestone Structure (50% / 50%)');
+
+    fireEvent.click(screen.getByRole('radio', { name: /40% \/ 30% \/ 30% Milestone/i }));
+    expect(termsBox.textContent).toContain('Payment Milestone Structure (40% / 30% / 30%)');
+    expect(termsBox.textContent).not.toContain('Payment Milestone Structure (50% / 50%)');
+
+    fireEvent.click(screen.getByRole('radio', { name: /50% \/ 50% Standard/i }));
+    expect(termsBox.textContent).toContain('Payment Milestone Structure (50% / 50%)');
+    expect(termsBox.textContent).not.toContain('Payment Milestone Structure (40% / 30% / 30%)');
+  });
+
   it('renders Step 4 Submit & Fast-Pass enabled before terms, replaces anonymous quote with quiet reassurance, validates email/terms, and shows explicit success card', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

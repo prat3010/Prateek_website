@@ -749,7 +749,7 @@
     ]
   },
   "termsAndConditions": [
-    "1. Payment Milestone Structure: 50% Upfront Deposit required to initiate sprint architecture & development. 50% Final Balance due upon completion and prior to production domain cutover and IP handoff.",
+    "1. Payment Milestone Structure: Standard fixed-scope builds support either a 50% / 50% schedule (50% upfront deposit, 50% final balance prior to production cutover) or a 40% / 30% / 30% schedule (40% upfront, 30% staging beta QA, 30% final handoff), as selected in the SOW. The 48-Hour Problem Diagnosis fee is 100% upfront after free fit review.",
     "2. Scope Creep & Change Orders: Any feature, page, or integration requested after signing not listed in the agreed scope will be classified as a formal Change Order and quoted separately.",
     "3. Intellectual Property (IP) Transfer: 100% of custom codebase, design tokens, and database schemas transfer irrevocably to the client upon receipt of 100% cleared contract funds.",
     "4. Third-Party Billing & Upstream Infrastructure: Client maintains direct ownership of hosting (Vercel), database (Supabase), and model APIs (OpenAI, Anthropic, Gemini, Groq). Developer is not liable for upstream cloud/LLM provider outages, rate limits, or platform pricing changes.",

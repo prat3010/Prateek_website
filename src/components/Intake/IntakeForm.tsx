@@ -23,8 +23,10 @@ import type {
 } from '@/data/resume';
 import {
   formatPricePair,
+  normalizePaymentStructure,
   resolveFeatureDependencies,
 } from '@/lib/pricing';
+import { resolveIntakeTerms } from '@/lib/paymentTerms';
 import { useLenis } from 'lenis/react';
 
 import { useIntakeFormState, type IntakePreset } from './useIntakeFormState';
@@ -360,16 +362,14 @@ export default function IntakeForm({
     'Enterprise Scale (6–8 weeks)',
   ];
 
-  const termsList = resumeData?.intake?.termsAndConditions || [
-    '1. Payment Milestone Structure: 50% Upfront Deposit required to initiate sprint architecture & development. 50% Final Balance due upon completion and prior to production domain cutover and IP handoff.',
-    '2. Scope Creep & Change Orders: Features, pages, or integrations not specified in this baseline architecture brief are handled as formal Change Orders quoted at standard milestone rates.',
-    '3. Intellectual Property (IP) Transfer: 100% of custom codebase, design tokens, and database schemas transfer irrevocably to the client upon receipt of 100% cleared contract funds.',
-    '4. Third-Party Billing & Upstream Infrastructure: Client maintains direct ownership of hosting (Vercel), database (Supabase), and model APIs (OpenAI, Anthropic, Gemini, Groq). Developer is not liable for upstream cloud/LLM provider outages, rate limits, or platform pricing changes.',
-    '5. AI Quality & Hallucination Disclaimer: Generative AI and vector search outputs are probabilistic by nature. While best-practice hybrid retrieval, prompt guardrails, and validation tests are implemented, Developer does not guarantee zero AI hallucinations or model errors.',
-    '6. Project Dormancy & Abandonment: If client feedback, required assets, or approvals stall for more than 30 consecutive calendar days without written extension, the project is deemed dormant; the upfront deposit is forfeited to compensate allocated engineering bandwidth, and resuming requires a restaging fee.',
-    '7. Limitation of Liability: To the maximum extent permitted by applicable law, Developer\'s total cumulative liability arising out of or related to this engagement is strictly capped at the total fees actually paid by Client under this specific SOW. Developer is not liable for indirect, incidental, or lost-profit damages.',
-    '8. Governing Law & Jurisdiction: This agreement is governed by the laws of India. Any unresolved dispute is subject to amicable mediation, followed if necessary by binding arbitration or the exclusive territorial jurisdiction of the competent courts in New Delhi, India.',
-  ];
+  const isDiagnosticMode = serviceType === 'full' && engagementMode === 'fde';
+  const effectiveTermsPaymentStructure = isDiagnosticMode
+    ? '100%'
+    : normalizePaymentStructure(formData.paymentStructure);
+  const termsList = resolveIntakeTerms(
+    resumeData?.intake?.termsAndConditions,
+    effectiveTermsPaymentStructure
+  );
 
   const displaySubmittedEmail =
     submittedEmail ||
@@ -384,8 +384,6 @@ export default function IntakeForm({
     (Boolean(errorMsg && errorMsg.toLowerCase().includes('valid contact email')) ||
       submitted ||
       emailSubmitAttempted);
-
-  const isDiagnosticMode = serviceType === 'full' && engagementMode === 'fde';
 
   const resetServiceType = () => {
     const leavingDiagnostic = engagementMode === 'fde' || formData.selectedBaseEngineId === 'ai_strategy_audit';

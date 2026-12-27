@@ -16,6 +16,7 @@ import {
   ESTIMATE_DISCLAIMER,
   type Currency,
 } from '@/lib/pricing';
+import { buildPaymentMilestoneClause } from '@/lib/paymentTerms';
 import questionnaireDefaults from '@/data/intakeQuestionnaireDefaults.json';
 import { getPdfTheme, cleanPDFText, type PDFThemeConfig } from './pdfTheme';
 import { PdfBrandHeader } from './PdfBrandHeader';
@@ -297,7 +298,10 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
   const hasDiscounts = bundleINR > 0 || bundleUSD > 0 || promoINR > 0 || promoUSD > 0 || Boolean(promoObj?.code);
   const maintenanceINR = data?.maintenanceCostINR ?? defaultQuote.maintenancePriceINR;
   const maintenanceUSD = data?.maintenanceCostUSD ?? defaultQuote.maintenancePriceUSD;
-  const paymentStructure = normalizePaymentStructure(data?.paymentStructure);
+  const isDiagnosticBrief = data?.discovery?.mode === 'fde';
+  const paymentStructure = normalizePaymentStructure(
+    isDiagnosticBrief ? '100%' : data?.paymentStructure
+  );
   const milestoneBreakdown = calculateMilestoneBreakdown(totalINR, totalUSD, currency, paymentStructure);
 
   // Resolve the quoted care plan from the same config so the printed scope/SLA
@@ -310,10 +314,13 @@ export function ScopingBriefPDF({ resumeData, data, isNoir, currency = 'INR' }: 
     ? `SLA: ${activeMaintenancePlan.responseTime ?? 'Standard response SLA'} · ${activeMaintenancePlan.includedHours ?? 'Dedicated monthly support hours'}`
     : 'Hosting support, daily DB backups, security updates, and monthly developer hours.';
 
+  const milestoneClause = buildPaymentMilestoneClause(paymentStructure, {
+    totalINR,
+    totalUSD,
+    currency,
+  });
   const defaultTerms = [
-    paymentStructure === '40/30/30'
-      ? `1. Payment Milestone Structure (40/30/30): 40% Upfront Deposit (${formatPricePair(milestoneBreakdown.depositINR, milestoneBreakdown.depositUSD, currency)}) to start architecture & sprint, 30% Staging Beta QA (${formatPricePair(milestoneBreakdown.betaINR, milestoneBreakdown.betaUSD, currency)}), and 30% Final Balance (${formatPricePair(milestoneBreakdown.balanceINR, milestoneBreakdown.balanceUSD, currency)}) prior to live launch.`
-      : `1. Payment Milestone Structure (50/50): 50% Upfront Deposit (${formatPricePair(milestoneBreakdown.depositINR, milestoneBreakdown.depositUSD, currency)}) required to initiate development & architecture setup. 50% Final Balance (${formatPricePair(milestoneBreakdown.balanceINR, milestoneBreakdown.balanceUSD, currency)}) prior to domain mapping & production handover.`,
+    milestoneClause,
     "2. Scope Creep & Change Orders: Any feature, page, or integration requested after signing that is not listed in Section 2 will be classified as a 'Change Order' and quoted separately under a Phase 2 add-on contract.",
     "3. Revision Policy: Includes up to 2 rounds of comprehensive design/layout revisions. Revision requests must be provided in writing within 5 business days of draft delivery.",
     "4. Client Dependencies: Timeline countdown begins ONLY after receiving all required client assets (text, logo, media, API credentials). Client delays in asset delivery will extend final delivery date accordingly.",

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, Cpu, Layers, ShieldCheck, Zap } from 'lucide-react';
-import { formatMoney, packageTotalForArchetype, type PricingCatalog } from '@/lib/pricing';
+import { formatMoney, packageTotalForArchetype } from '@/lib/pricing';
 import { getActivePricingCatalog } from '@/lib/pricingCatalog';
+import { buildFaqItems } from '@/lib/servicesFaq';
 import type {
   BaseEngineItem,
   FeatureItem,
@@ -44,44 +45,6 @@ export const metadata: Metadata = {
       'Fixed-scope Next.js SaaS MVPs, private pgvector RAG systems, and quick technical sprints with instant INR/USD quoting.',
   },
 };
-
-function buildFaqItems(catalog: PricingCatalog) {
-  const byId = new Map(catalog.engines.map((e) => [e.id, e]));
-  const landing = byId.get('landing');
-  const multipage = byId.get('multipage');
-  const saas = byId.get('saas');
-  const audit = byId.get('ai_strategy_audit');
-  const minQuickINR = catalog.quickServices.reduce((m, q) => Math.min(m, q.priceINR), Infinity);
-  const minQuickUSD = catalog.quickServices.reduce((m, q) => Math.min(m, q.priceUSD), Infinity);
-  const quickInrText = Number.isFinite(minQuickINR) ? formatMoney(minQuickINR, 'INR') : '';
-  const quickUsdText = Number.isFinite(minQuickUSD) ? formatMoney(minQuickUSD, 'USD') : '';
-
-  const fmt = (e?: BaseEngineItem) =>
-    e ? `${formatMoney(e.priceINR, 'INR')} (${formatMoney(e.priceUSD, 'USD')} USD)` : 'custom scope';
-
-  return [
-    {
-      q: 'How much does a custom Next.js SaaS MVP or AI RAG platform cost?',
-      a: `Core Landing Page builds start at ${fmt(landing)}, Multi-Page web apps at ${fmt(multipage)}, Full-Stack SaaS MVP foundations at ${fmt(saas)}, and fixed-price quick sprints (such as an embedded AI chatbot widget or Core Web Vitals overhaul) start at ${quickInrText} (${quickUsdText} USD). Configure exact modules in the Project Scoping Lab for an instant itemized quote.`,
-    },
-    {
-      q: 'How do payments, milestones, and IP ownership work?',
-      a: 'All custom engineering engagements run on a 50/50 milestone escrow split (50% upfront deposit to initiate architecture and sprint delivery, 50% upon completion prior to production cutover). Upon final settlement, 100% of the custom codebase, design tokens, and database schemas transfer irrevocably to you.',
-    },
-    {
-      q: 'Why build RAG on PostgreSQL + pgvector instead of Pinecone or LangChain wrappers?',
-      a: 'Consolidating vectors alongside relational business data in PostgreSQL + pgvector enables strict database-level Row-Level Security (RLS) multi-tenancy, zero extra vector DB SaaS fees, local $0 embeddings via Ollama, and hybrid HNSW + BM25 retrieval.',
-    },
-    {
-      q: 'How is a Problem Diagnosis different from a fixed-scope build?',
-      a: `Fixed-scope builds are for clear specs — pick modules in the Scoping Lab and ship 100% async. If the problem is messy or the spec isn't clear yet, start with a 48-Hour Problem Diagnosis (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'flat fee'}). Fit review is free within 24 hours (zero charge if we don't proceed). Once diagnosis begins, the fee is non-refundable — you keep the root-cause findings, systems map, and options even if we recommend "don't build" — and 100% credited toward any pilot scope approved within 30 calendar days.`,
-    },
-    {
-      q: 'Can I start with a small sprint or audit before committing to a full SaaS build?',
-      a: `Yes. You can start with a 48-Hour Problem Diagnosis (${audit ? `${formatMoney(audit.priceINR, 'INR')} / ${formatMoney(audit.priceUSD, 'USD')} USD` : 'fixed-scope'}) or any 2–7 day Quick Service Sprint (AI Chatbot Widget, Payment Gateway, Technical SEO Audit, Core Web Vitals) directly through the Scoping Lab.`,
-    },
-  ];
-}
 
 export default async function ServicesPage() {
   const catalog = await getActivePricingCatalog();

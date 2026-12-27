@@ -411,17 +411,20 @@ export function ServicesAndPricingPDF({ resumeData, isNoir }: ServicesAndPricing
     ? intakeConfig.quickServices
     : (questionnaireDefaults.quickServices as QuickServiceItem[]);
 
+  const genericMilestoneClause =
+    '1. Payment Milestone Structure: Standard fixed-scope builds support either a 50% / 50% schedule (50% upfront deposit, 50% final balance prior to production cutover) or a 40% / 30% / 30% schedule (40% upfront, 30% staging beta QA, 30% final handoff), as selected in the SOW. The 48-Hour Problem Diagnosis fee is 100% upfront after free fit review.';
+  const fallbackTerms = [
+    genericMilestoneClause,
+    '2. Scope Creep & Change Orders: Features requested after contract sign-off not in original specification will be quoted separately under a Phase 2 add-on contract.',
+    '3. Revision Policy: Includes up to 2 rounds of comprehensive design/layout revisions. Revision requests must be provided in writing within 5 business days of draft delivery.',
+    '4. Client Dependencies: Timeline countdown begins ONLY after receiving all required client assets (copy, logo, media, API keys). Client delays extend final delivery date accordingly.',
+    '5. Intellectual Property (IP) Transfer: 100% Intellectual Property and codebase ownership transfer to Client upon receipt of final payment.',
+    '6. Infrastructure & API Costs: Hosting (Vercel), Database (Supabase), Domain Registration, and API fees (Resend/OpenAI) are billed directly to client-owned accounts.',
+    '7. Guaranteed Response SLA: Standard response time commitment within 24 hours for all active clients.',
+  ];
   const terms: string[] = intakeConfig?.termsAndConditions?.length
-    ? intakeConfig.termsAndConditions
-    : [
-        '1. Payment Milestone Structure: 50% Upfront Deposit required to initiate development & architecture setup. 50% Final Balance prior to domain mapping & production handover.',
-        '2. Scope Creep & Change Orders: Features requested after contract sign-off not in original specification will be quoted separately under a Phase 2 add-on contract.',
-        '3. Revision Policy: Includes up to 2 rounds of comprehensive design/layout revisions. Revision requests must be provided in writing within 5 business days of draft delivery.',
-        '4. Client Dependencies: Timeline countdown begins ONLY after receiving all required client assets (copy, logo, media, API keys). Client delays extend final delivery date accordingly.',
-        '5. Intellectual Property (IP) Transfer: 100% Intellectual Property and codebase ownership transfer to Client upon receipt of final payment.',
-        '6. Infrastructure & API Costs: Hosting (Vercel), Database (Supabase), Domain Registration, and API fees (Resend/OpenAI) are billed directly to client-owned accounts.',
-        '7. Guaranteed Response SLA: Standard response time commitment within 24 hours for all active clients.',
-      ];
+    ? [genericMilestoneClause, ...intakeConfig.termsAndConditions.slice(1)]
+    : fallbackTerms;
 
   const FOOTER_TEXT = 'COMMERCIAL SERVICES, PRICING & T&C GUIDE // PRATEEQ.IN';
 
@@ -486,7 +489,7 @@ export function ServicesAndPricingPDF({ resumeData, isNoir }: ServicesAndPricing
           </View>
           <View style={styles.metaCol}>
             <Text style={styles.metaLabel}>COMMERCIAL TERMS</Text>
-            <Text style={styles.metaVal}>50% Upfront Deposit / 50% Delivery</Text>
+            <Text style={styles.metaVal}>50/50 or 40/30/30 · FDE 100% Upfront</Text>
           </View>
         </View>
 
