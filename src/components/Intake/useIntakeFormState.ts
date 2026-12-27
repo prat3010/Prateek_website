@@ -167,7 +167,7 @@ function buildEmailBriefSummary(params: {
   if (params.brandAssetOption && params.mode === 'full') {
     lines.push(`Brand Kit: ${params.brandAssetOption}`);
   }
-  if (params.maintenancePlan && params.mode === 'full') {
+  if (params.maintenancePlan && (params.mode === 'full' || params.mode === 'quick')) {
     lines.push(`Care Plan: ${params.maintenancePlan}`);
   }
   if (params.targetAudience) {
@@ -1146,15 +1146,30 @@ export function useIntakeFormState(
     setCascadeState(null);
   }, []);
 
+  const quickPaymentStructure: PaymentStructure =
+    formData.paymentStructure === '40/30/30' ? '40/30/30' : '50/50';
+
+  const quickMaintenancePlan = useMemo(() => {
+    const explicit = maintenancePlans.find(
+      (p: MaintenancePlanOption) => p.id === formData.selectedMaintenanceId
+    );
+    if (explicit) return explicit;
+    return (
+      maintenancePlans.find((p: MaintenancePlanOption) => p.id === 'self') ||
+      maintenancePlans[maintenancePlans.length - 1] ||
+      null
+    );
+  }, [maintenancePlans, formData.selectedMaintenanceId]);
+
   const quickQuote = useMemo(() => {
     return calcQuickServiceQuote(
       quickServices,
       selectedQuickServices,
       currency,
       appliedPromo,
-      formData.paymentStructure
+      quickPaymentStructure
     );
-  }, [quickServices, selectedQuickServices, currency, appliedPromo, formData.paymentStructure]);
+  }, [quickServices, selectedQuickServices, currency, appliedPromo, quickPaymentStructure]);
 
   const [generatedScopeCode] = useState(() => {
     if (typeof document !== 'undefined') {
@@ -1399,11 +1414,15 @@ export function useIntakeFormState(
       selectedQuickServices,
       currency,
       appliedPromo,
-      formData.paymentStructure
+      quickPaymentStructure
     );
     const engineTitle = `Quick Service: ${serviceLabels.join(', ') || 'Custom Tasks'}`;
     const effectiveEmail = quickFormData.contactEmail.trim() || user?.email || '';
     const effectivePhone = quickFormData.contactPhone.trim();
+    const maintenancePlanName =
+      quickMaintenancePlan?.name || 'Self-Managed (Complimentary 30-Day Warranty)';
+    const maintenanceCostINR = quickMaintenancePlan?.priceINR ?? 0;
+    const maintenanceCostUSD = quickMaintenancePlan?.priceUSD ?? 0;
     return {
       companyName: quickFormData.companyName.trim() || 'Quick Service Order',
       contactEmail: effectiveEmail,
@@ -1421,8 +1440,8 @@ export function useIntakeFormState(
       promoCode: appliedPromo,
       promoDiscountAmountINR: quote.promoDiscountAmountINR,
       promoDiscountAmountUSD: quote.promoDiscountAmountUSD,
-      maintenanceCostINR: 0,
-      maintenanceCostUSD: 0,
+      maintenanceCostINR,
+      maintenanceCostUSD,
       selectedBaseEngineId: 'quick_service',
       baseEngineTitle: engineTitle,
       baseEnginePriceINR: 0,
@@ -1431,9 +1450,10 @@ export function useIntakeFormState(
       brandAssetOption: 'Not Applicable (Existing Site)',
       brandAssetPriceINR: 0,
       brandAssetPriceUSD: 0,
-      maintenancePlan: 'Self-Managed (30-Day Warranty)',
-      maintenancePriceINR: 0,
-      maintenancePriceUSD: 0,
+      maintenancePlan: maintenancePlanName,
+      maintenancePriceINR: maintenanceCostINR,
+      maintenancePriceUSD: maintenanceCostUSD,
+      paymentStructure: quickPaymentStructure,
       totalCostINR: quote.totalINR,
       totalCostUSD: quote.totalUSD,
       timeline: selectedServiceObjs[0]?.turnaround || '3–7 days',
@@ -1444,7 +1464,7 @@ export function useIntakeFormState(
         quickFormData.additionalNotes,
       ].filter(Boolean).join(' | '),
     };
-  }, [quickServices, selectedQuickServices, quickFormData, currency, user, appliedPromo, formData.paymentStructure]);
+  }, [quickServices, selectedQuickServices, quickFormData, currency, user, appliedPromo, quickPaymentStructure, quickMaintenancePlan]);
 
   const handleDownloadQuickPDF = useCallback(async () => {
     setGeneratingPdf(true);
@@ -1970,12 +1990,14 @@ export function useIntakeFormState(
       selectedQuickServices,
       currency,
       appliedPromo,
-      formData.paymentStructure
+      quickPaymentStructure
     );
     const selectedServiceObjs = quickServices.filter((s: QuickServiceItem) => selectedQuickServices.includes(s.id));
     const serviceLabels = selectedServiceObjs.map((s: QuickServiceItem) => s.label);
     const effectiveEmail = trimmedAdminTargetEmail || quickFormData.contactEmail.trim() || user?.email || '';
     const effectivePhone = quickFormData.contactPhone.trim();
+    const maintenancePlanName =
+      quickMaintenancePlan?.name || 'Self-Managed (Complimentary 30-Day Warranty)';
 
     return {
       scopeCode: generatedScopeCode,
@@ -1989,13 +2011,13 @@ export function useIntakeFormState(
       baseEngineTitle: `Quick Service: ${serviceLabels.join(', ')}`,
       selectedFeatures: serviceLabels,
       brandAssetOption: 'Not Applicable (Existing Site)',
-      maintenancePlan: 'Self-Managed (30-Day Warranty)',
+      maintenancePlan: maintenancePlanName,
       totalCostINR: quote.totalINR,
       totalCostUSD: quote.totalUSD,
       currency,
       timeline: selectedServiceObjs[0]?.turnaround || '3–7 days',
       businessKPI: 'Quick Service Integration',
-      paymentStructure: '50/50',
+      paymentStructure: quickPaymentStructure,
       inspirationLinks: quickFormData.siteUrl || '',
       additionalNotes: quickFormData.additionalNotes || '',
       metadata: {
@@ -2004,7 +2026,7 @@ export function useIntakeFormState(
         promoDiscountAmountUSD: quote.promoDiscountAmountUSD,
       },
     };
-  }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user, appliedPromo, formData.paymentStructure, trimmedAdminTargetEmail]);
+  }, [quickServices, selectedQuickServices, currency, generatedScopeCode, quickFormData, user, appliedPromo, quickPaymentStructure, quickMaintenancePlan, trimmedAdminTargetEmail]);
 
   const handleProceedToDashboard = useCallback(() => {
     if (trimmedAdminTargetEmail) {
@@ -2596,6 +2618,7 @@ export function useIntakeFormState(
         companyName: quickScopePayload.companyName,
         baseEngineTitle: quickScopePayload.baseEngineTitle,
         features: quickScopePayload.selectedFeatures,
+        maintenancePlan: quickScopePayload.maintenancePlan,
         totalCostINR: quickScopePayload.totalCostINR,
         totalCostUSD: quickScopePayload.totalCostUSD,
         currency,
@@ -2735,6 +2758,8 @@ export function useIntakeFormState(
     activeMaintenancePlan,
     totalCost,
     quickQuote,
+    quickPaymentStructure,
+    quickMaintenancePlan,
     generatedScopeCode,
     isCartOpen,
     setIsCartOpen,
@@ -2751,6 +2776,7 @@ export function useIntakeFormState(
     cancelCascadeRemoval,
     buildQuestionnaireData,
     buildScopePayload,
+    buildQuickScopePayload,
     getDashboardRedirectUrl,
     buildQuickServiceData,
     handleDownloadPDF,

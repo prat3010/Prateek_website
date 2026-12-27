@@ -8,7 +8,7 @@ vi.mock('@/components/ui/Portal', () => ({
 }));
 
 import { QuickServiceFlow } from '../QuickServiceFlow';
-import type { QuickServiceItem } from '@/data/resume';
+import type { MaintenancePlanOption, QuickServiceItem } from '@/data/resume';
 
 const mockQuickServices: QuickServiceItem[] = [
   {
@@ -280,5 +280,114 @@ describe('QuickServiceFlow Component', () => {
     expect(emailInput.getAttribute('aria-invalid')).toBe('true');
     expect(emailInput.className).toContain('inputError');
     expect(document.getElementById('quick-contact-email-error')).not.toBeNull();
+  });
+
+  it('renders matching 40/30/30 milestones, care plan choices, and dynamic terms copy', () => {
+    const onChangePaymentStructure = vi.fn();
+    const onSelectMaintenancePlan = vi.fn();
+    const carePlans: MaintenancePlanOption[] = [
+      {
+        id: 'self',
+        name: 'Self-Managed (Complimentary 30-Day Warranty)',
+        priceINR: 0,
+        priceUSD: 0,
+        period: '',
+        badge: 'Warranty Included',
+        laymanDescription: '30-day post-launch warranty support.',
+        techSpecs: '',
+        includes: [],
+      },
+      {
+        id: 'standard',
+        name: 'Standard Care Plan',
+        priceINR: 10000,
+        priceUSD: 140,
+        period: '/ month',
+        badge: 'Popular',
+        laymanDescription: 'Monthly content updates and developer support.',
+        techSpecs: '',
+        includes: [],
+      },
+    ];
+    const props = {
+      quickServices: mockQuickServices,
+      selectedQuickServices: ['chatbot'],
+      setSelectedQuickServices: vi.fn(),
+      quickStep: 2,
+      setQuickStep: vi.fn(),
+      quickFormData: {
+        companyName: 'Acme',
+        contactEmail: 'founder@acme.io',
+        contactPhone: '',
+        siteUrl: '',
+        additionalNotes: '',
+        agreedToTerms: false,
+      },
+      setQuickFormData: vi.fn(),
+      selectedQuickCategory: 'all' as const,
+      setSelectedQuickCategory: vi.fn(),
+      quickQuote: { totalINR: 15000, totalUSD: 200 },
+      currency: 'INR' as const,
+      user: null,
+      submitting: false,
+      generatingPdf: false,
+      errorMsg: '',
+      activePopoverId: null,
+      setActivePopoverId: vi.fn(),
+      popoverAnchor: null,
+      setPopoverAnchor: vi.fn(),
+      onResetServiceType: vi.fn(),
+      onQuickSubmit: vi.fn(),
+      onQuickFastPass: vi.fn(),
+      onDownloadPDF: vi.fn(),
+      togglePopover: vi.fn(),
+      paymentStructure: '40/30/30' as const,
+      onChangePaymentStructure,
+      maintenancePlans: carePlans,
+      quickMaintenancePlanId: 'standard',
+      onSelectMaintenancePlan,
+    };
+
+    const { rerender } = render(<QuickServiceFlow {...props} />);
+
+    expect(
+      screen.getByRole('checkbox', {
+        name: /40\/30\/30 milestone payments \(40% upfront, 30% staging beta QA, 30% final handoff\)/i,
+      })
+    ).toBeDefined();
+    expect(
+      screen.getByRole('radio', { name: /40% \/ 30% \/ 30% Milestone/i }).getAttribute('aria-checked')
+    ).toBe('true');
+    const milestones = screen.getByTestId('quick-payment-milestones');
+    expect(milestones.textContent).toContain('₹6,000');
+    expect(milestones.textContent).toContain('₹4,500');
+
+    fireEvent.click(screen.getByRole('radio', { name: /50% \/ 50% Standard/i }));
+    expect(onChangePaymentStructure).toHaveBeenCalledWith('50/50');
+
+    expect(
+      screen.getByRole('radio', { name: /Standard Care Plan/i }).getAttribute('aria-checked')
+    ).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: /Self-Managed/i }));
+    expect(onSelectMaintenancePlan).toHaveBeenCalledWith('self');
+
+    rerender(
+      <QuickServiceFlow
+        {...props}
+        paymentStructure="50/50"
+        quickMaintenancePlanId="self"
+      />
+    );
+    expect(
+      screen.getByRole('checkbox', {
+        name: /50\/50 milestone payments \(50% upfront, 50% final handoff\)/i,
+      })
+    ).toBeDefined();
+    expect(
+      screen.getByRole('radio', { name: /50% \/ 50% Standard/i }).getAttribute('aria-checked')
+    ).toBe('true');
+    expect(
+      screen.getByRole('radio', { name: /Self-Managed/i }).getAttribute('aria-checked')
+    ).toBe('true');
   });
 });

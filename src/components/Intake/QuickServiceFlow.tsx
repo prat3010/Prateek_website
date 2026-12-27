@@ -29,8 +29,14 @@ import {
   Database,
 } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
-import type { QuickServiceItem } from '@/data/resume';
-import { formatPricePair, type Currency, type PromoDiscountInfo } from '@/lib/pricing';
+import type { MaintenancePlanOption, QuickServiceItem } from '@/data/resume';
+import {
+  calculateMilestoneBreakdown,
+  formatPricePair,
+  type Currency,
+  type PaymentStructure,
+  type PromoDiscountInfo,
+} from '@/lib/pricing';
 import { PromoCodeInlineBox, type ApplyPromoResult } from './PromoCodeInlineBox';
 import { QUICK_CATEGORIES } from './useIntakeFormState';
 import styles from './intakeStyles';
@@ -130,6 +136,11 @@ interface QuickServiceFlowProps {
   promoCode?: PromoDiscountInfo | null;
   onApplyPromo?: (code: string) => Promise<ApplyPromoResult>;
   onRemovePromo?: () => void;
+  paymentStructure?: PaymentStructure;
+  onChangePaymentStructure?: (structure: PaymentStructure) => void;
+  maintenancePlans?: MaintenancePlanOption[];
+  quickMaintenancePlanId?: string;
+  onSelectMaintenancePlan?: (planId: string) => void;
   submitting: boolean;
   generatingPdf: boolean;
   errorMsg: string;
@@ -161,6 +172,11 @@ export function QuickServiceFlow({
   promoCode,
   onApplyPromo,
   onRemovePromo,
+  paymentStructure,
+  onChangePaymentStructure,
+  maintenancePlans,
+  quickMaintenancePlanId,
+  onSelectMaintenancePlan,
   submitting,
   generatingPdf,
   errorMsg,
@@ -180,6 +196,21 @@ export function QuickServiceFlow({
   const quickTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const quickCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [focusedServiceIdx, setFocusedServiceIdx] = useState(0);
+
+  const activeSplit: PaymentStructure =
+    paymentStructure === '40/30/30' ? '40/30/30' : '50/50';
+  const milestoneBreakdown = calculateMilestoneBreakdown(
+    quickQuote.totalINR,
+    quickQuote.totalUSD,
+    currency,
+    activeSplit
+  );
+  const carePlans = maintenancePlans ?? [];
+  const selectedCareId =
+    quickMaintenancePlanId ||
+    carePlans.find((p) => p.id === 'self')?.id ||
+    carePlans[0]?.id ||
+    '';
 
   const isQuickEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((quickFormData.contactEmail || '').trim());
   const quickEmailError =
@@ -597,6 +628,90 @@ export function QuickServiceFlow({
             </div>
           )}
 
+          <div className={styles.paymentSplitSection}>
+            <label className={styles.label}>Milestone Payment Schedule</label>
+            <div
+              className={styles.paymentSplitGrid}
+              role="radiogroup"
+              aria-label="Quick Service Milestone Payment Schedule"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={activeSplit === '50/50'}
+                onClick={() => onChangePaymentStructure?.('50/50')}
+                className={`${styles.paymentSplitCard} ${activeSplit === '50/50' ? styles.paymentSplitCardActive : ''}`}
+              >
+                <div className={styles.paymentSplitHeader}>
+                  <span className={styles.paymentSplitTitle}>50% / 50% Standard</span>
+                  <span className={styles.paymentSplitTag}>2 Tranches</span>
+                </div>
+                <span className={styles.paymentSplitDesc}>
+                  50% upfront sprint deposit and 50% upon staging sign-off &amp; live launch.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={activeSplit === '40/30/30'}
+                onClick={() => onChangePaymentStructure?.('40/30/30')}
+                className={`${styles.paymentSplitCard} ${activeSplit === '40/30/30' ? styles.paymentSplitCardActive : ''}`}
+              >
+                <div className={styles.paymentSplitHeader}>
+                  <span className={styles.paymentSplitTitle}>40% / 30% / 30% Milestone</span>
+                  <span className={styles.paymentSplitRecTag}>Recommended for larger builds</span>
+                </div>
+                <span className={styles.paymentSplitDesc}>
+                  40% sprint kickoff, 30% mid-sprint staging beta QA, and 30% production live handoff.
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {carePlans.length > 0 && (
+            <div className={styles.field}>
+              <label className={styles.label}>Monthly Care Plan (Optional Add-On)</label>
+              <div
+                className={styles.careGrid}
+                role="radiogroup"
+                aria-label="Quick Service Monthly Care Plan"
+              >
+                {carePlans.map((p) => {
+                  const isSelected = selectedCareId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      role="radio"
+                      aria-checked={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      className={`${styles.careCard} ${isSelected ? styles.careCardSelected : ''}`}
+                      onClick={() => onSelectMaintenancePlan?.(p.id)}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          onSelectMaintenancePlan?.(p.id);
+                        }
+                      }}
+                    >
+                      {p.badge && <span className={styles.careCardBadge}>{p.badge}</span>}
+                      <div className={styles.careCardTitle}>{p.name}</div>
+                      <div className={styles.careCardPrice}>
+                        {p.priceINR === 0
+                          ? 'Free / Self-Hosted'
+                          : `${formatPricePair(p.priceINR, p.priceUSD, currency)}${p.period ? ` ${p.period}` : ''}`}
+                      </div>
+                      <p className={styles.careCardDesc}>{p.laymanDescription}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className={styles.fieldHint}>
+                Care plans are billed monthly after handoff and are not included in the one-time build estimate below.
+              </p>
+            </div>
+          )}
+
           <div className={styles.quoteSummary}>
             <h4 className={styles.quoteTitle}>Quick Service Instant Estimate</h4>
             <table className={styles.quoteTable}>
@@ -646,6 +761,59 @@ export function QuickServiceFlow({
                 </tr>
               </tbody>
             </table>
+            <div
+              className={styles.paymentMilestones}
+              data-testid="quick-payment-milestones"
+              aria-label="Quick Service Milestone Breakdown"
+            >
+              <div className={styles.milestoneStep}>
+                <span className={styles.milestoneBadge}>
+                  {activeSplit === '40/30/30' ? '40%' : '50%'}
+                </span>
+                <span className={styles.milestoneTitle}>Upfront Deposit</span>
+                <span className={styles.milestoneAmount}>
+                  {formatPricePair(
+                    milestoneBreakdown.depositINR,
+                    milestoneBreakdown.depositUSD,
+                    currency
+                  )}
+                </span>
+              </div>
+              <div className={styles.milestoneConnector} />
+              {activeSplit === '40/30/30' ? (
+                <div className={styles.milestoneStep}>
+                  <span className={styles.milestoneBadge}>30%</span>
+                  <span className={styles.milestoneTitle}>Staging Beta QA</span>
+                  <span className={styles.milestoneAmount}>
+                    {formatPricePair(
+                      milestoneBreakdown.betaINR,
+                      milestoneBreakdown.betaUSD,
+                      currency
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <div className={styles.milestoneStep}>
+                  <span className={styles.milestoneBadge}>Build</span>
+                  <span className={styles.milestoneTitle}>Development &amp; QA</span>
+                  <span className={styles.milestoneAmount}>Sprint Milestone</span>
+                </div>
+              )}
+              <div className={styles.milestoneConnector} />
+              <div className={styles.milestoneStep}>
+                <span className={styles.milestoneBadge}>
+                  {activeSplit === '40/30/30' ? '30%' : '50%'}
+                </span>
+                <span className={styles.milestoneTitle}>Final Handoff</span>
+                <span className={styles.milestoneAmount}>
+                  {formatPricePair(
+                    milestoneBreakdown.balanceINR,
+                    milestoneBreakdown.balanceUSD,
+                    currency
+                  )}
+                </span>
+              </div>
+            </div>
             <div className={styles.fieldMarginTop}>
               <button
                 type="button"
@@ -677,7 +845,11 @@ export function QuickServiceFlow({
                   }
                 }}
               />
-              <span>I agree to the fixed-scope commercial terms, 50/50 milestone payments, and 30-day warranty.</span>
+              <span>
+                {activeSplit === '40/30/30'
+                  ? 'I agree to the fixed-scope commercial terms, 40/30/30 milestone payments (40% upfront, 30% staging beta QA, 30% final handoff), and 30-day warranty.'
+                  : 'I agree to the fixed-scope commercial terms, 50/50 milestone payments (50% upfront, 50% final handoff), and 30-day warranty.'}
+              </span>
             </label>
           </div>
 

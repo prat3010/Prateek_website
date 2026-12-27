@@ -254,6 +254,13 @@ export async function POST(req: Request) {
       ? hasPaidMilestones || (isSignedOnly && !shouldResetSignature)
       : false;
 
+    const persistedPaymentStructure =
+      lockedExisting && existingScope?.payment_structure && !isAdmin
+        ? normalizePaymentStructure(existingScope.payment_structure)
+        : hasField('paymentStructure', 'payment_structure')
+          ? normalizePaymentStructure(payload.paymentStructure)
+          : normalizePaymentStructure(existingScope?.payment_structure || payload.paymentStructure);
+
     if (shouldResetSignature) {
       const checklistMutable = onboardingChecklistMerged as Record<string, unknown>;
       checklistMutable.sow_accepted = false;
@@ -408,6 +415,7 @@ export async function POST(req: Request) {
           selectedFeatures: effectiveFeatures,
           brandAssetOption: effectiveBrandAsset,
           maintenancePlan: effectiveMaintenancePlan,
+          paymentStructure: persistedPaymentStructure,
           promoCode: null,
           fallbackINR,
           fallbackUSD,
@@ -449,6 +457,7 @@ export async function POST(req: Request) {
           selectedFeatures: effectiveFeatures,
           brandAssetOption: effectiveBrandAsset,
           maintenancePlan: effectiveMaintenancePlan,
+          paymentStructure: persistedPaymentStructure,
           promoCode: validatedPromo,
           fallbackINR,
           fallbackUSD,
@@ -876,13 +885,6 @@ export async function POST(req: Request) {
       lockedExisting && existingScope?.currency
         ? existingScope.currency
         : payload.currency || existingScope?.currency || 'INR';
-    const persistedPaymentStructure =
-      lockedExisting && existingScope?.payment_structure && !isAdmin
-        ? normalizePaymentStructure(existingScope.payment_structure)
-        : hasField('paymentStructure', 'payment_structure')
-          ? normalizePaymentStructure(payload.paymentStructure)
-          : normalizePaymentStructure(existingScope?.payment_structure || payload.paymentStructure);
-
     // Signature state is derived exclusively server-side from a verified sign-off
     // action; client-supplied signedAt/signedByEmail/sowHash are never persisted.
     let persistedSignedAt: string | null | undefined;

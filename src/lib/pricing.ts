@@ -523,9 +523,13 @@ export function calcQuickServiceQuote(
   netTotal: number;
   netTotalINR: number;
   netTotalUSD: number;
+  paymentStructure: PaymentStructure;
   deposit: number;
   depositINR: number;
   depositUSD: number;
+  beta: number;
+  betaINR: number;
+  betaUSD: number;
   balance: number;
   balanceINR: number;
   balanceUSD: number;
@@ -554,9 +558,13 @@ export function calcQuickServiceQuote(
     netTotal: currency === 'INR' ? netTotalINR : netTotalUSD,
     netTotalINR,
     netTotalUSD,
+    paymentStructure: breakdown.paymentStructure,
     deposit: breakdown.deposit,
     depositINR: breakdown.depositINR,
     depositUSD: breakdown.depositUSD,
+    beta: breakdown.beta,
+    betaINR: breakdown.betaINR,
+    betaUSD: breakdown.betaUSD,
     balance: breakdown.balance,
     balanceINR: breakdown.balanceINR,
     balanceUSD: breakdown.balanceUSD,
@@ -963,6 +971,7 @@ export interface CanonicalScopeQuoteInput {
   selectedFeatures?: string[];
   brandAssetOption?: string;
   maintenancePlan?: string;
+  paymentStructure?: PaymentStructure | string;
   promoCode?: PromoDiscountInfo | null;
   fallbackINR?: number;
   fallbackUSD?: number;
@@ -1412,7 +1421,13 @@ export function recalculateCanonicalScopeQuote(
 
     if (matchedQuickIds.length > 0) {
       const promo = input.promoCode ?? null;
-      const qQuote = calcQuickServiceQuote(quickServices, matchedQuickIds, 'INR', promo);
+      const qQuote = calcQuickServiceQuote(
+        quickServices,
+        matchedQuickIds,
+        'INR',
+        promo,
+        input.paymentStructure
+      );
       const grossINR = qQuote.grossTotalINR;
       const grossUSD = qQuote.grossTotalUSD;
       const promoDiscountAmountINR = qQuote.promoDiscountAmountINR;
@@ -1420,7 +1435,6 @@ export function recalculateCanonicalScopeQuote(
 
       const netINR = qQuote.netTotalINR;
       const netUSD = qQuote.netTotalUSD;
-      const breakdown = calculateMilestoneBreakdown(netINR, netUSD, 'INR');
 
       const quickQuoteResult: QuoteResult = {
         currency: 'INR',
@@ -1446,15 +1460,15 @@ export function recalculateCanonicalScopeQuote(
         enginePrice: 0,
         featuresPrice: grossINR,
         brandPrice: 0,
-        maintenancePrice: 0,
+        maintenancePrice: defaultMaintINR,
         enginePriceINR: 0,
         enginePriceUSD: 0,
         featuresPriceINR: grossINR,
         featuresPriceUSD: grossUSD,
         brandPriceINR: 0,
         brandPriceUSD: 0,
-        maintenancePriceINR: 0,
-        maintenancePriceUSD: 0,
+        maintenancePriceINR: defaultMaintINR,
+        maintenancePriceUSD: defaultMaintUSD,
         bundleDiscountPercent: 0,
         bundleDiscountAmountINR: 0,
         bundleDiscountAmountUSD: 0,
@@ -1470,16 +1484,16 @@ export function recalculateCanonicalScopeQuote(
         total: netINR,
         totalINR: netINR,
         totalUSD: netUSD,
-        paymentStructure: breakdown.paymentStructure,
-        deposit: breakdown.deposit,
-        depositINR: breakdown.depositINR,
-        depositUSD: breakdown.depositUSD,
-        beta: breakdown.beta,
-        betaINR: breakdown.betaINR,
-        betaUSD: breakdown.betaUSD,
-        balance: breakdown.balance,
-        balanceINR: breakdown.balanceINR,
-        balanceUSD: breakdown.balanceUSD,
+        paymentStructure: qQuote.paymentStructure,
+        deposit: qQuote.deposit,
+        depositINR: qQuote.depositINR,
+        depositUSD: qQuote.depositUSD,
+        beta: qQuote.beta,
+        betaINR: qQuote.betaINR,
+        betaUSD: qQuote.betaUSD,
+        balance: qQuote.balance,
+        balanceINR: qQuote.balanceINR,
+        balanceUSD: qQuote.balanceUSD,
         itemized: matchedQuickItems.map((q) => ({
           label: q.label,
           priceINR: q.priceINR,
@@ -1492,8 +1506,8 @@ export function recalculateCanonicalScopeQuote(
         totalUSD: netUSD,
         grossTotalINR: grossINR,
         grossTotalUSD: grossUSD,
-        maintenanceINR: 0,
-        maintenanceUSD: 0,
+        maintenanceINR: defaultMaintINR,
+        maintenanceUSD: defaultMaintUSD,
         matched: true,
         quote: quickQuoteResult,
       };
@@ -1562,6 +1576,7 @@ export function recalculateCanonicalScopeQuote(
       brandAssetId: matchedBrand?.id,
       maintenancePlanId: resolvedMaintPlan?.id,
       promoCode: input.promoCode ?? null,
+      paymentStructure: input.paymentStructure,
     },
     'INR'
   );
@@ -1590,6 +1605,7 @@ export function mergeChangeOrderIntoScope(input: {
     features?: unknown;
     brand_asset?: string;
     maintenance_plan?: string;
+    payment_structure?: string;
     total_cost_inr?: number | string;
     total_cost_usd?: number | string;
     pricing_snapshot?: PricingSnapshot | null;
@@ -1752,6 +1768,7 @@ export function mergeChangeOrderIntoScope(input: {
       selectedFeatures: mergedFeatures,
       brandAssetOption: input.scope.brand_asset || prevSnap?.brandAsset?.label,
       maintenancePlan: input.scope.maintenance_plan || prevSnap?.maintenancePlan?.name,
+      paymentStructure: input.scope.payment_structure,
       promoCode: promo,
     },
     catalogWithSnapPrices

@@ -134,6 +134,8 @@ export default function IntakeForm({
     autoMaintenancePlanId,
     totalCost,
     quickQuote,
+    quickPaymentStructure,
+    quickMaintenancePlan,
     generatedScopeCode,
     isCartOpen,
     setIsCartOpen,
@@ -749,6 +751,15 @@ export default function IntakeForm({
               promoCode={appliedPromo}
               onApplyPromo={applyPromoCode}
               onRemovePromo={removePromoCode}
+              paymentStructure={quickPaymentStructure}
+              onChangePaymentStructure={(structure) =>
+                setFormData((prev) => ({ ...prev, paymentStructure: structure }))
+              }
+              maintenancePlans={maintenancePlans}
+              quickMaintenancePlanId={quickMaintenancePlan?.id}
+              onSelectMaintenancePlan={(planId) =>
+                setFormData((prev) => ({ ...prev, selectedMaintenanceId: planId }))
+              }
               submitting={submitting}
               generatingPdf={generatingPdf}
               errorMsg={errorMsg}

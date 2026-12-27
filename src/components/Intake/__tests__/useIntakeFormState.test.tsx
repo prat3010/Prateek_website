@@ -694,6 +694,59 @@ describe('useIntakeFormState - applyBlueprint', () => {
     expect(redirectUrl).toContain('paymentStructure=40%2F30%2F30');
   });
 
+  it('persists quick-service 40/30/30 split and care plan across quote, scope payload, PDF data, and redirect URL', () => {
+    const standardPlan = questionnaireDefaults.maintenancePlans.find((p) => p.id === 'standard')!;
+    const { result } = renderHook(() =>
+      useIntakeFormState(
+        mockResumeData,
+        { serviceType: 'quick', quickServiceId: 'chatbot' },
+        null,
+        false
+      )
+    );
+
+    act(() => {
+      result.current.setFormData((prev) => ({
+        ...prev,
+        paymentStructure: '40/30/30',
+        selectedMaintenanceId: 'standard',
+      }));
+    });
+
+    expect(result.current.quickPaymentStructure).toBe('40/30/30');
+    expect(result.current.quickQuote.paymentStructure).toBe('40/30/30');
+    expect(result.current.quickQuote.depositINR).toBe(
+      Math.round(result.current.quickQuote.totalINR * 0.4)
+    );
+    expect(result.current.quickQuote.betaINR).toBe(
+      Math.round(result.current.quickQuote.totalINR * 0.3)
+    );
+    expect(result.current.quickMaintenancePlan?.id).toBe('standard');
+
+    const payload = result.current.buildQuickScopePayload();
+    expect(payload.paymentStructure).toBe('40/30/30');
+    expect(payload.maintenancePlan).toBe(standardPlan.name);
+    expect(payload.totalCostINR).toBe(result.current.quickQuote.totalINR);
+
+    const pdfData = result.current.buildQuickServiceData();
+    expect(pdfData.paymentStructure).toBe('40/30/30');
+    expect(pdfData.maintenancePlan).toBe(standardPlan.name);
+    expect(pdfData.maintenanceCostINR).toBe(standardPlan.priceINR);
+    expect(pdfData.maintenanceCostUSD).toBe(standardPlan.priceUSD);
+    expect(pdfData.totalBuildCostINR).toBe(result.current.quickQuote.totalINR);
+
+    const redirectUrl = result.current.getDashboardRedirectUrl(payload);
+    expect(redirectUrl).toContain('paymentStructure=40%2F30%2F30');
+    expect(redirectUrl).toContain('plan=Standard+Care+Plan');
+
+    // A leftover FDE 100% schedule must not leak into quick-service checkout.
+    act(() => {
+      result.current.setFormData((prev) => ({ ...prev, paymentStructure: '100%' }));
+    });
+    expect(result.current.quickPaymentStructure).toBe('50/50');
+    expect(result.current.buildQuickScopePayload().paymentStructure).toBe('50/50');
+  });
+
   it('handleSubmitOnline requires valid guest email, focuses #intake-contact-email, and blocks blank/invalid email', async () => {
     const fetchMock = vi.fn();
     global.fetch = fetchMock;

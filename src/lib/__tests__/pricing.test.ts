@@ -560,6 +560,47 @@ describe('estimateScopeTimeline (Milestone 84 ML Parity)', () => {
     expect(coDelta.deltaINR).toBeGreaterThan(5);
   });
 
+  it('forwards selected 40/30/30 split and care plan through quick-service pricing and canonical recalculation', () => {
+    const qs = (
+      questionnaireDefaults as unknown as {
+        quickServices: import('@/data/resume').QuickServiceItem[];
+      }
+    ).quickServices;
+    const chatbot = qs.find((q) => q.id === 'chatbot') ?? qs[0];
+    const standard = maintenancePlans.find((p: MaintenancePlanOption) => p.id === 'standard')!;
+
+    const quick = calcQuickServiceQuote(qs, [chatbot.id], 'INR', null, '40/30/30');
+    expect(quick.paymentStructure).toBe('40/30/30');
+    expect(quick.depositINR).toBe(Math.round(quick.netTotalINR * 0.4));
+    expect(quick.betaINR).toBe(Math.round(quick.netTotalINR * 0.3));
+    expect(quick.depositINR + quick.betaINR + quick.balanceINR).toBe(quick.netTotalINR);
+
+    const canonical = recalculateCanonicalScopeQuote({
+      baseEngineTitle: 'Quick Service: AI Chatbot Widget',
+      selectedFeatures: [chatbot.label],
+      maintenancePlan: standard.name,
+      paymentStructure: '40/30/30',
+    });
+    expect(canonical.matched).toBe(true);
+    expect(canonical.totalINR).toBe(chatbot.priceINR);
+    expect(canonical.maintenanceINR).toBe(standard.priceINR);
+    expect(canonical.maintenanceUSD).toBe(standard.priceUSD);
+    expect(canonical.quote?.paymentStructure).toBe('40/30/30');
+    expect(canonical.quote?.depositINR).toBe(Math.round(chatbot.priceINR * 0.4));
+    expect(canonical.quote?.betaINR).toBe(Math.round(chatbot.priceINR * 0.3));
+    expect(canonical.quote?.balanceINR).toBe(
+      chatbot.priceINR - canonical.quote!.depositINR - canonical.quote!.betaINR
+    );
+    expect(canonical.quote?.maintenancePlan?.id).toBe('standard');
+
+    const defaultSplit = recalculateCanonicalScopeQuote({
+      baseEngineTitle: 'quick_service',
+      selectedFeatures: [chatbot.label],
+    });
+    expect(defaultSplit.quote?.paymentStructure).toBe('50/50');
+    expect(defaultSplit.maintenanceINR).toBe(0);
+  });
+
   it('computes Quick Service Change Order deltas and merges without colliding with standard features', () => {
     const qs = (questionnaireDefaults as unknown as { quickServices: import('@/data/resume').QuickServiceItem[] }).quickServices;
     const chatbot = qs.find((q) => q.id === 'chatbot')!;
