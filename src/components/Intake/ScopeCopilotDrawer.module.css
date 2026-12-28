@@ -246,6 +246,11 @@
     border-left: none;
   }
   .header {
-    padding: 1rem 1.15rem;
+    padding: 0.75rem 1rem;
+  }
+  .closeBtn {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
   }
 }

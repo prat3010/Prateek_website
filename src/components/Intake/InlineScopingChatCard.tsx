@@ -783,7 +783,9 @@ export function InlineScopingChatCard({
           <span className={styles.livePulseDot} />
           <span className={styles.scopeSyncText}>
             Live Scope Sync: <strong>{currentScope.baseEngineId.toUpperCase()}</strong> •{' '}
-            {currentScope.selectedFeatures.length} Modules Active ({formatPricePair(currentScope.totalINR, currentScope.totalUSD, currency)})
+            {currentScope.selectedFeatures.length}{' '}
+            {currentScope.selectedFeatures.length === 1 ? 'Module' : 'Modules'} Active (
+            {formatPricePair(currentScope.totalINR, currentScope.totalUSD, currency)})
           </span>
         </div>
       )}

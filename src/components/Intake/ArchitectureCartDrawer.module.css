@@ -161,6 +161,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   margin-bottom: 0.6rem;
   font-size: 0.85rem;
   font-weight: 700;
@@ -172,6 +174,11 @@
   align-items: center;
   gap: 0.4rem;
   color: var(--color-text);
+  min-width: 0;
+}
+
+.meterLabel svg {
+  flex-shrink: 0;
 }
 
 .meterActiveTier {
@@ -179,6 +186,8 @@
   font-weight: 700;
   font-size: 0.78rem;
   font-family: var(--font-code);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .meterBarTrack {
@@ -720,27 +729,77 @@
 @media (max-width: 640px) {
   .drawer {
     max-width: 100%;
+    border-left: none;
+  }
+  .header {
+    padding: 0.85rem 1rem;
+    gap: 0.5rem;
+  }
+  .titleArea {
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .title {
+    font-size: 1.02rem;
+  }
+  .closeBtn {
+    min-width: 40px;
+    min-height: 40px;
+    flex-shrink: 0;
+  }
+  .content {
+    padding: 0.9rem 1rem;
+    gap: 0.95rem;
+  }
+  .footer {
+    padding: 0.8rem 1rem max(0.85rem, env(safe-area-inset-bottom, 0px));
+    gap: 0.6rem;
+  }
+  .mathBreakdown {
+    font-size: 0.8rem;
+    gap: 0.25rem;
+  }
+  .mathTotalRow {
+    font-size: 0.95rem;
+    padding-top: 0.35rem;
+  }
+  .depositSplitCard {
+    padding: 0.5rem 0.7rem;
+    font-size: 0.72rem;
+    gap: 0.65rem;
   }
   .actionRow {
-    flex-direction: column;
+    flex-direction: row;
+    gap: 0.5rem;
     width: 100%;
   }
+  .primaryActionBtn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.68rem 0.75rem;
+    font-size: 0.74rem;
+    min-height: 44px;
+    white-space: nowrap;
+  }
   .secondaryActionBtn {
-    width: 100%;
+    flex: 0 0 auto;
+    width: auto;
+    padding: 0.68rem 0.8rem;
+    font-size: 0.74rem;
+    min-height: 44px;
+    white-space: nowrap;
   }
   .sprintStatsGrid {
     grid-template-columns: 1fr;
     gap: 0.75rem;
   }
-}
-
-@media (max-width: 420px) {
-  .depositSplitCard {
-    flex-direction: column;
-    gap: 0.5rem;
+  .promoInput {
+    font-size: 16px;
+    min-width: 0;
   }
-  .depositColRight {
-    text-align: left;
+  .promoApplyBtn {
+    min-height: 44px;
+    flex-shrink: 0;
   }
 }
 

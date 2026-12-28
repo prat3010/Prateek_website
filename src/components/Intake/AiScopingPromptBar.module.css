@@ -414,17 +414,75 @@
   box-shadow: var(--shadow-glass-lg);
 }
 
+.suggestionsScroll {
+  display: contents;
+}
+
 @media (max-width: 640px) {
+  .promptContainer {
+    padding: 0.9rem;
+    border-radius: 12px;
+    margin-bottom: 1rem;
+  }
+
+  .badge {
+    font-size: 0.66rem;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
   .inputWrapper {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 10px;
+    flex-wrap: wrap;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .promptInput {
+    flex: 1 1 calc(100% - 30px);
+    font-size: 16px;
+    min-height: 36px;
   }
 
   .analyzeBtn {
     width: 100%;
+    min-height: 42px;
     justify-content: center;
-    margin-top: 4px;
+    margin-top: 2px;
+  }
+
+  .inputWrapper > div:last-child,
+  .inputWrapper > span:last-child {
+    width: 100%;
+  }
+
+  .suggestionsRow {
+    flex-direction: column;
+    align-items: flex-start;
+    overflow-x: visible;
+    gap: 6px;
+  }
+
+  .suggestionsScroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .suggestionsScroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pillBtn {
+    min-height: 34px;
+    padding: 5px 11px;
+    flex-shrink: 0;
   }
 
   .matchGrid {

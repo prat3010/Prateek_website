@@ -6,7 +6,7 @@
    ============================================================ */
 
 .intakeSection {
-  margin-top: var(--space-2xl);
+  margin-top: 0;
   position: relative;
   /* Theme-scoped summary box & surface tokens */
   --intake-summary-bg: var(--surface-secondary);
@@ -29,7 +29,7 @@
 
 .header {
   text-align: left;
-  margin-bottom: var(--space-xl);
+  margin-bottom: var(--space-md);
 }
 
 .title {
@@ -37,7 +37,7 @@
   font-size: var(--text-lg);
   font-weight: 800;
   color: var(--pop-blue);
-  margin-bottom: var(--space-xs);
+  margin-bottom: 4px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -47,6 +47,7 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   margin: 0;
+  line-height: 1.45;
 }
 
 .currencyToggle {
@@ -66,12 +67,23 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--color-text-muted);
-  padding: 5px 14px;
+  padding: 7px 14px;
+  min-height: 36px;
   border-radius: 999px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition:
     background-color var(--transition-fast, 0.15s ease),
     color var(--transition-fast, 0.15s ease);
+}
+
+@media (pointer: coarse) {
+  .currencyBtn {
+    min-height: 40px;
+    padding: 8px 16px;
+  }
 }
 
 .currencyActive {
@@ -85,7 +97,7 @@
   background: var(--surface-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-md, 12px);
-  padding: var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   box-shadow: var(--shadow-comic-sm);
   color: var(--pop-black);
   transition:
@@ -96,29 +108,30 @@
 
 .trustBar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   margin-bottom: var(--space-md);
-  padding: 0.55rem 0.85rem;
+  padding: 0.55rem 0.8rem;
   border-radius: var(--border-radius-sm, 6px);
   background: var(--surface-secondary);
   border: 1px solid var(--surface-glass-border);
-  font-family: var(--font-code);
-  font-size: 0.74rem;
-  font-weight: 600;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 500;
   line-height: 1.45;
   color: var(--color-text);
 }
 
 .trustBar svg {
   flex-shrink: 0;
+  margin-top: 2px;
   color: var(--badge-active-text);
 }
 
 /* ── Step Indicator & Progress Track ── */
 
 .progressContainer {
-  margin-bottom: var(--space-xl);
+  margin-bottom: var(--space-md);
 }
 
 .progressBarTrack {
@@ -165,6 +178,7 @@
   gap: 6px;
   background: transparent;
   padding: 0 4px;
+  min-height: 40px;
   cursor: pointer;
   border: none;
   transition: transform 0.2s ease;
@@ -248,7 +262,7 @@
   font-family: var(--font-code);
   font-size: 12px;
   color: var(--pop-blue);
-  margin-top: 10px;
+  margin-top: 8px;
   text-align: center;
   letter-spacing: 0.04em;
 }
@@ -263,28 +277,39 @@
 .formStep {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-md);
 }
 
 .formStepCompact {
-  gap: var(--space-md);
+  gap: 14px;
 }
 
 .groupTitle {
   font-family: var(--font-headline);
-  font-size: var(--text-lg);
+  font-size: clamp(1.02rem, 2.5vw, var(--text-lg));
   font-weight: 700;
   color: var(--pop-blue);
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 0;
+  line-height: 1.25;
+}
+
+.groupTitle > svg {
+  flex-shrink: 0;
+}
+
+.groupTitle > span {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .fieldGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-md);
 }
 
 .field {
@@ -436,6 +461,37 @@
   height: 2px;
   flex: 0 0 24px;
   background: var(--color-border);
+}
+
+@media (max-width: 520px) {
+  .paymentMilestones {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 12px;
+  }
+  .milestoneStep {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    gap: 10px;
+  }
+  .milestoneBadge {
+    flex-shrink: 0;
+    min-width: 52px;
+    text-align: center;
+  }
+  .milestoneAmount {
+    margin-left: auto;
+    margin-top: 0;
+    white-space: nowrap;
+  }
+  .milestoneConnector {
+    width: 2px;
+    height: 12px;
+    flex: none;
+    margin-left: 25px;
+  }
 }
 
 .paymentSplitSection {
@@ -902,20 +958,44 @@
 .engineSummaryRight {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .engineOverrideBtn {
   background: var(--surface-secondary);
   border: 1px solid var(--border-muted);
   border-radius: 6px;
-  padding: 6px 12px;
+  padding: 7px 12px;
+  min-height: 36px;
   font-family: var(--font-code);
   font-size: 11px;
   font-weight: 700;
   color: var(--color-text);
   cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   transition: all 0.2s ease;
+}
+
+@media (max-width: 640px) {
+  .engineSummaryCard {
+    padding: 12px;
+    gap: 10px;
+  }
+  .engineSummaryLeft {
+    min-width: 0;
+    width: 100%;
+  }
+  .engineSummaryRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .engineOverrideBtn {
+    min-height: 40px;
+  }
 }
 
 .engineOverrideBtn:hover {
@@ -1009,8 +1089,25 @@
   caret-color: var(--intake-accent);
   font-family: var(--font-code);
   font-size: var(--text-sm);
+  line-height: 1.45;
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.textarea {
+  min-height: 108px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+@media (max-width: 640px) {
+  .input, .textarea, .select {
+    font-size: 16px;
+    padding: 10px 12px;
+  }
+  .textarea {
+    min-height: 116px;
+  }
 }
 
 .input::placeholder, .textarea::placeholder {
@@ -1139,14 +1236,31 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: var(--space-2xl);
-  padding-top: var(--space-lg);
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
   border-top: 2px dashed var(--color-border);
   flex-wrap: wrap;
   gap: var(--space-md);
+  width: 100%;
+  min-width: 0;
 }
 
 .leftActions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .leftActions {
+    flex-direction: column;
+    width: 100%;
+  }
+  .leftActions > button,
+  .leftActions > a {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
 }

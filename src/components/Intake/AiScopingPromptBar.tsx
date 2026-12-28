@@ -343,21 +343,23 @@ export function AiScopingPromptBar({
 
       <div className={styles.suggestionsRow}>
         <span className={styles.suggestionLabel}>Quick Blueprints:</span>
-        {QUICK_SUGGESTIONS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.label}
-              type="button"
-              className={styles.pillBtn}
-              onClick={() => handleSuggestionClick(item.prompt)}
-              disabled={isLoading}
-            >
-              <Icon size={12} aria-hidden="true" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+        <div className={styles.suggestionsScroll}>
+          {QUICK_SUGGESTIONS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                className={styles.pillBtn}
+                onClick={() => handleSuggestionClick(item.prompt)}
+                disabled={isLoading}
+              >
+                <Icon size={12} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {telemetry && (

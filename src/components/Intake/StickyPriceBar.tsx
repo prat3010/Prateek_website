@@ -125,54 +125,58 @@ export function StickyPriceBar({
               </>
             )}
           </div>
-          <span className={styles.stickyTaxNote}>excluding applicable taxes &middot; Fixed price after review</span>
+          <span className={`${styles.stickyTaxNote} ${showMobileFormula ? styles.stickyTaxNoteMobileShow : ''}`}>
+            excluding applicable taxes &middot; Fixed price after review
+          </span>
         </div>
-        {onOpenCopilot ? (
-          <MagneticButton strength={0.25}>
-            <button
-              type="button"
-              onClick={onOpenCopilot}
-              className={styles.copilotBtn}
-              aria-label="Open Scope Copilot"
-            >
-              <Bot size={15} className={styles.copilotIcon} />
-              <span className={styles.btnText}>Scope Copilot</span>
-              <span className={styles.copilotIndicator} />
-            </button>
-          </MagneticButton>
-        ) : null}
-        {onOpenCart ? (
-          <MagneticButton strength={0.25}>
-            <button
-              type="button"
-              onClick={onOpenCart}
-              className={styles.cartBtn}
-              aria-label="Open Architecture Cart"
-            >
-              <ShoppingCart size={15} />
-              <span className={styles.btnText}>Architecture Cart</span>
-              {itemCount !== undefined ? (
-                <span className={styles.cartBadge}>
-                  {itemCount}
-                </span>
-              ) : null}
-            </button>
-          </MagneticButton>
-        ) : null}
-        {onNextStep && currentStep && currentStep < 4 ? (
-          <MagneticButton strength={0.25}>
-            <button
-              type="button"
-              onClick={onNextStep}
-              disabled={isNextDisabled}
-              className={styles.stickyNextBtn}
-              aria-label={nextStepLabel || 'Advance to Next Step'}
-            >
-              <span>{nextStepLabel || 'NEXT STEP'}</span>
-              <ArrowRight size={14} />
-            </button>
-          </MagneticButton>
-        ) : null}
+        <div className={styles.stickyActions}>
+          {onOpenCopilot ? (
+            <MagneticButton strength={0.25}>
+              <button
+                type="button"
+                onClick={onOpenCopilot}
+                className={styles.copilotBtn}
+                aria-label="Open Scope Copilot"
+              >
+                <Bot size={15} className={styles.copilotIcon} />
+                <span className={styles.btnText}>Scope Copilot</span>
+                <span className={styles.copilotIndicator} />
+              </button>
+            </MagneticButton>
+          ) : null}
+          {onOpenCart ? (
+            <MagneticButton strength={0.25}>
+              <button
+                type="button"
+                onClick={onOpenCart}
+                className={styles.cartBtn}
+                aria-label="Open Architecture Cart"
+              >
+                <ShoppingCart size={15} />
+                <span className={styles.btnText}>Architecture Cart</span>
+                {itemCount !== undefined ? (
+                  <span className={styles.cartBadge}>
+                    {itemCount}
+                  </span>
+                ) : null}
+              </button>
+            </MagneticButton>
+          ) : null}
+          {onNextStep && currentStep && currentStep < 4 ? (
+            <MagneticButton strength={0.25}>
+              <button
+                type="button"
+                onClick={onNextStep}
+                disabled={isNextDisabled}
+                className={styles.stickyNextBtn}
+                aria-label={nextStepLabel || 'Advance to Next Step'}
+              >
+                <span>{nextStepLabel || 'NEXT STEP'}</span>
+                <ArrowRight size={14} />
+              </button>
+            </MagneticButton>
+          ) : null}
+        </div>
       </div>
     </div>
   );

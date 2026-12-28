@@ -178,6 +178,7 @@
   margin-top: 2px;
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
   accent-color: var(--intake-accent);
   cursor: pointer;
 }
@@ -269,16 +270,20 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
 
 .turnaroundBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--font-code);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 3px 8px;
+  line-height: 1.2;
+  padding: 4px 8px;
   border-radius: var(--border-radius-sm);
   background: var(--badge-active-bg);
   border: 1px solid var(--badge-active-border);
@@ -286,6 +291,10 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.turnaroundBadge svg {
+  flex-shrink: 0;
 }
 
 .crosshairTL {
@@ -327,17 +336,33 @@
   margin-left: auto;
   font-size: 12px;
   font-family: var(--font-code);
-  opacity: 0.55;
+  opacity: 0.72;
   background: none;
   border: none;
   color: inherit;
   cursor: pointer;
   text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 2px 0;
   transition: opacity 0.2s;
 }
 
 .backToStep0:hover {
   opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .backToStep0 {
+    order: -1;
+    margin-left: 0;
+    width: 100%;
+    text-align: left;
+    font-size: 11.5px;
+    padding: 0 0 2px 0;
+    min-height: 28px;
+  }
 }
 
 .step0TriageRow {
@@ -466,22 +491,101 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   width: 100%;
   text-align: left;
+}
+
+.step0CardContent svg {
+  flex-shrink: 0;
 }
 
 .step0CardTitle {
   font-weight: 800;
   font-size: 15px;
+  line-height: 1.25;
   text-align: left;
 }
 
 .step0CardDesc {
   font-size: 13px;
-  opacity: 0.75;
+  opacity: 0.78;
+  line-height: 1.45;
   margin: 0;
   text-align: left;
+}
+
+/* ── Step 4 Maintenance Care Card Header & Badges ── */
+
+.careHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+}
+
+.careTitleArea {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.careTitle {
+  font-family: var(--font-headline);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--color-text);
+  line-height: 1.25;
+}
+
+.recommendedBadge {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  border: 1px solid var(--badge-success-border);
+  white-space: nowrap;
+}
+
+.carePriceArea {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.carePrice {
+  font-family: var(--font-code);
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--badge-active-text);
+  white-space: nowrap;
+}
+
+.carePeriod {
+  font-family: var(--font-code);
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+:global([data-theme='noir']) .recommendedBadge {
+  color: var(--neon-green);
+}
+
+:global([data-theme='noir']) .carePrice {
+  color: var(--neon-cyan);
 }
 
 /* ── Submitted Card Actions ── */
@@ -867,11 +971,14 @@
 .cardTitle {
   font-weight: 800;
   font-size: 13px;
+  min-width: 0;
 }
 
 .cardPrice {
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cardDesc {
