@@ -160,9 +160,13 @@ export function buildFallbackResponseText(
   );
 
   const maintenancePlanId =
+    (hasExistingScope && currentScope?.selectedMaintenanceId) ||
     blueprintRec.maintenancePlanId ||
     (resolvedFeatures.some((f) => f.startsWith('ai_')) ? 'premium' : 'standard');
-  const brandAssetId = blueprintRec.brandAssetId || 'ready';
+  const brandAssetId =
+    (hasExistingScope && currentScope?.selectedBrandAssetId) ||
+    blueprintRec.brandAssetId ||
+    'ready';
 
   // Calculate deterministic quote prices from active catalog
   const quote = calcQuote(
@@ -197,18 +201,24 @@ export function buildFallbackResponseText(
     catalog
   );
 
+  const isDiagnosticFallback = !hasExistingScope && blueprintRec.engagementMode === 'diagnostic';
   const blueprintActionJson = JSON.stringify(
     {
+      ...(isDiagnosticFallback
+        ? { engagementMode: 'diagnostic' as const }
+        : blueprintRec.engagementMode && !hasExistingScope
+          ? { engagementMode: blueprintRec.engagementMode }
+          : {}),
       archetypeId: blueprintRec.archetypeId,
       baseEngineId: targetEngineId,
-      featureIds: resolvedFeatures,
+      featureIds: isDiagnosticFallback ? [] : resolvedFeatures,
       brandAssetId,
       maintenancePlanId,
       suggestedTimeline: blueprintRec.suggestedTimeline,
       title: hasExistingScope ? `Refined ${engineTitle} Scope` : blueprintRec.title,
       totalINR,
       totalUSD,
-      phasedBreakdown: phased,
+      ...(!isDiagnosticFallback ? { phasedBreakdown: phased } : {}),
     },
     null,
     2

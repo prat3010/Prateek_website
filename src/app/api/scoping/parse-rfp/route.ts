@@ -325,23 +325,31 @@ export async function POST(req: NextRequest) {
         ]);
 
         if (intentResp?.success && intentResp?.data) {
-          const d = intentResp.data;
-          classification = {
-            engagementMode: normalizeEngagementMode(d.engagement_mode),
-            archetypeId: d.archetype_id || 'business_multipage',
-            baseEngineId: d.base_engine_id || 'multipage',
-            featureIds: Array.isArray(d.feature_ids) ? d.feature_ids : [],
-            quickServiceIds: Array.isArray(d.quick_service_ids) ? d.quick_service_ids : [],
-            brandAssetId: normalizeBrandAssetId(d.brand_asset_id || 'ready'),
-            maintenancePlanId: normalizeMaintenancePlanId(d.maintenance_plan_id),
-            targetAudience: typeof d.target_audience === 'string' ? d.target_audience.trim().slice(0, 160) : '',
-            suggestedTimeline: d.suggested_timeline || '2 to 4 Weeks',
-            confidenceScore: typeof d.confidence_score === 'number' ? d.confidence_score : 0.9,
-            summaryRationale: d.summary_rationale || `RFP parsed successfully from "${filename}". Configured by Retriever Cognitive Engine.`,
-            retrieverEngineRecommended: Boolean(d.retriever_engine_recommended),
-            unrecognizedRequirements: Array.isArray(d.unrecognized_requirements) ? d.unrecognized_requirements : [],
-          };
-          modelUsed = intentResp.model || intentResp.provider || 'Retriever Engine';
+          const isUpstreamFallback =
+            intentResp.provider?.toLowerCase() === 'fallback' ||
+            intentResp.model?.toLowerCase() === 'rule-based-fallback';
+          if (isUpstreamFallback) {
+            fallbackReason = 'retriever_llm_fallback';
+            console.warn('[parse-rfp] Retriever returned fallback classification; using canonical rule-based matcher');
+          } else {
+            const d = intentResp.data;
+            classification = {
+              engagementMode: normalizeEngagementMode(d.engagement_mode),
+              archetypeId: d.archetype_id || 'business_multipage',
+              baseEngineId: d.base_engine_id || 'multipage',
+              featureIds: Array.isArray(d.feature_ids) ? d.feature_ids : [],
+              quickServiceIds: Array.isArray(d.quick_service_ids) ? d.quick_service_ids : [],
+              brandAssetId: normalizeBrandAssetId(d.brand_asset_id || 'ready'),
+              maintenancePlanId: normalizeMaintenancePlanId(d.maintenance_plan_id),
+              targetAudience: typeof d.target_audience === 'string' ? d.target_audience.trim().slice(0, 160) : '',
+              suggestedTimeline: d.suggested_timeline || '2 to 4 Weeks',
+              confidenceScore: typeof d.confidence_score === 'number' ? d.confidence_score : 0.9,
+              summaryRationale: d.summary_rationale || `RFP parsed successfully from "${filename}". Configured by Retriever Cognitive Engine.`,
+              retrieverEngineRecommended: Boolean(d.retriever_engine_recommended),
+              unrecognizedRequirements: Array.isArray(d.unrecognized_requirements) ? d.unrecognized_requirements : [],
+            };
+            modelUsed = intentResp.model || intentResp.provider || 'Retriever Engine';
+          }
         }
       } catch (err) {
         fallbackReason = err instanceof Error ? err.message : String(err);

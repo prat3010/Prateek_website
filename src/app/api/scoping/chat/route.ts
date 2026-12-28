@@ -122,20 +122,13 @@ export async function POST(req: NextRequest) {
     ).replace(/\/$/, '');
     const userId = process.env.RETRIEVER_SCOPING_USER_ID || '';
 
-    // Check if the user query is an out-of-scope physical labor request
+    // Check if the user query is an explicit physical labor request (never hijack valid software apps like "car wash booking app")
     const pLower = prompt.toLowerCase();
+    const mentionsSoftware = /\b(?:app|website|web\s+app|site|portal|platform|saas|software|dashboard|booking|store|shop|bot|widget|api|cms|crm)\b/.test(pLower);
     const isPhysicalOutOfScope =
-      (pLower.includes('wall') ||
-        pLower.includes('living room') ||
-        pLower.includes('bedroom') ||
-        pLower.includes('house') ||
-        pLower.includes('physical') ||
-        pLower.includes('plumb') ||
-        pLower.includes('car')) &&
-      (pLower.includes('paint') ||
-        pLower.includes('clean') ||
-        pLower.includes('repair') ||
-        pLower.includes('fix'));
+      !mentionsSoftware &&
+      /\b(?:paint|clean|repair|fix|plumb|mow|wash|remodel)\b/.test(pLower) &&
+      /\b(?:wall|walls|living\s+room|bedroom|kitchen|bathroom|roof|house|plumbing|sink|car|garage|lawn)\b/.test(pLower);
 
     if (isPhysicalOutOfScope) {
       const escrowText = `Your unique request has been logged directly into Prateek Sharma's executive escrow queue. Because this requires bespoke personal handling outside our automated software scoping modules, Prateek will review your inquiry personally. To receive a personal response and evaluation from Prateek, please enter your email or sign up below.`;
@@ -186,11 +179,56 @@ export async function POST(req: NextRequest) {
     const catalog = await getActivePricingCatalog();
 
     let promptWithContext = prompt;
-    if (currentScope?.selectedFeatures?.length) {
-      const activeLabels = currentScope.selectedFeatures
-        .map((id) => catalog.features.find((f) => f.id === id)?.label || id)
-        .join(', ');
-      promptWithContext = `[Client Step ${currentScope.currentStep || 2} Context: Engine=${currentScope.baseEngineId}, Modules=${activeLabels}, Total=${currency === 'USD' ? `$${currentScope.totalUSD}` : `₹${currentScope.totalINR}`}]\n\nUser Question: ${prompt}`;
+    if (currentScope) {
+      const ctxParts: string[] = [];
+      const totalDisplay = currency === 'USD' ? `$${currentScope.totalUSD ?? 0}` : `₹${currentScope.totalINR ?? 0}`;
+      if (currentScope.engagementMode === 'quick' && currentScope.selectedQuickServices?.length) {
+        const quickLabels = currentScope.selectedQuickServices
+          .map((id) => catalog.quickServices.find((q) => q.id === id)?.label || id)
+          .join(', ');
+        ctxParts.push('Mode=quick', `QuickServices=${quickLabels}`);
+        if (currentScope.selectedMaintenanceId) {
+          const planName =
+            catalog.maintenancePlans.find((m) => m.id === currentScope.selectedMaintenanceId)?.name ||
+            currentScope.selectedMaintenanceId;
+          ctxParts.push(`CarePlan=${planName}`);
+        }
+        if (currentScope.paymentStructure) ctxParts.push(`PaymentSplit=${currentScope.paymentStructure}`);
+        if (currentScope.promoCode) ctxParts.push(`Promo=${currentScope.promoCode}`);
+        ctxParts.push(`NetTotal=${totalDisplay}`);
+      } else if (currentScope.selectedFeatures?.length) {
+        const activeLabels = currentScope.selectedFeatures
+          .map((id) => catalog.features.find((f) => f.id === id)?.label || id)
+          .join(', ');
+        ctxParts.push(
+          `Engine=${currentScope.baseEngineId || 'multipage'}`,
+          `Modules=${activeLabels}`
+        );
+        if (currentScope.selectedBrandAssetId) {
+          const brandLabel =
+            catalog.brandAssets.find((b) => b.id === currentScope.selectedBrandAssetId)?.label ||
+            currentScope.selectedBrandAssetId;
+          ctxParts.push(`BrandKit=${brandLabel}`);
+        }
+        if (currentScope.selectedMaintenanceId) {
+          const planName =
+            catalog.maintenancePlans.find((m) => m.id === currentScope.selectedMaintenanceId)?.name ||
+            currentScope.selectedMaintenanceId;
+          ctxParts.push(`CarePlan=${planName}`);
+        }
+        if (currentScope.scopeStartType) ctxParts.push(`StartType=${currentScope.scopeStartType}`);
+        if (currentScope.targetAudience) ctxParts.push(`Audience=${currentScope.targetAudience}`);
+        if (currentScope.timeline) ctxParts.push(`Timeline=${currentScope.timeline}`);
+        if (currentScope.paymentStructure) ctxParts.push(`PaymentSplit=${currentScope.paymentStructure}`);
+        if (currentScope.bundleDiscountPercent && currentScope.bundleDiscountPercent > 0) {
+          ctxParts.push(`BundleDiscount=${currentScope.bundleDiscountPercent}%`);
+        }
+        if (currentScope.promoCode) ctxParts.push(`Promo=${currentScope.promoCode}`);
+        ctxParts.push(`NetTotal=${totalDisplay}`);
+      }
+      if (ctxParts.length > 0) {
+        promptWithContext = `[Client Step ${currentScope.currentStep || 2} Context: ${ctxParts.join(', ')}]\n\nUser Question: ${prompt}`;
+      }
     }
 
     // 2. Determine whether the user is refining an active scope vs starting fresh
@@ -372,7 +410,8 @@ export async function POST(req: NextRequest) {
         currency,
         hasExistingScope,
         catalog,
-        llmBlueprint
+        llmBlueprint,
+        currentScope
       );
       if (blueprintBlock) {
         const match = blueprintBlock.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/i);

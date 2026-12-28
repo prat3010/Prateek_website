@@ -69,18 +69,21 @@ const EXPLICIT_START_OVER_RE =
   /\b(?:instead\s+(?:build|create|launch)|start\s+over|scratch\s+that|completely\s+different|new\s+project)\b/i;
 
 const ACTIVE_SCOPE_EDIT_RE =
-  /\b(?:budget|cheap|cut\s+cost|cut\s+costs|lower\s+price|lean|de-?scope|descope|tight|affordable|cost\s+too\s+high|reduce\s+cost|sculpt|timeline|how\s+long|delivery|duration|how\s+many\s+weeks|when\s+can|depend|prereq|why\s+do\s+i\s+need|why\s+auth|why\s+vector|my\s+scope|current\s+scope|active\s+scope|these\s+exact|phase\s*1|mvp\s+split)\b|\b(?:under|less\s+than|cut|save|trim|reduce)\s*(?:[$₹]|usd|inr)?\s*\d+/i;
+  /\b(?:budget|cheap|cut\s+costs?|lower\s+price|lean|de-?scope|descope|tight|affordable|cost\s+too\s+high|reduce\s+cost|sculpt|timeline|how\s+long|delivery|duration|how\s+many\s+weeks|when\s+can|depend|prereq|why\s+do\s+i\s+need|why\s+auth|why\s+vector|my\s+scope|current\s+scope|active\s+scope|my\s+quote|this\s+quote|this\s+scope|my\s+sprint|these\s+exact|phase\s*1|mvp\s+split|add|include|enable|remove|drop|skip|without|swap|replace|change|switch|toggle|upgrade|downgrade|modify|update|refine|adjust|don't\s+need|do\s+not\s+need|also\s+need|what\s+if|keep|audit|review|current|explain|compare)\b|\b(?:under|less\s+than|cut|save|trim|reduce)\s*(?:[$₹]|usd|inr)?\s*\d+/i;
 
 /**
  * Returns true when the caller already has an active scope and is refining it
- * (budget cuts, timeline, dependencies, MVP split), even if the prompt casually
- * references words like "store", "shop", or "platform".
+ * (budget cuts, timeline, dependencies, MVP split, add/remove/swap edits), even
+ * if the prompt casually references words like "store", "shop", or "platform".
  */
 export function hasActiveScopeEditIntent(
   promptLower: string,
   currentScope?: ScopeContext | null
 ): boolean {
-  if (!currentScope?.selectedFeatures?.length) return false;
+  const hasActiveItems =
+    Boolean(currentScope?.selectedFeatures?.length) ||
+    Boolean(currentScope?.selectedQuickServices?.length);
+  if (!hasActiveItems) return false;
   if (EXPLICIT_START_OVER_RE.test(promptLower)) return false;
   return ACTIVE_SCOPE_EDIT_RE.test(promptLower);
 }
@@ -237,8 +240,18 @@ export function parseLlmBlueprintCandidate(
 
 export interface ScopeContext {
   currentStep?: number;
+  engagementMode?: EngagementModeChoice;
   baseEngineId?: string;
   selectedFeatures?: string[];
+  selectedQuickServices?: string[];
+  selectedBrandAssetId?: string;
+  selectedMaintenanceId?: string;
+  targetAudience?: string;
+  scopeStartType?: string;
+  timeline?: string;
+  paymentStructure?: string;
+  bundleDiscountPercent?: number;
+  promoCode?: string;
   totalINR?: number;
   totalUSD?: number;
   scopeCode?: string;
@@ -269,7 +282,29 @@ export interface PhasedBreakdown {
 export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendation {
   const p = prompt.toLowerCase();
 
-  // 1. Voice AI Bot / Conversational Voice (avoid bare "phone" matching ordinary contact mentions)
+  // 1. Multimodal Vision & Document OCR (checked before Voice to prevent overlap)
+  if (
+    /\b(?:ocr|vision\s+(?:ai|ocr|api|model|pipeline)|ai\s+vision|invoice\s+(?:parser|extraction|scan)|document\s+scan(?:ner|ning)?|receipt\s+scan(?:ner|ning)?)\b/.test(p)
+  ) {
+    return {
+      archetypeId: 'vision_ocr_saas',
+      baseEngineId: 'saas',
+      featureIds: ['ai_vision_ocr', 'auth', 'payments', 'admin', 'email'],
+      suggestedTimeline: '3–4 Weeks',
+      title: 'Multimodal Vision & Document OCR SaaS',
+      summary:
+        'An intelligent document processing platform featuring layout-aware optical character recognition, structured JSON schema extraction, and exportable financial audits.',
+      techHighlights: [
+        'Multimodal Gemini Vision OCR for receipts, PDFs, and invoices',
+        'JSON Schema validation for 100% deterministic structured output',
+        'Client document library with presigned secure storage access',
+        'Usage-based billing credits via Stripe / Razorpay',
+        'CSV/Excel export pipeline and webhook dispatch',
+      ],
+    };
+  }
+
+  // 2. Voice AI Bot / Conversational Voice (avoid bare "phone" matching ordinary contact mentions)
   if (
     /\b(?:voice(?:\s+(?:ai|agent|bot))?|speech|elevenlabs|deepgram|webrtc|calling\s+bot|phone\s+(?:ai|bot|agent|assistant))\b/.test(p)
   ) {
@@ -340,28 +375,6 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // 3. Multimodal Vision & Document OCR
-  if (
-    /\b(?:ocr|vision\s+(?:ai|ocr|api|model|pipeline)|ai\s+vision|invoice\s+(?:parser|extraction|scan)|document\s+scan(?:ner|ning)?|receipt\s+scan(?:ner|ning)?)\b/.test(p)
-  ) {
-    return {
-      archetypeId: 'vision_ocr_saas',
-      baseEngineId: 'saas',
-      featureIds: ['ai_vision_ocr', 'auth', 'payments', 'admin', 'email'],
-      suggestedTimeline: '3–4 Weeks',
-      title: 'Multimodal Vision & Document OCR SaaS',
-      summary:
-        'An intelligent document processing platform featuring layout-aware optical character recognition, structured JSON schema extraction, and exportable financial audits.',
-      techHighlights: [
-        'Multimodal Gemini Vision OCR for receipts, PDFs, and invoices',
-        'JSON Schema validation for 100% deterministic structured output',
-        'Client document library with presigned secure storage access',
-        'Usage-based billing credits via Stripe / Razorpay',
-        'CSV/Excel export pipeline and webhook dispatch',
-      ],
-    };
-  }
-
   // 4. Gaming / Creator / Video VIP Vault (avoid "merch" matching "merchant")
   if (
     /\b(?:youtube|youtuber|streamer|merch(?:andise)?|vip|vault|behind-the-scenes|creator)\b/.test(p)
@@ -424,6 +437,28 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
         'Real-time tour booking calendar with automated SMS/email reminders',
         'Authenticated client dashboard with saved searches and document vault',
         'Admin CRM portal for broker deal tracking and lead assignment',
+      ],
+    };
+  }
+
+  // 6. Fine Artists, Visual Painters, Sculptors & Artisans (checked before generic SaaS/store/booking)
+  if (
+    /\b(?:paint(?:er|ers|ing|ings)?|artist(?:s)?|sculpt(?:or|ors|ure|ures)|photo(?:grapher|graphers|graphy|s)?|gallery|canvas(?:es)?|artisan(?:s)?)\b/.test(p)
+  ) {
+    return {
+      archetypeId: 'saas_app',
+      baseEngineId: 'saas',
+      featureIds: ['auth', 'payments', 'commerce', 'booking', 'video', 'email'],
+      suggestedTimeline: '3–4 Weeks',
+      title: "Fine Artist's Studio Gallery & Bespoke Commission Hub",
+      summary:
+        'A dedicated direct-to-fan platform empowering visual artists and painters to showcase high-res artwork, take custom commission bookings with upfront deposits, sell prints with zero marketplace fees, and provide collectors with a private proofing portal.',
+      techHighlights: [
+        'High-resolution visual art gallery with lightbox and studio process video showcases',
+        'Direct-to-fan print and original artwork checkout with zero platform cuts via Razorpay/Stripe',
+        'Custom commission intake questionnaire with calendar consultation booking and 50% deposit gating',
+        'Private collector dashboard (Auth) for commission progress updates and proofing reviews',
+        'Automated collector email newsletters and exhibition release announcements',
       ],
     };
   }
@@ -521,10 +556,13 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     /\b(?:audit|consulting|strategy|advisory)\b/.test(p)
   ) {
     return {
+      engagementMode: 'diagnostic',
       archetypeId: 'ai_strategy_consulting',
       baseEngineId: 'ai_strategy_audit',
-      featureIds: ['ai_rag', 'admin'],
-      suggestedTimeline: '1-Week Sprint',
+      featureIds: [],
+      brandAssetId: 'ready',
+      maintenancePlanId: 'self',
+      suggestedTimeline: '48 Hours',
       title: 'AI Strategy & Architecture Audit Sprint',
       summary:
         'An async 48-hour operational workflow audit analyzing technical bottlenecks, modeling AI ROI, and delivering an actionable 3-page custom AI Architecture Blueprint PDF.',
@@ -591,28 +629,6 @@ export function classifyPromptForBlueprint(prompt: string): BlueprintRecommendat
     };
   }
 
-  // 13. Fine Artists, Visual Painters, Sculptors & Artisans
-  if (
-    /\b(?:paint(?:er|ing|ings)?|artist(?:s)?|sculpt(?:or|ure|ures)?|photo(?:grapher|graphy|s)?|gallery|canvas(?:es)?|artisan(?:s)?)\b/.test(p)
-  ) {
-    return {
-      archetypeId: 'saas_app',
-      baseEngineId: 'saas',
-      featureIds: ['auth', 'payments', 'commerce', 'booking', 'video', 'email'],
-      suggestedTimeline: '3–4 Weeks',
-      title: "Fine Artist's Studio Gallery & Bespoke Commission Hub",
-      summary:
-        'A dedicated direct-to-fan platform empowering visual artists and painters to showcase high-res artwork, take custom commission bookings with upfront deposits, sell prints with zero marketplace fees, and provide collectors with a private proofing portal.',
-      techHighlights: [
-        'High-resolution visual art gallery with lightbox and studio process video showcases',
-        'Direct-to-fan print and original artwork checkout with zero platform cuts via Razorpay/Stripe',
-        'Custom commission intake questionnaire with calendar consultation booking and 50% deposit gating',
-        'Private collector dashboard (Auth) for commission progress updates and proofing reviews',
-        'Automated collector email newsletters and exhibition release announcements',
-      ],
-    };
-  }
-
   // Conservative Default Fallback: Multi-Page Business Website (never jump unknown businesses to expensive SaaS)
   return {
     engagementMode: 'full',
@@ -661,8 +677,12 @@ export function computePhasedBreakdown(
   } else {
     const domainFeatures = resolvedFeatures.filter(isAiOrDomain);
     const authFeatures = resolvedFeatures.filter((f) => f === 'auth');
+    const coreFallback =
+      domainFeatures.length === 0
+        ? resolvedFeatures.filter((f) => f === 'payments' || f === 'crm' || f === 'cms').slice(0, 1)
+        : [];
 
-    phase1FeatureIds = [...domainFeatures.slice(0, 2), ...authFeatures];
+    phase1FeatureIds = [...domainFeatures.slice(0, 2), ...coreFallback, ...authFeatures];
     if (phase1FeatureIds.length === 0 && resolvedFeatures.length > 0) {
       phase1FeatureIds = resolvedFeatures.slice(0, 2);
     }
@@ -755,7 +775,8 @@ export function buildCanonicalBlueprintBlock(
   currency: Currency,
   hasExistingScope: boolean,
   catalog?: PricingCatalog,
-  llmBlueprint?: ValidatedLlmBlueprint | null
+  llmBlueprint?: ValidatedLlmBlueprint | null,
+  currentScope?: ScopeContext | null
 ): string {
   if (prose.toLowerCase().includes('escrow queue')) return '';
 
@@ -765,31 +786,44 @@ export function buildCanonicalBlueprintBlock(
   const activePlans = catalog?.maintenancePlans?.length ? catalog.maintenancePlans : maintenancePlans;
   const activeQuickServices = (catalog?.quickServices || []) as QuickServiceItem[];
 
-  const engagementMode: EngagementModeChoice = hasExistingScope
-    ? 'full'
-    : llmBlueprint?.engagementMode || blueprintRec.engagementMode || 'full';
+  const preserveQuickMode =
+    hasExistingScope &&
+    currentScope?.engagementMode === 'quick' &&
+    Boolean(currentScope?.selectedQuickServices?.length);
+
+  const engagementMode: EngagementModeChoice = preserveQuickMode
+    ? 'quick'
+    : hasExistingScope
+      ? 'full'
+      : llmBlueprint?.engagementMode || blueprintRec.engagementMode || 'full';
 
   // Quick Service path: price deterministically from quickServices catalog
-  if (engagementMode === 'quick' && llmBlueprint?.quickServiceIds.length) {
+  const activeQuickIds = llmBlueprint?.quickServiceIds.length
+    ? llmBlueprint.quickServiceIds
+    : preserveQuickMode && currentScope?.selectedQuickServices
+      ? currentScope.selectedQuickServices.filter((id) => activeQuickServices.some((q) => q.id === id))
+      : [];
+
+  if (engagementMode === 'quick' && activeQuickIds.length) {
     const quickQuote = calcQuickServiceQuote(
       activeQuickServices,
-      llmBlueprint.quickServiceIds,
+      activeQuickIds,
       currency
     );
     const canonicalQuickObj = {
       engagementMode: 'quick' as const,
-      archetypeId: llmBlueprint.archetypeId || 'custom',
+      archetypeId: llmBlueprint?.archetypeId || 'custom',
       baseEngineId: 'standalone_embed',
       featureIds: [] as string[],
-      quickServiceIds: llmBlueprint.quickServiceIds,
+      quickServiceIds: activeQuickIds,
       brandAssetId: 'ready',
-      maintenancePlanId: 'self',
-      targetAudience: llmBlueprint.targetAudience,
-      suggestedTimeline: llmBlueprint.suggestedTimeline || '3–7 Days',
-      title: llmBlueprint.title || 'Recommended Quick Service Sprint',
+      maintenancePlanId: (hasExistingScope && currentScope?.selectedMaintenanceId) || 'self',
+      targetAudience: llmBlueprint?.targetAudience,
+      suggestedTimeline: llmBlueprint?.suggestedTimeline || '3–7 Days',
+      title: llmBlueprint?.title || 'Recommended Quick Service Sprint',
       totalINR: quickQuote.netTotalINR,
       totalUSD: quickQuote.netTotalUSD,
-      unrecognizedRequirements: llmBlueprint.unrecognizedRequirements,
+      unrecognizedRequirements: llmBlueprint?.unrecognizedRequirements || [],
     };
     return `\n\n${BLUEPRINT_OPEN_TAG}\n${JSON.stringify(canonicalQuickObj, null, 2)}\n${BLUEPRINT_CLOSE_TAG}`;
   }
@@ -835,22 +869,20 @@ export function buildCanonicalBlueprintBlock(
       : [...llmBlueprint.featureIds]
     : [...targetFeatures];
 
-  // Only scrape raw feature IDs from prose when the LLM gave no structured block.
-  if (!llmBlueprint) {
-    for (const feat of activeFeatures) {
-      const featRegex = new RegExp(`\\b${feat.id}\\b`, 'i');
-      if (featRegex.test(prose) && !effectiveFeatureIds.includes(feat.id)) {
-        effectiveFeatureIds.push(feat.id);
-      }
-    }
-  }
-
   const extraDeps = resolveFeatureDependencies(effectiveFeatureIds, activeFeatures);
   const allFeatureIds = Array.from(new Set([...effectiveFeatureIds, ...extraDeps]));
   const validFeatureIds = allFeatureIds.filter((id) => activeFeatures.some((f) => f.id === id));
 
-  const resolvedBrandId = llmBlueprint?.brandAssetId || blueprintRec.brandAssetId || 'ready';
-  const resolvedPlanId = llmBlueprint?.maintenancePlanId || blueprintRec.maintenancePlanId || 'standard';
+  const resolvedBrandId =
+    llmBlueprint?.brandAssetId ||
+    (hasExistingScope && currentScope?.selectedBrandAssetId) ||
+    blueprintRec.brandAssetId ||
+    'ready';
+  const resolvedPlanId =
+    llmBlueprint?.maintenancePlanId ||
+    (hasExistingScope && currentScope?.selectedMaintenanceId) ||
+    blueprintRec.maintenancePlanId ||
+    'standard';
   const resolvedArchetypeId = llmBlueprint?.archetypeId || blueprintRec.archetypeId;
 
   const quote = calcQuote(

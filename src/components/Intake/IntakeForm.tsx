@@ -178,21 +178,48 @@ export default function IntakeForm({
   const [focusScopingPrompt, setFocusScopingPrompt] = React.useState(false);
   const prevStepRef = React.useRef(currentStep);
 
-  const currentScopeContext: CurrentScopeContext = React.useMemo(() => ({
-    currentStep,
-    baseEngineId: selectedEngine.id,
-    selectedFeatures: formData.selectedFeatures,
-    selectedBrandAssetId: formData.selectedBrandAssetId,
-    selectedMaintenanceId: formData.selectedMaintenanceId,
-    totalINR: totalCost.totalINR,
-    totalUSD: totalCost.totalUSD,
-    scopeCode: generatedScopeCode,
-  }), [
+  const currentScopeContext: CurrentScopeContext = React.useMemo(() => {
+    const isQuick = serviceType === 'quick';
+    const isDiagnostic = serviceType === 'full' && engagementMode === 'fde';
+    return {
+      currentStep: isQuick ? quickStep : currentStep,
+      engagementMode: isDiagnostic ? 'diagnostic' : isQuick ? 'quick' : 'full',
+      baseEngineId: isQuick ? 'standalone_embed' : selectedEngine.id,
+      selectedFeatures: isQuick ? [] : formData.selectedFeatures,
+      selectedQuickServices: isQuick ? selectedQuickServices : [],
+      selectedBrandAssetId: formData.selectedBrandAssetId,
+      selectedMaintenanceId: isQuick ? quickMaintenancePlan?.id : formData.selectedMaintenanceId || autoMaintenancePlanId,
+      targetAudience: formData.targetAudience?.trim() || undefined,
+      scopeStartType: formData.projectStartType || undefined,
+      timeline: formData.timeline || undefined,
+      paymentStructure: isQuick ? quickPaymentStructure : formData.paymentStructure,
+      bundleDiscountPercent: isQuick ? 0 : totalCost.bundleDiscountPercent || 0,
+      promoCode: appliedPromo?.code || undefined,
+      totalINR: isQuick ? quickQuote.netTotalINR : totalCost.totalINR,
+      totalUSD: isQuick ? quickQuote.netTotalUSD : totalCost.totalUSD,
+      scopeCode: generatedScopeCode,
+    };
+  }, [
+    serviceType,
+    engagementMode,
+    quickStep,
     currentStep,
     selectedEngine.id,
     formData.selectedFeatures,
+    selectedQuickServices,
     formData.selectedBrandAssetId,
     formData.selectedMaintenanceId,
+    formData.targetAudience,
+    formData.projectStartType,
+    formData.timeline,
+    formData.paymentStructure,
+    autoMaintenancePlanId,
+    quickMaintenancePlan?.id,
+    quickPaymentStructure,
+    appliedPromo?.code,
+    quickQuote.netTotalINR,
+    quickQuote.netTotalUSD,
+    totalCost.bundleDiscountPercent,
     totalCost.totalINR,
     totalCost.totalUSD,
     generatedScopeCode,

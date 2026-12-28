@@ -345,5 +345,48 @@ describe('POST /api/scoping/parse-intent', () => {
       if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
     }
   });
+
+  it('treats upstream Retriever provider="fallback" as local rule-based fallback', async () => {
+    const originalFetch = global.fetch;
+    const prevTenant = process.env.RETRIEVER_SCOPING_TENANT_ID;
+    const prevKey = process.env.RETRIEVER_SCOPING_API_KEY;
+    process.env.RETRIEVER_SCOPING_TENANT_ID = 'test_scoping';
+    process.env.RETRIEVER_SCOPING_API_KEY = 'test_key';
+
+    global.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            archetype_id: 'ai_rag_app',
+            base_engine_id: 'saas',
+            feature_ids: ['ai_rag', 'auth'],
+            confidence_score: 0.95,
+          },
+          model: 'meta-llama/llama-3.3-70b-instruct',
+          provider: 'fallback',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+
+    try {
+      const req = new NextRequest('http://localhost:3000/api/scoping/parse-intent', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.0.0.99' },
+        body: JSON.stringify({ prompt: 'Invoice OCR parser for accounting PDFs' }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.telemetry.fallbackMode).toBe(true);
+      expect(data.telemetry.modelUsed).toBe('rule-based-fallback');
+      expect(data.archetypeId).toBe('vision_ocr_saas');
+      expect(data.confidenceScore).toBeLessThan(0.95);
+    } finally {
+      global.fetch = originalFetch;
+      if (prevTenant === undefined) delete process.env.RETRIEVER_SCOPING_TENANT_ID; else process.env.RETRIEVER_SCOPING_TENANT_ID = prevTenant;
+      if (prevKey === undefined) delete process.env.RETRIEVER_SCOPING_API_KEY; else process.env.RETRIEVER_SCOPING_API_KEY = prevKey;
+    }
+  });
 });
 

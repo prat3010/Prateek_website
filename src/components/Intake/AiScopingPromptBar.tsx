@@ -28,6 +28,10 @@ interface AiScopingPromptBarProps {
   onNavigateStep?: (step: number) => void;
   focusScopingPrompt?: boolean;
   onScopingPromptFocused?: () => void;
+  currentScope?: {
+    baseEngineId?: string;
+    selectedFeatures?: string[];
+  } | null;
 }
 
 const ARCHETYPE_NAMES: Record<string, string> = {
@@ -83,6 +87,7 @@ export function AiScopingPromptBar({
   onNavigateStep,
   focusScopingPrompt = false,
   onScopingPromptFocused,
+  currentScope = null,
 }: AiScopingPromptBarProps) {
   const promptInputRef = useRef<HTMLInputElement | null>(null);
   const [promptText, setPromptText] = useState('');
@@ -114,12 +119,21 @@ export function AiScopingPromptBar({
     setIsLoading(true);
 
     try {
+      const currentContext =
+        currentScope &&
+        (currentScope.baseEngineId || (currentScope.selectedFeatures && currentScope.selectedFeatures.length > 0))
+          ? {
+              existingEngineId: currentScope.baseEngineId,
+              existingFeatureIds: currentScope.selectedFeatures || [],
+            }
+          : undefined;
       const res = await fetch('/api/scoping/parse-intent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: textToAnalyze,
           currency,
+          ...(currentContext ? { currentContext } : {}),
         }),
       });
 

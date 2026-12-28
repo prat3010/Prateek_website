@@ -767,4 +767,138 @@ describe('POST /api/scoping/chat', () => {
     expect(bakeryBp.baseEngineId).toBe('multipage');
     expect(bakeryBp.archetypeId).toBe('business_multipage');
   });
+
+  it('does not trigger physical escrow escalation on valid software apps like "car wash booking app"', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.99.0.1' },
+        body: JSON.stringify({
+          message: 'Build a car wash booking app with online payments and reminders',
+          currency: 'INR',
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const text = await parseSseStream(res.body!);
+    expect(text).not.toContain('Escrow');
+    expect(text).not.toContain('physical service');
+    const bp = JSON.parse(text.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(bp.featureIds).toContain('booking');
+  });
+
+  it('preserves active scope, brand kit, and care plan on edit verbs like "add"/"remove"', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.99.0.2' },
+        body: JSON.stringify({
+          message: 'Please remove email and explain what changes',
+          currency: 'USD',
+          currentScope: {
+            currentStep: 2,
+            engagementMode: 'full',
+            baseEngineId: 'multipage',
+            selectedFeatures: ['commerce', 'payments', 'email'],
+            selectedBrandAssetId: 'scratch',
+            selectedMaintenanceId: 'premium',
+            totalINR: 200000,
+            totalUSD: 2600,
+          },
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const text = await parseSseStream(res.body!);
+    const bp = JSON.parse(text.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(bp.baseEngineId).toBe('multipage');
+    expect(bp.brandAssetId).toBe('scratch');
+    expect(bp.maintenancePlanId).toBe('premium');
+    expect(bp.featureIds).toContain('commerce');
+  });
+
+  it('returns lean diagnostic baseline without bloated AI/admin modules and routes artist stores to Fine Artist blueprint', async () => {
+    const diagRes = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.99.0.3' },
+        body: JSON.stringify({
+          message: 'I need an AI strategy audit and architecture diagnostic before building',
+          currency: 'USD',
+        }),
+      })
+    );
+    expect(diagRes.status).toBe(200);
+    const diagText = await parseSseStream(diagRes.body!);
+    const diagBp = JSON.parse(diagText.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(diagBp.engagementMode).toBe('diagnostic');
+    expect(diagBp.baseEngineId).toBe('ai_strategy_audit');
+    expect(diagBp.featureIds).toEqual([]);
+
+    const artistRes = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.99.0.4' },
+        body: JSON.stringify({
+          message: 'I am an artist selling paintings in an online store with custom bookings',
+          currency: 'USD',
+        }),
+      })
+    );
+    expect(artistRes.status).toBe(200);
+    const artistText = await parseSseStream(artistRes.body!);
+    const artistBp = JSON.parse(artistText.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+    expect(artistBp.title).toContain("Fine Artist's Studio Gallery");
+  });
+
+  it('forwards enriched currentScope context to Retriever and does not scrape feature IDs from prose when tag is omitted', async () => {
+    process.env.RETRIEVER_SCOPING_TENANT_ID = 'scoping-test';
+    process.env.RETRIEVER_SCOPING_API_KEY = 'ret_test_key';
+    let capturedPrompt = '';
+
+    const spy = vi.spyOn(RetrieverClient.prototype, 'completionsStream').mockImplementation(async (messages) => {
+      capturedPrompt = messages.map((m) => m.content).join('\n');
+      return createRetrieverSseStream([
+        retrieverFrame('You do not need video or migration for this simple sprint.'),
+        'data: [DONE]\n\n',
+      ]);
+    });
+
+    try {
+      const res = await POST(
+        new NextRequest('http://localhost:3000/api/scoping/chat', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '10.99.0.5' },
+          body: JSON.stringify({
+            message: 'Can you review my current quick sprint quote?',
+            currency: 'USD',
+            currentScope: {
+              currentStep: 2,
+              engagementMode: 'quick',
+              selectedQuickServices: ['seo_audit', 'speed_optimization'],
+              selectedMaintenanceId: 'standard',
+              promoCode: 'LAUNCH10',
+              totalINR: 49500,
+              totalUSD: 675,
+            },
+          }),
+        })
+      );
+      expect(res.status).toBe(200);
+      const text = await parseSseStream(res.body!);
+      expect(capturedPrompt).toContain('Mode=quick');
+      expect(capturedPrompt).toContain('QuickServices=');
+      expect(capturedPrompt).toContain('CarePlan=');
+      expect(capturedPrompt).toContain('Promo=LAUNCH10');
+      const bp = JSON.parse(text.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/)![1].trim());
+      expect(bp.engagementMode).toBe('quick');
+      expect(bp.quickServiceIds).toEqual(['seo_audit', 'speed_optimization']);
+      expect(bp.featureIds).not.toContain('video');
+      expect(bp.featureIds).not.toContain('migration');
+    } finally {
+      spy.mockRestore();
+      delete process.env.RETRIEVER_SCOPING_TENANT_ID;
+      delete process.env.RETRIEVER_SCOPING_API_KEY;
+    }
+  });
 });

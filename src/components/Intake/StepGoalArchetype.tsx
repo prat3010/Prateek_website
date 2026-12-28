@@ -148,6 +148,7 @@ export function StepGoalArchetype({
   onNavigateStep,
   isNoir = false,
   stepHeadingRef,
+  currentScope,
   onOpenCopilot,
   focusScopingPrompt = false,
   onScopingPromptFocused,
@@ -223,6 +224,7 @@ export function StepGoalArchetype({
           onNavigateStep={onNavigateStep}
           focusScopingPrompt={focusScopingPrompt}
           onScopingPromptFocused={onScopingPromptFocused}
+          currentScope={currentScope}
         />
         {onOpenCopilot && (
           <div style={{ marginTop: '0.45rem', textAlign: 'right', fontSize: '0.82rem' }}>

@@ -89,10 +89,18 @@ export interface ParsedBlueprint {
 
 export interface CurrentScopeContext {
   currentStep: number;
+  engagementMode?: 'full' | 'quick' | 'diagnostic';
   baseEngineId: string;
   selectedFeatures: string[];
+  selectedQuickServices?: string[];
   selectedBrandAssetId?: string;
   selectedMaintenanceId?: string;
+  targetAudience?: string;
+  scopeStartType?: string;
+  timeline?: string;
+  paymentStructure?: string;
+  bundleDiscountPercent?: number;
+  promoCode?: string;
   totalINR: number;
   totalUSD: number;
   scopeCode?: string;
@@ -187,7 +195,8 @@ const QUICK_PROMPTS = [
   },
 ];
 
-function extractBlueprint(content: string, currency: Currency = 'INR'): { cleanText: string; blueprint: ParsedBlueprint | null } {
+function extractBlueprint(content: string, _currency: Currency = 'INR'): { cleanText: string; blueprint: ParsedBlueprint | null } {
+  void _currency;
   const match = content.match(/<blueprint_action>([\s\S]*?)<\/blueprint_action>/i);
   if (match) {
     let rawJson = match[1].trim();
@@ -271,54 +280,8 @@ function extractBlueprint(content: string, currency: Currency = 'INR'): { cleanT
     return { cleanText, blueprint: null };
   }
 
-  // Fallback heuristic: check if content describes an engine and feature codes (only when no blueprint tag exists)
-  const hasSaas = /\b(saas|full-stack saas|saas app)\b/i.test(content);
-  const hasLanding = /\b(landing page|landing engine)\b/i.test(content);
-  const hasMultipage = /\b(multipage|business website)\b/i.test(content);
-
-  if (hasSaas || hasLanding || hasMultipage) {
-    const featureCandidates = ['auth', 'payments', 'commerce', 'video', 'email', 'integrations', 'ai_rag', 'booking', 'cms'];
-    const detectedFeatures = featureCandidates.filter((feat) => {
-      const regex = new RegExp(`['"\`]?${feat}['"\`]?`, 'i');
-      return regex.test(content);
-    });
-
-    if (detectedFeatures.length >= 2) {
-      const engineId = hasSaas ? 'saas' : hasLanding ? 'landing' : 'multipage';
-      const archetypeId = hasSaas ? 'saas_app' : hasLanding ? 'landing_page' : 'business_multipage';
-      const maintPlan = detectedFeatures.some((f) => f.startsWith('ai_')) ? 'premium' : 'standard';
-
-      const quote = calcQuote(
-        questionnaireDefaults.engines as BaseEngineItem[],
-        questionnaireDefaults.features as FeatureItem[],
-        questionnaireDefaults.brandAssets as BrandAssetOption[],
-        questionnaireDefaults.maintenancePlans as MaintenancePlanOption[],
-        {
-          engineId,
-          featureIds: detectedFeatures,
-          brandAssetId: 'ready',
-          maintenancePlanId: maintPlan,
-        },
-        currency
-      );
-
-      return {
-        cleanText: content,
-        blueprint: {
-          archetypeId,
-          baseEngineId: engineId,
-          featureIds: detectedFeatures,
-          brandAssetId: 'ready',
-          maintenancePlanId: maintPlan,
-          suggestedTimeline: '3–4 Weeks',
-          title: 'Consultative Solutions Blueprint',
-          totalINR: quote.netTotalINR,
-          totalUSD: quote.netTotalUSD,
-        },
-      };
-    }
-  }
-
+  // Only return structured blueprints backed by an explicit, server-validated
+  // <blueprint_action> tag. Never scrape raw feature substrings from English prose.
   return { cleanText: content, blueprint: null };
 }
 
@@ -433,7 +396,7 @@ export function InlineScopingChatCard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: messageContent,
-          history: updatedMessages.slice(0, -1).slice(-8).map((m) => ({
+          history: updatedMessages.slice(0, -1).slice(-16).map((m) => ({
             role: m.role,
             content: m.content,
           })),
@@ -778,14 +741,28 @@ export function InlineScopingChatCard({
         </div>
       </div>
 
-      {currentScope && currentScope.selectedFeatures.length > 0 && (
+      {currentScope &&
+        ((currentScope.engagementMode === 'quick' &&
+          (currentScope.selectedQuickServices?.length || 0) > 0) ||
+          currentScope.selectedFeatures.length > 0) && (
         <div className={styles.scopeSyncBanner}>
           <span className={styles.livePulseDot} />
           <span className={styles.scopeSyncText}>
-            Live Scope Sync: <strong>{currentScope.baseEngineId.toUpperCase()}</strong> •{' '}
-            {currentScope.selectedFeatures.length}{' '}
-            {currentScope.selectedFeatures.length === 1 ? 'Module' : 'Modules'} Active (
-            {formatPricePair(currentScope.totalINR, currentScope.totalUSD, currency)})
+            {currentScope.engagementMode === 'quick' ? (
+              <>
+                Live Scope Sync: <strong>QUICK SERVICE</strong> •{' '}
+                {currentScope.selectedQuickServices?.length || 0}{' '}
+                {(currentScope.selectedQuickServices?.length || 0) === 1 ? 'Service' : 'Services'} Active (
+                {formatPricePair(currentScope.totalINR, currentScope.totalUSD, currency)})
+              </>
+            ) : (
+              <>
+                Live Scope Sync: <strong>{currentScope.baseEngineId.toUpperCase()}</strong> •{' '}
+                {currentScope.selectedFeatures.length}{' '}
+                {currentScope.selectedFeatures.length === 1 ? 'Module' : 'Modules'} Active (
+                {formatPricePair(currentScope.totalINR, currentScope.totalUSD, currency)})
+              </>
+            )}
           </span>
         </div>
       )}
