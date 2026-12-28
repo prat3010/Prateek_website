@@ -65,6 +65,7 @@ export interface IntakeLeadRecord {
   created_at: string;
   visitor_country?: string;
   model_used?: string;
+  is_fallback?: boolean;
   latency_ms?: number;
   agent_intent?: string;
   agent_reasoning?: string;
@@ -227,6 +228,7 @@ export interface AdminScopingTraceRecord {
   agent_intent?: string;
   agent_reasoning?: string;
   model_used?: string;
+  is_fallback?: boolean;
   latency_ms?: number;
   currency?: string;
   quote_inr?: number;
@@ -563,7 +565,8 @@ export default function AdminControlCenter() {
     }
     try {
       const token = await getAccessToken();
-      const isFdeLead = lead.discovery?.mode === 'fde';
+      const isFdeLead = lead.discovery?.mode === 'fde' || lead.base_engine_id === 'ai_strategy_audit';
+      const isQuickLead = lead.base_engine_id === 'quick_service';
       const targetScopeCode = lead.scope_code?.trim() || `SCOPE-${Math.floor(10000 + Math.random() * 90000)}`;
       const res = await fetch('/api/client/save-scope', {
         method: 'POST',
@@ -574,14 +577,22 @@ export default function AdminControlCenter() {
         body: JSON.stringify({
           scopeCode: targetScopeCode,
           targetClientEmail: email,
-          companyName: lead.company_name || (isFdeLead ? 'Problem Diagnosis Brief' : 'My Custom Project'),
+          companyName: lead.company_name || (isFdeLead ? 'Problem Diagnosis Brief' : isQuickLead ? 'Quick Service Sprint' : 'My Custom Project'),
           contactPhone: lead.contact_phone || '',
+          ...(lead.base_engine_id ? { baseEngineId: lead.base_engine_id } : {}),
           baseEngineTitle:
-            lead.base_engine_title || (isFdeLead ? '48-Hour Problem Diagnosis' : 'Full-Stack Web Engine'),
+            lead.base_engine_title || (isFdeLead ? '48-Hour Problem Diagnosis' : isQuickLead ? 'Quick Service Sprint' : 'Full-Stack Web Engine'),
           selectedFeatures: Array.isArray(lead.selected_features) ? lead.selected_features : [],
+          ...(isQuickLead && Array.isArray(lead.selected_features) ? { quickServiceIds: lead.selected_features } : {}),
+          ...(lead.brand_asset_option ? { brandAssetOption: lead.brand_asset_option } : {}),
+          ...(lead.maintenance_plan ? { maintenancePlan: lead.maintenance_plan } : {}),
+          ...(lead.project_goal ? { projectGoal: lead.project_goal } : {}),
+          ...(lead.target_audience ? { targetAudience: lead.target_audience } : {}),
+          ...(lead.promo_code ? { promoCode: lead.promo_code } : {}),
+          ...(isFdeLead ? { paymentStructure: '100%' } : {}),
           totalCostINR: Number(lead.total_cost_inr) || (isFdeLead ? 20000 : 0),
           totalCostUSD: Number(lead.total_cost_usd) || (isFdeLead ? 300 : 0),
-          timeline: lead.timeline || (isFdeLead ? '48 hours after fit review' : 'Standard Turnaround'),
+          timeline: lead.timeline || (isFdeLead ? '48 hours after fit review' : isQuickLead ? '3–7 Days' : 'Standard Turnaround'),
           sourceLeadId: lead.id,
           ...(isFdeLead ? { discovery: { ...lead.discovery, phase: 'diagnosis', status: 'intake' } } : {}),
         }),
@@ -1512,14 +1523,64 @@ export default function AdminControlCenter() {
                       <span className={styles.leadDetailVal}>₹{Number(selectedLeadForDrawer.total_cost_inr || 0).toLocaleString()} / ${Number(selectedLeadForDrawer.total_cost_usd || 0).toLocaleString()}</span>
                     </div>
                     <div className={styles.leadDetailItem}>
-                      <span className={styles.leadDetailLabel}>MODULES</span>
-                      <span className={styles.leadDetailVal}>{(selectedLeadForDrawer.selected_features || []).length} active</span>
+                      <span className={styles.leadDetailLabel}>
+                        {selectedLeadForDrawer.base_engine_id === 'quick_service'
+                          ? 'QUICK SERVICES'
+                          : selectedLeadForDrawer.discovery?.mode === 'fde' ||
+                              selectedLeadForDrawer.base_engine_id === 'ai_strategy_audit'
+                            ? 'ENGAGEMENT'
+                            : 'MODULES'}
+                      </span>
+                      <span className={styles.leadDetailVal}>
+                        {selectedLeadForDrawer.discovery?.mode === 'fde' ||
+                        selectedLeadForDrawer.base_engine_id === 'ai_strategy_audit'
+                          ? '48-Hr Diagnosis'
+                          : selectedLeadForDrawer.base_engine_id === 'quick_service'
+                            ? `${(selectedLeadForDrawer.selected_features || []).length} sprint item(s)`
+                            : `${(selectedLeadForDrawer.selected_features || []).length} active`}
+                      </span>
                     </div>
                     <div className={styles.leadDetailItem}>
                       <span className={styles.leadDetailLabel}>TIMELINE</span>
                       <span className={styles.leadDetailVal}>{selectedLeadForDrawer.timeline || '4-6 weeks'}</span>
                     </div>
                   </div>
+
+                  {(selectedLeadForDrawer.target_audience ||
+                    selectedLeadForDrawer.maintenance_plan ||
+                    selectedLeadForDrawer.promo_code ||
+                    selectedLeadForDrawer.discovery?.problem_statement) && (
+                    <div className={styles.reasoningBox}>
+                      {selectedLeadForDrawer.target_audience && (
+                        <div className={styles.reasoningIntent}>
+                          <span className={styles.reasoningMutedLabel}>Audience: </span>
+                          <strong>{selectedLeadForDrawer.target_audience}</strong>
+                        </div>
+                      )}
+                      {selectedLeadForDrawer.maintenance_plan && (
+                        <div className={styles.reasoningIntent}>
+                          <span className={styles.reasoningMutedLabel}>Care Plan: </span>
+                          <strong>{selectedLeadForDrawer.maintenance_plan}</strong>
+                          {selectedLeadForDrawer.promo_code && (
+                            <span className={styles.pillSuccess} style={{ marginLeft: '0.5rem' }}>
+                              Promo: {selectedLeadForDrawer.promo_code}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {!selectedLeadForDrawer.maintenance_plan && selectedLeadForDrawer.promo_code && (
+                        <div className={styles.reasoningIntent}>
+                          <span className={styles.pillSuccess}>Promo: {selectedLeadForDrawer.promo_code}</span>
+                        </div>
+                      )}
+                      {selectedLeadForDrawer.discovery?.problem_statement && (
+                        <div className={styles.reasoningRationale}>
+                          <span className={styles.reasoningRationaleLabel}>Problem Brief: </span>
+                          {stripEmojis(selectedLeadForDrawer.discovery.problem_statement)}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Cognitive Observability & Agent Reasoning */}
                   <div className={styles.reasoningBox}>
@@ -1534,6 +1595,9 @@ export default function AdminControlCenter() {
                         )}
                         {selectedLeadForDrawer.model_used && (
                           <span className={styles.pillNeutral}>{selectedLeadForDrawer.model_used}</span>
+                        )}
+                        {selectedLeadForDrawer.is_fallback && (
+                          <span className={styles.pillInfo}>Fallback</span>
                         )}
                         {selectedLeadForDrawer.latency_ms ? (
                           <span className={styles.pillNeutral}>{selectedLeadForDrawer.latency_ms}ms</span>

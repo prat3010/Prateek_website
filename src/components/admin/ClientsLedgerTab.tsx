@@ -25,7 +25,17 @@ import {
 import type { AdminInvoiceRecord, ClientRecord } from '@/app/admin/page';
 import { FDE_PHASE_LABELS, type QaRevisionEntity } from '@/lib/clientOrder';
 
-type ClientFilter = 'all' | 'fde' | 'pending_deposit' | 'active_delivery' | 'live' | 'has_co';
+type ClientFilter = 'all' | 'fde' | 'quick' | 'pending_deposit' | 'active_delivery' | 'live' | 'has_co';
+
+const isQuickServiceScope = (c: ClientRecord): boolean => {
+  const baseLower = String(c.base_engine || '').toLowerCase();
+  const metaEngine = String(c.metadata?.engineId || '').toLowerCase();
+  return (
+    baseLower.includes('quick service') ||
+    metaEngine === 'quick_service' ||
+    (Array.isArray(c.metadata?.quickServiceIds) && c.metadata.quickServiceIds.length > 0)
+  );
+};
 
 const STAGE_LABEL_MAP: Record<string, string> = {
   architecture: 'Phase 1 · Architecture',
@@ -79,6 +89,7 @@ export function ClientsLedgerTab(props: any) {
     const q = searchQuery.trim().toLowerCase();
     return (clients as ClientRecord[]).filter((c) => {
       if (activeFilter === 'fde' && c.discovery?.mode !== 'fde') return false;
+      if (activeFilter === 'quick' && !isQuickServiceScope(c)) return false;
       if (activeFilter === 'pending_deposit' && c.deposit_paid) return false;
       if (
         activeFilter === 'active_delivery' &&
@@ -185,6 +196,7 @@ export function ClientsLedgerTab(props: any) {
               [
                 { id: 'all', label: `All (${clients.length})` },
                 { id: 'fde', label: 'FDE' },
+                { id: 'quick', label: 'Quick Service' },
                 { id: 'pending_deposit', label: 'Pending Deposit' },
                 { id: 'active_delivery', label: 'In Delivery' },
                 { id: 'live', label: 'Live' },
@@ -294,6 +306,9 @@ export function ClientsLedgerTab(props: any) {
                         <span className={styles.pillInfo}>
                           FDE · {FDE_PHASE_LABELS[c.discovery.phase]}
                         </span>
+                      )}
+                      {isQuickServiceScope(c) && (
+                        <span className={styles.pillInfo}>Quick Sprint</span>
                       )}
                       {hasUnsavedEdits && <span className={styles.unsavedPill}>Unsaved Edits</span>}
                     </div>

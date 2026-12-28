@@ -1531,6 +1531,7 @@ export const createRazorpayOrderSchema = {
 export interface CopilotQueryPayload {
   query: string;
   scopeCode?: string;
+  sessionId?: string;
 }
 
 export const copilotQuerySchema = {
@@ -1552,11 +1553,14 @@ export const copilotQuerySchema = {
       };
     }
 
+    const rawSessionId = typeof obj.sessionId === 'string' ? obj.sessionId.trim() : '';
+
     return {
       success: true,
       data: {
         query,
         scopeCode: typeof obj.scopeCode === 'string' ? obj.scopeCode.trim() : undefined,
+        sessionId: rawSessionId ? rawSessionId.slice(0, 128) : undefined,
       },
     };
   },

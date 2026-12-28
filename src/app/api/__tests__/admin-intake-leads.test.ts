@@ -121,5 +121,15 @@ describe('GET /api/admin/intake-leads', () => {
     expect(json.pagination).toEqual({ limit: 25, offset: 0, count: 1 });
     const firstSelect = mocks.fromFn.mock.results[0]?.value.select.mock.calls[0]?.[0];
     expect(firstSelect).not.toBe('*');
+    expect(firstSelect).toContain('project_goal');
+    expect(firstSelect).toContain('maintenance_plan');
+    expect(firstSelect).toContain('promo_code');
+    expect(firstSelect).toContain('discovery');
+    const traceSelect = mocks.fromFn.mock.results[1]?.value.select.mock.calls[0]?.[0];
+    expect(traceSelect).toContain('user_query');
+    expect(traceSelect).toContain('assistant_response');
+    expect(traceSelect).toContain('is_fallback');
+    expect(json.leads[0].model_used).toBe('');
+    expect(json.leads[0].is_fallback).toBe(false);
   });
 });

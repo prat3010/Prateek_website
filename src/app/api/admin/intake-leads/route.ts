@@ -4,10 +4,10 @@ import { getVerifiedSessionEmail } from '@/lib/sessionVerify';
 import { isAdminEmail } from '@/lib/auth';
 
 const INTAKE_LEAD_COLUMNS =
-  'id, scope_code, company_name, contact_email, contact_phone, base_engine_id, base_engine_title, selected_features, total_cost_inr, total_cost_usd, currency, timeline, status, visitor_country, chat_session_id, chat_transcript, notes_internal, metadata, created_at, updated_at';
+  'id, scope_code, company_name, contact_email, contact_phone, project_goal, target_audience, base_engine_id, base_engine_title, selected_features, brand_asset_option, maintenance_plan, total_cost_inr, total_cost_usd, currency, timeline, additional_notes, inspiration_links, promo_code, discovery, status, visitor_country, chat_session_id, chat_transcript, notes_internal, metadata, created_at, updated_at';
 
 const TRACE_COLUMNS =
-  'id, scope_code, session_id, visitor_country, model_used, latency_ms, agent_intent, agent_reasoning, created_at';
+  'id, scope_code, session_id, turn_index, user_query, assistant_response, visitor_country, model_used, latency_ms, is_fallback, current_engine, selected_features, quote_inr, quote_usd, agent_intent, agent_reasoning, user_email, created_at';
 
 export async function GET(req: Request) {
   try {
@@ -59,10 +59,51 @@ export async function GET(req: Request) {
 
     const rawLeads = (leadsRes.data || []) as Record<string, unknown>[];
     const rawTraces = (tracesRes.data || []) as Record<string, unknown>[];
+    const allTraces = [...rawTraces];
+
+    // Fetch missing traces for older leads that fell outside the latest 200 global traces
+    const matchedCodes = new Set(allTraces.map((t) => String(t.scope_code || '')).filter(Boolean));
+    const missingScopeCodes = Array.from(
+      new Set(
+        rawLeads
+          .map((l) => String(l.scope_code || '').trim())
+          .filter((code) => code && !matchedCodes.has(code))
+      )
+    );
+    if (missingScopeCodes.length > 0) {
+      try {
+        const extraQuery = supabase.from('scoping_chat_traces').select(TRACE_COLUMNS);
+        if (extraQuery && typeof (extraQuery as unknown as { in?: unknown }).in === 'function') {
+          const withIn = (
+            extraQuery as unknown as {
+              in: (col: string, vals: string[]) => {
+                order?: (col: string, opts: { ascending: boolean }) => Promise<{ data: Record<string, unknown>[] | null }>;
+              };
+            }
+          ).in('scope_code', missingScopeCodes);
+          const extraRes =
+            withIn && typeof withIn.order === 'function'
+              ? await withIn.order('created_at', { ascending: false })
+              : null;
+          if (Array.isArray(extraRes?.data)) {
+            const seenIds = new Set(allTraces.map((t) => String(t.id || '')));
+            for (const row of extraRes.data) {
+              const rowId = String(row.id || '');
+              if (!rowId || !seenIds.has(rowId)) {
+                allTraces.push(row);
+                if (rowId) seenIds.add(rowId);
+              }
+            }
+          }
+        }
+      } catch (extraErr) {
+        console.warn('Backfill scoping traces warning:', extraErr);
+      }
+    }
 
     // Map traces to lead records by scope_code or session_id
     const enrichedLeads = rawLeads.map((lead) => {
-      const matchingTraces = rawTraces.filter(
+      const matchingTraces = allTraces.filter(
         (t) =>
           (lead.scope_code && t.scope_code === lead.scope_code) ||
           (lead.chat_session_id && t.session_id === lead.chat_session_id)
@@ -72,7 +113,8 @@ export async function GET(req: Request) {
       return {
         ...lead,
         visitor_country: latestTrace?.visitor_country || lead.visitor_country || 'Unknown',
-        model_used: latestTrace?.model_used || 'retriever-vps',
+        model_used: typeof latestTrace?.model_used === 'string' ? latestTrace.model_used : '',
+        is_fallback: Boolean(latestTrace?.is_fallback),
         latency_ms: latestTrace?.latency_ms || 0,
         agent_intent: latestTrace?.agent_intent || '',
         agent_reasoning: latestTrace?.agent_reasoning || '',

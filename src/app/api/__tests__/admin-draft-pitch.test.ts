@@ -262,4 +262,42 @@ describe('POST /api/admin/draft-pitch', () => {
     expect(json.success).toBe(true);
     expect(json.draft.emailBody).toContain('CUSTOM SCOPE');
   });
+
+  it('tailors fallback drafts for FDE diagnostic and Quick Service leads instead of always pitching a full MVP', async () => {
+    mocks.state.lead = {
+      ...mocks.state.lead,
+      base_engine_id: 'ai_strategy_audit',
+      base_engine_title: '48-Hour Problem Diagnosis',
+      selected_features: [],
+      discovery: { mode: 'fde', problem_statement: 'Dispatchers copy PDFs across 6 spreadsheets daily.' },
+    };
+    const fdeRes = await POST(
+      new NextRequest('http://localhost:3000/api/admin/draft-pitch', {
+        method: 'POST',
+        body: JSON.stringify({ leadId: 'lead-test-123', action: 'draft' }),
+      })
+    );
+    expect(fdeRes.status).toBe(200);
+    const fdeJson = await fdeRes.json();
+    expect(fdeJson.draft.subject).toContain('48-Hour Problem Diagnosis');
+    expect(fdeJson.draft.emailBody).toContain('48-Hour Problem Diagnosis');
+
+    mocks.state.lead = {
+      ...mocks.state.lead,
+      base_engine_id: 'quick_service',
+      base_engine_title: 'Quick Service Sprint',
+      selected_features: ['seo_audit', 'speed_optimization'],
+      discovery: {},
+    };
+    const quickRes = await POST(
+      new NextRequest('http://localhost:3000/api/admin/draft-pitch', {
+        method: 'POST',
+        body: JSON.stringify({ leadId: 'lead-test-123', action: 'draft' }),
+      })
+    );
+    expect(quickRes.status).toBe(200);
+    const quickJson = await quickRes.json();
+    expect(quickJson.draft.subject).toContain('Quick Service Sprint');
+    expect(quickJson.draft.emailBody).toContain('seo_audit');
+  });
 });

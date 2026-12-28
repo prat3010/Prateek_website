@@ -12,7 +12,7 @@ import { stripEmojis } from '@/lib/text';
 
 import type { AdminScopingTraceRecord, IntakeLeadRecord } from '@/app/admin/page';
 
-type LeadFilter = 'all' | 'fde' | 'has_chat' | 'submitted' | 'draft';
+type LeadFilter = 'all' | 'fde' | 'quick' | 'has_chat' | 'submitted' | 'draft';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function IntakeLeadsTab(props: any) {
@@ -37,8 +37,10 @@ export function IntakeLeadsTab(props: any) {
         Array.isArray(lead.chat_transcript) && lead.chat_transcript.length > 0;
       const isSubmitted = lead.status === 'submitted' || lead.status === 'confirmed';
 
-      const isFdeLead = lead.discovery?.mode === 'fde';
+      const isFdeLead = lead.discovery?.mode === 'fde' || lead.base_engine_id === 'ai_strategy_audit';
+      const isQuickLead = lead.base_engine_id === 'quick_service';
       if (leadFilter === 'fde' && !isFdeLead) return false;
+      if (leadFilter === 'quick' && !isQuickLead) return false;
       if (leadFilter === 'has_chat' && !hasTranscript) return false;
       if (leadFilter === 'submitted' && !isSubmitted) return false;
       if (leadFilter === 'draft' && isSubmitted) return false;
@@ -50,6 +52,7 @@ export function IntakeLeadsTab(props: any) {
         lead.scope_code,
         lead.base_engine_title,
         lead.project_goal,
+        lead.target_audience,
         lead.discovery?.problem_statement,
       ]
         .filter(Boolean)
@@ -92,6 +95,7 @@ export function IntakeLeadsTab(props: any) {
                 [
                   { id: 'all', label: `All (${intakeLeads.length})` },
                   { id: 'fde', label: 'FDE' },
+                  { id: 'quick', label: 'Quick Service' },
                   { id: 'has_chat', label: 'With AI Chat' },
                   { id: 'submitted', label: 'Submitted' },
                   { id: 'draft', label: 'Drafts' },
@@ -129,6 +133,9 @@ export function IntakeLeadsTab(props: any) {
             const hasTranscript =
               Array.isArray(lead.chat_transcript) && lead.chat_transcript.length > 0;
             const isSubmitted = lead.status === 'submitted' || lead.status === 'confirmed';
+            const isFdeLead = lead.discovery?.mode === 'fde' || lead.base_engine_id === 'ai_strategy_audit';
+            const isQuickLead = lead.base_engine_id === 'quick_service';
+            const featureCount = (lead.selected_features || []).length;
 
             return (
               <div
@@ -150,8 +157,11 @@ export function IntakeLeadsTab(props: any) {
                       <span className={styles.monoValue}>
                         Code: {lead.scope_code}
                       </span>
-                      {lead.discovery?.mode === 'fde' && (
+                      {isFdeLead && (
                         <span className={styles.pillInfo}>FDE</span>
+                      )}
+                      {isQuickLead && (
+                        <span className={styles.pillInfo}>Quick Sprint</span>
                       )}
                       {lead.promo_code ? (
                         <span className={styles.pillSuccess}>Promo: {lead.promo_code}</span>
@@ -159,9 +169,12 @@ export function IntakeLeadsTab(props: any) {
                       {lead.visitor_country && lead.visitor_country !== 'Unknown' && (
                         <span className={styles.pillNeutral}>{lead.visitor_country}</span>
                       )}
-                      {lead.model_used && (
+                      {lead.model_used ? (
                         <span className={styles.pillNeutral}>{lead.model_used}</span>
-                      )}
+                      ) : null}
+                      {lead.is_fallback ? (
+                        <span className={styles.pillInfo}>Fallback</span>
+                      ) : null}
                       {lead.latency_ms ? (
                         <span className={styles.pillNeutral}>{lead.latency_ms}ms</span>
                       ) : null}
@@ -218,8 +231,16 @@ export function IntakeLeadsTab(props: any) {
                     </strong>
                   </div>
                   <div className={styles.metricBox}>
-                    <span className={styles.metricLabel}>ACTIVE FEATURES</span>
-                    <span>{(lead.selected_features || []).length} module(s) selected</span>
+                    <span className={styles.metricLabel}>
+                      {isQuickLead ? 'QUICK SERVICES' : isFdeLead ? 'ENGAGEMENT' : 'ACTIVE FEATURES'}
+                    </span>
+                    <span>
+                      {isFdeLead
+                        ? '48-Hr Diagnosis'
+                        : isQuickLead
+                          ? `${featureCount} sprint item(s)`
+                          : `${featureCount} module(s) selected`}
+                    </span>
                   </div>
                   <div className={styles.metricBox}>
                     <span className={styles.metricLabel}>TIMELINE &amp; CARE</span>
@@ -292,6 +313,7 @@ export function IntakeLeadsTab(props: any) {
                         <span className={styles.traceMetaText}>{tr.visitor_country}</span>
                       )}
                       {tr.model_used && <span className={styles.pillInfo}>{tr.model_used}</span>}
+                      {tr.is_fallback ? <span className={styles.pillNeutral}>Fallback</span> : null}
                       {tr.latency_ms ? (
                         <span className={styles.traceMetaText}>{tr.latency_ms}ms</span>
                       ) : null}

@@ -456,4 +456,76 @@ describe('POST /api/client/copilot', () => {
     const missingRes = await POST(missingReq);
     expect(missingRes.status).toBe(404);
   });
+
+  it('returns honest is_fallback=true and accurate Quick Service / Diagnostic context when Retriever is absent', async () => {
+    mocks.state.scopes = [
+      {
+        id: 'scope-q1',
+        scope_code: 'SCOPE-QUICK',
+        company_name: 'FastSite Co',
+        client_email: 'client@example.com',
+        base_engine: 'Quick Service Sprint',
+        features: ['Core Web Vitals Speed Sprint'],
+        metadata: { engineId: 'quick_service', quickServiceIds: ['speed_optimization'], promoCode: { code: 'FAST10' } },
+        total_cost_inr: 22500,
+        total_cost_usd: 315,
+        currency: 'USD',
+      },
+    ];
+    const quickRes = await POST(
+      new NextRequest('http://localhost:3000/api/client/copilot', {
+        method: 'POST',
+        body: JSON.stringify({ query: 'What is in my sprint?' }),
+      })
+    );
+    expect(quickRes.status).toBe(200);
+    const quickJson = await quickRes.json();
+    expect(quickJson.is_fallback).toBe(true);
+    expect(quickJson.answer).toContain('Quick Service Sprint');
+    expect(quickJson.answer).toContain('FAST10');
+    expect(quickJson.answer).not.toContain('Core web features');
+  });
+
+  it('reuses caller sessionId across turns without creating a new Retriever session and sets is_fallback=false', async () => {
+    mocks.state.scopes = [
+      {
+        id: 'scope-live',
+        scope_code: 'SCOPE-LIVE',
+        company_name: 'Live Ops',
+        client_email: 'client@example.com',
+        base_engine: '48-Hour Problem Diagnosis',
+        features: [],
+        payment_structure: '100%',
+        discovery: { mode: 'fde', problem_statement: 'Manual invoice triage across 4 inboxes.' },
+        retriever_tenant_id: 'ten_live_99',
+        metadata: { retriever_api_key: 'live_key_99', targetAudience: 'Ops directors' },
+      },
+    ];
+    const createSessionSpy = vi.spyOn(RetrieverClient.prototype, 'createSession');
+    const chatCompleteSpy = vi
+      .spyOn(RetrieverClient.prototype, 'chatComplete')
+      .mockResolvedValue({ text: 'Your diagnosis maps all 4 inboxes.', citations: [] } as never);
+
+    try {
+      const res = await POST(
+        new NextRequest('http://localhost:3000/api/client/copilot', {
+          method: 'POST',
+          body: JSON.stringify({ query: 'Follow up question', sessionId: 'sess-existing-42' }),
+        })
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(createSessionSpy).not.toHaveBeenCalled();
+      expect(chatCompleteSpy).toHaveBeenCalledWith(
+        'sess-existing-42',
+        expect.stringContaining('ProblemBrief: Manual invoice triage'),
+        expect.anything()
+      );
+      expect(json.is_fallback).toBe(false);
+      expect(json.session_id).toBe('sess-existing-42');
+    } finally {
+      createSessionSpy.mockRestore();
+      chatCompleteSpy.mockRestore();
+    }
+  });
 });

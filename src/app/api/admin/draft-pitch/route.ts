@@ -197,9 +197,22 @@ export async function POST(req: NextRequest) {
           .join('\n- ')
       : '';
 
-    const selectedFeaturesList = Array.isArray(lead.selected_features)
-      ? lead.selected_features.join(', ')
-      : 'Standard core modules';
+    const selectedFeaturesList =
+      Array.isArray(lead.selected_features) && lead.selected_features.length > 0
+        ? lead.selected_features.join(', ')
+        : 'Standard core modules';
+    const discoveryObj =
+      lead.discovery && typeof lead.discovery === 'object' && !Array.isArray(lead.discovery)
+        ? (lead.discovery as Record<string, unknown>)
+        : null;
+    const isFdeDiagnosticLead =
+      discoveryObj?.mode === 'fde' || lead.base_engine_id === 'ai_strategy_audit';
+    const isQuickServiceLead = lead.base_engine_id === 'quick_service';
+    const problemStatement =
+      typeof discoveryObj?.problem_statement === 'string'
+        ? discoveryObj.problem_statement.trim()
+        : '';
+
     const workspaceCtaUrl =
       typeof inviteUrl === 'string' && inviteUrl.trim().startsWith('https://')
         ? inviteUrl.trim()
@@ -209,13 +222,39 @@ export async function POST(req: NextRequest) {
       lead.base_engine_title ||
       (typeof lead.base_engine_id === 'string' && lead.base_engine_id.trim()
         ? lead.base_engine_id.trim().toUpperCase()
-        : 'CUSTOM SCOPE');
+        : isFdeDiagnosticLead
+          ? '48-Hour Problem Diagnosis'
+          : isQuickServiceLead
+            ? 'Quick Service Sprint'
+            : 'CUSTOM SCOPE');
     const companyLabel =
       typeof lead.company_name === 'string' && lead.company_name.trim()
         ? lead.company_name.trim()
         : 'Client';
-    const fallbackSubject = `Phase 1 Architecture & Live Demo for ${companyLabel}`;
-    const fallbackBody = `Hi ${companyLabel} Team,
+
+    const fallbackSubject = isFdeDiagnosticLead
+      ? `48-Hour Problem Diagnosis & Workflow Map for ${companyLabel}`
+      : isQuickServiceLead
+        ? `Quick Service Sprint Plan for ${companyLabel}`
+        : `Phase 1 Architecture & Live Demo for ${companyLabel}`;
+
+    const fallbackBody = isFdeDiagnosticLead
+      ? `Hi ${companyLabel} Team,
+
+I'm Prateek Sharma — a one-person engineering & AI studio working directly with founders (zero agency overhead).
+Instead of quoting a bloated build upfront, I'll deliver your 48-Hour Problem Diagnosis (workflow bottleneck map, architecture options, and ROI estimate) for a flat fixed fee — inspect your brief workspace here: ${workspaceCtaUrl}
+Reply directly or review the async workspace to kick off (no calls needed).
+
+Prateek Sharma • prateeq.in • ${sellerData.phone}`
+      : isQuickServiceLead
+        ? `Hi ${companyLabel} Team,
+
+I'm Prateek Sharma — a one-person engineering & AI studio shipping targeted fixes directly with founders (zero agency overhead).
+For your Quick Service sprint (${selectedFeaturesList}), I ship fast, focused improvements with verified before/after metrics and zero unnecessary rebuilds — inspect your workspace here: ${workspaceCtaUrl}
+Reply directly or review the async workspace to kick off (no calls needed).
+
+Prateek Sharma • prateeq.in • ${sellerData.phone}`
+        : `Hi ${companyLabel} Team,
 
 I'm Prateek Sharma — a one-person engineering & AI studio shipping Next.js 16 + Supabase & RAG builds directly with founders (zero agency overhead).
 For ${engineLabel} (${selectedFeaturesList}), I deliver a de-risked Phase 1 Core MVP in 1–3 weeks with sub-second APIs, strict Postgres RLS, and 100% day-one ownership — inspect a live workspace here: ${workspaceCtaUrl}
@@ -223,11 +262,23 @@ Reply directly or review the async workspace to kick off (no calls needed).
 
 Prateek Sharma • prateeq.in • ${sellerData.phone}`;
 
-    const fallbackPainPoints = [
-      `Deploying ${lead.base_engine_title || 'MVP'} on a verified production stack`,
-      `De-risking delivery with a Phase 1 Core Lean MVP roadmap`,
-      `Enforcing strict PostgreSQL Row-Level Security (RLS)`,
-    ];
+    const fallbackPainPoints = isFdeDiagnosticLead
+      ? [
+          problemStatement ? problemStatement.slice(0, 120) : 'Mapping operational bottlenecks before writing code',
+          'De-risking scope & budget with a 48-hour fixed-fee diagnosis',
+          'Delivering clear build vs. buy recommendations and ROI estimate',
+        ]
+      : isQuickServiceLead
+        ? [
+            `Delivering targeted fixes (${selectedFeaturesList}) without a full rebuild`,
+            'Fast turnaround (3–7 days) with measurable before/after checks',
+            'Zero agency overhead and direct engineer execution',
+          ]
+        : [
+            `Deploying ${lead.base_engine_title || 'MVP'} on a verified production stack`,
+            `De-risking delivery with a Phase 1 Core Lean MVP roadmap`,
+            `Enforcing strict PostgreSQL Row-Level Security (RLS)`,
+          ];
 
     const fallbackDraft: ProposalDraft = {
       subject: fallbackSubject,
@@ -239,15 +290,22 @@ Prateek Sharma • prateeq.in • ${sellerData.phone}`;
       return NextResponse.json({ success: true, draft: fallbackDraft, isFallback: true });
     }
 
+    const modeLabel = isFdeDiagnosticLead
+      ? '48-Hour Problem Diagnosis (FDE)'
+      : isQuickServiceLead
+        ? 'Quick Service Sprint'
+        : 'Full Project Build';
+
     const geminiPrompt = `You are writing a high-signal B2B outreach email as Prateek Sharma (one-person Forward Deployed Engineer & AI Solutions Architect at prateeq.in).
 
 Prospect Context:
+- Engagement Mode: ${modeLabel}
 - Company Name: ${lead.company_name}
 - Scope Code: ${lead.scope_code}
-- Base Engine: ${lead.base_engine_title || lead.base_engine_id}
-- Active Modules: ${selectedFeaturesList}
-- Total Investment: ₹${Number(lead.total_cost_inr || 0).toLocaleString()} / $${Number(lead.total_cost_usd || 0).toLocaleString()}
-- Target Timeline: ${lead.timeline || '1–3 Weeks'}
+- Base Engine: ${engineLabel}
+- Selected Modules / Services: ${selectedFeaturesList}
+${lead.target_audience ? `- Target Audience: ${lead.target_audience}\n` : ''}${lead.maintenance_plan ? `- Maintenance / Care Plan: ${lead.maintenance_plan}\n` : ''}${lead.promo_code ? `- Promo Code Applied: ${lead.promo_code}\n` : ''}${problemStatement ? `- Problem Brief: ${problemStatement}\n` : ''}${lead.additional_notes ? `- Additional Notes: ${lead.additional_notes}\n` : ''}- Total Investment: ₹${Number(lead.total_cost_inr || 0).toLocaleString()} / $${Number(lead.total_cost_usd || 0).toLocaleString()}
+- Target Timeline: ${lead.timeline || (isFdeDiagnosticLead ? '48 Hours' : isQuickServiceLead ? '3–7 Days' : '1–3 Weeks')}
 - Prospect Inquiries / Chat Transcript:
 ${prospectInquiries ? `- ${prospectInquiries}` : 'Client explored interactive scoping lab.'}
 

@@ -21,13 +21,29 @@ interface CopilotMessage {
   citations?: Citation[];
   scopeCode?: string;
   deliveryStage?: string;
+  isFallback?: boolean;
+  retryQuery?: string;
 }
 
-const SUGGESTED_PROMPTS = [
+const DEFAULT_SUGGESTED_PROMPTS = [
   'What features are in my scope?',
   'What is the current milestone status?',
   'What is the total cost & payment structure?',
   'Explain our warranty & support SLA',
+];
+
+const DIAGNOSTIC_SUGGESTED_PROMPTS = [
+  'What is included in my 48-Hour Problem Diagnosis?',
+  'What happens after the diagnosis brief is reviewed?',
+  'What is the diagnosis fee & payment status?',
+  'How do I share links or workflow recordings?',
+];
+
+const QUICK_SUGGESTED_PROMPTS = [
+  'Which Quick Service items are included?',
+  'What is the turnaround timeline for this sprint?',
+  'What is the total cost & payment status?',
+  'How do we verify the fixes after delivery?',
 ];
 
 interface ClientProjectCopilotProps {
@@ -39,6 +55,7 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
   const lenis = useLenis();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedScopeCode, setSelectedScopeCode] = useState<string>(() => scopes[0]?.scope_code || '');
+  const [sessionIdByScope, setSessionIdByScope] = useState<Record<string, string>>({});
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -49,6 +66,26 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
     }
     return scopes[0].scope_code;
   }, [scopes, selectedScopeCode]);
+
+  const activeScope = useMemo(
+    () => scopes.find((s) => s.scope_code === activeScopeCode) || scopes[0],
+    [scopes, activeScopeCode]
+  );
+
+  const suggestedPrompts = useMemo(() => {
+    if (!activeScope) return DEFAULT_SUGGESTED_PROMPTS;
+    const isDiag =
+      activeScope.payment_structure === '100%' ||
+      activeScope.discovery?.mode === 'fde' ||
+      String(activeScope.base_engine || '').toLowerCase().includes('diagnosis');
+    if (isDiag) return DIAGNOSTIC_SUGGESTED_PROMPTS;
+    const isQuick =
+      String(activeScope.base_engine || '').toLowerCase().includes('quick service') ||
+      activeScope.metadata?.engineId === 'quick_service' ||
+      (Array.isArray(activeScope.metadata?.quickServiceIds) && activeScope.metadata.quickServiceIds.length > 0);
+    if (isQuick) return QUICK_SUGGESTED_PROMPTS;
+    return DEFAULT_SUGGESTED_PROMPTS;
+  }, [activeScope]);
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       sender: 'copilot',
@@ -133,17 +170,25 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
 
     try {
       const token = await getAccessToken();
+      const existingSessionId = activeScopeCode ? sessionIdByScope[activeScopeCode] : undefined;
       const res = await fetch('/api/client/copilot', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify(activeScopeCode ? { query, scopeCode: activeScopeCode } : { query }),
+        body: JSON.stringify({
+          query,
+          ...(activeScopeCode ? { scopeCode: activeScopeCode } : {}),
+          ...(existingSessionId ? { sessionId: existingSessionId } : {}),
+        }),
       });
 
       const data = await res.json();
       if (res.ok && data.answer) {
+        if (activeScopeCode && typeof data.session_id === 'string' && data.session_id.trim()) {
+          setSessionIdByScope((prev) => ({ ...prev, [activeScopeCode]: data.session_id.trim() }));
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -152,6 +197,7 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
             citations: data.citations || [],
             scopeCode: data.scope_code,
             deliveryStage: data.delivery_stage,
+            isFallback: Boolean(data.is_fallback),
           },
         ]);
       } else {
@@ -160,6 +206,7 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
           {
             sender: 'copilot',
             text: data.error || 'Could not retrieve project context. Please try again.',
+            retryQuery: data.retryable !== false ? query : undefined,
           },
         ]);
       }
@@ -169,6 +216,7 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
         {
           sender: 'copilot',
           text: 'Network error contacting Project Copilot. Please check your connection.',
+          retryQuery: query,
         },
       ]);
     } finally {
@@ -261,6 +309,31 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
                     <div className={m.sender === 'user' ? styles.userMessage : styles.copilotMessage}>
                       <div className={styles.messageText}>{m.text}</div>
 
+                      {m.sender === 'copilot' && m.isFallback && (
+                        <div
+                          style={{
+                            marginTop: '0.4rem',
+                            fontSize: '0.72rem',
+                            opacity: 0.78,
+                          }}
+                        >
+                          Summary generated from your saved scope while live RAG indexing is pending.
+                        </div>
+                      )}
+
+                      {m.sender === 'copilot' && m.retryQuery && (
+                        <button
+                          type="button"
+                          onClick={() => handleSend(m.retryQuery)}
+                          disabled={loading}
+                          className={styles.suggestionChip}
+                          style={{ marginTop: '0.5rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        >
+                          <RefreshCw size={12} aria-hidden="true" />
+                          <span>Retry</span>
+                        </button>
+                      )}
+
                       {/* Grounded Citation Badges */}
                       {m.citations && m.citations.length > 0 && (
                         <div className={styles.citationContainer}>
@@ -300,7 +373,7 @@ export default function ClientProjectCopilot({ scopes = [] }: ClientProjectCopil
                 <div className={styles.suggestionsArea}>
                   <div className={styles.suggestionsLabel}>Suggested Questions:</div>
                   <div className={styles.suggestionsList}>
-                    {SUGGESTED_PROMPTS.map((prompt, idx) => (
+                    {suggestedPrompts.map((prompt, idx) => (
                       <button
                         key={idx}
                         type="button"

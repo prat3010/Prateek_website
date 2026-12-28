@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parseResult.error.message, issues: parseResult.error.issues }, { status: 400 });
     }
 
-    const { query, scopeCode } = parseResult.data;
+    const { query, scopeCode, sessionId: requestedSessionId } = parseResult.data;
 
     if (!supabase) {
       return NextResponse.json({
@@ -102,17 +102,58 @@ export async function POST(req: NextRequest) {
         { status: 404 }
       );
     }
+    const metaObj =
+      activeScope.metadata && typeof activeScope.metadata === 'object' && !Array.isArray(activeScope.metadata)
+        ? (activeScope.metadata as Record<string, unknown>)
+        : {};
+    const discoveryObj =
+      activeScope.discovery && typeof activeScope.discovery === 'object' && !Array.isArray(activeScope.discovery)
+        ? (activeScope.discovery as Record<string, unknown>)
+        : {};
     const engineTitle = activeScope.base_engine || 'Web App Engine';
-    const featuresList = (activeScope.features || []).join(', ') || 'Core web features';
-    const timeline = activeScope.timeline || 'Standard Turnaround';
+    const isThreePart = activeScope.payment_structure === '40/30/30';
+    const isDiagnostic =
+      activeScope.payment_structure === '100%' || isFdeDiagnosticScope(activeScope);
+    const isQuickService =
+      !isDiagnostic &&
+      (String(engineTitle).toLowerCase().includes('quick service') ||
+        metaObj.engineId === 'quick_service' ||
+        (Array.isArray(metaObj.quickServiceIds) && metaObj.quickServiceIds.length > 0));
+    const quickItems = Array.isArray(metaObj.quickServiceIds)
+      ? (metaObj.quickServiceIds as string[])
+      : [];
+    const rawFeatures = Array.isArray(activeScope.features) ? activeScope.features : [];
+    const featuresList = isDiagnostic
+      ? '48-Hour Problem Diagnosis (workflow map, architecture options, ROI estimate)'
+      : isQuickService
+        ? (rawFeatures.length > 0 ? rawFeatures.join(', ') : quickItems.join(', ') || 'Targeted Quick Service sprint')
+        : rawFeatures.join(', ') || 'Core web features';
+    const timeline = activeScope.timeline || (isDiagnostic ? '48 Hours' : 'Standard Turnaround');
     const maintenance = activeScope.maintenance_plan || '30-Day Warranty';
+    const brandAsset = typeof activeScope.brand_asset === 'string' ? activeScope.brand_asset.trim() : '';
+    const promoCode =
+      (metaObj.promoCode as { code?: string } | undefined)?.code ||
+      (metaObj.appliedPromoCode as { code?: string } | undefined)?.code ||
+      '';
+    const targetAudience =
+      typeof metaObj.targetAudience === 'string'
+        ? metaObj.targetAudience.trim()
+        : typeof activeScope.target_audience === 'string'
+          ? activeScope.target_audience.trim()
+          : '';
+    const problemStatement =
+      typeof discoveryObj.problem_statement === 'string'
+        ? discoveryObj.problem_statement.trim()
+        : '';
+    const modeLabel = isDiagnostic
+      ? '48-Hour Problem Diagnosis'
+      : isQuickService
+        ? 'Quick Service Sprint'
+        : 'Full Project Build';
     const costINR = activeScope.total_cost_inr ? `₹${activeScope.total_cost_inr.toLocaleString('en-IN')}` : '';
     const costUSD = activeScope.total_cost_usd ? `$${activeScope.total_cost_usd.toLocaleString('en-US')}` : '';
     const deliveryStage = activeScope.delivery_stage || (activeScope.deposit_paid ? 'engineering' : 'architecture');
     const sowHash = activeScope.sow_hash || '';
-    const isThreePart = activeScope.payment_structure === '40/30/30';
-    const isDiagnostic =
-      activeScope.payment_structure === '100%' || isFdeDiagnosticScope(activeScope);
     const termsLabel = isDiagnostic
       ? '100% Upfront Diagnosis Fee'
       : isThreePart
@@ -181,9 +222,10 @@ export async function POST(req: NextRequest) {
 
     // 3. Attempt Authentic RAG Chat Completion from Dedicated Retriever Tenant
     let answerText = '';
+    let activeSessionId: string | undefined = requestedSessionId;
     const tenantId = (activeScope.retriever_tenant_id as string | undefined) || '';
     const storedKey = tenantId ? await loadTenantApiKey(tenantId) : null;
-    const metadataApiKey = (activeScope.metadata as Record<string, unknown> | undefined)?.retriever_api_key;
+    const metadataApiKey = metaObj.retriever_api_key;
     // Encrypted tenant material wins; metadata plaintext stays readable only for legacy scopes.
     const apiKey =
       storedKey?.apiKey || (typeof metadataApiKey === 'string' ? metadataApiKey : '');
@@ -217,10 +259,22 @@ export async function POST(req: NextRequest) {
           userId: String(activeScope.id),
         });
 
-        const session = await client.createSession(abortController.signal);
-        const sessionId = session?.sessionId || (session as unknown as { session_id?: string })?.session_id;
+        let sessionId = requestedSessionId;
+        if (!sessionId) {
+          const session = await client.createSession(abortController.signal);
+          sessionId = session?.sessionId || (session as unknown as { session_id?: string })?.session_id;
+        }
         if (sessionId) {
-          const contextHeader = `[Active Project: ${activeScope.scope_code || 'PROJ'} (${activeScope.company_name || 'Client'}) | Stage: ${deliveryStage.toUpperCase()} | Engine: ${engineTitle} | Modules: ${featuresList} | Investment: ${costINR || costUSD || 'Confirmed'} | Terms: ${termsLabel} (${depositStatusLabel}) | Plan: ${maintenance}]\n\nClient Inquiry: ${query}`;
+          activeSessionId = sessionId;
+          const extraContext = [
+            brandAsset ? `BrandKit: ${brandAsset}` : '',
+            targetAudience ? `Audience: ${targetAudience}` : '',
+            promoCode ? `Promo: ${promoCode}` : '',
+            problemStatement ? `ProblemBrief: ${problemStatement.slice(0, 400)}` : '',
+          ]
+            .filter(Boolean)
+            .join(' | ');
+          const contextHeader = `[Active Project: ${activeScope.scope_code || 'PROJ'} (${activeScope.company_name || 'Client'}) | Mode: ${modeLabel} | Stage: ${deliveryStage.toUpperCase()} | Engine: ${engineTitle} | Scope: ${featuresList} | Investment: ${costINR || costUSD || 'Confirmed'} | Terms: ${termsLabel} (${depositStatusLabel}) | Plan: ${maintenance}${extraContext ? ` | ${extraContext}` : ''}]\n\nClient Inquiry: ${query}`;
           const completion = await client.chatComplete(
             sessionId,
             contextHeader,
@@ -270,7 +324,8 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Grounded Synthesis Fallback if tenant indexing is pending
-    if (!answerText) {
+    const isFallback = !answerText;
+    if (isFallback) {
       const stageLabel =
         deliveryStage === 'live'
           ? 'Phase 4: Production Launch (Live)'
@@ -293,11 +348,13 @@ export async function POST(req: NextRequest) {
 
       answerText = [
         `**Project Scope Overview (${activeScope.company_name || activeScope.scope_code})**`,
-        `• **Architecture Engine:** ${engineTitle}`,
-        `• **Features:** ${featuresList}`,
+        `• **Mode & Engine:** ${modeLabel} — ${engineTitle}`,
+        `• **${isQuickService ? 'Quick Services' : isDiagnostic ? 'Deliverables' : 'Features'}:** ${featuresList}`,
         `• **Timeline:** ${timeline} (${stageLabel})`,
-        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: ${termsLabel} • Payment: ${depositStatusLabel}`,
+        `• **Commercial Investment:** ${costINR} ${costUSD ? `(${costUSD})` : ''} • Terms: ${termsLabel} • Payment: ${depositStatusLabel}${promoCode ? ` • Promo: ${promoCode}` : ''}`,
         `• **Warranty & Maintenance:** ${maintenance}`,
+        brandAsset && !isDiagnostic && !isQuickService ? `• **Brand Kit:** ${brandAsset}` : '',
+        targetAudience ? `• **Target Audience:** ${targetAudience}` : '',
         changeOrderSummary,
         sowHash ? `• **SOW Cryptographic Baseline:** \`${sowHash.slice(0, 16)}...\` (Locked)` : '',
       ]
@@ -311,6 +368,8 @@ export async function POST(req: NextRequest) {
       company_name: activeScope.company_name,
       delivery_stage: deliveryStage,
       deposit_paid: Boolean(activeScope.deposit_paid),
+      is_fallback: isFallback,
+      ...(activeSessionId ? { session_id: activeSessionId } : {}),
       citations,
     });
     return applyRateLimitHeaders(res, rateLimit);
