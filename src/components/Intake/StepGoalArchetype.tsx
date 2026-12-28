@@ -113,7 +113,7 @@ interface StepGoalArchetypeProps {
   onScopeStartTypeChange: (type: 'greenfield' | 'legacy_rebuild') => void;
   onResetServiceType: () => void;
   onChangeField: (field: string, value: string) => void;
-  onApplyBlueprint?: (blueprint: ParseIntentResponse) => void;
+  onApplyBlueprint?: (blueprint: ParseIntentResponse, options?: { mode?: 'replace' | 'merge' }) => void;
   onNavigateStep?: (step: number) => void;
   isNoir?: boolean;
   stepHeadingRef?: React.RefObject<HTMLDivElement | null>;

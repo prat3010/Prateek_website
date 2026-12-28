@@ -35,20 +35,198 @@ function isAllowedDocumentExt(filename: string): boolean {
   );
 }
 
-function decodePdfHex(hex: string): string {
+function decodeUtf16BeHex(hex: string): string {
+  const padded = hex.length % 2 === 1 ? `${hex}0` : hex;
+  const codeUnits: number[] = [];
+  for (let i = 0; i + 3 < padded.length; i += 4) {
+    const unit = parseInt(padded.slice(i, i + 4), 16);
+    if (!Number.isNaN(unit)) codeUnits.push(unit);
+  }
+  return codeUnits.length > 0 ? String.fromCharCode(...codeUnits) : '';
+}
+
+function decodePdfHex(hex: string, cmap?: Map<string, string>): string {
+  const clean = hex.replace(/\s+/g, '').toUpperCase();
+  if (!clean) return '';
+
+  // UTF-16BE BOM
+  if (clean.startsWith('FEFF')) {
+    return decodeUtf16BeHex(clean.slice(4));
+  }
+
+  // Try ToUnicode CMap decoding first (2-byte CID glyphs, then 1-byte)
+  if (cmap && cmap.size > 0) {
+    if (clean.length % 4 === 0) {
+      let mapped = '';
+      let hits = 0;
+      for (let i = 0; i < clean.length; i += 4) {
+        const key = clean.slice(i, i + 4);
+        const val = cmap.get(key);
+        if (val !== undefined) {
+          mapped += val;
+          hits += 1;
+        }
+      }
+      if (hits > 0 && hits >= clean.length / 8) return mapped;
+    }
+    if (clean.length % 2 === 0) {
+      let mapped = '';
+      let hits = 0;
+      for (let i = 0; i < clean.length; i += 2) {
+        const key = clean.slice(i, i + 2);
+        const val = cmap.get(key);
+        if (val !== undefined) {
+          mapped += val;
+          hits += 1;
+        }
+      }
+      if (hits > 0 && hits >= clean.length / 4) return mapped;
+    }
+  }
+
+  // Fallback ASCII/Latin-1 byte decoding
   let str = '';
-  for (let i = 0; i < hex.length; i += 2) {
-    const code = parseInt(hex.substring(i, i + 2), 16);
-    if (!isNaN(code) && code >= 32 && code <= 126) {
+  for (let i = 0; i + 1 < clean.length; i += 2) {
+    const code = parseInt(clean.substring(i, i + 2), 16);
+    if (!Number.isNaN(code) && ((code >= 32 && code <= 126) || code === 9 || code === 10 || code === 13)) {
       str += String.fromCharCode(code);
     }
   }
   return str;
 }
 
-export function extractTextFromPdfBuffer(buffer: Buffer): string {
+function parseToUnicodeCMap(content: string, cmap: Map<string, string>): void {
+  if (!content.includes('beginbfchar') && !content.includes('beginbfrange')) return;
+
+  const bfCharBlockRe = /beginbfchar([\s\S]*?)endbfchar/g;
+  let blockMatch: RegExpExecArray | null;
+  while ((blockMatch = bfCharBlockRe.exec(content)) !== null) {
+    const pairRe = /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g;
+    let pair: RegExpExecArray | null;
+    while ((pair = pairRe.exec(blockMatch[1])) !== null) {
+      const src = pair[1].toUpperCase();
+      const dst = decodeUtf16BeHex(pair[2]);
+      if (dst) cmap.set(src, dst);
+    }
+  }
+
+  const bfRangeBlockRe = /beginbfrange([\s\S]*?)endbfrange/g;
+  while ((blockMatch = bfRangeBlockRe.exec(content)) !== null) {
+    const lines = blockMatch[1].split(/\r?\n/);
+    for (const line of lines) {
+      const arrayMatch = line.match(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*\[([^\]]+)\]/);
+      if (arrayMatch) {
+        const start = parseInt(arrayMatch[1], 16);
+        const width = arrayMatch[1].length;
+        const targets = arrayMatch[3].match(/<[0-9a-fA-F]+>/g) || [];
+        targets.forEach((t, offset) => {
+          const codeHex = (start + offset).toString(16).toUpperCase().padStart(width, '0');
+          const dst = decodeUtf16BeHex(t.slice(1, -1));
+          if (dst) cmap.set(codeHex, dst);
+        });
+        continue;
+      }
+
+      const rangeMatch = line.match(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/);
+      if (rangeMatch) {
+        const start = parseInt(rangeMatch[1], 16);
+        const end = parseInt(rangeMatch[2], 16);
+        const dstStart = parseInt(rangeMatch[3], 16);
+        const srcWidth = rangeMatch[1].length;
+        const dstWidth = rangeMatch[3].length;
+        const span = Math.min(Math.max(0, end - start), 512);
+        for (let i = 0; i <= span; i++) {
+          const srcHex = (start + i).toString(16).toUpperCase().padStart(srcWidth, '0');
+          const dstHex = (dstStart + i).toString(16).toUpperCase().padStart(dstWidth, '0');
+          const dst = decodeUtf16BeHex(dstHex);
+          if (dst) cmap.set(srcHex, dst);
+        }
+      }
+    }
+  }
+}
+
+function decodePdfLiteralString(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch !== '\\') {
+      out += ch;
+      continue;
+    }
+    if (i + 1 >= raw.length) break;
+    const next = raw[i + 1];
+    if (next === '\r' && raw[i + 2] === '\n') {
+      i += 2;
+    } else if (next === '\n' || next === '\r') {
+      i += 1;
+    } else if (next === 'n') {
+      out += '\n';
+      i += 1;
+    } else if (next === 'r') {
+      out += ' ';
+      i += 1;
+    } else if (next === 't') {
+      out += '\t';
+      i += 1;
+    } else if (next === 'b' || next === 'f') {
+      i += 1;
+    } else if (/[0-7]/.test(next)) {
+      let oct = next;
+      if (i + 2 < raw.length && /[0-7]/.test(raw[i + 2])) oct += raw[i + 2];
+      if (i + 3 < raw.length && /[0-7]/.test(raw[i + 3]) && oct.length === 2) oct += raw[i + 3];
+      const code = parseInt(oct, 8);
+      if (code >= 32 && code <= 255) out += String.fromCharCode(code);
+      i += oct.length;
+    } else {
+      out += next;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function extractBalancedPdfLiterals(content: string): string[] {
+  const results: string[] = [];
+  let i = 0;
+  while (i < content.length) {
+    if (content[i] === '(') {
+      let depth = 1;
+      const start = i + 1;
+      let j = start;
+      while (j < content.length && depth > 0) {
+        if (content[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (content[j] === '(') depth += 1;
+        else if (content[j] === ')') depth -= 1;
+        j += 1;
+      }
+      if (depth === 0) {
+        const decoded = decodePdfLiteralString(content.slice(start, j - 1)).trim();
+        if (decoded.length > 0) results.push(decoded);
+        i = j;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return results;
+}
+
+export interface PdfAnalysisResult {
+  text: string;
+  encrypted: boolean;
+  likelyScanned: boolean;
+}
+
+export function analyzePdfBuffer(buffer: Buffer): PdfAnalysisResult {
   const latin = buffer.toString('latin1');
-  const allText: string[] = [];
+  const encrypted = /\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</.test(latin);
+
+  const decodedStreams: Array<{ text: string; isObjStm: boolean }> = [];
+  const cmap = new Map<string, string>();
   let cursor = 0;
   let streamCount = 0;
   let totalInflatedBytes = 0;
@@ -74,61 +252,87 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string {
     if (dataEnd > dataStart && latin[dataEnd - 1] === '\n') dataEnd -= 1;
     if (dataEnd > dataStart && latin[dataEnd - 1] === '\r') dataEnd -= 1;
 
+    const dictSnippet = latin.slice(Math.max(0, streamIdx - 320), streamIdx);
+    const isObjStm = /\/Type\s*\/ObjStm\b/.test(dictSnippet);
+    const isImageStream = /\/Subtype\s*\/Image\b/.test(dictSnippet);
+
     cursor = endIdx + 9;
     streamCount += 1;
 
+    if (isImageStream) continue;
+
     const rawStream = latin.slice(dataStart, dataEnd);
-    let streamText = '';
     const remaining = MAX_PDF_TOTAL_BYTES - totalInflatedBytes;
     const perStreamLimit = Math.min(MAX_PDF_STREAM_BYTES, remaining);
     if (perStreamLimit <= 0) break;
 
     const streamBytes = Buffer.from(rawStream, 'latin1');
     const inflated = inflateWithLimit(streamBytes, perStreamLimit, { raw: false });
-    if (inflated.exceeded) {
-      continue;
-    }
+    if (inflated.exceeded) continue;
+
+    let streamText = '';
     if (inflated.data) {
       totalInflatedBytes += inflated.data.byteLength;
       streamText = Buffer.from(inflated.data.buffer, inflated.data.byteOffset, inflated.data.byteLength).toString('latin1');
     } else {
-      // Not a valid FlateDecode stream — treat as uncompressed PDF text stream
       streamText = rawStream.slice(0, perStreamLimit);
       totalInflatedBytes += streamText.length;
     }
 
-    // Match hex character codes <456e7465...>
-    const hexRegex = /<([0-9a-fA-F]+)>/g;
-    let hMatch: RegExpExecArray | null;
-    const currentWords: string[] = [];
-    while ((hMatch = hexRegex.exec(streamText)) !== null) {
-      const decoded = decodePdfHex(hMatch[1]);
-      if (decoded) currentWords.push(decoded);
-    }
-    if (currentWords.length > 0) {
-      allText.push(currentWords.join(''));
+    parseToUnicodeCMap(streamText, cmap);
+    decodedStreams.push({ text: streamText, isObjStm });
+  }
+
+  const allText: string[] = [];
+  for (const stream of decodedStreams) {
+    // Skip CMap definition streams when extracting document text
+    if (stream.text.includes('begincmap') && stream.text.includes('endcmap')) continue;
+
+    // For /ObjStm streams, only extract literal text strings inside parentheses
+    if (stream.isObjStm) {
+      for (const lit of extractBalancedPdfLiterals(stream.text)) {
+        if (lit.length > 1) allText.push(lit);
+      }
+      continue;
     }
 
-    // Match literal PDF strings (text)
-    const litRegex = /\(([^)]+)\)/g;
-    let lMatch: RegExpExecArray | null;
-    while ((lMatch = litRegex.exec(streamText)) !== null) {
-      const clean = lMatch[1].replace(/\\([()\\])/g, '$1').trim();
-      if (clean.length > 1) {
-        allText.push(clean);
+    // Prefer BT...ET text blocks when present to avoid dictionary metadata noise
+    const btBlocks = stream.text.match(/BT[\s\S]*?ET/g);
+    const targets = btBlocks && btBlocks.length > 0 ? btBlocks : [stream.text];
+
+    for (const block of targets) {
+      // Hex text strings (<...>)
+      const hexRegex = /<([0-9a-fA-F\s]+)>/g;
+      let hMatch: RegExpExecArray | null;
+      const currentWords: string[] = [];
+      while ((hMatch = hexRegex.exec(block)) !== null) {
+        const decoded = decodePdfHex(hMatch[1], cmap);
+        if (decoded) currentWords.push(decoded);
+      }
+      if (currentWords.length > 0) {
+        allText.push(currentWords.join(''));
+      }
+
+      // Literal PDF strings (text) including balanced parens and octal escapes
+      for (const lit of extractBalancedPdfLiterals(block)) {
+        if (lit.length > 1 || (btBlocks && btBlocks.length > 0)) {
+          allText.push(lit);
+        }
       }
     }
   }
 
-  // Fallback: search for readable ASCII tokens in the buffer if streams didn't yield text
-  if (allText.length === 0) {
-    const asciiMatches = latin.slice(0, MAX_TEXT_READ_CHARS).match(/[A-Za-z0-9_]{3,}/g);
-    if (asciiMatches && asciiMatches.length > 5) {
-      return asciiMatches.slice(0, 500).join(' ');
-    }
-  }
+  const text = allText.join(' ').replace(/\s+/g, ' ').trim();
+  const alnumCount = (text.match(/[A-Za-z0-9]/g) || []).length;
+  return {
+    text,
+    encrypted,
+    likelyScanned: !encrypted && alnumCount < 20,
+  };
+}
 
-  return allText.join(' ').replace(/\s+/g, ' ').trim();
+export function extractTextFromPdfBuffer(buffer: Buffer): string {
+  return analyzePdfBuffer(buffer).text;
 }
 
 export async function POST(req: NextRequest) {
@@ -188,7 +392,26 @@ export async function POST(req: NextRequest) {
         const buf = rawContent.startsWith('JVBERi')
           ? Buffer.from(rawContent, 'base64')
           : Buffer.from(rawContent, 'latin1');
-        extractedText = extractTextFromPdfBuffer(buf);
+        const analysis = analyzePdfBuffer(buf);
+        if (analysis.encrypted) {
+          return NextResponse.json(
+            {
+              error:
+                'This PDF appears to be password-protected or encrypted. Please upload an unlocked text-selectable PDF, DOCX, Markdown (.md), or Plain Text (.txt) file.',
+            },
+            { status: 422 }
+          );
+        }
+        if (analysis.likelyScanned) {
+          return NextResponse.json(
+            {
+              error:
+                'This PDF appears to be scanned or image-only (no selectable text found). Please upload a text-selectable PDF, DOCX, Markdown (.md), or Plain Text (.txt) file, or paste your brief directly.',
+            },
+            { status: 422 }
+          );
+        }
+        extractedText = analysis.text;
       } else if (lowerFilenameJson.endsWith('.docx')) {
         const isBase64Zip = rawContent.startsWith('UEsDB');
         const buf = isBase64Zip
@@ -255,7 +478,26 @@ export async function POST(req: NextRequest) {
               { status: 400 }
             );
           }
-          extractedText = extractTextFromPdfBuffer(buf);
+          const analysis = analyzePdfBuffer(buf);
+          if (analysis.encrypted) {
+            return NextResponse.json(
+              {
+                error:
+                  'This PDF appears to be password-protected or encrypted. Please upload an unlocked text-selectable PDF, DOCX, Markdown (.md), or Plain Text (.txt) file.',
+              },
+              { status: 422 }
+            );
+          }
+          if (analysis.likelyScanned) {
+            return NextResponse.json(
+              {
+                error:
+                  'This PDF appears to be scanned or image-only (no selectable text found). Please upload a text-selectable PDF, DOCX, Markdown (.md), or Plain Text (.txt) file, or paste your brief directly.',
+              },
+              { status: 422 }
+            );
+          }
+          extractedText = analysis.text;
         } else if (lowerMultipartName.endsWith('.docx')) {
           const arrayBuf = await file.arrayBuffer();
           const docxText = extractTextFromDocxBuffer(Buffer.from(arrayBuf));

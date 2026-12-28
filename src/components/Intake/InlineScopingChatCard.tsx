@@ -109,7 +109,7 @@ export interface CurrentScopeContext {
 export interface InlineScopingChatCardProps {
   currency: Currency;
   isNoir?: boolean;
-  onApplyBlueprint: (blueprint: ParseIntentResponse) => void;
+  onApplyBlueprint: (blueprint: ParseIntentResponse, options?: { mode?: 'replace' | 'merge' }) => void;
   onNavigateStep?: (step: number) => void;
   chatSessionId: string | null;
   setChatSessionId: (id: string) => void;
@@ -307,20 +307,21 @@ export function InlineScopingChatCard({
   onCloseDrawer,
   resumeData = null,
 }: InlineScopingChatCardProps) {
-  const { user, loginWithGoogle } = useAuth();
+  const { user, loginWithGoogle, getAccessToken } = useAuth();
   const [inputText, setInputText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [isRfpModalOpen, setIsRfpModalOpen] = useState(false);
   const [appliedIndices, setAppliedIndices] = useState<Record<number, boolean>>({});
   const [fallbackIndices, setFallbackIndices] = useState<Record<number, boolean>>({});
+  const [serverTurnGated, setServerTurnGated] = useState(false);
   const messagesViewportRef = useRef<HTMLDivElement>(null);
 
-  // Soft Freemium Conversational Turn Management
+  // Freemium Conversational Turn Management (mirrored & enforced server-side)
   const ANONYMOUS_TURN_LIMIT = 4;
   const userTurnCount = chatTranscript.filter((m) => m.role === 'user').length;
-  const isTurnGated = !user && userTurnCount >= ANONYMOUS_TURN_LIMIT;
-  const isNearLimit = !user && userTurnCount === ANONYMOUS_TURN_LIMIT - 1;
+  const isTurnGated = !user && (serverTurnGated || userTurnCount >= ANONYMOUS_TURN_LIMIT);
+  const isNearLimit = !user && !serverTurnGated && userTurnCount === ANONYMOUS_TURN_LIMIT - 1;
 
   // Auto-scroll messages
   useEffect(() => {
@@ -391,9 +392,15 @@ export function InlineScopingChatCard({
       ]);
 
       // 3. Request streaming chat from BFF server endpoint
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user && typeof getAccessToken === 'function') {
+        const token = await getAccessToken().catch(() => null);
+        if (token) headers.Authorization = `Bearer ${token}`;
+      }
+
       const res = await fetch('/api/scoping/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           message: messageContent,
           history: updatedMessages.slice(0, -1).slice(-16).map((m) => ({
@@ -418,6 +425,14 @@ export function InlineScopingChatCard({
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
+        if (res.status === 429 && errorData?.code === 'GUEST_TURN_LIMIT') {
+          setServerTurnGated(true);
+          setChatTranscript(updatedMessages.slice(0, -1));
+          toast.info('Free guest turn limit reached', {
+            description: 'Sign in with Google to continue scoping and save your session.',
+          });
+          return;
+        }
         throw new Error(errorData.error || `HTTP error ${res.status}`);
       }
 
@@ -575,7 +590,8 @@ export function InlineScopingChatCard({
     blueprint: ParsedBlueprint,
     messageIndex: number,
     customFeatureIds?: string[],
-    customTitle?: string
+    customTitle?: string,
+    applyMode: 'replace' | 'merge' = 'replace'
   ) => {
     const featureIdsToApply = customFeatureIds || blueprint.featureIds;
     const titleToApply = customTitle || blueprint.title;
@@ -606,14 +622,20 @@ export function InlineScopingChatCard({
       unrecognizedRequirements: blueprint.unrecognizedRequirements || [],
     };
 
-    onApplyBlueprint(payload);
+    if (applyMode === 'merge') {
+      onApplyBlueprint(payload, { mode: 'merge' });
+    } else {
+      onApplyBlueprint(payload);
+    }
     setAppliedIndices((prev) => ({ ...prev, [messageIndex]: true }));
     const toastDescription =
       pathMode === 'quick'
         ? `Switched to Quick Service (${(blueprint.quickServiceIds || []).length} selected).`
         : pathMode === 'diagnostic'
           ? 'Switched to 48-Hour Problem Diagnosis brief.'
-          : `Configured ${blueprint.baseEngineId.toUpperCase()} engine with ${featureIdsToApply.length} features.`;
+          : applyMode === 'merge'
+            ? `Merged into your active ${blueprint.baseEngineId.toUpperCase()} scope.`
+            : `Configured ${blueprint.baseEngineId.toUpperCase()} engine with ${featureIdsToApply.length} features.`;
     toast.success(`Applied "${titleToApply}" to your scope!`, {
       description: toastDescription,
     });
@@ -1021,28 +1043,86 @@ export function InlineScopingChatCard({
                       </div>
                     )}
 
-                    <div className={styles.blueprintActionRow}>
-                      {isApplied ? (
-                        <div className={styles.appliedBadge}>
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                          <span>Applied to Interactive Quote</span>
-                        </div>
-                      ) : !blueprint.phasedBreakdown ? (
-                        <button
-                          type="button"
-                          className={styles.applyBlueprintBtn}
-                          onClick={() => handleApplyBlueprintClick(blueprint, idx)}
-                        >
-                          <Zap size={14} aria-hidden="true" />
-                          <span>
-                            {blueprint.engagementMode === 'quick'
-                              ? 'Apply Quick Service'
-                              : blueprint.engagementMode === 'diagnostic'
-                                ? 'Start Diagnosis Brief'
-                                : 'Apply Blueprint to Quote'}
-                          </span>
-                        </button>
-                      ) : null}
+                    {(() => {
+                      const canCheckDrop =
+                        !isApplied &&
+                        (blueprint.engagementMode || 'full') === 'full' &&
+                        currentScope?.engagementMode !== 'quick' &&
+                        Boolean(currentScope?.selectedFeatures?.length);
+                      const incomingSet = new Set(blueprint.featureIds || []);
+                      const droppedLabels = canCheckDrop
+                        ? (currentScope?.selectedFeatures || [])
+                            .filter((id) => !incomingSet.has(id))
+                            .map((id) => {
+                              const match = (questionnaireDefaults.features as FeatureItem[]).find((f) => f.id === id);
+                              return match?.label || id;
+                            })
+                        : [];
+
+                      return (
+                        <>
+                          {droppedLabels.length > 0 && (
+                            <p
+                              role="note"
+                              style={{
+                                margin: '0.5rem 0 0.25rem',
+                                fontSize: '0.78rem',
+                                lineHeight: 1.4,
+                                color: 'var(--color-text)',
+                                opacity: 0.85,
+                              }}
+                            >
+                              Applying this blueprint as-is will drop{' '}
+                              <strong>{droppedLabels.length}</strong> active module
+                              {droppedLabels.length > 1 ? 's' : ''}: {droppedLabels.join(', ')}.
+                            </p>
+                          )}
+                          <div className={styles.blueprintActionRow}>
+                            {isApplied ? (
+                              <div className={styles.appliedBadge}>
+                                <CheckCircle2 size={14} aria-hidden="true" />
+                                <span>Applied to Interactive Quote</span>
+                              </div>
+                            ) : !blueprint.phasedBreakdown ? (
+                              droppedLabels.length > 0 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={styles.applyBlueprintBtn}
+                                    onClick={() =>
+                                      handleApplyBlueprintClick(blueprint, idx, undefined, undefined, 'merge')
+                                    }
+                                  >
+                                    <Zap size={14} aria-hidden="true" />
+                                    <span>Merge &amp; Keep Current</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.downloadPdfBtn}
+                                    onClick={() =>
+                                      handleApplyBlueprintClick(blueprint, idx, undefined, undefined, 'replace')
+                                    }
+                                  >
+                                    <span>Replace Scope</span>
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={styles.applyBlueprintBtn}
+                                  onClick={() => handleApplyBlueprintClick(blueprint, idx)}
+                                >
+                                  <Zap size={14} aria-hidden="true" />
+                                  <span>
+                                    {blueprint.engagementMode === 'quick'
+                                      ? 'Apply Quick Service'
+                                      : blueprint.engagementMode === 'diagnostic'
+                                        ? 'Start Diagnosis Brief'
+                                        : 'Apply Blueprint to Quote'}
+                                  </span>
+                                </button>
+                              )
+                            ) : null}
 
                       <button
                         type="button"
@@ -1075,7 +1155,10 @@ export function InlineScopingChatCard({
                           <ArrowRight size={12} aria-hidden="true" />
                         </button>
                       )}
-                    </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

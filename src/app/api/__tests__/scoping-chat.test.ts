@@ -5,6 +5,11 @@ vi.mock('@/lib/scopingObservability', () => ({
   stitchAnonymousSession: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('@/lib/sessionVerify', () => ({
+  getVerifiedSessionUser: vi.fn().mockResolvedValue(null),
+  getVerifiedSessionEmail: vi.fn().mockResolvedValue(null),
+}));
+
 import { NextRequest } from 'next/server';
 import { POST } from '../scoping/chat/route';
 import { RetrieverClient } from '@/lib/rag-client';
@@ -900,5 +905,71 @@ describe('POST /api/scoping/chat', () => {
       delete process.env.RETRIEVER_SCOPING_TENANT_ID;
       delete process.env.RETRIEVER_SCOPING_API_KEY;
     }
+  });
+
+  it('enforces 4-turn guest limit server-side via history, cookie, and sessionId', async () => {
+    // 1. Forged history with 4 prior user turns is blocked with 429 GUEST_TURN_LIMIT
+    const historyBlocked = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.99.1.1' },
+        body: JSON.stringify({
+          message: 'Fifth turn should fail',
+          turnIndex: 1,
+          history: [
+            { role: 'user', content: 'Turn 1' },
+            { role: 'assistant', content: 'Reply 1' },
+            { role: 'user', content: 'Turn 2' },
+            { role: 'assistant', content: 'Reply 2' },
+            { role: 'user', content: 'Turn 3' },
+            { role: 'assistant', content: 'Reply 3' },
+            { role: 'user', content: 'Turn 4' },
+            { role: 'assistant', content: 'Reply 4' },
+          ],
+        }),
+      })
+    );
+    expect(historyBlocked.status).toBe(429);
+    const historyData = await historyBlocked.json();
+    expect(historyData.code).toBe('GUEST_TURN_LIMIT');
+
+    // 2. HttpOnly cookie prateeq_guest_turns=4 blocks even when client clears history
+    const cookieBlocked = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: {
+          'x-forwarded-for': '10.99.1.2',
+          cookie: 'prateeq_guest_turns=4',
+        },
+        body: JSON.stringify({ message: 'Cleared client state retry', history: [] }),
+      })
+    );
+    expect(cookieBlocked.status).toBe(429);
+    expect((await cookieBlocked.json()).code).toBe('GUEST_TURN_LIMIT');
+
+    // 3. First 4 guest requests under a sessionId succeed and return remaining header + cookie; 5th is 429
+    const sid = `guest_limit_test_${Date.now()}`;
+    for (let i = 1; i <= 4; i++) {
+      const okRes = await POST(
+        new NextRequest('http://localhost:3000/api/scoping/chat', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '10.99.1.3' },
+          body: JSON.stringify({ message: `Build idea ${i}`, sessionId: sid }),
+        })
+      );
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get('X-Guest-Turns-Remaining')).toBe(String(4 - i));
+      expect(okRes.headers.get('Set-Cookie')).toContain('prateeq_guest_turns=');
+    }
+
+    const fifthRes = await POST(
+      new NextRequest('http://localhost:3000/api/scoping/chat', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '10.99.1.3' },
+        body: JSON.stringify({ message: 'Turn 5 bypass attempt', sessionId: sid }),
+      })
+    );
+    expect(fifthRes.status).toBe(429);
+    expect((await fifthRes.json()).code).toBe('GUEST_TURN_LIMIT');
   });
 });

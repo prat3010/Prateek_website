@@ -19,6 +19,7 @@ interface StepDiagnosticIntakeProps {
   onChangeField: (field: string, value: string) => void;
   onChangeDiagnostic: (field: keyof DiagnosticDraftData, value: string) => void;
   onResetServiceType: () => void;
+  onOpenCopilot?: () => void;
   stepHeadingRef?: React.RefObject<HTMLDivElement | null>;
   errorMsg?: string;
 }
@@ -29,6 +30,7 @@ export function StepDiagnosticIntake({
   onChangeField,
   onChangeDiagnostic,
   onResetServiceType,
+  onOpenCopilot,
   stepHeadingRef,
   errorMsg,
 }: StepDiagnosticIntakeProps) {
@@ -56,6 +58,28 @@ export function StepDiagnosticIntake({
       <p className={styles.fieldHint}>
         No technical spec needed. Describe the symptom — we&apos;ll map the systems, stakeholders,
         and metrics during diagnosis.
+        {onOpenCopilot && (
+          <>
+            {' '}
+            <button
+              type="button"
+              onClick={onOpenCopilot}
+              aria-label="Open Scope Copilot chat drawer"
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'var(--pop-blue)',
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                fontSize: 'inherit',
+                fontFamily: 'inherit',
+              }}
+            >
+              Need help framing it? Ask Scope Copilot
+            </button>
+          </>
+        )}
       </p>
 
       <div className={styles.fieldGrid}>

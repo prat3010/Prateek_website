@@ -240,6 +240,42 @@ describe('useIntakeFormState - applyBlueprint', () => {
     expect(occurrences).toBe(1);
   });
 
+  it('merges active modules with incoming blueprint modules when mode is "merge"', () => {
+    const { result } = renderHook(() =>
+      useIntakeFormState(mockResumeData, null, null, false)
+    );
+
+    act(() => {
+      result.current.addFeature('ai_rag');
+      result.current.addFeature('auth');
+    });
+
+    act(() => {
+      result.current.applyBlueprint(
+        {
+          success: true,
+          engagementMode: 'full',
+          archetypeId: 'saas_app',
+          baseEngineId: 'saas',
+          featureIds: ['auth', 'payments'],
+          brandAssetId: 'ready',
+          maintenancePlanId: 'standard',
+          suggestedTimeline: '3 to 4 Weeks',
+          confidenceScore: 0.9,
+          summaryRationale: 'Add payments',
+          retrieverEngineRecommended: false,
+          telemetry: mockTelemetry,
+          unrecognizedRequirements: [],
+        },
+        { mode: 'merge' }
+      );
+    });
+
+    expect(result.current.formData.selectedFeatures).toContain('ai_rag');
+    expect(result.current.formData.selectedFeatures).toContain('auth');
+    expect(result.current.formData.selectedFeatures).toContain('payments');
+  });
+
   it('routes engagementMode="quick" to Quick Service and "diagnostic" to Problem Diagnosis without overwriting typed problemStatement', () => {
     const { result } = renderHook(() =>
       useIntakeFormState(mockResumeData, null, null, false)

@@ -21,6 +21,7 @@ import {
   createTextStream,
   createUpstreamSseReader,
 } from '@/lib/scoping/sseBridge';
+import { getVerifiedSessionUser } from '@/lib/sessionVerify';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -31,6 +32,7 @@ const MAX_MESSAGE_CHARS = 8_000;
 const MAX_HISTORY_MESSAGES = 16;
 const MAX_HISTORY_MESSAGE_CHARS = 8_000;
 const MAX_HISTORY_TOTAL_CHARS = 32_000;
+const ANONYMOUS_TURN_LIMIT = 4;
 
 export async function POST(req: NextRequest) {
   const startTime = performance.now();
@@ -111,6 +113,78 @@ export async function POST(req: NextRequest) {
     const rawIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
     const ipHash = await getIpHash(rawIp);
     const userAgent = req.headers.get('user-agent') || '';
+    const cookieSessionId = req.cookies.get('prateeq_chat_session_id')?.value;
+    const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+
+    // Server-side freemium turn gate for anonymous guests (verified Bearer token lifts the limit)
+    const verifiedUser = await getVerifiedSessionUser(req);
+    const historyUserTurns = history.filter((m) => m.role === 'user').length;
+    const cookieTurnRaw = Number(req.cookies.get('prateeq_guest_turns')?.value || 0);
+    const cookieGuestTurns = Number.isFinite(cookieTurnRaw) && cookieTurnRaw > 0 ? Math.floor(cookieTurnRaw) : 0;
+    const priorGuestTurns = Math.max(historyUserTurns, cookieGuestTurns);
+
+    let effectivePriorTurns = priorGuestTurns;
+    if (!verifiedUser) {
+      if (priorGuestTurns >= ANONYMOUS_TURN_LIMIT) {
+        return NextResponse.json(
+          {
+            error: `Free guest turn limit reached (${ANONYMOUS_TURN_LIMIT} turns). Sign in with Google to continue scoping.`,
+            code: 'GUEST_TURN_LIMIT',
+            turnLimit: ANONYMOUS_TURN_LIMIT,
+          },
+          { status: 429 }
+        );
+      }
+
+      const guestSessionKey = cookieSessionId || sessionId;
+      if (guestSessionKey) {
+        const sessionTurnLimit = await checkRateLimit(req, {
+          scope: 'scoping_guest_session',
+          limit: ANONYMOUS_TURN_LIMIT,
+          windowSeconds: 86400,
+          identifier: guestSessionKey,
+          requireSharedStore: false,
+        });
+        if (!sessionTurnLimit.success) {
+          return NextResponse.json(
+            {
+              error: `Free guest turn limit reached (${ANONYMOUS_TURN_LIMIT} turns). Sign in with Google to continue scoping.`,
+              code: 'GUEST_TURN_LIMIT',
+              turnLimit: ANONYMOUS_TURN_LIMIT,
+            },
+            { status: 429 }
+          );
+        }
+        effectivePriorTurns = Math.max(
+          effectivePriorTurns,
+          sessionTurnLimit.limit - sessionTurnLimit.remaining - 1
+        );
+      }
+    }
+
+    const nextGuestTurnCount = effectivePriorTurns + 1;
+    const buildStreamHeaders = (sid: string, fallbackMode: boolean): Headers => {
+      const headers = new Headers({
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Session-ID': sid,
+        'X-Fallback-Mode': fallbackMode ? 'true' : 'false',
+        'X-Accel-Buffering': 'no',
+      });
+      headers.append(
+        'Set-Cookie',
+        `prateeq_chat_session_id=${encodeURIComponent(sid)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${secureFlag}`
+      );
+      if (!verifiedUser) {
+        headers.append(
+          'Set-Cookie',
+          `prateeq_guest_turns=${nextGuestTurnCount}; Path=/; Max-Age=86400; SameSite=Lax; HttpOnly${secureFlag}`
+        );
+        headers.set('X-Guest-Turns-Remaining', String(Math.max(0, ANONYMOUS_TURN_LIMIT - nextGuestTurnCount)));
+      }
+      return headers;
+    };
 
     // Extract preliminary intent & reasoning for deep observability
     const blueprintRec = classifyPromptForBlueprint(prompt);
@@ -159,18 +233,10 @@ export async function POST(req: NextRequest) {
       }).catch((err) => console.warn('Escrow trace logging warning:', err));
 
       return new Response(escrowStream, {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache, no-transform',
-          'Connection': 'keep-alive',
-          'X-Session-ID': fallbackSessionId,
-          'X-Fallback-Mode': 'false',
-          'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(fallbackSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
-        },
+        headers: buildStreamHeaders(fallbackSessionId, false),
       });
     }
 
-    const cookieSessionId = req.cookies.get('prateeq_chat_session_id')?.value;
     const resolvedSessionId =
       sessionId ||
       cookieSessionId ||
@@ -371,15 +437,7 @@ export async function POST(req: NextRequest) {
       });
 
       return new Response(fallbackStream, {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache, no-transform',
-          'Connection': 'keep-alive',
-          'X-Session-ID': resolvedSessionId,
-          'X-Fallback-Mode': 'true',
-          'X-Accel-Buffering': 'no',
-          'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(resolvedSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
-        },
+        headers: buildStreamHeaders(resolvedSessionId, true),
       });
     }
 
@@ -556,15 +614,7 @@ export async function POST(req: NextRequest) {
     });
 
     return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache, no-transform',
-        'Connection': 'keep-alive',
-        'X-Session-ID': resolvedSessionId,
-        'X-Fallback-Mode': usedRetriever ? 'false' : 'true',
-        'X-Accel-Buffering': 'no',
-        'Set-Cookie': `prateeq_chat_session_id=${encodeURIComponent(resolvedSessionId)}; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`,
-      },
+      headers: buildStreamHeaders(resolvedSessionId, !usedRetriever),
     });
   } catch (error) {
     console.error('Fatal scoping chat error:', error);

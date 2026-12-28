@@ -655,6 +655,7 @@ export default function IntakeForm({
                       if (errorMsg) setErrorMsg('');
                     }}
                     onResetServiceType={resetServiceType}
+                    onOpenCopilot={() => setIsCopilotDrawerOpen(true)}
                     stepHeadingRef={stepHeadingRef}
                     errorMsg={errorMsg}
                   />
@@ -1113,42 +1114,40 @@ export default function IntakeForm({
       </div>
 
       {!isDiagnosticMode && (
-        <>
-          <ArchitectureCartDrawer
-            isOpen={isCartOpen}
-            onClose={() => setIsCartOpen(false)}
-            quote={totalCost}
-            currency={currency}
-            allFeatures={features}
-            onRemoveFeature={requestRemoveFeature}
-            onAddFeature={addFeature}
-            onSwitchEngine={() => handleAiNavigateStep(2)}
-            promoCode={appliedPromo}
-            onApplyPromo={applyPromoCode}
-            onRemovePromo={removePromoCode}
-            onProceed={() => handleValidateAndNavigate(4)}
-            onExportPdf={handleDownloadPDF}
-            isNoir={isNoir}
-            lockedFeatureIds={lockedFeatureIds}
-            generatingPdf={generatingPdf}
-          />
-
-          <ScopeCopilotDrawer
-            isOpen={isCopilotDrawerOpen}
-            onClose={() => setIsCopilotDrawerOpen(false)}
-            currency={currency}
-            isNoir={isNoir}
-            onApplyBlueprint={applyBlueprint}
-            onNavigateStep={handleAiNavigateStep}
-            chatSessionId={chatSessionId}
-            setChatSessionId={setChatSessionId}
-            chatTranscript={chatTranscript}
-            setChatTranscript={setChatTranscript}
-            currentScope={currentScopeContext}
-            resumeData={resumeData}
-          />
-        </>
+        <ArchitectureCartDrawer
+          isOpen={isCartOpen}
+          onClose={() => setIsCartOpen(false)}
+          quote={totalCost}
+          currency={currency}
+          allFeatures={features}
+          onRemoveFeature={requestRemoveFeature}
+          onAddFeature={addFeature}
+          onSwitchEngine={() => handleAiNavigateStep(2)}
+          promoCode={appliedPromo}
+          onApplyPromo={applyPromoCode}
+          onRemovePromo={removePromoCode}
+          onProceed={() => handleValidateAndNavigate(4)}
+          onExportPdf={handleDownloadPDF}
+          isNoir={isNoir}
+          lockedFeatureIds={lockedFeatureIds}
+          generatingPdf={generatingPdf}
+        />
       )}
+
+      <ScopeCopilotDrawer
+        isOpen={isCopilotDrawerOpen}
+        onClose={() => setIsCopilotDrawerOpen(false)}
+        currency={currency}
+        isNoir={isNoir}
+        onApplyBlueprint={applyBlueprint}
+        onNavigateStep={handleAiNavigateStep}
+        chatSessionId={chatSessionId}
+        setChatSessionId={setChatSessionId}
+        chatTranscript={chatTranscript}
+        setChatTranscript={setChatTranscript}
+        currentScope={currentScopeContext}
+        resumeData={resumeData}
+      />
 
       <DependencyCascadeModal
         isOpen={Boolean(cascadeState)}

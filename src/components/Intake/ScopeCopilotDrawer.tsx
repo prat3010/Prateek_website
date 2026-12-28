@@ -18,7 +18,7 @@ interface ScopeCopilotDrawerProps {
   onClose: () => void;
   currency: Currency;
   isNoir?: boolean;
-  onApplyBlueprint: (blueprint: ParseIntentResponse) => void;
+  onApplyBlueprint: (blueprint: ParseIntentResponse, options?: { mode?: 'replace' | 'merge' }) => void;
   onNavigateStep?: (step: number) => void;
   chatSessionId: string | null;
   setChatSessionId: (id: string) => void;

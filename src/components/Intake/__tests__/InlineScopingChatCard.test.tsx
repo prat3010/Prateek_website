@@ -543,4 +543,51 @@ describe('InlineScopingChatCard Component', () => {
     expect(viewport.getAttribute('data-lenis-prevent-wheel')).not.toBeNull();
     expect(viewport.getAttribute('data-lenis-prevent-touch')).not.toBeNull();
   });
+
+  it('warns and offers Merge vs Replace when applying a blueprint that would drop active modules', () => {
+    const mockApply = vi.fn();
+    const transcript = [
+      {
+        role: 'assistant',
+        content: `Blueprint:
+<blueprint_action>
+{
+  "archetypeId": "saas_app",
+  "baseEngineId": "saas",
+  "featureIds": ["auth", "payments"],
+  "title": "Lean SaaS Blueprint",
+  "totalINR": 200000,
+  "totalUSD": 2500
+}
+</blueprint_action>`,
+      },
+    ];
+
+    render(
+      <InlineScopingChatCard
+        currency="USD"
+        isNoir={false}
+        onApplyBlueprint={mockApply}
+        chatSessionId={null}
+        setChatSessionId={mockSetChatSessionId}
+        chatTranscript={transcript}
+        setChatTranscript={mockSetChatTranscript}
+        currentScope={{
+          currentStep: 2,
+          engagementMode: 'full',
+          baseEngineId: 'saas',
+          selectedFeatures: ['auth', 'ai_rag'],
+          totalINR: 250000,
+          totalUSD: 3200,
+        }}
+      />
+    );
+
+    expect(screen.getByText(/will drop/i)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Merge & Keep Current/i }));
+    expect(mockApply).toHaveBeenCalledWith(
+      expect.objectContaining({ featureIds: ['auth', 'payments'] }),
+      { mode: 'merge' }
+    );
+  });
 });

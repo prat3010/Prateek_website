@@ -534,4 +534,68 @@ Users need to log in and pay with Razorpay.
     const extracted = extractTextFromDocxBuffer(docxSelfClosing);
     expect(extracted).toContain('Keep &lt;tag&gt; text');
   });
+
+  it('decodes ToUnicode CMaps, UTF-16BE hex strings, nested parens, and octal escapes', () => {
+    const cmapStream = `
+begincmap
+2 beginbfchar
+<0001> <0052>
+<0002> <0041>
+endbfchar
+1 beginbfrange
+<0003> <0004> <0047>
+endbfrange
+endcmap`;
+    const pdfWithCmap = Buffer.from(
+      `%PDF-1.5
+1 0 obj
+<< /Length ${cmapStream.length} >>
+stream
+${cmapStream}
+endstream
+endobj
+2 0 obj
+stream
+BT <0001000200030004> Tj <FEFF004F00430052> Tj (Portal \\050v2\\051 (Enterprise)) Tj ET
+endstream
+endobj
+%%EOF`,
+      'latin1'
+    );
+
+    const extracted = extractTextFromPdfBuffer(pdfWithCmap);
+    expect(extracted).toContain('RAGH');
+    expect(extracted).toContain('OCR');
+    expect(extracted).toContain('Portal (v2) (Enterprise)');
+  });
+
+  it('returns honest 422 for scanned/image-only and encrypted PDFs instead of dumping raw binary syntax', async () => {
+    const scannedPdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj\n<< /Type /XObject /Subtype /Image /Width 100 /Height 100 >>\nstream\n\xFF\xD8\xFF\xE0binaryimagedata\nendstream\nendobj\n%%EOF',
+      'latin1'
+    );
+    const scannedReq = new NextRequest('http://localhost:3000/api/scoping/parse-rfp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.1.88' },
+      body: JSON.stringify({ filename: 'scanned.pdf', content: scannedPdf.toString('base64') }),
+    });
+    const scannedRes = await POST(scannedReq);
+    expect(scannedRes.status).toBe(422);
+    const scannedData = await scannedRes.json();
+    expect(scannedData.error).toMatch(/scanned or image-only/i);
+
+    const encryptedPdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj\n<< /Encrypt 2 0 R >>\nendobj\n%%EOF',
+      'latin1'
+    );
+    const encryptedReq = new NextRequest('http://localhost:3000/api/scoping/parse-rfp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.0.1.89' },
+      body: JSON.stringify({ filename: 'locked.pdf', content: encryptedPdf.toString('base64') }),
+    });
+    const encryptedRes = await POST(encryptedReq);
+    expect(encryptedRes.status).toBe(422);
+    const encryptedData = await encryptedRes.json();
+    expect(encryptedData.error).toMatch(/password-protected or encrypted/i);
+  });
 });

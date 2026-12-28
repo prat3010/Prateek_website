@@ -1574,7 +1574,8 @@ export function useIntakeFormState(
     });
   }, [goals, currentArchetype, features, brandAssets, labelToId]);
 
-  const applyBlueprint = useCallback((blueprint: ParseIntentResponse) => {
+  const applyBlueprint = useCallback((blueprint: ParseIntentResponse, options?: { mode?: 'replace' | 'merge' }) => {
+    const applyMode = options?.mode === 'merge' ? 'merge' : 'replace';
     const appendCustomRequirements = (existing: string, items?: string[]): string => {
       const cleaned = Array.from(
         new Set((items || []).map((item) => item.trim()).filter(Boolean))
@@ -1679,23 +1680,48 @@ export function useIntakeFormState(
     const validFeatureIds = resolvedFeatureIds.filter((id) => features.some((f: FeatureItem) => f.id === id));
     const autoOutcome = normalizeGoalLabel(matchedGoal?.primaryOutcome || matchedGoal?.description || '');
 
-    setFormData((prev: IntakeFormData) => ({
-      ...prev,
-      projectGoal: matchedGoal ? normalizeGoalLabel(matchedGoal.label) : prev.projectGoal,
-      businessKPI: autoOutcome || prev.businessKPI,
-      targetAudience: prev.targetAudience.trim() ? prev.targetAudience : inferredAudience,
-      additionalNotes: appendCustomRequirements(
-        prev.additionalNotes,
-        blueprint.unrecognizedRequirements
-      ),
-      selectedBaseEngineId: blueprint.baseEngineId || prev.selectedBaseEngineId,
-      selectedFeatures: validFeatureIds,
-      selectedBrandAssetId: matchedGoal?.skipBrandAssets
-        ? brandAssets[0]?.id || 'ready'
-        : (blueprint.brandAssetId || prev.selectedBrandAssetId),
-      selectedMaintenanceId: blueprint.maintenancePlanId || prev.selectedMaintenanceId,
-      timeline: blueprint.suggestedTimeline || prev.timeline,
-    }));
+    setFormData((prev: IntakeFormData) => {
+      const nextFeatureIds =
+        applyMode === 'merge'
+          ? (() => {
+              const mergedBase = Array.from(new Set([...prev.selectedFeatures, ...validFeatureIds]));
+              const mergedDeps = resolveFeatureDependencies(mergedBase, features);
+              return Array.from(new Set([...mergedBase, ...mergedDeps])).filter((id) =>
+                features.some((f: FeatureItem) => f.id === id)
+              );
+            })()
+          : validFeatureIds;
+
+      if (applyMode === 'replace' && prev.selectedFeatures.length > 0) {
+        const nextSet = new Set(nextFeatureIds);
+        const droppedLabels = prev.selectedFeatures
+          .filter((id) => !nextSet.has(id))
+          .map((id) => features.find((f: FeatureItem) => f.id === id)?.label || id);
+        if (droppedLabels.length > 0) {
+          toast.info(`Replaced ${droppedLabels.length} previous module(s)`, {
+            description: droppedLabels.join(', '),
+          });
+        }
+      }
+
+      return {
+        ...prev,
+        projectGoal: matchedGoal ? normalizeGoalLabel(matchedGoal.label) : prev.projectGoal,
+        businessKPI: autoOutcome || prev.businessKPI,
+        targetAudience: prev.targetAudience.trim() ? prev.targetAudience : inferredAudience,
+        additionalNotes: appendCustomRequirements(
+          prev.additionalNotes,
+          blueprint.unrecognizedRequirements
+        ),
+        selectedBaseEngineId: blueprint.baseEngineId || prev.selectedBaseEngineId,
+        selectedFeatures: nextFeatureIds,
+        selectedBrandAssetId: matchedGoal?.skipBrandAssets
+          ? brandAssets[0]?.id || 'ready'
+          : (blueprint.brandAssetId || prev.selectedBrandAssetId),
+        selectedMaintenanceId: blueprint.maintenancePlanId || prev.selectedMaintenanceId,
+        timeline: blueprint.suggestedTimeline || prev.timeline,
+      };
+    });
   }, [goals, features, brandAssets, quickServices, labelToId]);
 
   const trimmedAdminTargetEmail = useMemo(() => {
