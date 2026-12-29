@@ -46,7 +46,7 @@ interface LeadEvaluation {
 
 async function queryRetrieverForProof(queryText: string): Promise<string> {
   const apiUrl = process.env.RETRIEVER_API_URL || 'https://rag.prateeq.in';
-  const tenantId = process.env.RETRIEVER_PORTFOLIO_TENANT_ID || '6797e2c8-745a-4bd1-aa4c-3854b8d79c22';
+  const tenantId = process.env.RETRIEVER_PORTFOLIO_TENANT_ID || '';
   const apiKey = process.env.RETRIEVER_PORTFOLIO_API_KEY || '';
 
   if (!apiKey || !tenantId) return '';

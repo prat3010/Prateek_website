@@ -54,6 +54,77 @@ const PRESET_QUERIES = [
 ];
 
 const GUEST_SEARCH_ENDPOINT = "/api/rag/guest/search";
+const CLIENT_SEARCH_TIMEOUT_MS = 35_000;
+
+async function formatHttpError(res: Response): Promise<string> {
+  let detail = "";
+  try {
+    const body = (await res.json()) as { error?: string; message?: string };
+    detail = body.message || body.error || "";
+  } catch {
+    detail = "";
+  }
+
+  if (res.status === 429) {
+    return "Rate limit reached (HTTP 429). Wait a moment and tap Retry.";
+  }
+  if (res.status === 503) {
+    return detail
+      ? `Service unavailable (HTTP 503): ${detail}`
+      : "Guest RAG service is not configured or rate limiting is unavailable (HTTP 503).";
+  }
+  if (res.status === 502 || res.status === 504) {
+    return `Oracle RAG engine is slow or unavailable (HTTP ${res.status}). Tap Retry.`;
+  }
+  if (res.status === 401 || res.status === 403) {
+    return `Guest session rejected (HTTP ${res.status}). Refresh the page and try again.`;
+  }
+  return detail
+    ? `Search failed (HTTP ${res.status}): ${detail}`
+    : `Search failed (HTTP ${res.status}).`;
+}
+
+function formatThrownError(err: unknown): string {
+  if (err instanceof DOMException && (err.name === "AbortError" || err.name === "TimeoutError")) {
+    return `Search timed out after ${CLIENT_SEARCH_TIMEOUT_MS / 1000}s — the Oracle VPS may be cold or busy. Tap Retry.`;
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return "Network error reaching guest RAG proxy. Check connection.";
+}
+
+function formatFusionStageLabel(strategy?: string): string {
+  if (!strategy) return "3. Score Fusion";
+  const s = strategy.toLowerCase();
+  if (s.includes("convex")) return "3. Convex Fusion";
+  if (s.includes("rrf")) return "3. RRF Fusion (k=60)";
+  if (s.includes("cache")) return "3. Cache Bypass";
+  return "3. Score Fusion";
+}
+
+function buildTelemetry(data: SearchResponseDto, elapsedMs: number): SandboxTelemetry {
+  const serverDuration = data.searchMeta?.durationMs ?? 0;
+  const transitMs = Math.max(0, Math.round((elapsedMs - serverDuration) * 10) / 10);
+  return {
+    strategy: data.searchMeta?.strategy || "hybrid_fusion_rrf",
+    serverDurationMs: Math.round(serverDuration * 10) / 10,
+    clientTransitMs: transitMs,
+    totalDurationMs: elapsedMs,
+    stages: data.searchMeta?.stages,
+    totalCandidates: data.searchMeta?.totalCandidates || data.results?.length || 0,
+    returnedResults: data.results?.length || 0,
+  };
+}
+
+function computeServerOverheadMs(telemetry: SandboxTelemetry | null): number | null {
+  if (!telemetry || telemetry.strategy === "exact_cache_hit") return null;
+  const s = telemetry.stages;
+  if (!s) return null;
+  const accounted = (s.embeddingMs ?? 0) + (s.searchMs ?? 0) + (s.fusionMs ?? 0);
+  const diff = Math.round((telemetry.serverDurationMs - accounted) * 10) / 10;
+  return diff > 0 ? diff : 0;
+}
 
 function formatStrategy(strategy: string): string {
   switch (strategy) {
@@ -95,6 +166,47 @@ function parseChunkSourceAndContent(
   };
 }
 
+async function fetchGuestSearch(
+  targetQuery: string,
+  targetMode: "hybrid" | "cache" | "graph",
+  externalSignal?: AbortSignal
+): Promise<{ results: SearchResultItem[]; telemetry: SandboxTelemetry }> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CLIENT_SEARCH_TIMEOUT_MS);
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  const startTime = performance.now();
+  try {
+    const res = await fetch(GUEST_SEARCH_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: targetQuery,
+        limit: 2,
+        enable_hybrid: targetMode === "hybrid",
+        enable_graph_search: targetMode === "graph",
+      }),
+      signal: controller.signal,
+    });
+
+    const elapsed = Math.round((performance.now() - startTime) * 10) / 10;
+
+    if (!res.ok) {
+      throw new Error(await formatHttpError(res));
+    }
+
+    const data: SearchResponseDto = await res.json();
+    return {
+      results: Array.isArray(data.results) ? data.results : [],
+      telemetry: buildTelemetry(data, elapsed),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
+  }
+}
+
 export function HeroCognitiveSandbox() {
   const [query, setQuery] = useState(PRESET_QUERIES[0]);
   const [mode, setMode] = useState<"hybrid" | "cache" | "graph">("hybrid");
@@ -110,63 +222,13 @@ export function HeroCognitiveSandbox() {
     ) => {
       setLoading(true);
       setErrorMessage(null);
-      const startTime = performance.now();
-
       try {
-        const res = await fetch(GUEST_SEARCH_ENDPOINT, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            query: targetQuery,
-            limit: 2,
-            enable_hybrid: targetMode === "hybrid",
-            enable_graph_search: targetMode === "graph",
-          }),
-        });
-
-        const elapsed = Math.round((performance.now() - startTime) * 10) / 10;
-
-        if (!res.ok) {
-          throw new Error(`Search request failed with status ${res.status}`);
-        }
-
-        const data: SearchResponseDto = await res.json();
-        const serverDuration = data.searchMeta?.durationMs ?? 0;
-        const transitMs = Math.max(
-          0,
-          Math.round((elapsed - serverDuration) * 10) / 10
-        );
-
-        if (data.results && data.results.length > 0) {
-          setResults(data.results);
-          setTelemetry({
-            strategy: data.searchMeta?.strategy || "hybrid_fusion_rrf",
-            serverDurationMs: Math.round(serverDuration * 10) / 10,
-            clientTransitMs: transitMs,
-            totalDurationMs: elapsed,
-            stages: data.searchMeta?.stages,
-            totalCandidates:
-              data.searchMeta?.totalCandidates || data.results.length,
-            returnedResults: data.results.length,
-          });
-        } else {
-          setResults([]);
-          setTelemetry({
-            strategy: data.searchMeta?.strategy || "hybrid_fusion_rrf",
-            serverDurationMs: Math.round(serverDuration * 10) / 10,
-            clientTransitMs: transitMs,
-            totalDurationMs: elapsed,
-            stages: data.searchMeta?.stages,
-            totalCandidates: data.searchMeta?.totalCandidates || 0,
-            returnedResults: 0,
-          });
-        }
-      } catch {
-        setErrorMessage(
-          "Guest RAG service unreachable. Check connection."
-        );
+        const { results: nextResults, telemetry: nextTelemetry } =
+          await fetchGuestSearch(targetQuery, targetMode);
+        setResults(nextResults);
+        setTelemetry(nextTelemetry);
+      } catch (err) {
+        setErrorMessage(formatThrownError(err));
         setTelemetry(null);
         setResults([]);
       } finally {
@@ -177,79 +239,26 @@ export function HeroCognitiveSandbox() {
   );
 
   useEffect(() => {
-    let ignore = false;
-
-    async function fetchInitialQuery() {
-      const startTime = performance.now();
-      try {
-        const res = await fetch(GUEST_SEARCH_ENDPOINT, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            query: PRESET_QUERIES[0],
-            limit: 2,
-            enable_hybrid: true,
-          }),
-        });
-
-        const elapsed = Math.round((performance.now() - startTime) * 10) / 10;
-        if (!res.ok) {
-          throw new Error(`Search request failed with status ${res.status}`);
-        }
-        const data: SearchResponseDto = await res.json();
-        if (ignore) return;
-
-        const serverDuration = data.searchMeta?.durationMs ?? 0;
-        const transitMs = Math.max(
-          0,
-          Math.round((elapsed - serverDuration) * 10) / 10
-        );
-
-        if (data.results && data.results.length > 0) {
-          setResults(data.results);
-          setTelemetry({
-            strategy: data.searchMeta?.strategy || "hybrid_fusion_rrf",
-            serverDurationMs: Math.round(serverDuration * 10) / 10,
-            clientTransitMs: transitMs,
-            totalDurationMs: elapsed,
-            stages: data.searchMeta?.stages,
-            totalCandidates:
-              data.searchMeta?.totalCandidates || data.results.length,
-            returnedResults: data.results.length,
-          });
-        } else {
-          setResults([]);
-          setTelemetry({
-            strategy: data.searchMeta?.strategy || "hybrid_fusion_rrf",
-            serverDurationMs: Math.round(serverDuration * 10) / 10,
-            clientTransitMs: transitMs,
-            totalDurationMs: elapsed,
-            stages: data.searchMeta?.stages,
-            totalCandidates: data.searchMeta?.totalCandidates || 0,
-            returnedResults: 0,
-          });
-        }
-      } catch {
-        if (!ignore) {
-          setErrorMessage(
-            "Guest RAG service unreachable. Check connection."
-          );
-          setTelemetry(null);
-          setResults([]);
-        }
-      } finally {
-        if (!ignore) {
+    const unmountController = new AbortController();
+    fetchGuestSearch(PRESET_QUERIES[0], "hybrid", unmountController.signal)
+      .then(({ results: nextResults, telemetry: nextTelemetry }) => {
+        if (unmountController.signal.aborted) return;
+        setResults(nextResults);
+        setTelemetry(nextTelemetry);
+      })
+      .catch((err) => {
+        if (unmountController.signal.aborted) return;
+        setErrorMessage(formatThrownError(err));
+        setTelemetry(null);
+        setResults([]);
+      })
+      .finally(() => {
+        if (!unmountController.signal.aborted) {
           setLoading(false);
         }
-      }
-    }
-
-    fetchInitialQuery();
-
+      });
     return () => {
-      ignore = true;
+      unmountController.abort();
     };
   }, []);
 
@@ -441,7 +450,9 @@ export function HeroCognitiveSandbox() {
               </span>
             </div>
             <div className={styles.stageItem}>
-              <span className={styles.stageName}>3. RRF Fusion (k=60)</span>
+              <span className={styles.stageName}>
+                {formatFusionStageLabel(telemetry?.strategy)}
+              </span>
               <span className={styles.stageValue}>
                 {loading ? (
                   <span className={styles.stageSkeleton} />
@@ -455,7 +466,20 @@ export function HeroCognitiveSandbox() {
               </span>
             </div>
             <div className={styles.stageItem}>
-              <span className={styles.stageName}>4. Network Transit</span>
+              <span className={styles.stageName}>4. Rerank / Overhead</span>
+              <span className={styles.stageValue}>
+                {loading ? (
+                  <span className={styles.stageSkeleton} />
+                ) : telemetry?.strategy === "exact_cache_hit" ? (
+                  "0.0 ms (cached)"
+                ) : (() => {
+                    const overhead = computeServerOverheadMs(telemetry);
+                    return overhead != null ? `${overhead.toFixed(1)} ms` : "—";
+                  })()}
+              </span>
+            </div>
+            <div className={styles.stageItem}>
+              <span className={styles.stageName}>5. Network Transit</span>
               <span className={styles.stageValue}>
                 {loading ? (
                   <span className={styles.stageSkeleton} />

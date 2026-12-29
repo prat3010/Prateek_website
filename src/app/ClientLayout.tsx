@@ -95,7 +95,7 @@ export default function ClientLayout({
   const isStandaloneAppRoute = isAdminRoute || isRagAppRoute;
   const hideFloatingUtilityBar =
     isStandaloneAppRoute ||
-    ['/scoping', '/login', '/auth/confirm', '/dashboard'].some(
+    ['/scoping', '/login', '/auth/confirm', '/dashboard', '/rag'].some(
       (route) => pathname === route || Boolean(pathname?.startsWith(`${route}/`))
     );
   const isHomeRoute = !pathname || pathname === '/';

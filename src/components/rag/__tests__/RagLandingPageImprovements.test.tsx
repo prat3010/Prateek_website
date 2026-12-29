@@ -157,15 +157,61 @@ describe("RAG Landing Page Improvements", () => {
 
       await waitFor(() => {
         expect(screen.getByRole("alert")).toBeInTheDocument();
-        expect(
-          screen.getByText(/Guest RAG service unreachable. Check connection./)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/Network connection lost/)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
       });
 
       // Assert that synthetic fallback values are NOT present
       expect(screen.queryByText("16.4ms")).toBeNull();
       expect(screen.queryByText("0.978 (High)")).toBeNull();
+    });
+
+    it("surfaces specific HTTP status messages for upstream errors", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 502,
+        json: async () => ({}),
+      });
+
+      render(<HeroCognitiveSandbox />);
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toBeInTheDocument();
+        expect(screen.getByText(/HTTP 502/)).toBeInTheDocument();
+      });
+    });
+
+    it("renders Convex Fusion label and server rerank/overhead breakdown", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          query: "test",
+          results: [
+            {
+              chunkId: "c1",
+              documentId: "d1",
+              content: "[Document: sow.md]\nMilestone payment terms.",
+              score: 9.1,
+            },
+          ],
+          searchMeta: {
+            strategy: "hybrid_convex_reranked",
+            durationMs: 1000,
+            stages: { embeddingMs: 200, searchMs: 300, fusionMs: 5 },
+            totalCandidates: 10,
+            returnedResults: 1,
+          },
+        }),
+      });
+
+      render(<HeroCognitiveSandbox />);
+
+      await waitFor(() => {
+        expect(screen.getByText("3. Convex Fusion")).toBeInTheDocument();
+        expect(screen.getByText("4. Rerank / Overhead")).toBeInTheDocument();
+        expect(screen.getByText("495.0 ms")).toBeInTheDocument();
+        expect(screen.getByText("5. Network Transit")).toBeInTheDocument();
+      });
     });
   });
 
