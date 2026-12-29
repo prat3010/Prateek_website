@@ -537,6 +537,8 @@
   display: none;
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100dvh;
   z-index: calc(var(--z-sticky) - 1);
   background-color: var(--pop-cream);
   flex-direction: column;
@@ -545,7 +547,16 @@
   gap: 24px;
   border: none;
   border-radius: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   animation: slideIn 0.2s ease-out;
+}
+
+.mobileOverlay > * {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
 }
 
 .mobileOverlay.open {
@@ -579,15 +590,16 @@
   text-underline-offset: 6px;
 }
 
-/* Ben-Day dot background on overlay */
+/* Ben-Day dot background on overlay — fixed so scrolling reveals full backdrop */
 .mobileOverlay::before {
   content: '';
-  position: absolute;
+  position: fixed;
   inset: 0;
   background-image: radial-gradient(circle, var(--pop-black) 1.5px, transparent 1.5px);
   background-size: 10px 10px;
   opacity: 0.10;
   pointer-events: none;
+  z-index: 0;
 }
 
 :global([data-theme='noir']) .mobileOverlay::before {
@@ -1080,17 +1092,26 @@
   }
 
   .mobileOverlay {
-    gap: 16px;
-    padding: 88px 20px 36px;
+    gap: 6px;
+    padding: calc(74px + env(safe-area-inset-top, 0px)) 20px calc(52px + env(safe-area-inset-bottom, 0px));
     justify-content: flex-start;
     align-items: center;
     overflow-y: auto;
   }
 
   .mobileNavLink {
-    font-size: 1.35rem;
-    padding: 8px 16px;
+    font-size: 1.18rem;
+    line-height: 1.25;
+    padding: 7px 14px;
     text-align: center;
+  }
+
+  .mobileAudienceRow {
+    margin-top: 0.4rem;
+  }
+
+  .mobileDirectoryWrapper {
+    margin-top: 0.35rem;
   }
 }
 

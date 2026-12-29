@@ -441,6 +441,9 @@ export default function Navbar({ items, className }: NavbarProps) {
     } else {
       lenis.start();
     }
+    return () => {
+      lenis.start();
+    };
   }, [mobileOpen, lenis]);
 
   useEffect(() => {
@@ -890,6 +893,7 @@ export default function Navbar({ items, className }: NavbarProps) {
       <div
         className={`${styles.mobileOverlay} ${mobileOpen ? styles.open : ''}`}
         aria-hidden={!mobileOpen}
+        data-lenis-prevent
       >
         {navItems.map((item) => {
           const isExternal = item.href.startsWith('http');
