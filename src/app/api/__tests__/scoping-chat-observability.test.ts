@@ -1,5 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
+vi.mock('@/lib/sessionVerify', () => ({
+  getVerifiedSessionUser: vi.fn().mockResolvedValue(null),
+  getVerifiedSessionEmail: vi.fn().mockResolvedValue(null),
+}));
+
 const mocks = vi.hoisted(() => {
   const logTraceMock = vi.fn().mockResolvedValue(undefined);
   const stitchSessionMock = vi.fn().mockResolvedValue(undefined);

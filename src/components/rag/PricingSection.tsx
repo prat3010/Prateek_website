@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { m } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { useAuth } from "@/context/AuthContext";
-import { formatMoney, resolveDefaultCurrency } from "@/lib/pricing";
+import { resolveDefaultCurrency } from "@/lib/pricing";
 import { verifyRazorpaySubscriptionCallback } from "@/lib/razorpaySubscriptionVerifyClient";
 import retrieverPricingDefaults from "@/data/retrieverPricing.json";
 import MagneticButton from "@/components/ui/MagneticButton";
@@ -30,34 +30,15 @@ interface CurrencyGroup {
   plans: PlanItem[];
 }
 
-interface LicenseTier {
-  id: string;
-  name: string;
-  priceINR: number;
-  priceUSD: number;
-}
-
 interface PricingPayload {
   inr: CurrencyGroup;
   usd: CurrencyGroup;
-  licenses?: LicenseTier[];
 }
 
 const DEFAULT_PRICING_FALLBACK: PricingPayload = {
   inr: retrieverPricingDefaults.inr,
   usd: retrieverPricingDefaults.usd,
-  licenses: retrieverPricingDefaults.licenses || [],
 };
-
-function formatLicenseSummary(currencyMode: "inr" | "usd", licenses?: LicenseTier[]): string {
-  const curr = currencyMode === "inr" ? "INR" : "USD";
-  const tiers = licenses && licenses.length > 0 ? licenses : retrieverPricingDefaults.licenses || [];
-  if (tiers.length === 0) return "";
-  const parts = tiers.map(
-    (t) => `${t.name} ${formatMoney(curr === "INR" ? t.priceINR : t.priceUSD, curr)}`
-  );
-  return `${parts.join(" · ")} (one-time).`;
-}
 
 export function PricingSection() {
   const router = useRouter();
@@ -84,7 +65,6 @@ export function PricingSection() {
           setPricing({
             inr: enrichGroup(data.inr),
             usd: enrichGroup(data.usd),
-            licenses: Array.isArray(data.licenses) ? data.licenses : DEFAULT_PRICING_FALLBACK.licenses,
           });
         }
       })
@@ -318,22 +298,34 @@ export function PricingSection() {
       >
         <div>
           <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 700 }}>
-            Prefer Self-Hosted? Retriever Appliance Source License
+            Prefer Self-Hosted? Open-Source (Apache 2.0) or Managed Deploy
           </h3>
           <p style={{ margin: "0.35rem 0 0", opacity: 0.8, fontSize: "0.95rem" }}>
-            Own the full hexagonal FastAPI + pgvector + Ollama stack with 1-click Docker deployment.{" "}
-            {formatLicenseSummary(currencyMode, pricing.licenses)}
+            Run the Apache 2.0 FastAPI + pgvector + Ollama stack free on your own VPS, or request a
+            turnkey private deployment into your cloud (Docker/TLS, RLS hardening, ingestion &amp; handover).
           </p>
         </div>
-        <MagneticButton strength={0.2}>
-          <button
-            type="button"
-            onClick={() => router.push("/scoping?engine=saas&goal=ai_rag_app")}
-            className="comic-btn comic-btn-outline"
-          >
-            License Source Code →
-          </button>
-        </MagneticButton>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+          <MagneticButton strength={0.2}>
+            <a
+              href="https://github.com/prat3010/retriever"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="comic-btn comic-btn-outline"
+            >
+              View Apache 2.0 Repo →
+            </a>
+          </MagneticButton>
+          <MagneticButton strength={0.2}>
+            <button
+              type="button"
+              onClick={() => router.push("/scoping?mode=diagnostic")}
+              className="comic-btn comic-btn-blue"
+            >
+              Scope Private Deploy →
+            </button>
+          </MagneticButton>
+        </div>
       </div>
     </section>
   );

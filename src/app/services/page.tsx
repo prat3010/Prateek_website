@@ -201,9 +201,9 @@ export default async function ServicesPage() {
                   Common problems we solve:
                 </p>
                 <ul className={styles.techSpecs} style={{ margin: '0.75rem 0 0', paddingLeft: '1.1rem', lineHeight: 1.55 }}>
+                  <li>AI-built app rescue &amp; production hardening (Lovable/Replit/Cursor prototypes → RLS security, webhooks, billing safety &amp; lower LLM bills)</li>
+                  <li>Private, zero-leak internal AI over your SOPs &amp; docs (with source citations &amp; Apache 2.0 Retriever)</li>
                   <li>Document &amp; back-office automation (PDFs, invoices, contracts → CRM/ERP/Sheets)</li>
-                  <li>Private, zero-leak internal AI over your SOPs &amp; docs (with citations)</li>
-                  <li>AI rescue, cost-cutting &amp; security hardening (hallucination fixes, lower LLM bills, RLS audits)</li>
                   <li>Custom internal ops tools &amp; &ldquo;Excel-killer&rdquo; client/admin portals</li>
                   <li>Missed-call / WhatsApp lead follow-up &amp; booking automation</li>
                 </ul>

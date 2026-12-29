@@ -61,8 +61,8 @@ const DEFAULT_MESSAGES: PagerMessage[] = [
     freq: '924.0MHz',
     sender: 'RADAR // PROJECTS',
     senderBiz: 'RADAR // CASE-STUDIES',
-    text: "Spotlight: Retriever. Replaced LangChain + Pinecone with hexagonal FastAPI & PostgreSQL pgvector on bare-metal Oracle VPS. Zero token leak.",
-    textBiz: "Production Case Studies: Real revenue-generating platforms & AI engines delivered on-time. Click any card to inspect deployment metrics.",
+    text: "Spotlight: Retriever. Replaced LangChain + Pinecone with hexagonal FastAPI & PostgreSQL pgvector on Oracle VPS with database-level RLS isolation.",
+    textBiz: "Live Systems & Platforms: Self-built production web apps, scoping engine & RAG infrastructure. Click any card to inspect architecture.",
   },
   {
     id: 'ch_resume',

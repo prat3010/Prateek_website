@@ -243,7 +243,7 @@ export function ProposalExecutiveBriefPDF({
   const businessKPI = cleanPDFText(data?.businessKPI || 'Rapid market validation & sub-second latency');
   const engineName = cleanPDFText(data?.projectCategory || 'Full-Stack Web & AI Application');
   const timeline = cleanPDFText(data?.timeline || '3-4 Weeks Turnaround');
-  const maintenancePlan = cleanPDFText(data?.maintenancePlan || 'Managed 99.9% Production SLA');
+  const maintenancePlan = cleanPDFText(data?.maintenancePlan || 'Managed Care & Monitoring SLA');
 
   const intakeConfig = resumeData?.intake;
   const engines = (intakeConfig?.engines?.length ? intakeConfig.engines : questionnaireDefaults.engines) as BaseEngineItem[];

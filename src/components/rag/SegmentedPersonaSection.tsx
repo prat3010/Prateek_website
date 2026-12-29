@@ -31,7 +31,7 @@ const PERSONAS: PersonaConfig[] = [
     highlights: [
       { strong: "60-Second Drop-In:", text: "Zero code changes, paste anywhere in <head>" },
       { strong: "Intent Lead Capture:", text: "Gathers contact info & escalates hot leads" },
-      { strong: "Zero Hallucinations:", text: "Strict vector grounding on your verified docs" },
+      { strong: "Citation-Grounded:", text: "Answers cite retrieved doc chunks & expose low-confidence gaps" },
       { strong: "Design Parity:", text: "Customizable fonts, colors, and prompt buttons" },
     ],
     ctaText: "Customize Embed Widget →",

@@ -547,7 +547,7 @@ export function ArchitectureTopologyMap({
         laymanDesc: 'Delivers instant, beautifully branded email receipts, booking confirmations, and customer alerts automatically to client inboxes.',
         howItFits: 'Listens for payment, booking, and account events to trigger high-deliverability transactional emails.',
         specs: 'High-Deliverability Transactional Email API, Responsive HTML Templates, Delivery Tracking',
-        slaInfo: '99.9% Inbound Inbox Deliverability',
+        slaInfo: 'SPF/DKIM/DMARC Authenticated Delivery',
         activeWhenFeature: ['email'],
       },
       {
