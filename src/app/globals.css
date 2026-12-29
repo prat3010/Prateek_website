@@ -7,16 +7,18 @@
 
 /* ── CSS Custom Properties (Design Tokens) ─────────────────── */
 :root {
-  /* ─ Color Palette (Muted Watercolor Tones) ─ */
-  --pop-red: #D95D67;       /* Soft dusty rose / terracotta */
-  --pop-blue: #5A8EB6;      /* Soft slate / steel blue */
-  --pop-yellow: #F4DC95;    /* Soft ochre / pastel yellow */
-  --pop-pink: #DF8B98;      /* Soft rose / peach pink */
-  --pop-green: #79B48B;     /* Soft sage / mint green */
-  --pop-orange: #E28E66;    /* Soft apricot / amber orange */
+  color-scheme: light;
+
+  /* ─ Color Palette (Warm Editorial Paper & Restrained Ink Accents) ─ */
+  --pop-red: #D95D67;       /* Dusty rose / editorial accent */
+  --pop-blue: #5A8EB6;      /* Slate steel blue */
+  --pop-yellow: #F4DC95;    /* Soft ochre highlight */
+  --pop-pink: #DF8B98;      /* Soft rose tint */
+  --pop-green: #79B48B;     /* Sage status indicator */
+  --pop-orange: #E28E66;    /* Soft apricot accent */
   --pop-black: #2B2B36;     /* Warm graphite charcoal ink */
-  --pop-white: #FAF9F6;     /* Warm off-white / linen */
-  --pop-cream: #F7F2E8;     /* Cold-press watercolor paper */
+  --pop-white: #FAF9F6;     /* Warm ivory card surface */
+  --pop-cream: #F7F2E8;     /* Cold-press paper (matches skyline #f6f2e7) */
 
   /* ─ Semantic Colors ─ */
   --color-bg: var(--pop-cream);
@@ -27,109 +29,111 @@
   --color-link-hover: var(--pop-red);
   --color-selection-bg: var(--pop-yellow);
   --color-selection-text: var(--pop-black);
-  --color-primary: var(--pop-blue);
+  --color-primary: var(--pop-black);
   --text-muted: var(--color-text-muted);
   --accent-color: var(--pop-blue);
 
-  /* ─ Surface Colors ─ */
+  /* ─ Surface Colors (Tonal Paper Steps — Zero Shadows) ─ */
   --surface-primary: var(--pop-white);
   --surface-secondary: var(--pop-cream);
+  --surface-oat: #F0ECE1;
   --surface-elevated: #FFFFFF;
   --surface-card: var(--pop-white);
-  --surface-active: var(--pop-yellow);
+  --surface-active: var(--surface-oat);
   --surface-bubble: var(--pop-white);
-  --border-muted: rgba(43, 43, 54, 0.4);
-  --border-accent: var(--pop-black);
-  --border-accent-light: var(--pop-black);
+  --border-hairline: rgba(43, 43, 54, 0.16);
+  --border-muted: rgba(43, 43, 54, 0.42);
+  --border-accent: var(--border-hairline);
+  --border-accent-light: rgba(43, 43, 54, 0.28);
   --color-text-dim: #444252;
 
-  /* ─ Surface Grounded App Tokens (Honoring Bauhaus truth-to-materials & Dieter Rams functional honesty) ─ */
+  /* ─ Surface Grounded App Tokens (Opaque, Zero Glassmorphism) ─ */
   --surface-glass-bg: var(--pop-white);
-  --surface-glass-border: rgba(43, 43, 54, 0.14);
+  --surface-glass-border: var(--border-hairline);
   --surface-glass-blur: none;
   --surface-glass-header: var(--pop-white);
   --surface-glass-card: var(--pop-white);
-  --shadow-glass: 0 2px 8px rgba(43, 43, 54, 0.05), 0 1px 2px rgba(43, 43, 54, 0.03);
-  --shadow-glass-lg: 0 8px 24px rgba(43, 43, 54, 0.08), 0 2px 6px rgba(43, 43, 54, 0.04);
+  --shadow-glass: none;
+  --shadow-glass-lg: 0 8px 24px rgba(43, 43, 54, 0.08);
   --navbar-bg: var(--pop-cream);
 
-  /* ─ Tactile Hardware Surface Tokens (Azure: Crisp Comic Paper / Ligne Claire) ─ */
+  /* ─ Tactile Surface Tokens (Azure: Flat Editorial Paper & Hairlines) ─ */
   --surface-hardware-chassis: var(--pop-white);
-  --surface-hardware-recessed: var(--pop-cream);
+  --surface-hardware-recessed: var(--surface-oat);
   --surface-hardware-card: var(--pop-white);
-  --surface-hardware-keycap: var(--pop-yellow);
+  --surface-hardware-keycap: var(--surface-oat);
   --surface-hardware-keycap-active: var(--pop-white);
-  --surface-hardware-border: var(--color-border);
+  --surface-hardware-border: var(--border-hairline);
   --surface-hardware-bevel: none;
-  --surface-hardware-shadow: var(--shadow-comic);
-  --surface-hardware-shadow-sm: var(--shadow-comic-sm);
+  --surface-hardware-shadow: none;
+  --surface-hardware-shadow-sm: none;
 
   /* ─ Semantic Status Tokens ─ */
   --badge-draft-bg: rgba(244, 220, 149, 0.28);
-  --badge-draft-text: #8c5b00;
-  --badge-draft-border: rgba(140, 91, 0, 0.25);
-  --badge-active-bg: rgba(90, 142, 182, 0.18);
-  --badge-active-text: #2c597d;
-  --badge-active-border: rgba(44, 89, 125, 0.3);
-  --badge-success-bg: rgba(121, 180, 139, 0.22);
+  --badge-draft-text: #7A4F00;
+  --badge-draft-border: rgba(122, 79, 0, 0.25);
+  --badge-active-bg: rgba(90, 142, 182, 0.14);
+  --badge-active-text: #2C597D;
+  --badge-active-border: rgba(44, 89, 125, 0.28);
+  --badge-success-bg: rgba(121, 180, 139, 0.18);
   --badge-success-text: #205632;
-  --badge-success-border: rgba(32, 86, 50, 0.3);
-  --badge-danger-bg: rgba(217, 93, 103, 0.18);
-  --badge-danger-text: #962832;
-  --badge-danger-border: rgba(150, 40, 50, 0.3);
-  --badge-info-bg: rgba(90, 142, 182, 0.15);
+  --badge-success-border: rgba(32, 86, 50, 0.28);
+  --badge-danger-bg: rgba(217, 93, 103, 0.14);
+  --badge-danger-text: #8F252F;
+  --badge-danger-border: rgba(143, 37, 47, 0.28);
+  --badge-info-bg: rgba(90, 142, 182, 0.12);
   --badge-info-text: #375975;
   --badge-info-border: rgba(55, 89, 117, 0.25);
 
-  /* ─ App Action Button Tokens ─ */
-  --app-btn-primary-bg: var(--pop-blue);
+  /* ─ App Action Button Tokens (Anthropic-Inspired High-Contrast Ink Pill) ─ */
+  --app-btn-primary-bg: var(--pop-black);
   --app-btn-primary-text: var(--pop-white);
-  --app-btn-primary-hover: #467498;
-  --app-btn-primary-shadow: 0 4px 12px rgba(90, 142, 182, 0.25);
+  --app-btn-primary-hover: #3D3D4A;
+  --app-btn-primary-shadow: none;
 
-  /* ─ Shadow Tokens (Soft Sketch Offsets) ─ */
-  --shadow-comic: 3px 3px 0px rgba(43, 43, 54, 0.18);
-  --shadow-comic-sm: 1.5px 1.5px 0px rgba(43, 43, 54, 0.18);
-  --shadow-comic-lg: 5px 5px 0px rgba(43, 43, 54, 0.12);
-  --shadow-comic-xl: 7px 7px 0px rgba(43, 43, 54, 0.10);
-  --shadow-comic-hover: 5px 5px 0px rgba(43, 43, 54, 0.18);
-  --shadow-comic-active: 1px 1px 0px rgba(43, 43, 54, 0.18);
-  --shadow-comic-color: 3px 3px 0px var(--pop-red);
+  /* ─ Shadow Tokens (Zeroed per Flat Editorial Paper Contract) ─ */
+  --shadow-comic: none;
+  --shadow-comic-sm: none;
+  --shadow-comic-lg: 0 8px 24px rgba(43, 43, 54, 0.08);
+  --shadow-comic-xl: 0 12px 32px rgba(43, 43, 54, 0.10);
+  --shadow-comic-hover: 0 4px 12px rgba(43, 43, 54, 0.06);
+  --shadow-comic-active: none;
+  --shadow-comic-color: none;
 
-  /* ─ Border Tokens (Thin Ink Lines) ─ */
-  --border-thin: 1px solid var(--color-border);
-  --border-medium: 1.5px solid var(--color-border);
-  --border-thick: 3px solid var(--color-border);
+  /* ─ Border Tokens (Crisp Hairlines) ─ */
+  --border-thin: 1px solid var(--border-hairline);
+  --border-medium: 1px solid var(--border-muted);
+  --border-thick: 2px solid var(--color-border);
   --border-radius-sm: 4px;
   --border-radius-md: 8px;
   --border-radius-lg: 12px;
   --border-radius-xl: 16px;
   --border-radius-round: 50%;
 
-  /* ─ Typography (Ink & Wash Serif Style) ─ */
+  /* ─ Typography (Editorial Serif + Monospace System Labels) ─ */
   --font-headline: var(--font-playfair-display), 'Playfair Display', serif;
   --font-body: var(--font-lora), 'Lora', serif;
   --font-code: var(--font-jetbrains-mono), 'JetBrains Mono', monospace;
   --font-bangers: var(--font-playfair-display);
   --font-comic-neue: var(--font-lora);
 
-  --text-xs: clamp(0.7rem, 0.65rem + 0.25vw, 0.8rem);
-  --text-sm: clamp(0.8rem, 0.75rem + 0.25vw, 0.9rem);
-  --text-base: clamp(0.95rem, 0.9rem + 0.3vw, 1.1rem);
-  --text-lg: clamp(1.1rem, 1rem + 0.5vw, 1.3rem);
+  --text-xs: clamp(0.75rem, 0.72rem + 0.15vw, 0.82rem);
+  --text-sm: clamp(0.82rem, 0.78rem + 0.2vw, 0.92rem);
+  --text-base: clamp(0.95rem, 0.9rem + 0.25vw, 1.08rem);
+  --text-lg: clamp(1.1rem, 1rem + 0.45vw, 1.28rem);
   --text-xl: clamp(1.3rem, 1.1rem + 0.8vw, 1.6rem);
   --text-2xl: clamp(1.6rem, 1.3rem + 1.2vw, 2.2rem);
   --text-3xl: clamp(2rem, 1.5rem + 2vw, 3rem);
   --text-4xl: clamp(2.5rem, 1.8rem + 3vw, 4rem);
-  --text-5xl: clamp(3rem, 2rem + 4vw, 5.5rem);
-  --text-6xl: clamp(3.5rem, 2.5rem + 5vw, 7rem);
+  --text-5xl: clamp(3rem, 2rem + 4vw, 5.25rem);
+  --text-6xl: clamp(3.5rem, 2.5rem + 4.5vw, 6.5rem);
 
-  --leading-tight: 1.1;
+  --leading-tight: 1.08;
   --leading-snug: 1.25;
-  --leading-normal: 1.5;
+  --leading-normal: 1.55;
   --leading-relaxed: 1.7;
-  --letter-spacing-headline: 0.02em;
-  --letter-spacing-action: 0.05em;
+  --letter-spacing-headline: -0.02em;
+  --letter-spacing-action: 0.04em;
 
   /* ─ Spacing Scale ─ */
   --space-xs: 0.25rem;
@@ -164,151 +168,155 @@
   --z-cursor: 2000;
   --z-transition: 999999;
 
-  /* ─ Ben-Day Dot Pattern (Soft Sketchbook Dots) ─ */
-  --dot-pattern: radial-gradient(circle, var(--pop-black) 2.5px, transparent 2.5px);
+  /* ─ Subtle Dot Pattern (Paper Grain Accent) ─ */
+  --dot-pattern: radial-gradient(circle, rgba(43, 43, 54, 0.14) 1.5px, transparent 1.5px);
   --dot-size: 18px;
-  --dot-pattern-light: radial-gradient(circle, rgba(43, 43, 54, 0.10) 1.4px, transparent 1.4px);
-  --dot-pattern-medium: radial-gradient(circle, rgba(43, 43, 54, 0.16) 1.8px, transparent 1.8px);
-  --dot-pattern-heavy: radial-gradient(circle, rgba(43, 43, 54, 0.24) 2.2px, transparent 2.2px);
-  --dot-pattern-color: radial-gradient(circle, rgba(217, 93, 103, 0.18) 1.8px, transparent 1.8px);
+  --dot-pattern-light: radial-gradient(circle, rgba(43, 43, 54, 0.08) 1.2px, transparent 1.2px);
+  --dot-pattern-medium: radial-gradient(circle, rgba(43, 43, 54, 0.13) 1.5px, transparent 1.5px);
+  --dot-pattern-heavy: radial-gradient(circle, rgba(43, 43, 54, 0.2) 1.8px, transparent 1.8px);
+  --dot-pattern-color: radial-gradient(circle, rgba(217, 93, 103, 0.16) 1.5px, transparent 1.5px);
 
   /* ─ Transition Tokens ─ */
   --transition-fast: 150ms ease;
   --transition-normal: 250ms ease;
   --transition-slow: 400ms ease;
-  --transition-bounce: 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  --transition-spring: 500ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --transition-bounce: 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-spring: 420ms cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ─ Animation Tokens ─ */
   --duration-fast: 200ms;
   --duration-normal: 400ms;
   --duration-slow: 800ms;
-  --ease-comic: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-pop: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --ease-comic: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pop: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* ─ Graphic Novel Typographic Separation Auras (Skyline-Safe Contrast) ─ */
+  /* ─ Skyline-Safe Contrast Auras ─ */
   --text-halo-headline: 0 1px 3px rgba(247, 242, 232, 0.98), 0 0 22px rgba(247, 242, 232, 0.96);
   --text-halo-body: 0 1px 2px rgba(247, 242, 232, 0.98), 0 0 14px rgba(247, 242, 232, 0.92);
 }
 
-/* ── Noir Theme Overrides (Preserves Original Comic-Noir Style) ──────────────────────────────────── */
+/* ── Noir Theme Overrides (Retool-Inspired Machined Charcoal & 1px Hairlines) ──────────────────── */
 [data-theme='noir'] {
-  /* ─ Typography Monospace Overrides ─ */
+  color-scheme: dark;
+
+  /* ─ Typography Contrast (Mono Display & Labels vs Clean System Sans Body) ─ */
   --font-headline: var(--font-code), 'JetBrains Mono', monospace;
-  --font-body: var(--font-code), 'JetBrains Mono', monospace;
+  --font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-bangers: var(--font-code);
-  --font-comic-neue: var(--font-code);
+  --font-comic-neue: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 
-  /* ─ Color Palette (Whole Monochromatic) ─ */
-  --pop-red: #FAFAFA;
-  --pop-blue: #8A8A93;
-  --pop-yellow: #E0E0E3;
-  --pop-pink: #FFFFFF;
-  --pop-green: #A0A0AB;
-  --pop-orange: #4A4A50;
-  
-  --pop-black: #FAFAFA;
-  --pop-white: #121214;
-  --pop-cream: #08080a;
-  --navbar-bg: #08080a;
+  /* ─ Color Palette (Warm Matte Charcoal & Bone Ink) ─ */
+  --pop-red: #E26A6A;
+  --pop-blue: #518DD2;
+  --pop-yellow: #D9B66C;
+  --pop-pink: #E9EBDF;
+  --pop-green: #6FBF86;
+  --pop-orange: #D98B5F;
 
-  /* ─ Semantic Colors ─ */
-  --color-bg: var(--pop-cream);
-  --color-text: #e0e0e3;
-  --color-text-muted: #8a8a93;
-  --color-border: var(--pop-black);
-  --color-link: #FFFFFF;
-  --color-link-hover: #A0A0AB;
-  --color-selection-bg: #FAFAFA;
-  --color-selection-text: #08080a;
-  --color-primary: var(--neon-cyan);
+  --pop-black: #E9EBDF;
+  --pop-white: #1C1C1B;
+  --pop-cream: #111110;
+  --navbar-bg: #111110;
+
+  /* ─ Semantic Colors (Single Canonical Definitions) ─ */
+  --color-bg: #111110;
+  --color-text: #E9EBDF;
+  --color-text-muted: #B6B8AF;
+  --color-text-dim: #989991;
+  --color-border: #3F3F3D;
+  --color-link: #7EB2EA;
+  --color-link-hover: #E9EBDF;
+  --color-selection-bg: #E9EBDF;
+  --color-selection-text: #151515;
+  --color-primary: #E9EBDF;
   --text-muted: var(--color-text-muted);
-  --accent-color: var(--neon-cyan);
+  --accent-color: #518DD2;
 
-  --surface-primary: #121214;       /* Primary panel background */
-  --surface-secondary: #0c0c0e;     /* Page base background */
-  --surface-elevated: #1a1a1f;      /* Elevated floating elements */
-  --surface-card: #1e1e24;          /* Card background */
-  --surface-active: #1C1C24;        /* Elevated active element */
-  --surface-bubble: #16161c;        /* Speech bubble background: dark obsidian card */
-  --text-halo-headline: 0 0 14px rgba(8, 8, 10, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
-  --text-halo-body: 0 0 10px rgba(8, 8, 10, 0.95), 0 1px 3px rgba(0, 0, 0, 0.95);
-  --border-muted: #555562;          /* Dark slate-grey borders */
-  --border-accent: #3F3F4E;         /* Slate borders */
-  --border-accent-light: #5A5A72;   /* Light slate-grey borders */
-  --color-text-muted: #B0B0C4;      /* Muted text color */
-  --color-text-dim: #A0A0B0;        /* Dim text color (tuned for WCAG AA contrast) */
+  /* ─ Tonal Elevation Ladder (Zero Glow, Zero Blur) ─ */
+  --surface-primary: #171716;
+  --surface-secondary: #0E0E0E;
+  --surface-oat: #1B1B1A;
+  --surface-elevated: #242423;
+  --surface-card: #1C1C1B;
+  --surface-active: #242423;
+  --surface-bubble: #1C1C1B;
+  --text-halo-headline: 0 2px 6px rgba(14, 14, 14, 0.9);
+  --text-halo-body: 0 1px 3px rgba(14, 14, 14, 0.85);
+  --border-hairline: #2E2F2D;
+  --border-muted: #52524E;
+  --border-accent: #2E2F2D;
+  --border-accent-light: #6B6B65;
 
-  /* ─ Surface Grounded Hardware Tokens (Noir: Tactical Hardware / Obsidian) ─ */
-  --surface-glass-bg: #121216;
-  --surface-glass-border: rgba(255, 255, 255, 0.12);
+  /* ─ Surface Grounded Hardware Tokens (Opaque) ─ */
+  --surface-glass-bg: #171716;
+  --surface-glass-border: #2E2F2D;
   --surface-glass-blur: none;
-  --surface-glass-header: #121216;
-  --surface-glass-card: #121216;
-  --shadow-glass: 0 4px 16px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-glass-lg: 0 8px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --surface-glass-header: #171716;
+  --surface-glass-card: #1C1C1B;
+  --shadow-glass: none;
+  --shadow-glass-lg: 0 8px 28px rgba(0, 0, 0, 0.45);
 
-  /* ─ Tactile Hardware Surface Tokens (Noir: Teenage Engineering Tactical Obsidian) ─ */
-  --surface-hardware-chassis: #0E0E12;
-  --surface-hardware-recessed: #0A0A0D;
-  --surface-hardware-card: #121216;
-  --surface-hardware-keycap: #1C1C22;
-  --surface-hardware-keycap-active: #24242C;
-  --surface-hardware-border: rgba(255, 255, 255, 0.12);
-  --surface-hardware-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --surface-hardware-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --surface-hardware-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  /* ─ Tactile Hardware Surface Tokens (Machined Charcoal Chassis) ─ */
+  --surface-hardware-chassis: #111110;
+  --surface-hardware-recessed: #0E0E0E;
+  --surface-hardware-card: #1C1C1B;
+  --surface-hardware-keycap: #242423;
+  --surface-hardware-keycap-active: #2E2F2D;
+  --surface-hardware-border: #2E2F2D;
+  --surface-hardware-bevel: inset 0 1px 0 rgba(233, 235, 223, 0.06);
+  --surface-hardware-shadow: none;
+  --surface-hardware-shadow-sm: none;
 
-  /* ─ Semantic Status Tokens (Noir) ─ */
-  --badge-draft-bg: rgba(255, 230, 0, 0.12);
-  --badge-draft-text: var(--neon-yellow);
-  --badge-draft-border: rgba(255, 230, 0, 0.3);
-  --badge-active-bg: rgba(0, 240, 255, 0.12);
-  --badge-active-text: var(--neon-cyan);
-  --badge-active-border: rgba(0, 240, 255, 0.3);
-  --badge-success-bg: rgba(57, 255, 20, 0.12);
-  --badge-success-text: var(--neon-green);
-  --badge-success-border: rgba(57, 255, 20, 0.3);
-  --badge-danger-bg: rgba(255, 42, 85, 0.15);
-  --badge-danger-text: var(--neon-pink);
-  --badge-danger-border: rgba(255, 42, 85, 0.35);
-  --badge-info-bg: rgba(0, 240, 255, 0.12);
-  --badge-info-text: var(--neon-cyan);
-  --badge-info-border: rgba(0, 240, 255, 0.3);
+  /* ─ Semantic Status Tokens (Restrained Tonal Fills) ─ */
+  --badge-draft-bg: rgba(217, 182, 108, 0.14);
+  --badge-draft-text: #E5C887;
+  --badge-draft-border: rgba(217, 182, 108, 0.3);
+  --badge-active-bg: rgba(81, 141, 210, 0.14);
+  --badge-active-text: #86B8F0;
+  --badge-active-border: rgba(81, 141, 210, 0.32);
+  --badge-success-bg: rgba(111, 191, 134, 0.14);
+  --badge-success-text: #8FD4A3;
+  --badge-success-border: rgba(111, 191, 134, 0.32);
+  --badge-danger-bg: rgba(226, 106, 106, 0.14);
+  --badge-danger-text: #F09292;
+  --badge-danger-border: rgba(226, 106, 106, 0.32);
+  --badge-info-bg: rgba(81, 141, 210, 0.14);
+  --badge-info-text: #86B8F0;
+  --badge-info-border: rgba(81, 141, 210, 0.32);
 
-  /* ─ App Action Button Tokens (Noir) ─ */
-  --app-btn-primary-bg: #0284c7;
-  --app-btn-primary-text: #ffffff;
-  --app-btn-primary-hover: #0369a1;
-  --app-btn-primary-shadow: 0 4px 14px rgba(2, 132, 199, 0.4);
+  /* ─ App Action Button Tokens (Retool-Inspired Bone Pill) ─ */
+  --app-btn-primary-bg: #E9EBDF;
+  --app-btn-primary-text: #151515;
+  --app-btn-primary-hover: #CED0C6;
+  --app-btn-primary-shadow: none;
 
-  /* ─ Border Overrides (Keep original comic thickness in dark mode) ─ */
-  --border-thin: 2px solid var(--color-border);
-  --border-medium: 3px solid var(--color-border);
-  --border-thick: 5px solid var(--color-border);
+  /* ─ Border Overrides (1px Precision Hairlines — Matches Tactile Rubric) ─ */
+  --border-thin: 1px solid var(--border-hairline);
+  --border-medium: 1px solid var(--border-muted);
+  --border-thick: 2px solid var(--border-accent-light);
 
-  /* ─ Shadow Tokens ─ */
-  --shadow-comic: 4px 4px 0px var(--pop-black);
-  --shadow-comic-sm: 2px 2px 0px var(--pop-black);
-  --shadow-comic-lg: 6px 6px 0px var(--pop-black);
-  --shadow-comic-xl: 8px 8px 0px var(--pop-black);
-  --shadow-comic-hover: 6px 6px 0px var(--pop-black);
-  --shadow-comic-active: 2px 2px 0px var(--pop-black);
-  --shadow-comic-color: 4px 4px 0px var(--pop-black);
+  /* ─ Shadow Tokens (Zeroed per Tactile Hairline Contract) ─ */
+  --shadow-comic: none;
+  --shadow-comic-sm: none;
+  --shadow-comic-lg: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --shadow-comic-xl: 0 12px 36px rgba(0, 0, 0, 0.55);
+  --shadow-comic-hover: none;
+  --shadow-comic-active: none;
+  --shadow-comic-color: none;
 
   /* ─ Halftone Dot Patterns ─ */
-  --dot-pattern: radial-gradient(circle, rgba(255, 255, 255, 0.28) 2.5px, transparent 2.5px);
-  --dot-pattern-light: radial-gradient(circle, rgba(255, 255, 255, 0.16) 2.0px, transparent 2.0px);
-  --dot-pattern-medium: radial-gradient(circle, rgba(255, 255, 255, 0.24) 2.4px, transparent 2.4px);
-  --dot-pattern-heavy: radial-gradient(circle, rgba(255, 255, 255, 0.34) 2.8px, transparent 2.8px);
-  --dot-pattern-color: radial-gradient(circle, rgba(255, 255, 255, 0.24) 2.4px, transparent 2.4px);
+  --dot-pattern: radial-gradient(circle, rgba(233, 235, 223, 0.16) 1.5px, transparent 1.5px);
+  --dot-pattern-light: radial-gradient(circle, rgba(233, 235, 223, 0.08) 1.2px, transparent 1.2px);
+  --dot-pattern-medium: radial-gradient(circle, rgba(233, 235, 223, 0.12) 1.5px, transparent 1.5px);
+  --dot-pattern-heavy: radial-gradient(circle, rgba(233, 235, 223, 0.2) 1.8px, transparent 1.8px);
+  --dot-pattern-color: radial-gradient(circle, rgba(81, 141, 210, 0.2) 1.5px, transparent 1.5px);
 
-  /* ─ Neon Design Tokens for Cyber-Noir Mode (Glows zeroed per Rams & Teenage Engineering tactile discipline) ─ */
-  --neon-pink: #ff2a55;
-  --neon-cyan: #00f0ff;
-  --neon-yellow: #ffe600;
-  --neon-green: #39ff14;
-  --neon-purple: #bd00ff;
+  /* ─ Signal Tokens (Restrained — Glows Strictly Zeroed) ─ */
+  --neon-pink: #E26A6A;
+  --neon-cyan: #518DD2;
+  --neon-yellow: #D9B66C;
+  --neon-green: #6FBF86;
+  --neon-purple: #9B98B8;
   --neon-pink-glow: none;
   --neon-cyan-glow: none;
   --neon-yellow-glow: none;
@@ -318,21 +326,21 @@
 
 /* ─ Scrollbar Styling Override in Noir Mode ─ */
 [data-theme='noir'] ::-webkit-scrollbar-thumb {
-  background: #4a4a50;
-  border-color: #08080a;
+  background: #3F3F3D;
+  border-color: #111110;
 }
 [data-theme='noir'] ::-webkit-scrollbar-thumb:hover {
-  background: #fafafa;
+  background: #6B6B65;
 }
 [data-theme='noir'] ::-webkit-scrollbar-track {
-  background: #08080a;
-  border-left: 2px solid #fafafa;
+  background: #111110;
+  border-left: 1px solid #2E2F2D;
 }
 [data-theme='noir'] ::-webkit-scrollbar-corner {
-  background: #08080a;
+  background: #111110;
 }
 [data-theme='noir'] {
-  scrollbar-color: #4a4a50 #08080a;
+  scrollbar-color: #52524E #111110;
 }
 
 /* ─ Hide all dot backgrounds in Noir mode ─ */
@@ -557,17 +565,17 @@ table {
 
 ::-webkit-scrollbar-track {
   background: var(--pop-cream);
-  border-left: 2px solid var(--pop-black);
+  border-left: 1px solid var(--border-hairline);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--pop-red);
-  border: 2px solid var(--pop-black);
-  border-radius: 0;
+  background: rgba(43, 43, 54, 0.28);
+  border: 2px solid var(--pop-cream);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--pop-blue);
+  background: rgba(43, 43, 54, 0.5);
 }
 
 ::-webkit-scrollbar-corner {
@@ -577,7 +585,7 @@ table {
 /* Firefox scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--pop-red) var(--pop-cream);
+  scrollbar-color: rgba(43, 43, 54, 0.35) var(--pop-cream);
 }
 
 /* ── Ben-Day / Halftone Patterns ───────────────────────────── */
@@ -699,11 +707,11 @@ table {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-/* ── Comic Panel Base ──────────────────────────────────────── */
+/* ── Panel Base (Flat Opaque Hairline Surface) ──────────────── */
 .comic-panel {
   background: var(--surface-primary);
-  border: 1px solid var(--color-border);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--border-hairline);
+  box-shadow: none;
   overflow: hidden;
   position: relative;
   border-radius: 12px;
@@ -711,36 +719,37 @@ table {
 
 .comic-panel-interactive {
   background: var(--surface-primary);
-  border: 1px solid var(--color-border);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--border-hairline);
+  box-shadow: none;
   overflow: hidden;
   position: relative;
   border-radius: 12px;
   transition:
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .comic-panel-interactive:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: none;
+  border-color: var(--border-muted);
+  box-shadow: none;
 }
 
 .comic-panel-interactive:active {
-  transform: translateY(0);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transform: none;
+  box-shadow: none;
 }
 
 /* ── Speech Bubble Utilities ───────────────────────────────── */
 .speech-bubble {
   position: relative;
   background: var(--pop-white);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border-muted);
   border-radius: var(--border-radius-xl);
   padding: var(--space-md) var(--space-lg);
   font-family: var(--font-body);
   font-weight: 700;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 .speech-bubble::after {
@@ -752,7 +761,7 @@ table {
   height: 0;
   border-left: 15px solid transparent;
   border-right: 15px solid transparent;
-  border-top: 20px solid var(--color-border);
+  border-top: 20px solid var(--border-muted);
 }
 
 .speech-bubble::before {
@@ -771,12 +780,12 @@ table {
 .thought-bubble {
   position: relative;
   background: var(--pop-white);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border-muted);
   border-radius: 50%;
   padding: var(--space-lg) var(--space-xl);
   font-family: var(--font-body);
   font-weight: 700;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 /* ── Action Word / Starburst ───────────────────────────────── */
@@ -857,65 +866,77 @@ table {
   padding-block: var(--space-4xl);
 }
 
-/* ── Comic Button Base ─────────────────────────────────────── */
+/* ── Primary Button Base (Flat High-Contrast Pill) ─────────── */
 .comic-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-lg);
-  font-family: var(--font-headline);
-  font-size: var(--text-lg);
-  letter-spacing: var(--letter-spacing-headline);
-  color: var(--pop-white);
-  background: var(--pop-red);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  padding: 0.65rem 1.35rem;
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--app-btn-primary-text);
+  background: var(--app-btn-primary-bg);
+  border: 1px solid var(--app-btn-primary-bg);
+  border-radius: 9999px;
+  box-shadow: none;
   cursor: pointer;
   transition:
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
   text-transform: uppercase;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .comic-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: none;
+  background: var(--app-btn-primary-hover);
+  border-color: var(--app-btn-primary-hover);
+  box-shadow: none;
 }
 
 .comic-btn:active {
-  transform: translateY(0);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transform: none;
+  box-shadow: none;
 }
 
 .comic-btn-blue {
   background: var(--pop-blue);
+  border-color: var(--pop-blue);
+  color: #151515;
 }
 
 .comic-btn-green {
   background: var(--pop-green);
-  color: var(--pop-black);
+  border-color: var(--pop-green);
+  color: #151515;
 }
 
 .comic-btn-yellow {
   background: var(--pop-yellow);
-  color: var(--pop-black);
+  border-color: var(--pop-yellow);
+  color: #151515;
 }
 
 .comic-btn-pink {
   background: var(--pop-pink);
+  border-color: var(--pop-pink);
+  color: #151515;
 }
 
 .comic-btn-outline {
-  background: var(--pop-white);
-  color: var(--pop-black);
+  background: var(--surface-card);
+  border-color: var(--border-muted);
+  color: var(--color-text);
 }
 
 .comic-btn-outline:hover {
-  background: var(--pop-yellow);
+  background: var(--surface-oat);
+  border-color: var(--color-border);
 }
 
 /* ── Keyframe Animations ───────────────────────────────────── */
@@ -1376,12 +1397,12 @@ html[data-theme='light'] body .retriever-widget-panel .retriever-branding a {
 }
 
 html[data-theme='noir'] body .retriever-widget-panel {
-  background: var(--surface-card, #1e1e24) !important;
-  border: 1.5px solid var(--surface-hardware-border, rgba(255, 255, 255, 0.14)) !important;
+  background: var(--surface-card, #1C1C1B) !important;
+  border: 1px solid var(--surface-hardware-border, #2E2F2D) !important;
 }
 
 html[data-theme='noir'] body .retriever-widget-panel .retriever-header,
 html[data-theme='noir'] body .retriever-widget-panel .retriever-footer,
 html[data-theme='noir'] body .retriever-widget-panel .retriever-branding {
-  background: var(--surface-hardware-chassis, #0E0E12) !important;
+  background: var(--surface-hardware-chassis, #111110) !important;
 }
